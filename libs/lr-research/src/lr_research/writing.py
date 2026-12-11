@@ -17,10 +17,13 @@ from lr_contracts.research import (
     LLMPort,
 )
 
-from .llm import SchemaError, as_text, as_text_list, call_json
+from .llm import CallTrace, SchemaError, as_text, as_text_list, call_json
 from .text import number_values
 
-WRITE_MAX_TOKENS = 10000
+# The memo's output cap: at 10,000 the memos of the gold set filled 94 to
+# 99 % of it. The Django port caps it at RESEARCH_LLM_MAX_OUTPUT_TOKENS
+# (16,384 by default), reasoning headroom on top.
+WRITE_MAX_TOKENS = 14000
 CONFIDENCE_LEVELS = ("high", "medium", "low")
 
 
@@ -200,11 +203,34 @@ def _next_steps(value: object) -> list[dict[str, Any]]:
         }
         if not step["action"]:
             continue
+        step["deadline_short"] = as_text(entry.get("deadline_short"), 120)
         step["forfeiture"] = entry.get("forfeiture") is True
         step["citations"] = citation_ids(entry.get("citations"))
         steps.append(step)
     steps.sort(key=step_order)
     return steps[:MEMO_MAX_NEXT_STEPS]
+
+
+# Themes of « À compléter » the writer may give.
+MAX_THEMES = 6
+
+
+def _to_complete(value: object) -> list[dict[str, Any]]:
+    """What the lawyer must still obtain, by theme, at most
+    :data:`MAX_THEMES`: an optional field read tolerantly, a theme with
+    neither question nor document dropped."""
+    themes: list[dict[str, Any]] = []
+    for entry in value if isinstance(value, list) else []:
+        if not isinstance(entry, dict):
+            continue
+        theme = {
+            "theme": as_text(entry.get("theme"), 120),
+            "questions": as_text_list(entry.get("questions")),
+            "documents": as_text_list(entry.get("documents")),
+        }
+        if theme["questions"] or theme["documents"]:
+            themes.append(theme)
+    return themes[:MAX_THEMES]
 
 
 def _amount_items(value: object) -> list[dict[str, Any]]:
@@ -379,7 +405,14 @@ def validate_written(raw: dict[str, Any]) -> dict[str, Any]:
             {**step, "step": _LIST_NUMBER.sub("", step["step"], count=1)}
             for step in _cited_items(
                 raw.get("procedure"),
-                ("step", "details", "deadline", "trigger", "authority"),
+                (
+                    "step",
+                    "details",
+                    "deadline",
+                    "deadline_short",
+                    "trigger",
+                    "authority",
+                ),
             )
         ],
         "court_preparation": {
@@ -398,6 +431,7 @@ def validate_written(raw: dict[str, Any]) -> dict[str, Any]:
                 as_text_list(draft.get("outline"), limit=30, size=3000)
             ),
         },
+        "to_complete": _to_complete(raw.get("to_complete")),
         "conclusions": _unnumbered(
             as_text_list(conclusions, limit=5, size=3000)
         ),
@@ -414,8 +448,12 @@ def write_memo(
     user: str,
     max_tokens: int,
     retry_max_tokens: int,
+    trace: CallTrace | None = None,
 ) -> dict[str, Any]:
     """Run the writing stage with prompts built by the pipeline.
+
+    ``trace``, when given, is filled with the repair retry and the replies
+    cut off at the output limit (:class:`~lr_research.llm.CallTrace`).
 
     Returns
     -------
@@ -434,4 +472,5 @@ def write_memo(
         validate=validate_written,
         max_tokens=max_tokens,
         retry_max_tokens=retry_max_tokens,
+        trace=trace,
     )

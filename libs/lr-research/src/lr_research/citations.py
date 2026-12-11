@@ -24,17 +24,31 @@ _ATF_RE = re.compile(
     rf"\b(?:ATF|BGE|DTF)\s+(?P<vol>\d{{1,3}})\s+(?P<part>{_ROMAN})\s+"
     r"(?P<page>\d{1,4})\b"
 )
+# What may stand between two ATFs of a list, after the first one's
+# pinpoint: its page (« p. 472 », « S. 246 f. », « pag. 284 segg. »), « ss »,
+# its references (« mit Hinweisen », « et les références citées », « con
+# rinvii »), then « ; », « , » or « et ».
+_ATF_GAP = (
+    r"(?:\s*,?\s*(?:p|S|pag)\.\s?\d{1,4})?"
+    r"(?:\s*(?:ss|s|ff?|segg?)\b\.?)?"
+    r"(?:\s*,?\s*(?:(?:mit\s+(?:weiteren\s+)?Hinweis(?:en)?"
+    r"|et\s+les\s+r[ée]f[ée]rences(?:\s+cit[ée]es)?|con\s+rinvii"
+    r"|e\s+rinvii)\b|m\.\s?w\.\s?H\.))?"
+)
 _ATF_NEXT_RE = re.compile(
-    rf"\s*[;,]\s*(?:(?:ATF|BGE|DTF)\s+)?(?P<vol>\d{{1,3}})\s+"
-    rf"(?P<part>{_ROMAN})\s+(?P<page>\d{{1,4}})\b"
+    rf"{_ATF_GAP}\s*(?:[;,]|\b(?:et|und|e)\b)\s*(?:(?:ATF|BGE|DTF)\s+)?"
+    rf"(?P<vol>\d{{1,3}})\s+(?P<part>{_ROMAN})\s+(?P<page>\d{{1,4}})\b"
 )
 # A range of lettered sub-headings (« E. 3b-c », « consid. 2a-b ») ends in a
 # bare letter: it belongs to the pinpoint, so dropping a wrong pinpoint does
-# not leave « -c » behind.
+# not leave « -c » behind. « c. » and « n. » are words (not « inc. », « Fn. »),
+# and the end of a range is no docket (« consid. 1.3 et 6B_472/2012 ») nor
+# the next ATF (« consid. 4.1 et 142 IV 129 »).
 PINPOINT_RE = re.compile(
-    r"\s*,?\s*(?P<pin>(?:consid(?:érants?)?\.?|cons\.|c\.|E\.|Erw\.|§|"
-    r"para\.?|par\.|n\.)\s*\d+(?:\.\d+)*[a-z]?(?:\s*(?:et|und|e|and|-|"
-    r"\N{EN DASH})\s*\d+(?:\.\d+)*[a-z]?|(?<=[a-z])[-\N{EN DASH}][a-z]\b)?)",
+    r"\s*,?\s*(?P<pin>(?:consid(?:érants?)?\.?|cons\.|\bc\.|E\.|Erw\.|§|"
+    r"para\.?|par\.|\bn\.)\s*\d+(?:\.\d+)*[a-z]?(?:\s*(?:et|und|e|and|-|"
+    r"\N{EN DASH})\s*\d+(?:\.\d+)*[a-z]?(?![\w/])"
+    rf"(?!\s+{_ROMAN}\s+\d)|(?<=[a-z])[-\N{{EN DASH}}][a-z]\b)?)",
 )
 _DOCKET_RE = re.compile(
     r"\b(?P<chamber>\d{1,2}[A-Z]{1,2})[_.](?P<num>\d{1,5})/(?P<year>\d{4}|\d{2})\b"

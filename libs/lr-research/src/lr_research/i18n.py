@@ -276,6 +276,79 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "en": "Amount {amount} attributed to {decision} not found in the "
         "decision's text: removed.",
     },
+    "warn.amounts_capped": {
+        "fr": "{decision} : {found} montants relevés, seuls {kept} sont "
+        "repris (les montants alloués d'abord).",
+        "de": "{decision}: {found} Beträge erfasst, nur {kept} werden "
+        "übernommen (zugesprochene Beträge zuerst).",
+        "it": "{decision}: {found} importi rilevati, ne sono ripresi solo "
+        "{kept} (prima quelli accordati).",
+        "en": "{decision}: {found} amounts found, only {kept} kept (awarded "
+        "amounts first).",
+    },
+    "warn.days_dropped": {
+        "fr": "Nombre de jours ({days}) indiqué pour le montant {amount} de "
+        "{decision} introuvable dans le texte de la décision : non repris.",
+        "de": "Die für den Betrag {amount} von {decision} angegebene Anzahl "
+        "Tage ({days}) findet sich nicht im Text des Entscheids: nicht "
+        "übernommen.",
+        "it": "Numero di giorni ({days}) indicato per l'importo {amount} di "
+        "{decision} non reperito nel testo della decisione: non ripreso.",
+        "en": "Number of days ({days}) given for the amount {amount} of "
+        "{decision} not found in the decision's text: not kept.",
+    },
+    # The case-law port's partial search failures ({courts}: one of the
+    # "search.courts.*" names below).
+    "warn.level_search_failed": {
+        "fr": "La recherche n'a pas pu porter sur {courts} pour certaines "
+        "requêtes : des décisions peuvent manquer.",
+        "de": "Für einige Suchanfragen konnten {courts} nicht durchsucht "
+        "werden: Entscheide daraus können fehlen.",
+        "it": "Per alcune ricerche non è stato possibile consultare "
+        "{courts}: possono mancare delle decisioni.",
+        "en": "The {courts} could not be searched for some queries: "
+        "decisions from them may be missing.",
+    },
+    "warn.level_search_partial": {
+        "fr": "Certaines recherches portant sur {courts} n'ont donné que des "
+        "résultats partiels : des décisions peuvent manquer.",
+        "de": "Einige Suchanfragen für {courts} lieferten nur "
+        "Teilergebnisse: Entscheide daraus können fehlen.",
+        "it": "Alcune ricerche presso {courts} hanno dato risultati "
+        "parziali: possono mancare delle decisioni.",
+        "en": "Some searches of the {courts} returned partial results: "
+        "decisions from them may be missing.",
+    },
+    "search.courts.federal": {
+        "fr": "les tribunaux fédéraux",
+        "de": "die eidgenössischen Gerichte",
+        "it": "i tribunali federali",
+        "en": "federal courts",
+    },
+    "search.courts.cantonal": {
+        "fr": "les tribunaux cantonaux",
+        "de": "die kantonalen Gerichte",
+        "it": "i tribunali cantonali",
+        "en": "cantonal courts",
+    },
+    "search.courts.international": {
+        "fr": "les juridictions internationales",
+        "de": "die internationalen Gerichte",
+        "it": "le giurisdizioni internazionali",
+        "en": "international courts",
+    },
+    "search.courts.administrative": {
+        "fr": "les autorités administratives",
+        "de": "die Verwaltungsbehörden",
+        "it": "le autorità amministrative",
+        "en": "administrative authorities",
+    },
+    "search.courts.arbitration": {
+        "fr": "les tribunaux arbitraux",
+        "de": "die Schiedsgerichte",
+        "it": "i tribunali arbitrali",
+        "en": "arbitral tribunals",
+    },
     "warn.pinpoint_dropped": {
         "fr": "Renvoi « {pinpoint} » de {decision} introuvable dans le texte "
         "de la décision : supprimé.",
@@ -304,6 +377,18 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "it": "{failed} delle {total} ricerche giurisprudenziali non sono "
         "riuscite e sono ignorate.",
         "en": "{failed} of {total} case-law searches failed and were skipped.",
+    },
+    "warn.chooser_fallback": {
+        "fr": "Le choix des décisions à lire par le modèle a échoué : les "
+        "décisions lues sont celles du classement de la recherche.",
+        "de": "Die Auswahl der zu lesenden Entscheide durch das Modell ist "
+        "fehlgeschlagen: Gelesen wurden die Entscheide nach der Rangfolge "
+        "der Suche.",
+        "it": "La scelta delle decisioni da leggere da parte del modello non "
+        "è riuscita: sono state lette le decisioni secondo la graduatoria "
+        "della ricerca.",
+        "en": "The model failed to choose the decisions to read: the "
+        "decisions read are those the search ranked first.",
     },
     "warn.statutes_unavailable": {
         "fr": "La base légale n'a pas pu être entièrement consultée : "
@@ -390,10 +475,14 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "last ones are dealt with in the fourth.",
     },
     "warn.plan_bases_truncated": {
-        "fr": "Dispositions proposées limitées à {kept} par question.",
-        "de": "Vorgeschlagene Bestimmungen auf {kept} pro Frage beschränkt.",
-        "it": "Disposizioni proposte limitate a {kept} per questione.",
-        "en": "Proposed provisions limited to {kept} per issue.",
+        "fr": "Dispositions proposées limitées à {kept} par question ; non "
+        "retenues : {cut}.",
+        "de": "Vorgeschlagene Bestimmungen auf {kept} pro Frage beschränkt; "
+        "nicht berücksichtigt: {cut}.",
+        "it": "Disposizioni proposte limitate a {kept} per questione; non "
+        "considerate: {cut}.",
+        "en": "Proposed provisions limited to {kept} per issue; left out: "
+        "{cut}.",
     },
     "warn.plan_queries_truncated": {
         "fr": "Une partie des requêtes de recherche proposées n'a pas été "
@@ -509,13 +598,13 @@ _MESSAGES: dict[str, dict[str, str]] = {
     },
     "warn.statutes_truncated": {
         "fr": "Dispositions légales limitées aux {kept} plus pertinentes sur "
-        "{total} trouvées.",
+        "{total} trouvées ; non retenues : {cut}.",
         "de": "Gesetzesbestimmungen auf die {kept} einschlägigsten von "
-        "{total} gefundenen beschränkt.",
+        "{total} gefundenen beschränkt; nicht berücksichtigt: {cut}.",
         "it": "Disposizioni legali limitate alle {kept} più pertinenti su "
-        "{total} trovate.",
+        "{total} trovate; non considerate: {cut}.",
         "en": "Statutory provisions limited to the {kept} most relevant of "
-        "{total} found.",
+        "{total} found; left out: {cut}.",
     },
     "warn.searches_truncated": {
         "fr": "Recherches de jurisprudence limitées à {kept} sur {total} "
@@ -751,6 +840,20 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "en": "The rate of {rate} is not written in the source cited for "
         "it; it is cited to the cited sources that write it: {sources}.",
     },
+    "warn.calculation_range_comparable": {
+        "fr": "Le taux de {rate} par jour devient le haut d'une fourchette : "
+        "pour des durées comparables, la jurisprudence lue retient {low} par "
+        "jour ({sources}).",
+        "de": "Der Tagesansatz von {rate} wird zum oberen Ende einer Spanne: "
+        "Für eine vergleichbare Dauer geht die gelesene Rechtsprechung von "
+        "{low} pro Tag aus ({sources}).",
+        "it": "La tariffa di {rate} al giorno diventa il limite superiore di "
+        "una forchetta: per durate comparabili, la giurisprudenza letta "
+        "applica {low} al giorno ({sources}).",
+        "en": "The rate of {rate} per day becomes the top of a range: for "
+        "comparable durations, the case law read applies {low} per day "
+        "({sources}).",
+    },
     "warn.calculation_rate_replaced": {
         "fr": "Le taux de {rate} ne figure dans aucune source vérifiée : le "
         "chiffrage retient le taux de {reference} par jour que retiennent "
@@ -763,6 +866,109 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "applicata da {sources}.",
         "en": "The rate of {rate} is in no verified source: the amount rests "
         "on the daily rate of {reference} that {sources} apply.",
+    },
+    "risk.mitigation": {
+        "fr": "Pour y parer :",
+        "de": "Gegenmassnahme:",
+        "it": "Per ovviare:",
+        "en": "Mitigation:",
+    },
+    "calculation.range_note": {
+        "fr": "Pour des durées comparables, la jurisprudence lue retient "
+        "{rate} par jour {markers} : le montant se situe ainsi dans une "
+        "fourchette de {result}.",
+        "de": "Für eine vergleichbare Dauer geht die gelesene Rechtsprechung "
+        "von {rate} pro Tag aus {markers}: Der Betrag liegt damit in einer "
+        "Spanne von {result}.",
+        "it": "Per durate comparabili, la giurisprudenza letta applica "
+        "{rate} al giorno {markers}: l'importo si colloca quindi in una "
+        "forchetta di {result}.",
+        "en": "For comparable durations, the case law read applies {rate} "
+        "per day {markers}: the amount thus lies in a range of {result}.",
+    },
+    "calculation.ceiling_note": {
+        "fr": "Au plus {result} : lorsque la durée atteint plusieurs mois, la "
+        "jurisprudence lue réduit en règle générale le taux de {rate} par "
+        "jour {markers}.",
+        "de": "Höchstens {result}: Bei einer Dauer von mehreren Monaten setzt "
+        "die gelesene Rechtsprechung den Ansatz von {rate} pro Tag in der "
+        "Regel herab {markers}.",
+        "it": "Al massimo {result}: quando la durata raggiunge diversi mesi, "
+        "la giurisprudenza letta riduce di regola la tariffa di {rate} al "
+        "giorno {markers}.",
+        "en": "At most {result}: when the duration reaches several months, "
+        "the case law read as a rule reduces the rate of {rate} per day "
+        "{markers}.",
+    },
+    "calculation.ceiling_note_line": {
+        "fr": "Au plus {result} pour « {label} » : lorsque la durée atteint "
+        "plusieurs mois, la jurisprudence lue réduit en règle générale le "
+        "taux de {rate} par jour {markers}.",
+        "de": "Höchstens {result} für «{label}»: Bei einer Dauer von mehreren "
+        "Monaten setzt die gelesene Rechtsprechung den Ansatz von {rate} pro "
+        "Tag in der Regel herab {markers}.",
+        "it": "Al massimo {result} per «{label}»: quando la durata raggiunge "
+        "diversi mesi, la giurisprudenza letta riduce di regola la tariffa di "
+        "{rate} al giorno {markers}.",
+        "en": 'At most {result} for "{label}": when the duration reaches '
+        "several months, the case law read as a rule reduces the rate of "
+        "{rate} per day {markers}.",
+    },
+    "warn.calculation_ceiling": {
+        "fr": "Aucune décision lue n'alloue de taux de base pour une durée "
+        "comparable : {result} est un plafond, la jurisprudence lue "
+        "réduisant le taux pour une longue durée ({sources}).",
+        "de": "Kein gelesener Entscheid spricht einen Grundansatz für eine "
+        "vergleichbare Dauer zu: {result} ist eine Obergrenze, da die "
+        "gelesene Rechtsprechung den Ansatz bei langer Dauer herabsetzt "
+        "({sources}).",
+        "it": "Nessuna decisione letta applica una tariffa di base per una "
+        "durata comparabile: {result} è un tetto massimo, poiché la "
+        "giurisprudenza letta riduce la tariffa per una lunga durata "
+        "({sources}).",
+        "en": "No decision read awards a base rate for a comparable "
+        "duration: {result} is a ceiling, the case law read reducing the "
+        "rate for a long duration ({sources}).",
+    },
+    "warn.calculation_rate_shorter": {
+        "fr": "Le taux de {rate} par jour ne résulte que d'une indemnité pour "
+        "une durée bien plus courte : le chiffrage retient le taux de "
+        "{reference} par jour que retiennent {sources}.",
+        "de": "Der Ansatz von {rate} pro Tag ergibt sich nur aus einer "
+        "Entschädigung für eine viel kürzere Dauer: Die Bezifferung beruht "
+        "auf dem Ansatz von {reference} pro Tag gemäss {sources}.",
+        "it": "La tariffa di {rate} al giorno risulta solo da un'indennità "
+        "per una durata molto più breve: la quantificazione si basa sulla "
+        "tariffa di {reference} al giorno applicata da {sources}.",
+        "en": "The rate of {rate} per day comes only from an award for a "
+        "much shorter duration: the amount rests on the rate of "
+        "{reference} per day that {sources} apply.",
+    },
+    "warn.calculation_low_rate_above": {
+        "fr": "Le taux bas de {rate} par jour dépasse le taux de {reference} "
+        "par jour retenu : il n'est pas le bas de la fourchette.",
+        "de": "Der tiefere Ansatz von {rate} pro Tag liegt über dem "
+        "angewandten Ansatz von {reference} pro Tag: Er ist nicht das untere "
+        "Ende der Spanne.",
+        "it": "La tariffa inferiore di {rate} al giorno supera la tariffa di "
+        "{reference} al giorno applicata: non è il limite inferiore della "
+        "forchetta.",
+        "en": "The lower rate of {rate} per day is above the rate of "
+        "{reference} per day applied: it is not the low end of the range.",
+    },
+    "warn.calculation_low_rate_specific": {
+        "fr": "Le taux bas de {rate} par jour tient aux circonstances propres "
+        "d'une autre affaire, ou est inférieur à la moitié du taux : il "
+        "n'est pas le bas de la fourchette.",
+        "de": "Der tiefere Ansatz von {rate} pro Tag beruht auf den "
+        "besonderen Umständen eines anderen Falls oder beträgt weniger als "
+        "die Hälfte des Ansatzes: Er ist nicht das untere Ende der Spanne.",
+        "it": "La tariffa inferiore di {rate} al giorno dipende dalle "
+        "circostanze proprie di un altro caso, o è inferiore alla metà della "
+        "tariffa: non è il limite inferiore della forchetta.",
+        "en": "The lower rate of {rate} per day rests on another case's own "
+        "circumstances, or is below half the rate: it is not the low end "
+        "of the range.",
     },
     "calculation.line": {
         "fr": "{label} : {quantity} {unit} "
@@ -863,6 +1069,17 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "en": "Procedure of the claim: when to raise it, remedies, time "
         "limits and court holidays.",
     },
+    "procedure.why.costs": {
+        "fr": "Frais mis à la charge du prévenu et leur compensation avec "
+        "l'indemnité : ce qui réduit ou exclut l'indemnité.",
+        "de": "Verfahrenskosten zulasten der beschuldigten Person und ihre "
+        "Verrechnung mit der Entschädigung: was die Entschädigung "
+        "herabsetzt oder ausschliesst.",
+        "it": "Spese a carico dell'imputato e loro compensazione con "
+        "l'indennità: ciò che riduce o esclude l'indennità.",
+        "en": "Costs charged to the accused and their set-off against the "
+        "compensation: what reduces or excludes the compensation.",
+    },
     "procedure.why.detention": {
         "fr": "Début et fin de la détention provisoire : les jours à "
         "indemniser.",
@@ -873,6 +1090,15 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "en": "When pre-trial detention begins and ends: the days to "
         "compensate.",
     },
+    "procedure.why.dismissal": {
+        "fr": "Opposition au congé abusif et délai de l'action en indemnité.",
+        "de": "Einsprache gegen die missbräuchliche Kündigung und Frist der "
+        "Klage auf Entschädigung.",
+        "it": "Opposizione alla disdetta abusiva e termine dell'azione di "
+        "indennità.",
+        "en": "Objection to an abusive dismissal and time limit of the claim "
+        "for compensation.",
+    },
     "procedure.why.employment": {
         "fr": "Procédure, frais, féries, prescription et renonciation aux "
         "créances du contrat de travail.",
@@ -882,6 +1108,36 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "ai crediti del contratto di lavoro.",
         "en": "Procedure, costs, court holidays, limitation and waiver of "
         "claims under the employment contract.",
+    },
+    "procedure.why.interest": {
+        "fr": "Taux de l'intérêt lorsqu'aucun autre n'est fixé : l'intérêt "
+        "à demander sur les montants.",
+        "de": "Zinssatz, wenn kein anderer bestimmt ist: der auf den "
+        "Beträgen zu verlangende Zins.",
+        "it": "Tasso d'interesse quando nessun altro è stabilito: gli "
+        "interessi da chiedere sugli importi.",
+        "en": "Interest rate when no other is set: the interest to claim on "
+        "the sums.",
+    },
+    "procedure.why.default_interest": {
+        "fr": "Intérêt moratoire : quand il court et à quel taux sur une "
+        "somme d'argent dont le débiteur est en demeure.",
+        "de": "Verzugszins: ab wann und zu welchem Satz er auf einer "
+        "Geldschuld läuft, mit deren Zahlung der Schuldner im Verzug ist.",
+        "it": "Interessi moratori: da quando decorrono e a quale tasso su un "
+        "debito pecuniario di cui il debitore è in mora.",
+        "en": "Default interest: from when and at what rate it runs on a sum "
+        "of money the debtor is in default of paying.",
+    },
+    "procedure.why.convention": {
+        "fr": "Garantie de la Convention dont la jurisprudence de la Cour "
+        "européenne des droits de l'homme est recherchée pour la question.",
+        "de": "Garantie der Konvention, zu der die Rechtsprechung des "
+        "Europäischen Gerichtshofs für Menschenrechte gesucht wird.",
+        "it": "Garanzia della Convenzione di cui si cerca la giurisprudenza "
+        "della Corte europea dei diritti dell'uomo.",
+        "en": "Convention guarantee whose case law of the European Court of "
+        "Human Rights is searched for the issue.",
     },
     "decision.former_law_note": {
         "fr": "{provision}, modifié le {since}",

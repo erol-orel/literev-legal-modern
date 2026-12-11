@@ -8,10 +8,12 @@ import type {
   CourtLevel,
   DecisionStance,
   IssueConfidence,
+  MemoArgument,
   MemoCaseLaw,
   MemoDraft,
   MemoIssue,
   MemoLegalBasis,
+  MemoToComplete,
   MemoVerification,
   PracticeLevel,
   ResearchMemo,
@@ -39,9 +41,11 @@ import {
 
 /*
  * What the memo page and its plain-text copy show, section by section, in
- * the order of docs/legal-research.md (« L'essentiel », body, appendix). The
- * Word export (`literev/libs/research/report.py`) applies the same rules to
- * the same fields: change one, change the other.
+ * the order of the note (docs/legal-research.md, « The note and the full
+ * dossier »: « L'essentiel », body, appendix). The Word and PDF exports
+ * (`literev/libs/research/report.py`) apply the same rules to the same
+ * fields: change one, change the other. The page shows everything; what the
+ * note leaves out is collapsed on screen, printed and copied in full.
  */
 
 export type VerificationState = "unavailable" | "verified" | "incomplete";
@@ -72,7 +76,7 @@ export interface CitationTarget {
   label: string;
   /** Accessible name: label plus heading, or court and date. */
   detail: string;
-  /** Preview text: the decision's holding, or the article's text. */
+  /** Preview text: the decision's holding, or the article's cited part. */
   excerpt: string;
   /** A passage the verifier found in the decision ("" when none was). */
   quote: string;
@@ -145,7 +149,10 @@ export function buildCitationIndex(
       kind: "statute",
       label,
       detail: basis.heading ? `${label} — ${basis.heading}` : label,
-      excerpt: shorten(basis.text || markdownToText(basis.relevance)),
+      // The cited paragraph or letter: the issues list the article alone.
+      excerpt: shorten(
+        statuteExcerpt(basis).cited || markdownToText(basis.relevance),
+      ),
       quote: "",
       pinpoint: "",
       passagePath: "",
@@ -365,6 +372,26 @@ export function extraCitations(ids: string[], ...texts: string[]): string[] {
 }
 
 /**
+ * The sources of an item: its `citations`, then the `[L…]`/`[S…]` markers
+ * of its texts, without repeats.
+ */
+export function itemSources(citations: string[], ...texts: string[]): string[] {
+  return [...new Set([...citations, ...texts.flatMap(markerIds)])];
+}
+
+/** The sources of an issue: its citations, the markers of its analysis and conclusion. */
+export function issueSources(
+  issue: Pick<MemoIssue, "citations" | "analysis" | "conclusion">,
+): string[] {
+  return itemSources(issue.citations, issue.analysis, issue.conclusion);
+}
+
+/** Whether two actions are the same step: the key of {@link dedupe}, numbering aside. */
+function sameAction(a: string, b: string): boolean {
+  return dedupeKey(stripNumbering(a)) === dedupeKey(stripNumbering(b));
+}
+
+/**
  * Every text of the memo's body (page 1 and sections 8–15), for the marker
  * counts of the verification line and the citations of the body.
  */
@@ -386,6 +413,7 @@ export function bodyTexts(memo: ResearchMemo): string[] {
     ...memo.next_steps.flatMap((s) => [
       s.action,
       s.deadline,
+      s.deadline_short,
       s.trigger,
       s.authority,
     ]),
@@ -406,9 +434,11 @@ export function bodyTexts(memo: ResearchMemo): string[] {
       s.step,
       s.details,
       s.deadline,
+      s.deadline_short,
       s.trigger,
       s.authority,
     ]),
+    ...memo.to_complete.flatMap((t) => [t.theme, ...t.questions, ...t.documents]),
     ...prep.evidence,
     ...prep.checklist,
     ...prep.client_questions,
@@ -523,14 +553,16 @@ export function headerFacts(
 /* Page 1 — L'essentiel                                                 */
 /* ------------------------------------------------------------------ */
 
-/** At most this many scenarios and to-do rows show before « show all ». */
+/** At most this many scenarios show before « show all »; page 1 lists this many to-dos. */
 export const ESSENTIAL_SCENARIOS = 3;
-export const ESSENTIAL_TODO = 5;
+export const ESSENTIAL_TODO = 3;
 
 /** One row of « À faire » (next steps, or the older single next action). */
 export interface TodoRow {
   action: string;
   deadline: string;
+  /** The time limit alone (« 10 jours »); "" when the memo has none. */
+  deadline_short: string;
   trigger: string;
   authority: string;
   /** Missing the deadline loses a right: the row comes first and stands out. */
@@ -552,17 +584,23 @@ export function todoRows(memo: ResearchMemo): TodoRow[] {
   }
   const next = memo.assessment?.next_action;
   const rows: TodoRow[] = next?.action
-    ? [{ ...next, trigger: "", authority: "", forfeiture: false }]
+    ? [
+        {
+          ...next,
+          deadline_short: "",
+          trigger: "",
+          authority: "",
+          forfeiture: false,
+        },
+      ]
     : [];
-  const same = (a: string, b: string) =>
-    dedupeKey(stripNumbering(a)) === dedupeKey(stripNumbering(b));
   for (const step of memo.procedure) {
-    if (rows.length >= ESSENTIAL_TODO) break;
     if (!step.deadline || !step.step) continue;
-    if (rows.some((row) => same(row.action, step.step))) continue;
+    if (rows.some((row) => sameAction(row.action, step.step))) continue;
     rows.push({
       action: stripNumbering(step.step),
       deadline: step.deadline,
+      deadline_short: step.deadline_short,
       trigger: step.trigger,
       authority: step.authority,
       forfeiture: false,
@@ -570,6 +608,43 @@ export function todoRows(memo: ResearchMemo): TodoRow[] {
     });
   }
   return rows;
+}
+
+/** The deadline a short table shows: `deadline_short`, else `deadline`. */
+export function shortDeadline(
+  step: Pick<TodoRow, "deadline" | "deadline_short">,
+): string {
+  return step.deadline_short || step.deadline;
+}
+
+/**
+ * Page 1's « À faire » and « Autres actions »: the first three rows of
+ * {@link todoRows}; and every row, page 1's included, but those whose action
+ * is a procedure step's (that table already has it), so « Procédure et
+ * délais » holds every time limit, starting point and authority.
+ */
+export function essentialTodo(memo: ResearchMemo): {
+  rows: TodoRow[];
+  otherActions: TodoRow[];
+} {
+  const all = todoRows(memo);
+  return {
+    rows: all.slice(0, ESSENTIAL_TODO),
+    otherActions: all.filter(
+      (row) => !memo.procedure.some((step) => sameAction(step.step, row.action)),
+    ),
+  };
+}
+
+/**
+ * Whether the memo has « Procédure et délais »: procedure steps, or next
+ * steps (older memos: a next action) that are not one of them. Page 1 and a
+ * procedure issue point to it only then.
+ */
+export function hasProcedureSection(memo: ResearchMemo): boolean {
+  return (
+    memo.procedure.length > 0 || essentialTodo(memo).otherActions.length > 0
+  );
 }
 
 /** Amount items page 1 shows when the memo has no checked calculation. */
@@ -788,22 +863,42 @@ function words(text: string): string[] {
 }
 
 /**
- * « À demander au client »: missing facts and client questions without
- * repeats, the assumptions, and the facts summary only when it adds facts
- * the question did not state.
+ * « À compléter »: what the lawyer must still obtain. With `to_complete`,
+ * one entry per theme (its questions, then its documents); without, one
+ * entry without a theme: the missing facts and client questions, then the
+ * evidence and the checklist, each without repeats. Then the assumptions,
+ * and the facts summary only when it adds facts the question did not state.
  */
-export function clientSection(memo: ResearchMemo, question: string) {
+export function toCompleteSection(
+  memo: ResearchMemo,
+  question: string,
+): {
+  /** `theme` "" for the entry an older memo's lists make. */
+  entries: MemoToComplete[];
+  assumptions: string[];
+  factsSummary: string;
+} {
   const summaryWords = words(memo.facts.summary);
   const questionWords = new Set(words(question));
   const known = summaryWords.filter((word) => questionWords.has(word)).length;
   const addsFacts =
     summaryWords.length > 0 &&
     (!question || known / summaryWords.length < SUMMARY_OVERLAP);
-  return {
+  const prep = memo.court_preparation;
+  const lists = {
+    theme: "",
     questions: dedupe(
-      [...memo.facts.missing_facts, ...memo.court_preparation.client_questions],
+      [...memo.facts.missing_facts, ...prep.client_questions],
       (item) => item,
     ),
+    documents: dedupe([...prep.evidence, ...prep.checklist], (item) => item),
+  };
+  return {
+    entries: memo.to_complete.length
+      ? memo.to_complete
+      : lists.questions.length || lists.documents.length
+        ? [lists]
+        : [],
     assumptions: memo.facts.assumptions,
     factsSummary: addsFacts ? memo.facts.summary : "",
   };
@@ -826,13 +921,135 @@ export function courtWithCanton(
   return named ? court : `${court}, ${name}`;
 }
 
+/*
+ * The article, paragraph and letter of a legal basis (« art. 429 al. 1 let. c
+ * CPP », « Art. 429 Abs. 1 lit. c StPO », « art. 429 cpv. 1 lett. c CPP »).
+ * The act is not compared: its abbreviation depends on the language.
+ */
+const BASIS_ARTICLE = /\b(?:art|article|artikel|articolo)s?\.?\s*(\d+[a-z]*)/i;
+const BASIS_PARAGRAPH = /\b(?:al|abs|cpv|para|par)\.?\s*(\d+)/i;
+const BASIS_LETTER = /\b(?:lett|let|lit)\.?\s*([a-z])\b/i;
+
+/**
+ * Durations within this factor of the client's are comparable (68 to 274
+ * days for 137), as the engine's `COMPARABLE_DAYS_FACTOR`.
+ */
+export const COMPARABLE_FACTOR = 2;
+
+/**
+ * The article, paragraph and letter ("" when not named) of the first
+ * provision a basis names; null without an article.
+ */
+export function basisParts(basis: string): [string, string, string] | null {
+  const article = BASIS_ARTICLE.exec(basis);
+  if (!article) return null;
+  let rest = basis.slice(article.index + article[0].length);
+  const following = BASIS_ARTICLE.exec(rest);
+  if (following) rest = rest.slice(0, following.index);
+  return [
+    article[1].toLowerCase(),
+    BASIS_PARAGRAPH.exec(rest)?.[1] ?? "",
+    BASIS_LETTER.exec(rest)?.[1].toLowerCase() ?? "",
+  ];
+}
+
+/**
+ * How well an amount's basis fits a calculation line's: 0 the same
+ * provision; 1 a basis unknown on either side, or the same article named
+ * less precisely; 2 another provision (another article, or another
+ * paragraph or letter: « let. a », the defence costs, for a line on
+ * « let. c », the moral damages).
+ */
+export function basisMatch(row: string, line: string): number {
+  const mine = basisParts(row);
+  const theirs = basisParts(line);
+  if (!mine || !theirs) return 1;
+  if (
+    mine[0] !== theirs[0] ||
+    [1, 2].some((i) => mine[i] && theirs[i] && mine[i] !== theirs[i])
+  ) {
+    return 2;
+  }
+  return mine.every((part, i) => part === theirs[i]) ? 0 : 1;
+}
+
+/** One line of the client's calculation, as the comparables are ranked. */
+export interface ClientLine {
+  basis: string;
+  unit: "day" | "month";
+  /** Its quantity (days or months); null when unknown. */
+  low: number | null;
+  high: number | null;
+}
+
+/**
+ * The client's lines: one per line of the calculation, an older memo's
+ * single line from `days` and `basis`.
+ */
+export function calculationLines(memo: ResearchMemo): ClientLine[] {
+  const calc = memo.amounts.calculation;
+  if (!calc) return [];
+  const lines: ClientLine[] = calc.components.map((line) => ({
+    basis: line.basis || calc.basis,
+    unit: line.unit,
+    low: line.quantity,
+    high: line.quantity_high ?? line.quantity,
+  }));
+  if (lines.length === 0 && (calc.days !== null || calc.basis)) {
+    lines.push({
+      basis: calc.basis,
+      unit: "day",
+      low: calc.days,
+      high: calc.days,
+    });
+  }
+  return lines;
+}
+
+/**
+ * `[basis, duration, distance]` of an amount for a calculation line, each
+ * the lower the closer: `basis` is {@link basisMatch}; `duration` 0 when the
+ * amount's duration (days, or months for a line in months) is within half to
+ * twice the line's quantity, 1 for another, 2 for none; `distance` how far it
+ * is from the line's quantity, as a share of it.
+ */
+export function comparableFit(
+  row: AmountComparable,
+  line: ClientLine | null,
+): [number, number, number] {
+  if (!line) {
+    return [1, row.days !== null || row.months !== null ? 1 : 2, 0];
+  }
+  const value = line.unit === "month" ? row.months : row.days;
+  const basis = basisMatch(row.basis, line.basis);
+  const { low, high } = line;
+  if (value === null) return [basis, 2, 0];
+  if (!low || high === null) return [basis, 1, 0];
+  const inside =
+    low / COMPARABLE_FACTOR <= value && value <= high * COMPARABLE_FACTOR;
+  const distance =
+    low <= value && value <= high
+      ? 0
+      : Math.min(Math.abs(value - low), Math.abs(value - high));
+  return [basis, inside ? 0 : 1, distance / low];
+}
+
+function compareKeys(a: number[], b: number[]): number {
+  for (let i = 0; i < a.length; i += 1) {
+    if (a[i] !== b[i]) return a[i] - b[i];
+  }
+  return 0;
+}
+
 /**
  * The comparables of « Chiffrage »: awarded amounts only — claims, costs,
- * fees, VAT and percentages never are comparables. The forum canton's
- * decisions first, then those with a daily rate or a duration; at most
- * five. Older memos do not say which amounts were awarded: their amounts
- * stay in the appendix (`unclassified` counts them) rather than show court
- * costs or claims as comparables.
+ * fees, VAT and percentages never are comparables — one per decision, at
+ * most five. Ranked by their fit to the calculation line they fit best
+ * ({@link comparableFit}): the line's basis, then a duration comparable to
+ * the client's, then the forum canton, then the closest duration, then the
+ * engine's order. Older memos do not say which amounts were awarded: their
+ * amounts stay in the appendix (`unclassified` counts them) rather than show
+ * court costs or claims as comparables.
  */
 export function bodyComparables(memo: ResearchMemo): {
   rows: AmountComparable[];
@@ -850,62 +1067,113 @@ export function bodyComparables(memo: ResearchMemo): {
   const cantons = new Map(memo.case_law.map((d) => [d.id, d.canton]));
   const canton = (row: AmountComparable) =>
     (row.canton || cantons.get(row.source_id) || "").toUpperCase();
-  const rank = (row: AmountComparable) =>
-    (forum && canton(row) === forum ? 0 : 4) +
-    (row.daily_rate !== null || row.months !== null ? 0 : 2) +
-    (row.days !== null || row.months !== null ? 0 : 1);
-  const rows = all
-    .map((row, position) => ({ row, position }))
+  const clientLines = calculationLines(memo);
+  const lines: Array<ClientLine | null> =
+    clientLines.length > 0 ? clientLines : [null];
+  const rank = (row: AmountComparable, position: number): number[] => {
+    const [basis, duration, distance] = lines
+      .map((line) => comparableFit(row, line))
+      .reduce((best, fit) => (compareKeys(fit, best) < 0 ? fit : best));
+    const local = forum && canton(row) === forum ? 0 : 1;
+    return [basis, duration, local, distance, position];
+  };
+  const ranked = all
+    .map((row, position) => ({ row, key: rank(row, position) }))
     .filter(({ row }) => row.unit !== "percent" && row.kind === "awarded")
-    .sort((a, b) => rank(a.row) - rank(b.row) || a.position - b.position)
-    .slice(0, BODY_COMPARABLES)
-    .map(({ row }) => row);
+    .sort((a, b) => compareKeys(a.key, b.key));
+  const rows: AmountComparable[] = [];
+  const seen = new Set<string>();
+  for (const { row } of ranked) {
+    if (row.source_id && seen.has(row.source_id)) continue;
+    seen.add(row.source_id);
+    rows.push(row);
+    if (rows.length === BODY_COMPARABLES) break;
+  }
   return { rows, unclassified: 0, more: total - rows.length };
 }
 
-/** The statutes an issue cites that no earlier issue quoted. */
-export function issueStatutes(
+/**
+ * The statutes an issue cites (« Textes cités »), in memo order: a marker
+ * each on the page, never their text, which is in appendix B.
+ */
+export function issueProvisions(
   memo: ResearchMemo,
-): Map<MemoIssue, MemoLegalBasis[]> {
-  const bases = new Map(memo.legal_bases.map((basis) => [basis.id, basis]));
-  const shown = new Set<string>();
-  const result = new Map<MemoIssue, MemoLegalBasis[]>();
-  for (const issue of memo.issues) {
-    const ids = [
-      ...issue.citations,
-      ...markerIds(`${issue.analysis}\n${issue.conclusion}`),
-    ];
-    const list: MemoLegalBasis[] = [];
-    for (const id of ids) {
-      const basis = bases.get(id);
-      if (!basis || shown.has(id) || !basis.text) continue;
-      shown.add(id);
-      list.push(basis);
+  issue: MemoIssue,
+): MemoLegalBasis[] {
+  const sources = new Set(issueSources(issue));
+  return memo.legal_bases.filter((basis) => basis.id && sources.has(basis.id));
+}
+
+/**
+ * The issue (its position in `issues`) an argument or a risk goes under: the
+ * one sharing the most sources with it, the first in memo order on a tie;
+ * null when it shares no source with any issue.
+ */
+export function closestIssue(
+  sources: string[],
+  issues: ReadonlyArray<ReadonlySet<string>>,
+): number | null {
+  const unique = [...new Set(sources)];
+  let best: number | null = null;
+  let most = 0;
+  for (const [position, cited] of issues.entries()) {
+    const shared = unique.filter((id) => cited.has(id)).length;
+    if (shared > most) {
+      most = shared;
+      best = position;
     }
-    result.set(issue, list);
   }
-  return result;
+  return best;
 }
 
-/** « Risques et arguments adverses »: the other risks, then the adverse arguments. */
-export function risksSection(
-  memo: ResearchMemo,
-): Array<{ text: string; citations: string[] }> {
-  return dedupe(
-    [
-      ...memo.risks.slice(1).map((text) => ({ text, citations: [] })),
-      ...memo.arguments.against,
-    ],
-    (item) => item.text,
-  );
+/** What goes under one issue, after its conclusion. */
+export interface IssueArguments {
+  /** « Pour »: its arguments for the client. */
+  for: MemoArgument[];
+  /** « Contre »: its arguments against, then its risks, without repeats. */
+  against: MemoArgument[];
 }
 
-/** « Pièces à réunir »: evidence, then the checklist, without repeats. */
-export function evidenceSection(memo: ResearchMemo): string[] {
-  return dedupe(
-    [...memo.court_preparation.evidence, ...memo.court_preparation.checklist],
-    (item) => item,
-  );
+/**
+ * The arguments and risks under the issue they share the most sources with
+ * ({@link closestIssue}): every argument for and against, and the risks but
+ * the first (page 1's main risk). What goes under no issue stays where it
+ * was: the arguments for after the issues (`for`), the risks and then the
+ * arguments against in « Risques et arguments adverses » (`risks`, left out
+ * when empty).
+ */
+export function issueArguments(memo: ResearchMemo): {
+  /** Per issue, in the order of `memo.issues`. */
+  issues: IssueArguments[];
+  for: MemoArgument[];
+  risks: MemoArgument[];
+} {
+  const issues = memo.issues.map((issue) => new Set(issueSources(issue)));
+  const under = (item: MemoArgument) =>
+    closestIssue(itemSources(item.citations, item.text), issues);
+  const risks = memo.risks
+    .slice(1)
+    .map((text): MemoArgument => ({ text, citations: [] }));
+  const kept = (items: MemoArgument[], position: number | null) =>
+    items.filter((item) => under(item) === position);
+  const byText = (item: MemoArgument) => item.text;
+  return {
+    issues: memo.issues.map((_issue, position) => ({
+      for: kept(memo.arguments.for, position),
+      against: dedupe(
+        [
+          ...kept(memo.arguments.against, position),
+          ...kept(risks, position),
+        ],
+        byText,
+      ),
+    })),
+    for: kept(memo.arguments.for, null),
+    risks: dedupe(
+      [...kept(risks, null), ...kept(memo.arguments.against, null)],
+      byText,
+    ),
+  };
 }
 
 /**
@@ -962,22 +1230,21 @@ export function presentSections(
   memo: ResearchMemo,
   question: string,
 ): Array<(typeof MEMO_SECTIONS)[number]> {
-  const client = clientSection(memo, question);
+  const toComplete = toCompleteSection(memo, question);
   const has: Record<(typeof MEMO_SECTIONS)[number], boolean> = {
     essentials: true,
-    client:
-      client.questions.length > 0 ||
-      client.assumptions.length > 0 ||
-      Boolean(client.factsSummary),
+    analysis: memo.issues.length > 0 || memo.arguments.for.length > 0,
     amounts:
       Boolean(memo.amounts.summary) ||
       memo.amounts.calculation !== null ||
       memo.amounts.items.length > 0 ||
       bodyComparables(memo).rows.length > 0,
-    analysis: memo.issues.length > 0 || memo.arguments.for.length > 0,
-    risks: risksSection(memo).length > 0,
-    procedure: memo.procedure.length > 0,
-    evidence: evidenceSection(memo).length > 0,
+    risks: issueArguments(memo).risks.length > 0,
+    procedure: hasProcedureSection(memo),
+    toComplete:
+      toComplete.entries.length > 0 ||
+      toComplete.assumptions.length > 0 ||
+      Boolean(toComplete.factsSummary),
     limits: limitsSection(memo).length > 0,
     conclusions: conclusionsSection(memo) !== null,
   };
@@ -1597,6 +1864,9 @@ export function joinSentences(items: string[]): string {
     : items.map((item) => item.replace(/[;.]\s*$/, "")).join("; ");
 }
 
+/** One paragraph of a copied section; a falsy one is left out. */
+type Part = string | number | false | null | undefined;
+
 function bullets(items: string[]): string {
   return items.map((item) => `- ${item.replace(/\n/g, "\n  ")}`).join("\n");
 }
@@ -1651,169 +1921,160 @@ export function memoToText(
     ]
       .filter(Boolean)
       .join(" ");
-  const todo = todoRows(memo);
+  const todo = essentialTodo(memo);
+  const sections = presentSections(memo, question);
+  const procedureLink = (template: string) =>
+    sections.includes("procedure")
+      ? fill(template, { section: labels.sections.procedure })
+      : "";
+  // `deadline_short` first; `deadline` in full after it.
+  const deadlineText = (step: Pick<TodoRow, "deadline" | "deadline_short">) =>
+    [step.deadline_short, step.deadline]
+      .filter((text, position, all) => text && all.indexOf(text) === position)
+      .map(md)
+      .join(" — ");
+  // Page 1: the action, its short deadline, whether missing it forfeits a
+  // right; « Procédure et délais » has the rest.
+  const essentialLine = (row: TodoRow) =>
+    [
+      withRefs(row.action, row.citations),
+      shortDeadline(row)
+        ? `${labels.columnDeadline}${c}${md(shortDeadline(row))}${
+            row.forfeiture ? ` (${labels.forfeiture})` : ""
+          }`
+        : row.forfeiture && labels.forfeiture,
+    ]
+      .filter(Boolean)
+      .join(" — ");
+  const todoLine = (row: TodoRow) =>
+    [
+      withRefs(row.action, row.citations),
+      row.deadline || row.deadline_short
+        ? `${labels.columnDeadline}${c}${deadlineText(row)}${
+            row.forfeiture ? ` (${labels.forfeiture})` : ""
+          }`
+        : row.forfeiture && labels.forfeiture,
+      row.trigger && `${labels.columnTrigger}${c}${md(row.trigger)}`,
+      row.authority && `${labels.columnAuthority}${c}${md(row.authority)}`,
+    ]
+      .filter(Boolean)
+      .join(" — ");
   const check = verificationLine(memo);
-  add(
-    labels.sections.essentials,
-    [
-      memo.short_answer && `${labels.answer}\n${md(memo.short_answer)}`,
-      assessment?.scenarios.length &&
-        `${labels.scenarios}\n${bullets(
-          assessment.scenarios.map((s: AssessmentScenario) =>
-            [
-              md(s.condition),
-              `→ ${withRefs(s.outcome, s.citations)}`,
-              s.amount_range && `(${md(s.amount_range)})`,
-            ]
-              .filter(Boolean)
-              .join(" "),
-          ),
-        )}`,
-      calc &&
-        `${labels.amount}${c}${
-          calc.determined
-            ? [calculationRange(calc, labels), md(calc.text)]
-                .filter(Boolean)
-                .join(" — ")
-            : [labels.amountUndetermined, md(undeterminedReason(calc))]
-                .filter(Boolean)
-                .join(labels.colon)
-        }${calc.interest ? `\n${labels.interest}${c}${md(calc.interest)}` : ""}`,
-      amount?.kind === "items" &&
-        `${labels.amount}\n${bullets(amount.items.map(itemLine))}`,
-      todo.length &&
-        `${labels.todo}\n${bullets(
-          todo.map((row) =>
-            [
-              withRefs(row.action, row.citations),
-              row.deadline
-                ? `${labels.columnDeadline}${c}${md(row.deadline)}${
-                    row.forfeiture ? ` (${labels.forfeiture})` : ""
-                  }`
-                : row.forfeiture && labels.forfeiture,
-              row.trigger && `${labels.columnTrigger}${c}${md(row.trigger)}`,
-              row.authority &&
-                `${labels.columnAuthority}${c}${md(row.authority)}`,
-            ]
-              .filter(Boolean)
-              .join(" — "),
-          ),
-        )}`,
-      memo.risks[0] && `${labels.mainRisk}${c}${md(memo.risks[0])}`,
-      assessment?.chances &&
-        `${labels.chances}${c}${labels.chancesRatings[assessment.chances.rating]} — ${md(
-          assessment.chances.reason,
-        )} (${labels.chancesNote})`,
-      assessment?.confidence &&
-        `${labels.reliability}${c}${
-          labels.reliabilityLevels[
-            assessment.confidence.level as IssueConfidence
-          ]
-        } — ${md(assessment.confidence.reason)}`,
-      check.parts.join(" · "),
-    ]
-      .filter(Boolean)
-      .join("\n\n"),
-  );
-
-  // Body.
-  const client = clientSection(memo, question);
-  add(
-    labels.sections.client,
-    [
-      bullets(client.questions.map(md)),
-      client.assumptions.length &&
-        `${labels.assumptions}${c}${joinSentences(client.assumptions.map(md))}`,
-      client.factsSummary &&
-        `${labels.factsSummary}${c}${md(client.factsSummary)}`,
-    ]
-      .filter(Boolean)
-      .join("\n\n"),
-  );
-
-  const comparables = bodyComparables(memo);
-  add(
-    labels.sections.amounts,
-    [
-      md(memo.amounts.summary),
-      bullets(
-        quantumRows(memo, labels).map((row) =>
+  const essentials = [
+    memo.short_answer && `${labels.answer}\n${md(memo.short_answer)}`,
+    assessment?.scenarios.length &&
+      `${labels.scenarios}\n${bullets(
+        assessment.scenarios.map((s: AssessmentScenario) =>
           [
-            `${md(row.label)}${c}${md(row.calculation)}`,
-            row.days !== null && `(${row.days} ${labels.daysUnit})`,
-            (row.low !== null || row.high !== null) &&
-              `= ${formatRange(row.low, row.high, row.currency, labels)}`,
-            row.basis && `— ${md(row.basis)}`,
-            refs(row.citations),
+            md(s.condition),
+            `→ ${withRefs(s.outcome, s.citations)}`,
+            s.amount_range && `(${md(s.amount_range)})`,
           ]
             .filter(Boolean)
             .join(" "),
         ),
+      )}`,
+    calc &&
+      `${labels.amount}${c}${
+        calc.determined
+          ? [calculationRange(calc, labels), md(calc.text)]
+              .filter(Boolean)
+              .join(" — ")
+          : [labels.amountUndetermined, md(undeterminedReason(calc))]
+              .filter(Boolean)
+              .join(labels.colon)
+      }${calc.interest ? `\n${labels.interest}${c}${md(calc.interest)}` : ""}`,
+    amount?.kind === "items" &&
+      `${labels.amount}\n${bullets(amount.items.map(itemLine))}`,
+    todo.rows.length &&
+      lines(
+        `${labels.todo}\n${bullets(todo.rows.map(essentialLine))}`,
+        procedureLink(labels.allDeadlinesIn),
       ),
-      comparables.rows.length &&
-        `${labels.comparables}\n${bullets(
-          comparables.rows.map((row) =>
-            [
-              index.get(row.source_id)?.label ?? row.court,
-              row.year,
-              formatAmount(row, labels),
-              row.days !== null && `${row.days} ${labels.daysUnit}`,
-              row.basis,
-            ]
-              .filter((part) => part !== null && part !== false && part !== "")
-              .join(", "),
-          ),
-        )}`,
-      comparables.more > 0 &&
-        plural(labels.moreAmountsInAnnex, comparables.more, labels),
-      comparables.unclassified > 0 &&
-        plural(labels.comparablesInAnnex, comparables.unclassified, labels),
-    ]
-      .filter(Boolean)
-      .join("\n\n"),
-  );
+    memo.risks[0] && `${labels.mainRisk}${c}${md(memo.risks[0])}`,
+    assessment?.chances &&
+      `${labels.chances}${c}${labels.chancesRatings[assessment.chances.rating]} — ${md(
+        assessment.chances.reason,
+      )} (${labels.chancesNote})`,
+    assessment?.confidence &&
+      `${labels.reliability}${c}${
+        labels.reliabilityLevels[assessment.confidence.level as IssueConfidence]
+      } — ${md(assessment.confidence.reason)}`,
+    check.parts.join(" · "),
+  ];
 
-  const statutes = issueStatutes(memo);
-  add(
-    labels.sections.analysis,
-    [
-      ...memo.issues.map((issue, position) =>
+  // Body.
+  const comparables = bodyComparables(memo);
+  const amounts = [
+    md(memo.amounts.summary),
+    bullets(
+      quantumRows(memo, labels).map((row) =>
         [
-          `${position + 1}. ${md(stripNumbering(issue.question))}`,
-          md(issue.analysis),
-          ...(statutes.get(issue) ?? []).map(
-            (basis) =>
-              `${statuteLabel(basis)}${c}« ${shorten(statuteExcerpt(basis).cited)} »`,
-          ),
-          issue.conclusion && `${labels.conclusion}${c}${md(issue.conclusion)}`,
-          `${labels.confidence}${c}${labels.confidenceLevels[issue.confidence]}`,
+          `${md(row.label)}${c}${md(row.calculation)}`,
+          row.days !== null && `(${row.days} ${labels.daysUnit})`,
+          (row.low !== null || row.high !== null) &&
+            `= ${formatRange(row.low, row.high, row.currency, labels)}`,
+          row.basis && `— ${md(row.basis)}`,
+          refs(row.citations),
         ]
           .filter(Boolean)
-          .join("\n\n"),
+          .join(" "),
       ),
-      memo.arguments.for.length &&
-        `${labels.argumentsFor}\n${bullets(
-          memo.arguments.for.map((arg) => withRefs(arg.text, arg.citations)),
-        )}`,
-    ]
-      .filter(Boolean)
-      .join("\n\n"),
-  );
-
-  add(
-    labels.sections.risks,
-    bullets(
-      risksSection(memo).map((risk) => withRefs(risk.text, risk.citations)),
     ),
-  );
+    comparables.rows.length &&
+      `${labels.comparables}\n${bullets(
+        comparables.rows.map((row) =>
+          [
+            index.get(row.source_id)?.label ?? row.court,
+            row.year,
+            formatAmount(row, labels),
+            row.days !== null && `${row.days} ${labels.daysUnit}`,
+            row.basis,
+          ]
+            .filter((part) => part !== null && part !== false && part !== "")
+            .join(", "),
+        ),
+      )}`,
+    comparables.more > 0 &&
+      plural(labels.moreAmountsInAnnex, comparables.more, labels),
+    comparables.unclassified > 0 &&
+      plural(labels.comparablesInAnnex, comparables.unclassified, labels),
+  ];
 
-  add(
-    labels.sections.procedure,
+  const args = issueArguments(memo);
+  const argumentList = (label: string, items: MemoArgument[]) =>
+    items.length > 0 &&
+    `${label}\n${bullets(items.map((arg) => withRefs(arg.text, arg.citations)))}`;
+  const analysis = [
+    ...memo.issues.map((issue, position) => {
+      const provisions = issueProvisions(memo, issue);
+      const cited =
+        provisions.length > 0 &&
+        `${labels.citedProvisions}${c}${provisions.map(statuteLabel).join(" · ")}`;
+      const conclusion =
+        issue.conclusion && `${labels.conclusion}${c}${md(issue.conclusion)}`;
+      return [
+        `${position + 1}. ${md(stripNumbering(issue.question))}`,
+        md(issue.analysis),
+        cited,
+        conclusion,
+        `${labels.confidence}${c}${labels.confidenceLevels[issue.confidence]}`,
+        argumentList(labels.issueFor, args.issues[position].for),
+        argumentList(labels.issueAgainst, args.issues[position].against),
+      ]
+        .filter(Boolean)
+        .join("\n\n");
+    }),
+    argumentList(labels.argumentsFor, args.for),
+  ];
+
+  const procedure = [
     memo.procedure
       .map((step, position) =>
         lines(
           `${position + 1}. ${withRefs(stripNumbering(step.step), step.citations)}`,
-          step.deadline && `${labels.columnDeadline}${c}${md(step.deadline)}`,
+          (step.deadline || step.deadline_short) &&
+            `${labels.columnDeadline}${c}${deadlineText(step)}`,
           step.trigger && `${labels.columnTrigger}${c}${md(step.trigger)}`,
           step.authority &&
             `${labels.columnAuthority}${c}${md(step.authority)}`,
@@ -1821,30 +2082,67 @@ export function memoToText(
         ),
       )
       .join("\n\n"),
-  );
+    todo.otherActions.length &&
+      `${labels.otherActions}\n${bullets(todo.otherActions.map(todoLine))}`,
+  ];
 
-  add(labels.sections.evidence, bullets(evidenceSection(memo).map(md)));
-  add(labels.sections.limits, bullets(limitsSection(memo).map(md)));
-
-  const conclusions = conclusionsSection(memo);
-  if (conclusions) {
-    const numbered = (items: string[]) =>
-      items.map((item, i) => `${i + 1}. ${md(stripNumbering(item))}`);
-    add(
-      conclusionsTitle(memo, labels),
+  const toComplete = toCompleteSection(memo, question);
+  const toCompleteParts = [
+    ...toComplete.entries.map((entry) =>
       [
-        conclusions.kind === "conclusions"
-          ? lines(
-              conclusions.pleading.length > 0 && labels.sections.conclusions,
-              ...numbered(conclusions.items),
-            )
-          : conclusions.draft &&
-            lines(conclusions.draft.title, ...numbered(conclusions.draft.outline)),
-        conclusions.pleading.length &&
-          `${labels.pleadingOutline}\n${bullets(conclusions.pleading.map(md))}`,
+        lines(
+          entry.theme
+            ? md(entry.theme)
+            : entry.questions.length > 0 && labels.questionsLabel,
+          bullets(entry.questions.map(md)),
+        ),
+        entry.documents.length &&
+          `${labels.documentsLabel}\n${bullets(entry.documents.map(md))}`,
       ]
         .filter(Boolean)
         .join("\n\n"),
+    ),
+    toComplete.assumptions.length &&
+      `${labels.assumptions}${c}${joinSentences(toComplete.assumptions.map(md))}`,
+    toComplete.factsSummary &&
+      `${labels.factsSummary}${c}${md(toComplete.factsSummary)}`,
+  ];
+
+  const conclusions = conclusionsSection(memo);
+  const numbered = (items: string[]) =>
+    items.map((item, i) => `${i + 1}. ${md(stripNumbering(item))}`);
+  const draft = conclusions && [
+    conclusions.kind === "conclusions"
+      ? lines(
+          conclusions.pleading.length > 0 && labels.sections.conclusions,
+          ...numbered(conclusions.items),
+        )
+      : conclusions.draft &&
+        lines(conclusions.draft.title, ...numbered(conclusions.draft.outline)),
+    conclusions.pleading.length &&
+      `${labels.pleadingOutline}\n${bullets(conclusions.pleading.map(md))}`,
+  ];
+
+  const body: Record<(typeof MEMO_SECTIONS)[number], Part[] | null> = {
+    essentials,
+    analysis,
+    amounts,
+    risks: [
+      bullets(args.risks.map((risk) => withRefs(risk.text, risk.citations))),
+    ],
+    procedure,
+    toComplete: toCompleteParts,
+    limits: [bullets(limitsSection(memo).map(md))],
+    conclusions: draft,
+  };
+  for (const key of MEMO_SECTIONS) {
+    const parts = body[key];
+    if (!parts) continue;
+    add(
+      key === "conclusions"
+        ? conclusionsTitle(memo, labels)
+        : labels.sections[key],
+      parts.filter(Boolean).join("\n\n"),
     );
   }
 

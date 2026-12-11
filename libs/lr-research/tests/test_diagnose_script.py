@@ -275,3 +275,37 @@ def test_a_decision_before_a_regime_change_is_flagged(
     plan.regime_changes = [RegimeChange("CPP", "2011-01-01")]
     assert script.former_law(plan, documents)
     assert not script.former_law(plan, [])
+
+
+def test_the_django_prober_takes_one_port_from_the_replay_factory(
+    script: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The replay's django_ports gives a factory (one port per plan): the
+    # prober refused it as no Elasticsearch adapter (candidate F).
+    class Adapter:
+        pass
+
+    port = Adapter()
+    monkeypatch.setattr(
+        script.replay_retrieval,
+        "django_ports",
+        lambda rerank, dense=None: (lambda: port, None),
+    )
+    fakes = {
+        "literev.libs.research.case_law": {
+            "ElasticsearchCaseLawSearch": Adapter
+        },
+        "literev.libs.research.es_client": {
+            "elasticsearch_client": lambda: "es"
+        },
+        "literev.libs.research.gold_probe": {
+            "GoldProbe": lambda client, adapter: (client, adapter)
+        },
+    }
+    for name in ("literev", "literev.libs", "literev.libs.research", *fakes):
+        module = ModuleType(name)
+        for attribute, value in fakes.get(name, {}).items():
+            setattr(module, attribute, value)
+        monkeypatch.setitem(sys.modules, name, module)
+
+    assert script.django_prober(None) == (port, ("es", port))

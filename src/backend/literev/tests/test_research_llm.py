@@ -22,6 +22,7 @@ import requests
 from django.test import override_settings
 
 from literev.libs.research import llm
+from lr_contracts.research import ReplyTruncated
 
 _REQUEST = httpx.Request("POST", "https://api.openai.com/v1/chat/completions")
 
@@ -91,6 +92,14 @@ class TestParseJsonObject:
     def test_truncation_is_explained(self) -> None:
         with pytest.raises(ValueError, match="token limit"):
             llm.parse_json_object('{"a": "b', truncated=True)
+
+    def test_truncation_is_its_own_error(self) -> None:
+        # 4-W4: the engine records a reply cut off at the output limit.
+        with pytest.raises(ReplyTruncated):
+            llm.parse_json_object('{"a": "b', truncated=True)
+        with pytest.raises(ValueError) as caught:
+            llm.parse_json_object('{"a": "b')
+        assert not isinstance(caught.value, ReplyTruncated)
 
 
 class TestRetryHelpers:

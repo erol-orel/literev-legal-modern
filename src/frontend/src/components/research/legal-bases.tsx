@@ -19,7 +19,6 @@ import { useCitationTarget } from "@/hooks/use-memo-citations";
 import { ApiError } from "@/lib/api-client";
 import { fill, type MemoLabels } from "@/lib/research-labels";
 import {
-  shorten,
   statuteExcerpt,
   statuteLabel,
   statutesAnnex,
@@ -126,43 +125,6 @@ function ExcerptQuote({ text }: { text: string }) {
     <blockquote className="whitespace-pre-line rounded-md border-l-2 border-primary/40 bg-muted/30 p-3 font-serif text-sm leading-relaxed text-foreground/90">
       {text}
     </blockquote>
-  );
-}
-
-/**
- * The statute paragraph an issue relies on, quoted under it — collapsed to
- * one line on screen, in full on paper.
- */
-export function InlineStatute({
-  basis,
-  labels,
-}: {
-  basis: MemoLegalBasis;
-  labels: MemoLabels;
-}) {
-  const { cited } = statuteExcerpt(basis);
-  if (!cited) return null;
-  return (
-    <Disclosure
-      label={
-        <span>
-          <span className="sr-only">
-            {labels.statuteText}
-            {labels.colon}
-          </span>
-          <span className="font-semibold">{statuteLabel(basis)}</span>
-          <span className="font-normal text-muted-foreground">
-            {" "}
-            — {shorten(cited, 90)}
-          </span>
-        </span>
-      }
-      buttonClassName="max-w-full"
-    >
-      <div className="mt-2">
-        <ExcerptQuote text={cited} />
-      </div>
-    </Disclosure>
   );
 }
 

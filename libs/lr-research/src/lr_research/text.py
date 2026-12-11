@@ -400,17 +400,46 @@ def pinpoint_numbers(pinpoint: str) -> list[str]:
     return _PINPOINT_NUMBER_RE.findall(pinpoint or "")
 
 
+def _rstrip_blanks(text: str) -> str:
+    """``text`` without the blanks that end it: spaces, tabs and the
+    no-break spaces some courts indent their headings with (Ticino), never
+    a line break."""
+    end = len(text)
+    while end and text[end - 1] != "\n" and text[end - 1].isspace():
+        end -= 1
+    return text[:end]
+
+
+_LEADING_NUMBER_RE = re.compile(r"\d+(?:\.\d+)*")
+
+
 def _heads_here(text: str, start: int) -> bool:
-    """Whether a number at ``start`` of ``text`` opens a line or sentence."""
-    stripped = text[:start].rstrip(" \t")
+    """Whether a number at ``start`` of ``text`` opens a line or sentence.
+
+    Blanks include no-break spaces. A number right after its own parent
+    heading opens a line too: Geneva writes a considérant's first part on
+    the parent's line (« 3.   3.1. À teneur … », « 2. 2.1.1. »).
+    """
+    stripped = _rstrip_blanks(text[:start])
     if stripped.endswith("§"):
-        stripped = stripped[:-1].rstrip(" \t")
+        stripped = _rstrip_blanks(stripped[:-1])
     if not stripped or stripped.endswith("\n"):
         return True
     if stripped[-1] in ".:;!?»)]" and not _is_abbreviation(stripped[:-1]):
         previous = stripped[:-1].rsplit(None, 1)
         word = previous[-1] if previous else ""
-        return not re.fullmatch(r"[\dIVXLC]+", word)
+        if not re.fullmatch(r"[\dIVXLC]+", word):
+            return True
+        parent = len(stripped) - 1 - len(word)
+        number = _LEADING_NUMBER_RE.match(text, start)
+        return (
+            stripped[-1] == "."
+            and word.isdigit()
+            and text[parent : parent + len(word)] == word
+            and number is not None
+            and number.group(0).startswith(f"{word}.")
+            and _heads_here(text, parent)
+        )
     return False
 
 
@@ -449,7 +478,10 @@ _MONTH_AFTER_RE = re.compile(
 )
 # A line that goes on with a lower-case word (« la cifra\n3. del
 # contratto », « remplies :\nb) une atteinte grave »).
-_LOWER_WORD_RE = re.compile(r"[ \t]*[a-zà-ÿ]")
+_LOWER_WORD_RE = re.compile(r"[^\S\n]*[a-zà-ÿ]")
+# A sub-letter heading after a letter heading (« c) aa) Pour clarifier »,
+# ATF 121 III 156): no lower-case word.
+_SUB_LETTER_RE = re.compile(r"[^\S\n]*([a-z])\1\)(?=\s)")
 _DASH_RE = re.compile(r"[-\N{EN DASH}\N{EM DASH}]")
 
 
@@ -532,7 +564,7 @@ def heading_before(text: str, position: int, *, paragraphs: bool) -> str:
         if paragraphs:
             # "45. The Court" or "§ 45": a bare number opening a wrapped line
             # ("paragraphs 1, 2,\n3 or 4") is not a paragraph number.
-            before = text[: match.start()].rstrip(" \t")
+            before = _rstrip_blanks(text[: match.start()])
             if not closed and not before.endswith("§"):
                 continue
         else:
@@ -562,7 +594,7 @@ def _plausible_heading(
     number = match.group(1)
     if _MONTH_AFTER_RE.match(text, match.end()):
         return False
-    before = text[: match.start()].rstrip(" \t")
+    before = _rstrip_blanks(text[: match.start()])
     if before and not before.endswith("\n"):
         # After a sentence on the same line: only the expected next one.
         return not last or _expected(number, last)
@@ -593,19 +625,32 @@ def heading_found(number: str, text: str) -> bool:
     an abbreviation, so ``ATF 143 IV 339 consid. 3.1`` quoted inside another
     considérant does not count. ``§ 45`` and ``45.`` both head paragraph 45.
     The running number of a published decision (``28. Extrait de l'arrêt
-    … dans la cause …``) is not a considérant either.
+    … dans la cause …``) is not a considérant either. A considérant whose
+    own heading is not written but whose parts are (``4.6`` when the text
+    heads ``4.6.1`` and ``4.6.2``) is found too.
     """
     text = text or ""
     if any(True for _ in _heading_positions(number, text)):
         return True
+    if _CONSIDERANT_NUMBER_RE.fullmatch(number) and any(
+        True for _ in _heading_positions(number, text, parts=True)
+    ):
+        return True
     return _letter_heading_found(number, text)
 
 
-def _heading_positions(number: str, text: str) -> Iterator[int]:
+_CONSIDERANT_NUMBER_RE = re.compile(r"\d{1,3}(?:\.\d{1,2})*")
+
+
+def _heading_positions(
+    number: str, text: str, *, parts: bool = False
+) -> Iterator[int]:
     """Where ``number`` heads a considérant of ``text``: ``3.1``, ``3.1.``,
-    ``3)`` or, in older decisions, ``2.-``."""
+    ``3)`` or, in older decisions, ``2.-``; with ``parts``, where one of its
+    parts does (``3.1.2`` for ``3.1``)."""
+    part = r"(?:\.\d{1,2})+" if parts else ""
     pattern = re.compile(
-        rf"(?<![\w.]){re.escape(number)}"
+        rf"(?<![\w.]){re.escape(number)}{part}"
         r"(?:\.\s?[-\N{EN DASH}\N{EM DASH}]{1,2}|\.|\))?(?=\s|$)",
         re.IGNORECASE,
     )
@@ -655,15 +700,16 @@ def _letter_heading_found(number: str, text: str) -> bool:
             before = text[start : found.start()].rstrip()
             if opening.fullmatch(before):
                 return True
-            line_start = text[: found.start()].rstrip(" \t")
+            line_start = _rstrip_blanks(text[: found.start()])
             if line_start and not line_start.endswith("\n"):
                 continue
             # A list under a line ending « : » or « ; » (« les conditions
             # suivantes :\na) une détention »), or going on in lower case,
-            # is no sub-heading.
-            if _line_before(text, found.start()).endswith(
-                (":", ";", ",")
-            ) or _LOWER_WORD_RE.match(text, found.end()):
+            # is no sub-heading; a sub-letter (« c) aa) ») is no word.
+            if _line_before(text, found.start()).endswith((":", ";", ",")) or (
+                _LOWER_WORD_RE.match(text, found.end())
+                and not _SUB_LETTER_RE.match(text, found.end())
+            ):
                 continue
             return True
     return False
@@ -1118,9 +1164,11 @@ def money_values(text: str) -> set[float]:
     return values
 
 
+# An apostrophe before the number groups thousands (« 1'000 »), unless a
+# letter precedes it: Italian elides (« all'80% », « dell'80 % »).
 _PERCENT_RE = re.compile(
-    rf"(?<![\d.,'])(?P<n>{NUMBER_PATTERN})\s*(?:%|pour\s*cent|pourcent|"
-    r"prozent|per\s*cento|percent)",
+    rf"(?:(?<![\d.,'])|(?<=[^\W\d_]'))(?P<n>{NUMBER_PATTERN})\s*"
+    r"(?:%|pour\s*cent|pourcent|prozent|per\s*cento|percent)",
     re.IGNORECASE,
 )
 _FRACTIONS = {
@@ -1226,8 +1274,10 @@ def spelled_money_values(text: str) -> set[float]:
 _DAY_UNIT = r"(?:jours?|(?:arbeits|werk)?tag(?:en?)?|giorni|giorno|days?)\b"
 # « deux ou trois jours », « zwei oder drei Tage »: a span of days too.
 _DAY_RANGE_WORDS = rf"(?:{_RANGE_WORDS}|\bou\b|\boder\b|\bo\b|\bor\b)"
+# One day too: « CHF 200 pour un jour » (ATF 143 IV 339), « d'un jour »,
+# « einen Tag », « un giorno »; not « eines Tages » (some day).
 _DAYS_RE = re.compile(
-    rf"(?<![\d.,'])(?P<lo>{_FOLDED_NUMBER})\s*"
+    rf"(?P<lo>(?<![\d.,']){_FOLDED_NUMBER}|\b(?:une?|einen|ein|uno)\b)\s*"
     rf"(?:{_DAY_RANGE_WORDS}\s*(?P<hi>{_FOLDED_NUMBER})\s*)?{_DAY_UNIT}"
 )
 # « deux à trois mois de salaire », « zwei bis drei Monatslöhne »: both
@@ -1263,12 +1313,26 @@ _HALF_ALONE = (
 )
 # A number word may run into « einhalb » (« viereinhalb »).
 _WORD_THEN_HALF = r"(?:\b|(?=einhalb\b))"
+# German number words declined: « während dreier Monate » (art. 209 al. 3
+# CPC), « zweier Jahre », « innert einer Woche ».
+_DECLINED_WORDS: dict[str, float] = {
+    "einer": 1,
+    "zweier": 2,
+    "dreier": 3,
+    "zweien": 2,
+    "dreien": 3,
+}
+_ONES = frozenset(_ONE_WORDS) | {
+    word for word, value in _DECLINED_WORDS.items() if value == 1
+}
+_DECLINED = "|".join(_DECLINED_WORDS)
 _DURATION_NUMBER = (
-    rf"(?:{NUMBER_PATTERN}|\b(?:{_word_alternation()}|{'|'.join(_ONE_WORDS)})"
-    rf"{_WORD_THEN_HALF}|{_HALF_ALONE})"
+    rf"(?:{NUMBER_PATTERN}|\b(?:{_word_alternation()}|{_DECLINED}"
+    rf"|{'|'.join(_ONE_WORDS)}){_WORD_THEN_HALF}|{_HALF_ALONE})"
 )
 _DURATION_HIGH = (
-    rf"(?:{NUMBER_PATTERN}|\b(?:{_word_alternation()}){_WORD_THEN_HALF})"
+    rf"(?:{NUMBER_PATTERN}|\b(?:{_word_alternation()}|{_DECLINED})"
+    rf"{_WORD_THEN_HALF})"
 )
 _DURATION_RE = re.compile(
     rf"(?<![\d.,/])(?<!\d['\N{{RIGHT SINGLE QUOTATION MARK}}])"
@@ -1284,6 +1348,13 @@ _DURATION_RE = re.compile(
     rf"(?P<unit_half>{_HALF_AFTER_UNIT})?"
 )
 _HALF_ALONE_RE = re.compile(_HALF_ALONE)
+# A time limit named by its length in one word: « binnen Monatsfrist »,
+# « innert Jahresfrist », « die Dreimonatsfrist », « die 3-Monatsfrist ».
+_FRIST_RE = re.compile(
+    r"(?:(?<![\d.,])(?P<digits>\d{1,3})\s?-\s?)?"
+    r"\b(?P<word>ein|zwei|drei|vier|funf|sechs|sieben|acht|neun|zehn|elf"
+    r"|zwolf|zwanzig|dreissig)?(?P<unit>wochen|monats|jahres)frist(?:en)?\b"
+)
 # A sum of money before a number is no duration: « CHF 5'600 Monatslohn ».
 _CURRENCY_END_RE = re.compile(
     r"(?:\bchf|\bsfr\.?|\bfrs?\.|\bfrancs?|\bfranken|\bfranchi|\beur"
@@ -1322,6 +1393,8 @@ def _unit_family(unit: str) -> str:
 def _folded_values(token: str) -> frozenset[float]:
     if token in _NUMBER_WORDS:
         return frozenset({float(_NUMBER_WORDS[token])})
+    if token in _DECLINED_WORDS:
+        return frozenset({float(_DECLINED_WORDS[token])})
     if token in _ONE_WORDS:
         return frozenset({1.0})
     return frozenset(number_values(token))
@@ -1401,6 +1474,10 @@ def find_durations(text: str) -> list[Duration]:
     Monatslöhne »), nor a monthly wage followed by its sum (« einen
     Monatslohn von CHF 5'600 »), nor the end of a month (« auf das Ende
     eines Monats », « pour la fin d'un mois »).
+
+    German declines its number words (« während dreier Monate », « innert
+    einer Woche ») and names a time limit by its length (« binnen
+    Monatsfrist »: one month, « Jahresfrist », « Dreimonatsfrist »).
     """
     folded = fold(text or "")
     found: list[Duration] = []
@@ -1408,7 +1485,7 @@ def find_durations(text: str) -> list[Duration]:
         family = _unit_family(match.group("unit"))
         if _CURRENCY_END_RE.search(folded, 0, match.start()):
             continue
-        if match.group("n") in _ONE_WORDS and _POINT_IN_TIME_RE.search(
+        if match.group("n") in _ONES and _POINT_IN_TIME_RE.search(
             folded, 0, match.start()
         ):
             continue
@@ -1429,7 +1506,19 @@ def find_durations(text: str) -> list[Duration]:
                 high, bool(match.group("hi_half")) or after_unit
             )
         found.append(Duration(family, values, match.start(), match.end()))
-    return found
+    for match in _FRIST_RE.finditer(folded):
+        if any(d.start < match.end() and match.start() < d.end for d in found):
+            continue
+        count = match.group("digits") or match.group("word")
+        found.append(
+            Duration(
+                _unit_family(match.group("unit")),
+                _folded_values(count) if count else frozenset({1.0}),
+                match.start(),
+                match.end(),
+            )
+        )
+    return sorted(found, key=lambda duration: duration.start)
 
 
 def durations_by_unit(text: str) -> dict[str, set[float]]:

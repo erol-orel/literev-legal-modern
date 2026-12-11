@@ -454,8 +454,9 @@ def run_engine(research: LegalResearch, recorder: ProgressRecorder) -> Any:
 
     ``recorder`` receives the progress reports and the partial results.
     Returns the memo with the case-law search's warnings (partial search
-    failures) added to its verification. The similar-decision port (the
-    dense leg) is passed only when ``RESEARCH_DENSE_ENABLED`` is on.
+    failures), in the memo's language, added to its verification. The
+    similar-decision port (the dense leg) is passed only when
+    ``RESEARCH_DENSE_ENABLED`` is on.
     """
     from lr_research import ResearchOptions, ResearchPorts, run_research
 
@@ -475,7 +476,9 @@ def run_engine(research: LegalResearch, recorder: ProgressRecorder) -> Any:
         on_progress=recorder,
         on_snapshot=recorder.snapshot,
     )
-    return add_search_warnings(memo, case_law.warnings)
+    # In the memo's language: a French memo gets French warnings.
+    language = memo.get("language") if isinstance(memo, dict) else None
+    return add_search_warnings(memo, case_law.warnings_in(str(language)))
 
 
 def _exception_chain(exc: BaseException) -> Iterator[BaseException]:

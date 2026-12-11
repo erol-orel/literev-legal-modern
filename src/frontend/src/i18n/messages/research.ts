@@ -526,7 +526,31 @@ export const researchMessages = defineMessages({
     it: "Memo copiato come testo",
     en: "Memo copied as text",
   },
-  word: { fr: "Word", de: "Word", it: "Word", en: "Word" },
+  exportMemo: { fr: "Exporter", de: "Exportieren", it: "Esporta", en: "Export" },
+  exportNoteWord: {
+    fr: "Note (Word)",
+    de: "Notiz (Word)",
+    it: "Nota (Word)",
+    en: "Note (Word)",
+  },
+  exportNotePdf: {
+    fr: "Note (PDF)",
+    de: "Notiz (PDF)",
+    it: "Nota (PDF)",
+    en: "Note (PDF)",
+  },
+  exportFullWord: {
+    fr: "Dossier complet (Word)",
+    de: "Vollständiges Dossier (Word)",
+    it: "Dossier completo (Word)",
+    en: "Full dossier (Word)",
+  },
+  exportFullPdf: {
+    fr: "Dossier complet (PDF)",
+    de: "Vollständiges Dossier (PDF)",
+    it: "Dossier completo (PDF)",
+    en: "Full dossier (PDF)",
+  },
   print: { fr: "Imprimer", de: "Drucken", it: "Stampa", en: "Print" },
   openAsProject: {
     fr: "Ouvrir comme projet",

@@ -79,19 +79,28 @@ own verification.
   immigration, family, data protection, civil liability) in French, German and
   Italian. Each case lists `must_cite_statutes`, `must_cite_decisions` (with
   their considérants), `key_points` a specialist would make, and the
-  `verified_sources` the labels were checked against.
+  `verified_sources` the labels were checked against. G1 also lists
+  `must_cite_awards`: five Geneva awards of detention compensation (ACPR/532/2018,
+  ACPR/604/2022, ACPR/434/2014, AARP/328/2015, AARP/605/2013, each read in the
+  saved runs or the engine's fixtures), so that cantonal retrieval shows. A key
+  point is a string, or `{"text": …, "range": {"low": …, "tolerance": …}}` for a
+  figure that must be computed as a range (G1#3: 13'700 to 27'400 fr.).
 - **Scorer** — `scripts/eval_research.py`, standalone (no Django; it imports the
   framework-free `lr_research` parsers, from the checkout when the library is
-  not installed).
+  not installed). Scorer v2 is the default; `--legacy` prints scorer v1's table,
+  so earlier runs stay comparable, and the JSON output holds both (`cases` and
+  `summary` are v2's, `legacy` v1's, `scorer` and `rules` the versions).
 
-| Metric               | Question it answers                                                                                                                                                                                              |
-| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Statutes recall**  | Of the gold provisions (one per paragraph or letter), how many are in the memo's `legal_bases`? A whole paragraph covers its letters; the wrong paragraph does not count.                                        |
-| **Decisions recall** | Of the gold decisions, how many did the memo retrieve and analyse (`case_law`), matched by citation? `mentioned` also counts those only named, e.g. « cité in [S1] ».                                            |
-| **Pinpoints**        | Of the gold decisions retrieved, how many carry the gold considérant (record pinpoint or a rule of practice)?                                                                                                    |
-| **Key points**       | Of the gold points, how many does the memo cover? Matched by language-neutral keywords — the decisions, articles and figures a point names — at least half of them; points without such keywords are not scored. |
-| **Verification**     | The memo's own ratios: citations and quotes verified, number of warnings and of unsupported statements, and what the checks removed or left unverified (`verification.removed`, `unverified`).                   |
-| **Practice**         | Would a lawyer use it? Page 1 (short answer, chances, confidence and next steps) within 350 words with a determined figure; deadlines with their trigger; at most four issues of at most 250 words; at most three scenarios; gaps without source keys or issue ids; no inline « (montant non vérifié) » labels; arguments on both sides. Each rule is reported as the share of memos that pass it. |
+| Metric           | Question it answers (scorer v2)                                                                                                                                                                                                                                          |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Statutes**     | Of the gold provisions (one per paragraph or letter), how many are in the memo's `legal_bases`? A whole article or paragraph covers its subdivisions; the wrong paragraph does not count.                                                                                |
+| Statutes, split  | `strict`: the basis names the gold paragraph and letter. `articles`: each gold article once, unweighted. `planner`: covered by a basis the planner chose; `engine`: only by a basis the engine added itself (its relevance is one of the engine's reasons, `lr_research.procedure`); `in prose`: missed by `legal_bases` but cited in the memo's own text. |
+| **Decisions**    | Of the gold decisions and awards, how many did the memo retrieve and analyse (`case_law`), matched by citation? `awards` counts the awards alone. `mentioned` also counts those only named, outside `search_trace` and `case_law[].cited`.                                |
+| **Pinpoints**    | Of the gold decisions retrieved that have a gold considérant, how many carry it (record pinpoint or a rule of practice)?                                                                                                                                                 |
+| **Key points**   | Of the gold points, how many does the memo cover? Matched by language-neutral keywords (the decisions, articles and figures above 31 a point names), at least half of them; a `range` point by the calculation (a range, low below high, whose low end is within the tolerance). |
+| **Verification** | `citations ok`; `reader ok`, the quotes, points and amounts the reading stage found in the decision's text against all it extracted (`verification.reader_verified` / `reader_total`); warnings; unsupported statements recounted with the frozen rules (below).        |
+| **Practice**     | Would a lawyer use it? Page 1 (short answer, chances, confidence and next steps) within 350 words with a determined figure; deadlines with their trigger; at most four issues of at most 250 words; at most three scenarios; gaps without source keys or issue ids; no inline « (montant non vérifié) » labels; arguments on both sides. Each rule is reported as the share of memos that pass it, beside what the checks removed or left unverified. |
+| **Note**         | With `--note`: the gold decisions, provisions and key points found in the text of the exported note, beside the JSON's.                                                                                                                                                 |
 
 Statutes and decisions recall are the research-quality signals (planning,
 search, citation chaining); key points move with the writing prompt; the
@@ -108,12 +117,73 @@ python scripts/eval_research.py --ports my_ports:build --memos memos/
 
 # One case only:
 python scripts/eval_research.py --memos memos/ --only G1-crim-detention-compensation
+
+# Scorer v1's table, to compare with runs scored before scorer v2:
+python scripts/eval_research.py --memos memos/ --legacy
+
+# The exported note as well: rendered from each memo (python-docx, no Django),
+# or read from a directory of <case id>.docx (the Word export) or .txt files:
+python scripts/eval_research.py --memos memos/ --note
+python scripts/eval_research.py --memos memos/ --note exported-notes/
 ```
 
-The table lists each case and the macro averages, then what each memo missed
-(provisions, decisions, key point numbers). Keyword coverage is a proxy: read
-the uncovered points before concluding that the memo is wrong. Add a case
-whenever a real memo misses something a specialist would have found.
+`--note` renders the note with `literev.libs.research.report
+.build_research_docx(memo, question=…, mode="note")`, the default Word export,
+which imports no Django. Where python-docx is missing, export the notes from the
+app instead (« Note (Word) » on the research page, that is
+`GET /api/project/research/<id>/report.docx/?mode=note`), save each as
+`<case id>.docx` in
+one directory and pass it to `--note`; a `<case id>.txt` with the note's text
+works too. A case without a note is marked `missing` in the note table.
+
+The table lists each case and the macro averages, then the statutes split, the
+practice table, the note table with `--note`, and what each memo missed
+(provisions, provisions named in prose but not in `legal_bases`, decisions, key
+point numbers). Keyword coverage is a proxy: read the uncovered points before
+concluding that the memo is wrong. Add a case whenever a real memo misses
+something a specialist would have found.
+
+#### Scorer v2
+
+Scorer v2 (December 2026) answers the peer audit of the scorer, which found
+metrics that moved with the engine's definitions rather than with the memos:
+
+- **Unsupported statements** were the engine's own list, and each version
+  redefines what it leaves out: the same saved memos counted 7.2, 5.5 and 4.3
+  per memo under three versions. Every memo is now recounted with one frozen
+  copy of the rules, `scripts/eval_research_unsupported.py` (`RULES_VERSION`),
+  copied from `lr_research.verifying` and extended: German and Italian advice in
+  the infinitive (« Originaldaten sichern. », « Die Belege sind zu sichern. »,
+  « Ricostruire subito le entrate. ») is advice, not a legal assertion; the
+  reasons of the chances and the confidence, the next action, the next steps,
+  the conclusions and the calculation's text are read too. The stored count is
+  kept in the JSON (`unsupported_stored`) and in `--legacy`. Do not change the
+  frozen rules to follow the engine; change them only with a new
+  `RULES_VERSION`, noted here.
+- **The range key point** (G1#3) was covered in 27 of 27 memos by its small
+  figures (5, 100, 137, 200) while 10 gave a range: it is now checked on
+  `amounts.calculation` (determined, `low` below `high`, `low` within 1'500 of
+  13'700). Figures up to 31 are no keywords of any point.
+- **`mentioned`** counted decisions found only in `search_trace` or in the
+  decisions a read decision cites (`case_law[].cited`): 14 % of its hits. Both
+  are left out.
+- **Statutes** are split as above, and an article is counted once in
+  `articles`, so a point with three letters no longer weighs three times.
+- **`quotes ok`** was 100 % by construction (the reader blanks the quotes it
+  cannot find); `reader ok` counts what the reading stage dropped. For memos
+  stored before `verification.reader_total`, the scorer counts the records'
+  quotes, points and amounts and the reading warnings of those dropped.
+- **Pinpoints** are scored over the gold decisions found that have a gold
+  considérant, not over all those found.
+- **Cantonal citations** without an engine key are keyed by the scorer: Ticino
+  « 38.2014.61 », Vaud « CACI 20 janvier 2015/35 » (as « CACI 2015/35 »),
+  Neuchâtel « CACIV.2016.26 » and Zurich « FV230138 ».
+- **The note**: the JSON holds more than the lawyer reads; `--note` scores the
+  exported note beside it.
+
+`verification.removed` counts every removal since the same change in the engine
+(it counted distinct warnings before), so compare it only between memos of the
+same engine version.
 
 ### Replaying the retrieval (`scripts/replay_retrieval.py`)
 
@@ -138,6 +208,16 @@ indexes. `scripts/diagnose_gold.py` takes the same plans and says why each gold
 decision is missed or ranked low (not indexed, dropped by the budget, matched
 too low, excluded by the language filter, lacking words of the query;
 [legal-research.md](legal-research.md), "Case-law searches").
+
+A plan whose searches did not all run whole is **invalid**: the port reported a
+partial or failed search (`warnings`: shards that failed, a court level that
+could not be searched) or the engine reported failed searches. The report marks
+it `INVALID` with the warnings, the JSON has `valid: false` and `warnings`, and
+the total leaves it out (and says how many plans it left out): a sweep that
+compares variants on partial searches compares the failures, not the variants.
+Each plan gets a port of its own, because the Django adapter reports each
+warning once for its lifetime. The replay scores `must_cite_decisions` only, as
+before; the G1 awards are scored by `eval_research.py`.
 
 ```bash
 # A hand-written plan (scripts/retrieval_plans/<case id>.json):

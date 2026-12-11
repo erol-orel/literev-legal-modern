@@ -26,9 +26,16 @@ export type PluralForms = { one: string; other: string };
 
 const LABELS: Record<MemoLanguage, MemoLabels> = table.labels;
 
-/** Body sections in reading order, page 1 first (shared with Word). */
+/**
+ * Body sections in the note's reading order, page 1 first (shared with the
+ * Word note; the full dossier keeps `fullSections`, with « À demander au
+ * client » and « Pièces à réunir » where the note has « À compléter »).
+ */
 export const MEMO_SECTIONS = table.sections as ReadonlyArray<
-  Exclude<keyof MemoLabels["sections"], "draft" | "annex" | "followUp">
+  Exclude<
+    keyof MemoLabels["sections"],
+    "draft" | "annex" | "followUp" | "client" | "evidence"
+  >
 >;
 
 /** Appendix sections in order (shared with Word). */

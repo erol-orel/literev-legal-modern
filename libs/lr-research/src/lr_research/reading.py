@@ -30,6 +30,7 @@ import unicodedata
 
 from collections.abc import Callable
 from concurrent.futures import Future, ThreadPoolExecutor, as_completed
+from datetime import date
 from typing import Any
 
 from lr_contracts.research import (
@@ -89,7 +90,14 @@ TAIL_CHARS = 1500
 # beginning and the lines where the query terms are densest.
 OPERATIVE_SHARE = 0.4
 FACTS_CHARS = 1500
-READ_MAX_TOKENS = 2500
+# The amounts kept from one reading, the court's awards first when the
+# reader gave more (:func:`validate_reading`): ACPR/604/2022 writes some 40
+# sums, and the first 12 in the reader's order (its claims, from the facts)
+# left out its award of CHF 5'600 for 24 days of detention in 2 of 14 runs.
+MAX_AMOUNTS = 24
+# Output of one reading: about 100 tokens an amount (with its context) for
+# MAX_AMOUNTS, beside the holding, the quote, the points and the facts.
+READ_MAX_TOKENS = 4000
 MAX_POINTS = 3
 MAX_CITED = 8
 # Characters of an ATF's budget read from the judgment it was published from.
@@ -183,11 +191,13 @@ _AWARD_HEAD_RE = re.compile(
 )
 # An award head that names the costs of a proceeding: « indemnité de
 # procédure », « indemnité à titre de dépens », « Entschädigung für das
-# bundesgerichtliche Verfahren », « indennità per ripetibili ».
+# bundesgerichtliche Verfahren », « indennità per ripetibili ». Not the
+# expenses of the defence (« indemnité pour les dépenses de défense »,
+# art. 429 al. 1 let. a CPP): « dépens » is a whole word.
 _COSTS_QUALIFIER_RE = re.compile(
     r"\s*(?:de procedure|(?:a titre |au titre )?(?:de |des |pour (?:les )?)"
-    r"depens|fur (?:das|den|die) (?:\w+ )?(?!\w*strafverfahren)\w*verfahren\b"
-    r"|(?:per|di) (?:le )?ripetibili|for the proceedings)"
+    r"depens\b|fur (?:das|den|die) (?:\w+ )?(?!\w*strafverfahren)"
+    r"\w*verfahren\b|(?:per|di) (?:le )?ripetibili|for the proceedings)"
 )
 # A term negated next to it: « Busse nicht ausgesprochen », « aucune
 # amende », « keine Kosten ».
@@ -204,6 +214,9 @@ _CLAIMED_RE = re.compile(
     r"|fordert\w*|forderung|beantragt\w*|geltend\w*|chiest\w*|pretes\w*"
     r"|domand\w*|claim\w*|sought|requested)\b"
 )
+# Which amounts the cap keeps first: what the court awarded, then what a
+# party claimed, the other sums, the costs.
+_KIND_RANK = {"awarded": 0, "claimed": 1, "other": 2, "costs": 3}
 _AMOUNT_RE = re.compile(
     r"\d[\d'\N{RIGHT SINGLE QUOTATION MARK}\N{NO-BREAK SPACE}"
     r"\N{NARROW NO-BREAK SPACE}\N{THIN SPACE} ]*(?:[.,]\d+)?"
@@ -499,7 +512,20 @@ def _amounts(value: object) -> list[dict[str, Any]]:
                 "kind": amount_kind(entry.get("kind"), context),
             }
         )
-    return amounts[:12]
+    return amounts
+
+
+def _capped(amounts: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """At most ``MAX_AMOUNTS`` of ``amounts``, the awards first, then the
+    claims, the other sums and the costs; those kept stay in the reader's
+    order."""
+    if len(amounts) <= MAX_AMOUNTS:
+        return amounts
+    ranked = sorted(
+        range(len(amounts)),
+        key=lambda index: _KIND_RANK.get(amounts[index]["kind"], 2),
+    )
+    return [amounts[index] for index in sorted(ranked[:MAX_AMOUNTS])]
 
 
 def amount_kind(value: object, context: str) -> str:
@@ -512,11 +538,13 @@ def amount_kind(value: object, context: str) -> str:
     person are an award to the client); a damage head is no such cost
     (« Medikamentenkosten », « Kosten der Heilbehandlung »). A day-fine
     rate, a fine, a restitution or a confiscation make the sum ``other``.
-    An award head first (« indemnité pour frais de défense »,
-    « Entschädigung für das eingestellte Strafverfahren »; « Genugtuung …,
-    reduziert wegen Lebenshaltungskosten ») keeps the reader's kind, unless
-    it names the costs of a proceeding (« indemnité de procédure »,
-    « Entschädigung für das bundesgerichtliche Verfahren »). A negated term
+    An award head first (« indemnité pour frais de défense », « indemnité
+    pour les dépenses de défense », « Entschädigung für das eingestellte
+    Strafverfahren »; « Genugtuung …, reduziert wegen
+    Lebenshaltungskosten ») keeps the reader's kind, unless it names the
+    costs of a proceeding (« indemnité de procédure », « Entschädigung für
+    das bundesgerichtliche Verfahren ») and the context does not cite art.
+    429 CPP. A negated term
     (« Busse nicht ausgesprochen »), or a clause saying who bears the
     costs before the sum's own clause (« die Kosten trägt der Staat;
     Genugtuung … »), does not count. Without a valid kind, a context naming
@@ -528,11 +556,11 @@ def amount_kind(value: object, context: str) -> str:
     first = _first_term(folded)
     if first is not None:
         name, match = first
+        if name in ("head", "costs") and _CRIMINAL_INDEMNITY_RE.search(folded):
+            return kind if kind in AMOUNT_KINDS else "awarded"
         if name == "head":
             if _COSTS_QUALIFIER_RE.match(folded, match.end()):
                 return "costs"
-        elif name == "costs" and _CRIMINAL_INDEMNITY_RE.search(folded):
-            return kind if kind in AMOUNT_KINDS else "awarded"
         else:
             return name
     if kind in AMOUNT_KINDS:
@@ -589,6 +617,9 @@ def validate_reading(
 ) -> dict[str, Any]:
     """Normalize the model's reading of one decision.
 
+    ``amounts`` keeps at most ``MAX_AMOUNTS`` sums, the awards first
+    (:func:`_capped`); ``amounts_found`` counts those the reader gave.
+
     Raises
     ------
     SchemaError
@@ -600,6 +631,7 @@ def validate_reading(
     stance = as_text(raw.get("stance"), 20).lower()
     issues = raw.get("issues")
     cited = raw.get("cited")
+    amounts = _amounts(raw.get("amounts"))
     return {
         "relevance_level": level if level in RELEVANCE_LEVELS else "low",
         "stance": stance if stance in STANCES else "neutral",
@@ -617,7 +649,8 @@ def validate_reading(
             for entry in (cited if isinstance(cited, list) else [])
             if as_text(entry, 120)
         ][:MAX_CITED],
-        "amounts": _amounts(raw.get("amounts")),
+        "amounts": _capped(amounts),
+        "amounts_found": len(amounts),
         "former_law": _former_law(raw.get("former_law")),
         "outcome": as_text(raw.get("outcome"), 160),
         "facts": as_text(raw.get("facts"), 600),
@@ -818,7 +851,7 @@ class _Evidence:
         self.language = language
         self.money = money_values(self.text)
         self.percents = percent_values(self.text)
-        self.days = day_values(self.text)
+        self.days = day_values(self.text) | date_span_days(self.text)
 
     def quote(self, quote: str) -> tuple[str, str]:
         """The verified source wording of ``quote`` and its pinpoint.
@@ -976,6 +1009,16 @@ def _read(
             )
             continue
         points.append(Point(entry["rule"], point_quote, point_pinpoint))
+    if data["amounts_found"] > len(data["amounts"]):
+        warnings.append(
+            t(
+                "warn.amounts_capped",
+                language,
+                decision=candidate.display,
+                found=data["amounts_found"],
+                kept=len(data["amounts"]),
+            )
+        )
     amounts: list[Amount] = []
     for entry in data["amounts"]:
         if entry["unit"] == "percent":
@@ -1007,15 +1050,26 @@ def _read(
             )
             continue
         days = entry["days"]
+        if days is not None and days not in evidence.days:
+            warnings.append(
+                t(
+                    "warn.days_dropped",
+                    language,
+                    days=format_number(days),
+                    amount=f"{entry['currency']} {format_number(value)}"
+                    if entry["unit"] != "percent"
+                    else f"{format_number(value)} %",
+                    decision=candidate.display,
+                )
+            )
+            days = None
         amounts.append(
             Amount(
                 amount=value,
                 currency=entry["currency"],
                 unit=entry["unit"],
                 context=entry["context"],
-                days=days
-                if days is not None and days in evidence.days
-                else None,
+                days=days,
                 basis=evidence.basis(entry["basis"]),
                 kind=entry["kind"],
                 months=entry["months"]
@@ -1046,7 +1100,97 @@ def _read(
         outcome=data["outcome"],
         facts=data["facts"],
         dropped=dropped,
+        amounts_found=data["amounts_found"],
     )
+
+
+# Month names, folded (lower case, no accents), for the periods a decision
+# writes as two dates.
+_MONTH_NUMBERS: dict[str, int] = {
+    name: number
+    for number, names in enumerate(
+        (
+            ("janvier", "januar", "gennaio", "january"),
+            ("fevrier", "februar", "febbraio", "february"),
+            ("mars", "marz", "marzo", "march"),
+            ("avril", "april", "aprile"),
+            ("mai", "maggio", "may"),
+            ("juin", "juni", "giugno", "june"),
+            ("juillet", "juli", "luglio", "july"),
+            ("aout", "august", "agosto"),
+            ("septembre", "september", "settembre"),
+            ("octobre", "oktober", "ottobre", "october"),
+            ("novembre", "november"),
+            ("decembre", "dezember", "dicembre", "december"),
+        ),
+        start=1,
+    )
+    for name in names
+}
+_MONTH_NAME = "|".join(sorted(_MONTH_NUMBERS, key=len, reverse=True))
+
+
+def _span_date(side: str) -> str:
+    """One end of a period: « 8 », « 8. », « 1er », « 1° », « 20 août
+    2012 », « 20. August », « 20.08.2012 »."""
+    return (
+        rf"(?P<{side}_day>[0-3]?\d)(?:(?:er|st|nd|rd|th)\b|[°º.])?\s*"
+        rf"(?:(?P<{side}_month>{_MONTH_NAME})\b\.?|(?P<{side}_num>[01]?\d)\.)?"
+        rf"\s*(?P<{side}_year>(?:19|20)\d{{2}}(?!\d))?"
+    )
+
+
+# A period written as two dates: « du 8 au 20 août 2012 », « vom 8. bis
+# zum 20. August 2012 », « dal 8 al 20 agosto 2012 », « from 8 to 20 August
+# 2012 », « entre le 1er et le 3 mai ».
+_DATE_SPAN_RE = re.compile(
+    r"\b(?:du|vom|dal|dall'|dalla|from(?:\s+the)?|entre\s+le|zwischen\s+dem"
+    r"|tra\s+il|between(?:\s+the)?)\s*"
+    + _span_date("start")
+    + r"\s*(?:au|bis(?:\s+(?:zum|am))?|al|all'|alla|to(?:\s+the)?"
+    r"|until(?:\s+the)?|et\s+le|und\s+dem|e\s+il|and(?:\s+the)?)\s+"
+    + _span_date("end")
+)
+# Longest period read as days: ten years.
+_MAX_SPAN_DAYS = 3660
+
+
+def _span_month(match: re.Match[str], side: str) -> int | None:
+    name = match.group(f"{side}_month")
+    if name:
+        return _MONTH_NUMBERS[name]
+    number = match.group(f"{side}_num")
+    return int(number) if number else None
+
+
+def date_span_days(text: str) -> set[float]:
+    """The days of the periods ``text`` writes as two dates (« du 8 au 20
+    août 2012 »: 12 days, 13 counting both), so a reader's days the
+    decision gives that way are kept. A start without its month or year
+    takes the end's (the year before when it would follow the end); a
+    year written nowhere is a common and a leap year."""
+    spans: set[float] = set()
+    for match in _DATE_SPAN_RE.finditer(fold(text or "")):
+        end_month = _span_month(match, "end")
+        if end_month is None:
+            continue
+        start_month = _span_month(match, "start") or end_month
+        end_year = match.group("end_year")
+        start_year = match.group("start_year")
+        years = [int(end_year)] if end_year else [2023, 2024]
+        for year in years:
+            try:
+                end = date(year, end_month, int(match.group("end_day")))
+                first = int(start_year) if start_year else year
+                start = date(first, start_month, int(match.group("start_day")))
+                if start > end and not start_year:
+                    start = start.replace(year=first - 1)
+            except ValueError:
+                continue
+            days = (end - start).days
+            if 0 < days <= _MAX_SPAN_DAYS:
+                spans |= {float(days), float(days + 1)}
+    return spans
 
 
 def _month_values(text: str) -> set[float]:

@@ -320,6 +320,10 @@ Choose the {count} candidates most worth reading, best first:
 (look closely at those a search put #1), and the leading decisions (ATF / \
 BGE / DTF, Grand Chamber, the decisions most cited by the others) on that \
 issue;
+- when the question asks for an amount, decisions that award one for facts \
+like the client's (a similar duration, salary or harm): the memo brackets \
+the client's figure with them. Choose them beside the leading decisions on \
+the issue, never in their place;
 - for every issue listed, at least one decision on it, when there is one;
 - decisions that refused or reduced such claims, so the memo can face the \
 other side's authority;
@@ -492,9 +496,12 @@ empty for a percentage), "unit" ("per_day" for a daily rate, \
 "per_month" for a monthly wage or rate, "total" for a lump sum, "percent" \
 for a rate or a reduction), "days" (the number of days \
 the sum compensates — of detention, of the period —, as written in the \
-excerpts; null if not stated), "basis" (the provision under which the court \
-awarded it, as cited in the excerpts, for example "art. 429 al. 1 let. c \
-CPP", "art. 431 al. 2 CPP", "Art. 337c Abs. 3 OR"; empty if not cited), \
+excerpts; null if not stated), "months" (the number of monthly wages the \
+sum amounts to, as written in the excerpts: 4 for « vier Monatslöhne », 3 \
+for « trois mois de salaire »; null if not stated), "basis" (the provision \
+under which the court awarded it, as cited in the excerpts, for example \
+"art. 429 al. 1 let. c CPP", "art. 431 al. 2 CPP", "Art. 337c Abs. 3 OR"; \
+empty if not cited), \
 "kind" and "context" (what the sum compensates and any reduction, e.g. "tort \
 moral pour 70 jours de détention injustifiée, réduit de moitié pour faute"). \
 "kind": "awarded" for a sum the court awarded, fixed or confirmed on the \
@@ -531,7 +538,7 @@ READING_SCHEMA = """\
   "cited": ["ATF 143 IV 339 consid. 3.1"],
   "amounts": [
     {"amount": 200, "currency": "CHF", "unit": "per_day", "days": 70,
-     "basis": "art. 429 al. 1 let. c CPP",
+     "months": null, "basis": "art. 429 al. 1 let. c CPP",
      "kind": "awarded | claimed | costs | other", "context": "..."}
   ],
   "facts": "The facts that make it comparable",
@@ -710,6 +717,16 @@ forum canton's courts, lead with them; when it has none, say so in \
 "assessment.confidence.reason".
 - Procedure as a litigator sees it: what to file, before which authority, in \
 what form, by when, and what remedy lies against the decision.
+- Each part holds what it is for. An issue's analysis, the amounts summary \
+and the risks state the law and how it applies to the client, each \
+statement with its marker. A fact still to establish or a point still to \
+confirm (the stage of the proceedings, the competent authority, a condition \
+the sources leave open) is written once, as a question in "to_complete" or \
+a gap in "gaps", not as a sentence of the analysis. What the lawyer must \
+still do, obtain, gather or check (« … sind zu belegen », « … ist zu \
+klären », « … reste à vérifier ») is a step in "next_steps" or a document \
+in "to_complete", not a sentence of the analysis nor a risk; a rule on who \
+must prove what stays in the analysis, with its marker.
 - Evidence: what the client must prove, with which documents or witnesses, \
 how the court assesses that evidence, and what producing it may expose the \
 client to.
@@ -733,13 +750,26 @@ the question, e.g. whether the forum canton's practice was found}}. \
 "chances" rates the client's case; "confidence" rates the research.
 - "next_steps": [at most five steps, most urgent first, a step whose missed \
 deadline forfeits a right first: {"action", "deadline" (the time limit with \
-the article that sets it, or that it must be confirmed and how), "trigger" \
-(the event it runs from, e.g. the notification of the decision), \
+the article that sets it, or that it must be confirmed and how; "" for a \
+step no time limit binds, whose urgency the action states), \
+"deadline_short" (the time limit alone, in at most six words, e.g. "10 \
+jours", "30 jours dès la notification", "délai fixé par l'autorité"; "" \
+when "deadline" is ""), "trigger" \
+(the event the time limit runs from, e.g. the notification of the \
+decision; never "" beside a time limit), \
 "authority" (the court or authority, named in full), "forfeiture" (true if \
-missing it loses the right), "citations"}].
+missing it loses the right), "citations" (the statute or decision the step \
+rests on: the article that sets its time limit, governs the filing or grants \
+the right it exercises)}].
 - "facts": {"summary": only facts the question does not state, \
-"assumptions": [...], "missing_facts": [each fact to establish or question \
-for the client, with why it matters]}.
+"assumptions": [...]}.
+- "to_complete": [what the lawyer must still obtain, by theme, at most six \
+themes in the order the lawyer works them (e.g. the proceedings, the \
+detention, the income, the defence): {"theme" (two or three words), \
+"questions": [each fact to establish or question for the client, with why \
+it matters], "documents": [the documents and testimony to gather for that \
+theme, specific to this matter]}]. Ask each question and list each \
+document once, under one theme.
 - "issues": one entry per issue of the brief, same id, same order: {"id", \
 "question", "analysis", "conclusion" (one or two sentences), "confidence", \
 "citations" (every id cited in the analysis)}. "confidence" agrees with the \
@@ -754,7 +784,8 @@ the arithmetic and markers), "components": [one per head of claim: \
 question, its dates or a cited statute; never a decision's, which is \
 another person's), "quantity_high" (or null; grounded the same way, or \
 a cited statute's maximum when "label" says it is one: "au plus six mois \
-de salaire", "höchstens sechs Monatslöhne"), "unit": \
+de salaire", "höchstens sechs Monatslöhne"; for such a ceiling "quantity" \
+is 0, never null), "unit": \
 "day" | "month", "rate": {"amount", "currency", "citations" (the decisions \
 whose verified quote or point states the rate, or the statute; for a salary, \
 the question)}, "low_rate" (a reduced rate, same shape, or null), "low", \
@@ -767,16 +798,20 @@ quantity no source gives.
 "citations"}]}: the client's best arguments, and the other side's (the \
 State, the prosecution, the opposing party), including every adverse \
 decision.
-- "procedure": [{"step", "details", "deadline", "trigger", "authority", \
-"citations"}] in chronological order; "deadline", "trigger" and \
-"authority" as in "next_steps".
-- "court_preparation": {"evidence": [documents and testimony to gather, \
-specific to this matter], "pleading_outline": [the headings of the oral \
+- "procedure": [{"step", "details", "deadline", "deadline_short", \
+"trigger", "authority", "citations"}] in chronological order, each step \
+citing the statute that governs it; "deadline", "deadline_short", \
+"trigger" and "authority" as in "next_steps". A step no listed statute \
+governs (an application whose conditions and time limit the brief does not \
+give) is not a procedure step: name it in "gaps" or "follow_up_questions".
+- "court_preparation": {"pleading_outline": [the headings of the oral \
 argument, in order]}.
 - "conclusions": [the prayers for relief to file, drafted and quantified, \
 three to five, without numbers, with markers].
-- "risks": [the main risk first, one or two sentences each with its source, \
-and how to mitigate it; do not repeat the arguments against].
+- "risks": [the main risk first, one or two sentences each, and how to \
+mitigate it, the risk and its mitigation with the marker of the source they \
+rest on, in the memo's language and without a label; do not repeat the \
+arguments against].
 - "gaps": [what the sources did not cover, in plain words and with courts \
 named in full — not cantonal law or issues without decisions, which the \
 app adds itself; never a list of courts that returned nothing].
@@ -788,8 +823,8 @@ Before you reply, check: the short answer agrees with every issue's \
 conclusion and with the holdings it cites; every condition, test or bar you \
 state is the one the cited source applies to this kind of claim (a test for \
 another head of claim, or a condition the statute does not set, is an \
-error); no missing fact asks for what the question gives; every figure \
-follows from "amounts.calculation".
+error); no question in "to_complete" asks for what the question gives; \
+every figure follows from "amounts.calculation".
 
 Write in the register of a Swiss law firm, with the Swiss legal terminology \
 of the memo language (fr "détention provisoire", "tort moral", "consid."; de \
@@ -811,10 +846,11 @@ WRITING_SCHEMA = """\
     "chances": {"rating": "good | uncertain | poor", "reason": ""},
     "confidence": {"level": "high | medium | low", "reason": ""}
   },
-  "next_steps": [{"action": "", "deadline": "", "trigger": "",
-                  "authority": "", "forfeiture": false,
+  "next_steps": [{"action": "", "deadline": "", "deadline_short": "",
+                  "trigger": "", "authority": "", "forfeiture": false,
                   "citations": ["L2"]}],
-  "facts": {"summary": "", "assumptions": [""], "missing_facts": [""]},
+  "facts": {"summary": "", "assumptions": [""]},
+  "to_complete": [{"theme": "", "questions": [""], "documents": [""]}],
   "issues": [
     {"id": "I1", "question": "", "analysis": "", "conclusion": "",
      "confidence": "high | medium | low", "citations": ["L1", "S1"]}
@@ -837,9 +873,10 @@ WRITING_SCHEMA = """\
   },
   "arguments": {"for": [{"text": "", "citations": ["S1"]}],
                 "against": [{"text": "", "citations": ["S2"]}]},
-  "procedure": [{"step": "", "details": "", "deadline": "", "trigger": "",
-                 "authority": "", "citations": ["L2"]}],
-  "court_preparation": {"evidence": [""], "pleading_outline": [""]},
+  "procedure": [{"step": "", "details": "", "deadline": "",
+                 "deadline_short": "", "trigger": "", "authority": "",
+                 "citations": ["L2"]}],
+  "court_preparation": {"pleading_outline": [""]},
   "conclusions": [""],
   "risks": [""],
   "gaps": [""],

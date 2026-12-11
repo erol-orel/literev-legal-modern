@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import Any
 
 import pytest
@@ -14,7 +15,12 @@ from lr_research.choosing import (
     chooser_pool,
     keep_authorities,
     keep_forum,
+    keep_low_award,
+    keep_top_leading,
+    low_award_pool,
+    low_awards,
     parse_pick,
+    stated_rates,
 )
 from lr_research.llm import SchemaError
 from lr_research.model import Candidate, Plan, PlannedIssue
@@ -394,3 +400,274 @@ def test_authority_reads_can_be_turned_off(monkeypatch: Any) -> None:
     monkeypatch.setattr(choosing, "AUTHORITY_READS", 0)
     picks = [_candidate(1), _candidate(2)]
     assert keep_authorities(picks, [_authority(7, 5)], "", 2) == picks
+
+
+def test_the_chooser_reports_who_chose() -> None:
+    outcomes: list[str] = []
+
+    choose_decisions(
+        _LLM({"pick": ["c6"]}),
+        "Q",
+        _plan(),
+        RANKED,
+        SELECTED,
+        max_decisions=3,
+        on_outcome=outcomes.append,
+    )
+    choose_decisions(
+        _LLM(),
+        "Q",
+        _plan(),
+        RANKED[:3],
+        SELECTED,
+        max_decisions=3,
+        on_outcome=outcomes.append,
+    )
+    choose_decisions(
+        _LLM(RuntimeError("quota")),
+        "Q",
+        _plan(),
+        RANKED,
+        SELECTED,
+        max_decisions=3,
+        on_outcome=outcomes.append,
+    )
+
+    assert outcomes == ["model", "ranking", "fallback:RuntimeError"]
+
+
+def test_the_fallback_still_reads_the_most_cited_authorities() -> None:
+    # 3-R6: a failed choice kept the stage's selection without the pool's
+    # most cited authorities, which the model's picks always get.
+    picks = [_candidate(i) for i in range(1, 4)]
+    for pick in picks:
+        pick.strong_issues = ["I1"]
+    most = _authority(7, 5)
+    most.strong_issues = ["I1"]
+    ranked = [*picks, *(_candidate(i) for i in range(4, 7)), most]
+    outcomes: list[str] = []
+
+    chosen = choose_decisions(
+        _LLM(RuntimeError("quota")),
+        "Q",
+        _plan(),
+        ranked,
+        picks,
+        max_decisions=3,
+        on_outcome=outcomes.append,
+    )
+
+    assert chosen == [picks[0], picks[1], most]
+    assert outcomes == ["fallback:RuntimeError"]
+
+
+def _award(index: int, passage: str) -> Candidate:
+    candidate = _local(index, 0.5)
+    candidate.passages = [passage]
+    return candidate
+
+
+def test_a_passage_states_a_daily_rate_for_the_duration() -> None:
+    assert stated_rates(_award(1, "La Cour alloue 100 fr. par jour.")) == [100]
+    # Both ends of a range; a sum claimed, a day-fine or another head of
+    # damage is no rate for the duration.
+    assert stated_rates(
+        _award(2, "Une indemnité de 100 à 200 fr. par jour.")
+    ) == [100, 200]
+    claimed = _award(3, "Le recourant conclut à 300 fr. par jour.")
+    assert stated_rates(claimed) == []
+    fine = _award(4, "30 jours-amende, soit 30 fr. par jour.")
+    assert stated_rates(fine) == []
+    earnings = _award(5, "La perte de gain s'élève à 450 fr. par jour.")
+    assert stated_rates(earnings) == []
+    assert stated_rates(_award(6, "Une indemnité de 5'000 fr.")) == []
+    assert stated_rates(_candidate(1)) == []
+
+
+def test_the_lowest_daily_rate_of_the_pool_is_read_beside_the_picks() -> None:
+    # G1, candidate F: the model read the decisions at CHF 152 and 160 a
+    # day; the ones at CHF 100 a day stayed in the pool.
+    picks = [
+        _award(1, "Une indemnité de 152 fr. 63 par jour."),
+        _award(2, "La Cour alloue 160 fr. par jour."),
+        _candidate(3),
+    ]
+    low = _award(4, "La Cour lui alloue CHF 100.- par jour de détention.")
+    lower_claim = _award(5, "Il réclame 50 fr. par jour.")
+    other = _award(6, "Une indemnité de 120 fr. par jour.")
+    pool = [*picks, other, lower_claim, low]
+
+    assert keep_low_award(picks, pool) == [*picks, low]
+    assert low_awards(picks, pool) == [(100, low)]
+    # Already read, or no lower rate than the ones read: nothing changes.
+    assert keep_low_award([*picks, low], pool) == [*picks, low]
+    assert keep_low_award([low, *picks], pool) == [low, *picks]
+    # Fewer than LOW_AWARD_MIN decisions of the pool state a rate.
+    assert keep_low_award(picks[2:], [picks[2], low]) == picks[2:]
+    # Equal rates: the pool's order decides.
+    twin = _award(7, "La Cour alloue 100 fr. par jour.")
+    assert keep_low_award(picks, [*picks, twin, low]) == [*picks, twin]
+
+
+def test_a_rate_below_half_the_highest_is_no_low_end() -> None:
+    # G1, candidate F, research 43: CHF 75 a day (6B_34/2018) came before
+    # CHF 100; under half the CHF 200 a day stated, the range never starts
+    # there (content_rules.comparable_low_rate).
+    guide = _award(1, "Un montant de 200 fr. par jour est approprié.")
+    picks = [guide, _award(2, "La Cour alloue 160 fr. par jour.")]
+    below = _award(3, "La Cour alloue 75 fr. par jour.")
+    low = _award(4, "La Cour alloue 100 fr. par jour.")
+
+    assert keep_low_award(picks, [*picks, below, low]) == [*picks, low]
+    # A rate read below the floor does not stop the low end either.
+    assert keep_low_award([*picks, below], [*picks, below, low]) == [
+        *picks,
+        below,
+        low,
+    ]
+    assert keep_low_award(picks, [*picks, below]) == picks
+
+
+def test_the_low_award_read_can_be_turned_off(monkeypatch: Any) -> None:
+    monkeypatch.setattr(choosing, "LOW_AWARD_READS", 0)
+    picks = [_award(1, "La Cour alloue 160 fr. par jour.")]
+    pool = [*picks, _award(2, "La Cour alloue 100 fr. par jour.")]
+    assert keep_low_award(picks, pool) == picks
+
+
+def test_the_chooser_reads_the_low_award_beyond_its_cap() -> None:
+    ranked = [
+        _award(1, "La Cour alloue 160 fr. par jour."),
+        *(_candidate(i) for i in range(2, 6)),
+        _award(6, "La Cour alloue 100 fr. par jour."),
+    ]
+    llm = _LLM({"pick": ["c0", "c1"]})
+
+    chosen = choose_decisions(
+        llm, "Question ?", _plan(), ranked, ranked[:2], max_decisions=2
+    )
+
+    assert [c.hit.citation for c in chosen] == [
+        "AARP/1/2021",
+        "ATF 102 IV 2",
+        "AARP/6/2021",
+    ]
+
+
+def _leading(index: int) -> Candidate:
+    candidate = _candidate(index)
+    candidate.leading = True
+    return candidate
+
+
+def test_the_leading_decisions_ranked_on_top_are_read_beside_the_picks() -> (
+    None
+):
+    # G1, candidate H, run 1: the model left out ATF 146 IV 332, 143 IV 339
+    # and 137 IV 352, ranked 3rd, 12th and 13th of its pool.
+    pool = [
+        _leading(i) if i in (2, 5, 6, 8, 9, 12) else _candidate(i)
+        for i in range(20)
+    ]
+    picks = [pool[0], pool[5], pool[7]]
+
+    assert keep_top_leading(picks, pool) == [
+        *picks,
+        pool[2],
+        pool[6],
+        pool[8],
+    ]
+    # Already read: nothing changes; beyond TOP_LEADING_RANK: never read.
+    every = [*picks, pool[2], pool[6], pool[8], pool[9]]
+    assert keep_top_leading(every, pool) == every
+
+
+@pytest.mark.parametrize("level", ["international", "administrative"])
+def test_only_the_federal_courts_leading_decisions_are_read(
+    level: str,
+) -> None:
+    # Naït-Liman v. Switzerland [GC] ranked among the first 20 of the pool
+    # in 12 of 21 runs of G2 to G8 on employment, tenancy or debt collection.
+    other = _leading(1)
+    other.hit = replace(other.hit, level=level)
+    assert keep_top_leading([_candidate(0)], [_candidate(0), other]) == [
+        _candidate(0)
+    ]
+
+
+def test_the_top_leading_reads_can_be_turned_off(monkeypatch: Any) -> None:
+    pool = [_candidate(0), _leading(1)]
+    monkeypatch.setattr(choosing, "TOP_LEADING_READS", 0)
+    assert keep_top_leading(pool[:1], pool) == pool[:1]
+    monkeypatch.setattr(choosing, "TOP_LEADING_READS", 3)
+    monkeypatch.setattr(choosing, "TOP_LEADING_RANK", 1)
+    assert keep_top_leading(pool[:1], pool) == pool[:1]
+
+
+def test_the_chooser_reads_the_top_leading_decisions_beyond_its_cap() -> None:
+    ranked = [
+        _candidate(0),
+        _leading(1),
+        *(_candidate(i) for i in range(2, 6)),
+    ]
+    llm = _LLM({"pick": ["c0", "c2"]})
+
+    chosen = choose_decisions(
+        llm, "Question ?", _plan(), ranked, ranked[:2], max_decisions=2
+    )
+
+    assert [c.hit.citation for c in chosen] == [
+        "ATF 100 IV 0",
+        "ATF 102 IV 2",
+        "ATF 101 IV 1",
+    ]
+
+
+def test_the_low_award_pool_adds_the_forums_decisions_found(
+    monkeypatch: Any,
+) -> None:
+    weak, strong = _local(1, 0.2), _local(2, 0.6)
+    ranked = [*RANKED, weak, strong]
+    pool = RANKED[:4]
+
+    assert low_award_pool(pool, ranked, "GE") == [*pool, strong, weak]
+    assert low_award_pool([*pool, strong], ranked, "GE") == [
+        *pool,
+        strong,
+        weak,
+    ]
+    assert low_award_pool(pool, ranked, "") == pool
+    monkeypatch.setattr(choosing, "LOW_AWARD_FORUM", False)
+    assert low_award_pool(pool, ranked, "GE") == pool
+
+
+def test_the_forums_decision_beyond_the_pool_is_read_for_the_low_award(
+    monkeypatch: Any,
+) -> None:
+    # G1, 4 of 12 stored runs: ACPR/434/2014, a gold award at CHF 100 a
+    # day, ranked 124th to 2,360th, far beyond the pool.
+    monkeypatch.setattr(choosing, "CHOOSING_FORUM", 0)
+    ranked = [
+        _award(1, "La Cour alloue 160 fr. par jour."),
+        _award(2, "Un montant de 200 fr. par jour est approprié."),
+        *(_candidate(i) for i in range(3, 6)),
+        _award(6, "La Chambre alloue CHF 100.- par jour de détention."),
+    ]
+
+    def chosen() -> list[str]:
+        return [
+            c.hit.citation
+            for c in choose_decisions(
+                _LLM({"pick": ["c0", "c1"]}),
+                "Question ?",
+                _plan(),
+                ranked,
+                ranked[:2],
+                max_decisions=2,
+                pool=5,
+            )
+        ]
+
+    assert chosen() == ["AARP/1/2021", "AARP/2/2021", "AARP/6/2021"]
+    monkeypatch.setattr(choosing, "LOW_AWARD_FORUM", False)
+    assert chosen() == ["AARP/1/2021", "AARP/2/2021"]

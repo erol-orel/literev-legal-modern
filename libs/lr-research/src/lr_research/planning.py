@@ -13,7 +13,8 @@ from lr_contracts.research import (
 )
 
 from .i18n import normalize_language, t
-from .llm import SchemaError, as_text, as_text_list, call_json
+from .llm import CallTrace, SchemaError, as_text, as_text_list, call_json
+from .mentions import Article, is_queried, named_articles
 from .model import (
     CANTON_LANGUAGES,
     Plan,
@@ -28,6 +29,13 @@ from .text import fold
 
 MAX_ISSUES = MEMO_MAX_ISSUES
 MAX_BASES_PER_ISSUE = 12
+# Before the cap of MAX_BASES_PER_ISSUE, and for the statutes' cap, the
+# bases an issue's own queries name come first: the planner searched « 321
+# CPC » and art. 321 al. 2 CPC was missing from all four G4 memos (audit S7).
+# False keeps the reply's order (and the statutes' turns).
+KEEP_QUERIED_BASES = True
+# The cut provisions a warning names, at most.
+MAX_NAMED_CUTS = 8
 MAX_QUERIES_PER_LANGUAGE = 4
 MAX_ADVERSE_PER_LANGUAGE = 2
 MAX_ECHR_PER_LANGUAGE = 3
@@ -66,6 +74,7 @@ def plan_research(
     include_international: bool,
     parent_context: str,
     fallback_language: str,
+    trace: CallTrace | None = None,
 ) -> Plan:
     """Run the planning stage.
 
@@ -83,6 +92,9 @@ def plan_research(
         Earlier question and memo summary for a follow-up, or ``""``.
     fallback_language
         Memo language when the model does not give a supported one.
+    trace
+        Filled with the model call's repair retry and truncations, when
+        given (:class:`~lr_research.llm.CallTrace`).
 
     Returns
     -------
@@ -107,6 +119,7 @@ def plan_research(
             international=include_international,
         ),
         max_tokens=PLANNING_MAX_TOKENS,
+        trace=trace,
     )
     add_procedural_bases(plan)
     return plan
@@ -118,11 +131,29 @@ def clean_query(text: str) -> str:
     return _SPACE_RE.sub(" ", cleaned).strip(" ,;.-")[:200]
 
 
+# Query languages a reply may use: those it is asked for are kept, the
+# others (English under "queries", read as ECHR queries) are left out on
+# purpose; any other key is recorded as dropped.
+_QUERY_LANGUAGES = frozenset({"fr", "de", "it", "en"})
+
+
 class _Caps:
-    """Records which caps cut the model's plan short."""
+    """Records which caps cut the model's plan short, and every part of
+    the reply left out (for the memo's ``search_trace``)."""
 
     def __init__(self) -> None:
         self.cut: set[str] = set()
+        self.dropped: list[dict[str, str]] = []
+        # The issue whose parts are being read ("": the plan's own).
+        self.issue = ""
+
+    def drop(self, kind: str, value: str, reason: str, **extra: str) -> None:
+        """Record one part of the reply left out."""
+        record = {"kind": kind, "value": value, "reason": reason}
+        if self.issue:
+            record["issue"] = self.issue
+        record.update(extra)
+        self.dropped.append(record)
 
 
 def _queries(
@@ -131,21 +162,18 @@ def _queries(
     limit: int,
     default_language: str,
     caps: _Caps,
+    kind: str = "query",
 ) -> dict[str, list[str]]:
     collected: dict[str, list[str]] = {lang: [] for lang in languages}
     pairs: list[tuple[str, object]] = []
     if isinstance(value, dict):
-        pairs = [
-            (str(lang).lower()[:2], items) for lang, items in value.items()
-        ]
+        pairs = list(value.items())
     elif isinstance(value, list):
         for entry in value:
             if isinstance(entry, dict):
                 pairs.append(
                     (
-                        str(entry.get("language") or default_language).lower()[
-                            :2
-                        ],
+                        entry.get("language") or default_language,
                         entry.get("query") or entry.get("queries"),
                     )
                 )
@@ -153,28 +181,50 @@ def _queries(
                 pairs.append((default_language, entry))
     elif isinstance(value, str):
         pairs = [(default_language, value)]
-    for lang, items in pairs:
-        if lang not in collected:
-            continue
+    for written, items in pairs:
+        lang = str(written).lower()[:2]
         for item in items if isinstance(items, list) else [items]:
             query = clean_query(as_text(item, 300))
+            if lang not in collected:
+                if query and lang not in _QUERY_LANGUAGES:
+                    caps.drop(
+                        kind,
+                        query,
+                        "unknown_language",
+                        language=as_text(written, 40),
+                    )
+                continue
             known = {q.lower() for q in collected[lang]}
             if not query or query.lower() in known:
                 continue
             if len(collected[lang]) >= limit:
                 caps.cut.add("queries")
+                caps.drop(kind, query, "cap", language=lang)
                 continue
             collected[lang].append(query)
     return collected
 
 
-def _forum(value: object) -> str:
+def _forum(value: object, caps: _Caps) -> str:
     """The forum canton's two-letter code, or ``""`` when not a canton."""
-    code = as_text(value, 10).upper()
-    return code if code in CANTON_LANGUAGES else ""
+    written = as_text(value, 40)
+    code = written.upper()
+    if code in CANTON_LANGUAGES:
+        return code
+    if written:
+        caps.drop("forum_canton", written, "not_a_canton")
+    return ""
 
 
-def _bases(value: object, caps: _Caps) -> list[PlannedBasis]:
+def _bases(
+    value: object, caps: _Caps, queried: frozenset[Article] = frozenset()
+) -> list[PlannedBasis]:
+    """The issue's legal bases, at most ``MAX_BASES_PER_ISSUE``.
+
+    With ``KEEP_QUERIED_BASES``, those that ``queried`` (the articles the
+    issue's queries name) holds are kept first; the kept ones stay in the
+    reply's order. Each basis cut is recorded in ``caps``.
+    """
     bases: list[PlannedBasis] = []
     if isinstance(value, (dict, str)):
         value = [value]
@@ -190,11 +240,21 @@ def _bases(value: object, caps: _Caps) -> list[PlannedBasis]:
             reference, why = as_text(entry, 200), ""
         if not reference or reference in {b.reference for b in bases}:
             continue
-        if len(bases) >= MAX_BASES_PER_ISSUE:
-            caps.cut.add("bases")
-            break
         bases.append(PlannedBasis(reference, why))
-    return bases
+    if len(bases) <= MAX_BASES_PER_ISSUE:
+        return bases
+    caps.cut.add("bases")
+    first = (
+        [b.reference for b in bases if is_queried(b.reference, queried)]
+        if KEEP_QUERIED_BASES
+        else []
+    )[:MAX_BASES_PER_ISSUE]
+    others = [b.reference for b in bases if b.reference not in first]
+    keep = {*first, *others[: MAX_BASES_PER_ISSUE - len(first)]}
+    for basis in bases:
+        if basis.reference not in keep:
+            caps.drop("basis", basis.reference, "cap")
+    return [basis for basis in bases if basis.reference in keep]
 
 
 def _facts(value: object) -> str:
@@ -227,7 +287,8 @@ def _scenarios(value: object, caps: _Caps) -> list[Scenario]:
             continue
         if len(scenarios) >= MAX_SCENARIOS:
             caps.cut.add("scenarios")
-            break
+            caps.drop("scenario", condition, "cap")
+            continue
         ids = {scenario.id for scenario in scenarios}
         scenario_id = (
             given.upper()
@@ -238,20 +299,28 @@ def _scenarios(value: object, caps: _Caps) -> list[Scenario]:
     return scenarios
 
 
-def _regime_changes(value: object) -> list[RegimeChange]:
+MAX_REGIME_CHANGES = 4
+
+
+def _regime_changes(value: object, caps: _Caps) -> list[RegimeChange]:
     changes: list[RegimeChange] = []
     for entry in value if isinstance(value, list) else []:
         if not isinstance(entry, dict):
             continue
         act = as_text(entry.get("act"), 40)
-        match = _DATE_RE.match(as_text(entry.get("since"), 20))
+        written = as_text(entry.get("since"), 20)
+        match = _DATE_RE.match(written)
         if not act or not match:
+            caps.drop("regime_change", f"{act} {written}".strip(), "invalid")
             continue
         year, month, day = match.groups()
         since = f"{year}-{month or '01'}-{day or '01'}"
+        if len(changes) >= MAX_REGIME_CHANGES:
+            caps.drop("regime_change", f"{act} {since}", "cap")
+            continue
         provisions = tuple(as_text_list(entry.get("provisions"), limit=8))
         changes.append(RegimeChange(act, since, provisions))
-    return changes[:4]
+    return changes
 
 
 def validate_plan(
@@ -280,7 +349,15 @@ def validate_plan(
     Plan
         Issues are renumbered ``I1``…; an issue without any query gets one
         built from its own wording; every cap that cut the plan short is
-        recorded in ``warnings``.
+        recorded in ``warnings``, and every part of the reply left out in
+        ``dropped``: a ``basis``, ``query``, ``adverse_query`` or
+        ``echr_query`` beyond its cap (``reason`` ``cap``) or under a key
+        that is no language (``unknown_language``, with the key as
+        ``language``), an ``issue`` folded into the last one kept
+        (``folded``, with ``into``), a ``scenario`` beyond the cap, a
+        ``regime_change`` without an act or a date read as ISO
+        (``invalid``) or beyond ``MAX_REGIME_CHANGES``, and a
+        ``forum_canton`` that is no canton code (``not_a_canton``).
 
     Raises
     ------
@@ -303,6 +380,12 @@ def validate_plan(
         question = as_text(entry.get("question") or entry.get("issue"), 600)
         if not question:
             continue
+        # Parts of an issue beyond the cap are folded into the last kept.
+        caps.issue = (
+            issues[-1].id
+            if len(issues) >= MAX_ISSUES
+            else f"I{len(issues) + 1}"
+        )
         echr: dict[str, list[str]] = {}
         if international:
             echr = _queries(
@@ -311,6 +394,7 @@ def validate_plan(
                 MAX_ECHR_PER_LANGUAGE,
                 "en",
                 caps,
+                "echr_query",
             )
             legacy = _queries(
                 entry.get("queries"),
@@ -322,31 +406,42 @@ def validate_plan(
             for query in legacy["en"]:
                 if query not in echr["en"]:
                     echr["en"].append(query)
+        queries = _queries(
+            entry.get("queries"),
+            query_languages,
+            MAX_QUERIES_PER_LANGUAGE,
+            default_query_language,
+            caps,
+        )
+        adverse = _queries(
+            entry.get("adverse_queries"),
+            query_languages,
+            MAX_ADVERSE_PER_LANGUAGE,
+            default_query_language,
+            caps,
+            "adverse_query",
+        )
+        searched = named_articles(
+            query
+            for pool in (queries, adverse, echr)
+            for texts in pool.values()
+            for query in texts
+        )
         issue = PlannedIssue(
             id=f"I{len(issues) + 1}",
             question=question,
-            bases=_bases(entry.get("legal_bases"), caps),
-            queries=_queries(
-                entry.get("queries"),
-                query_languages,
-                MAX_QUERIES_PER_LANGUAGE,
-                default_query_language,
-                caps,
-            ),
-            adverse_queries=_queries(
-                entry.get("adverse_queries"),
-                query_languages,
-                MAX_ADVERSE_PER_LANGUAGE,
-                default_query_language,
-                caps,
-            ),
+            bases=_bases(entry.get("legal_bases"), caps, searched),
+            queries=queries,
+            adverse_queries=adverse,
             echr_queries=echr,
         )
         if len(issues) >= MAX_ISSUES:
             caps.cut.add("issues")
-            fold_issue(issues[-1], issue)
+            caps.drop("issue", question, "folded", into=issues[-1].id)
+            fold_issue(issues[-1], issue, caps)
             continue
         issues.append(issue)
+    caps.issue = ""
     if not issues:
         raise SchemaError(
             '"issues" must list at least one legal issue with a "question"'
@@ -377,7 +472,18 @@ def validate_plan(
         )
     if "bases" in caps.cut:
         warnings.append(
-            t("warn.plan_bases_truncated", language, kept=MAX_BASES_PER_ISSUE)
+            t(
+                "warn.plan_bases_truncated",
+                language,
+                kept=MAX_BASES_PER_ISSUE,
+                cut=named_cuts(
+                    [
+                        record["value"]
+                        for record in caps.dropped
+                        if record["kind"] == "basis"
+                    ]
+                ),
+            )
         )
     if "queries" in caps.cut:
         warnings.append(t("warn.plan_queries_truncated", language))
@@ -396,42 +502,66 @@ def validate_plan(
         evidence=as_text_list(raw.get("evidence")),
         terminology=as_text_list(raw.get("terminology")),
         scenarios=scenarios,
-        regime_changes=_regime_changes(raw.get("regime_changes")),
+        regime_changes=_regime_changes(raw.get("regime_changes"), caps),
         warnings=warnings,
-        forum_canton=_forum(raw.get("forum_canton")) or canton_in(question),
+        forum_canton=_forum(raw.get("forum_canton"), caps)
+        or canton_in(question),
+        dropped=caps.dropped,
     )
 
 
-def fold_issue(into: PlannedIssue, extra: PlannedIssue) -> None:
+def named_cuts(names: list[str]) -> str:
+    """``names`` for a warning: the first ``MAX_NAMED_CUTS``, then how many
+    more (« art. 13 CO, art. 14 CO (+3) »)."""
+    unique = list(dict.fromkeys(names))
+    shown = ", ".join(unique[:MAX_NAMED_CUTS])
+    more = len(unique) - MAX_NAMED_CUTS
+    return f"{shown} (+{more})" if more > 0 else shown
+
+
+def fold_issue(
+    into: PlannedIssue, extra: PlannedIssue, caps: _Caps | None = None
+) -> None:
     """Fold an issue beyond the cap into the last one kept.
 
     Its provisions and searches are kept (up to ``FOLDED_FACTOR`` times the
     caps of one issue), so the research still covers it; the memo analyses
-    it within that issue.
+    it within that issue. What is left out is recorded in ``caps``.
     """
+    caps = caps if caps is not None else _Caps()
     known = {basis.reference for basis in into.bases}
     for basis in extra.bases:
+        if basis.reference in known:
+            continue
         if len(into.bases) >= MAX_BASES_PER_ISSUE * FOLDED_FACTOR:
-            break
-        if basis.reference not in known:
-            into.bases.append(basis)
-            known.add(basis.reference)
-    for mine, theirs, limit in (
-        (into.queries, extra.queries, MAX_QUERIES_PER_LANGUAGE),
+            caps.drop("basis", basis.reference, "cap")
+            continue
+        into.bases.append(basis)
+        known.add(basis.reference)
+    for mine, theirs, limit, kind in (
+        (into.queries, extra.queries, MAX_QUERIES_PER_LANGUAGE, "query"),
         (
             into.adverse_queries,
             extra.adverse_queries,
             MAX_ADVERSE_PER_LANGUAGE,
+            "adverse_query",
         ),
-        (into.echr_queries, extra.echr_queries, MAX_ECHR_PER_LANGUAGE),
+        (
+            into.echr_queries,
+            extra.echr_queries,
+            MAX_ECHR_PER_LANGUAGE,
+            "echr_query",
+        ),
     ):
         for language, queries in theirs.items():
             kept = mine.setdefault(language, [])
             for query in queries:
+                if query.lower() in {q.lower() for q in kept}:
+                    continue
                 if len(kept) >= limit * FOLDED_FACTOR:
-                    break
-                if query.lower() not in {q.lower() for q in kept}:
-                    kept.append(query)
+                    caps.drop(kind, query, "cap", language=language)
+                    continue
+                kept.append(query)
 
 
 # Names of a canton and of its main towns in the four languages, folded

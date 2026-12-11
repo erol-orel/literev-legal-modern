@@ -15,6 +15,7 @@ from research_fixtures import (
     GE_TEXT,
 )
 
+from lr_contracts.research import StatuteArticle, StatuteParagraph
 from lr_research.markers import MarkerReport, normalize_markers
 from lr_research.verifying import (
     DecisionSource,
@@ -473,6 +474,23 @@ def test_engine_fallback_statement_is_not_unsupported() -> None:
 
 # Research 47 (G1): advice the writer gave without a source.
 ADVICE = [
+    # Research 61: advice put as what the client should do, what remains to
+    # be checked, or opening with a verb the rule did not know.
+    "La cliente devrait reconstituer ses recettes habituelles et les charges "
+    "économisées, les périodes réellement travaillées et l'interruption "
+    "causée par la détention, au moyen notamment d'agendas, relevés "
+    "bancaires, pièces comptables et témoignages.",
+    "Une compensation et les réductions invoquées doivent être examinées "
+    "poste par poste.",
+    "Reconstituer toutes les sanctions et imputations avant de chiffrer ce "
+    "poste.",
+    "Die Höhe der Genugtuung ist im Einzelfall genau zu prüfen.",
+    "Le singole voci vanno verificate con la cliente prima del deposito.",
+    # Research 61 and 62: a time limit the authority sets, of no length.
+    "Obtenir immédiatement les actes et répondre à toute invitation dans le "
+    "délai fixé.",
+    "Obtenir immédiatement l'invitation et répondre dans le délai fixé.",
+    "Constituer un dossier cohérent avant de chiffrer.",
     "Pour le tort moral, documenter les conditions et conséquences "
     "personnelles.",
     "Il faut donc obtenir le détail des frais, prestations et comportements "
@@ -486,6 +504,19 @@ ADVICE = [
     "Relever immédiatement l'échéance indiquée sur chaque notification reçue.",
     "Il ne faut toutefois pas attendre la fin de la procédure pour réunir "
     "les pièces.",
+    # Research 53.
+    "Établir les circonstances propres à la cliente.",
+    "Les examiner avec la cliente avant dépôt.",
+    # A check to make on the ruling asserts nothing about the authority it
+    # names (research 61 and 64).
+    "La recevabilité et la désignation des autorités doivent être vérifiées "
+    "sur le prononcé.",
+    "La voie et l\N{RIGHT SINGLE QUOTATION MARK}autorité exactes doivent être contrôlées sur la décision "
+    "reçue.",
+    "Obtenir les décomptes avant de chiffrer les jours indemnisables.",
+    "Les sources ne tranchent pas le cumul des réparations pour la même "
+    "détention.",
+    "Esaminarli con la cliente prima del deposito della domanda.",
     "Es empfiehlt sich, die Belege über die Haftbedingungen vollständig zu "
     "sammeln.",
     "Occorre raccogliere tutti i documenti sulle condizioni della detenzione.",
@@ -493,8 +524,14 @@ ADVICE = [
 ]
 # What stays a legal claim though it reads as advice.
 CLAIMS = [
+    # What someone should obtain, or what must be established, is law.
+    "La cliente devrait obtenir une indemnité pour le tort moral subi.",
+    "Le dommage doit être établi par la partie qui en demande réparation.",
+    # What an authority examines is law (ATF 146 IV 332).
+    "Les prétentions en indemnité doivent être examinées d'office.",
     "Il faut que la détention ait été injustifiée pour fonder une indemnité.",
     "Il faut agir dans le délai de recours contre l'ordonnance de classement.",
+    "Répondre dans le délai fixé de dix jours.",
     "Il convient de retenir un montant réduit selon la jurisprudence "
     "constante.",
     "Il faut déposer la demande dans les dix jours suivant la notification.",
@@ -506,6 +543,10 @@ CLAIMS = [
     "l'instruction.",
     "Statuer sur l'indemnité relève de l'autorité pénale qui clôt la "
     "procédure.",
+    "Les sources ne fixent pas de délai chiffré autonome pour déposer la "
+    "demande.",
+    "Réunir les pièces dans un mois au plus tard après la notification.",
+    "Ces affaires ne garantissent pas une extrapolation linéaire du taux.",
 ]
 
 
@@ -513,6 +554,204 @@ def test_advice_to_the_lawyer_is_not_unsupported() -> None:
     memo = _memo(risks=[*ADVICE, *CLAIMS])
     unsupported = unsupported_statements(memo, [])
     assert unsupported == CLAIMS
+
+
+# The sentences candidate B (research 64, 66, 68) and its first version
+# (research 61, 62) still listed that assert no rule: a pointer to another
+# part of the memo, a fact still unknown, what the memo does not do, a
+# point left to its own examination, a check to make, a label before the
+# advice.
+META = [
+    "Les délais et leurs points de départ sont détaillés ci-dessous.",
+    "Les détails de computation et les féries sont exposés dans la procédure.",
+    "Die Fristen und ihr Beginn sind unten im Einzelnen dargestellt.",
+    "I termini e la loro decorrenza sono illustrati di seguito.",
+    "The time limits and when they start are set out below.",
+    "La part éventuellement excessive n\N{RIGHT SINGLE QUOTATION MARK}est pas encore connue.",
+    "Aucun revenu ni frais de défense de la cliente ne sont chiffrés.",
+    "Aucun montant de perte de gain ne peut actuellement être chiffré.",
+    "Aucun dommage n\N{RIGHT SINGLE QUOTATION MARK}est actuellement chiffrable.",
+    "Ici, ni issue ni sanction ni conditions concrètes ne sont connues : "
+    "aucune de ces bases ne peut encore être tenue pour acquise.",
+    "Der Anteil der Überhaft ist noch nicht bekannt.",
+    "La quota eccessiva della detenzione non è ancora nota.",
+    "The excessive part of the detention is not yet known.",
+    "Ces bases et postes ne sont pas additionnés ici.",
+    "Les conséquences concrètes exigent un examen séparé.",
+    "Les conséquences fiscales, sociales et administratives de la "
+    "production des revenus nécessitent une vérification spécialisée.",
+    "Les revenus nets perdus, les charges évitées et les prestations de "
+    "remplacement doivent être documentés.",
+    "La cliente peut réunir relevés, quittances disponibles, agendas, "
+    "déclarations, pièces comptables et témoignages.",
+    "Mitigation: contrôler chaque sanction et conserver séparément les "
+    "griefs d\N{RIGHT SINGLE QUOTATION MARK}illicéité.",
+    "Pour y parer : déposer un décompte documenté dans le délai fixé et "
+    "examiner immédiatement la restitution en cas d\N{RIGHT SINGLE QUOTATION MARK}empêchement.",
+    # Court-appointed counsel is no authority acting of its own motion.
+    "Produire convention, décompte détaillé et paiements, en distinguant "
+    "défense d'office et privée.",
+    "Il faut ventiler notes, paiements, défense d\N{RIGHT SINGLE QUOTATION MARK}office et prestations de "
+    "tiers.",
+]
+# What stays listed: a rule, a figure, a reference, a court, or a clause
+# stating the law beside a fact still unknown.
+STILL_CLAIMS = [
+    "Les intérêts doivent être expressément demandés ; leur départ reste à "
+    "déterminer.",
+    "La demande indicative de tort moral repose sur un cas de détention "
+    "courte ; le montant journalier est généralement réduit pour plusieurs "
+    "mois.",
+    "Il convient néanmoins de déposer spontanément des conclusions écrites "
+    "distinctes, chiffrées et documentées auprès de l\N{RIGHT SINGLE QUOTATION MARK}autorité saisie, "
+    "avant sa décision.",
+    "Les délais de dix jours et de trente jours sont détaillés ci-dessous "
+    "selon l'art. 396 CPP.",
+    "La réduction exige un examen des circonstances de la faute.",
+    "La cliente peut demander une indemnité pour le tort moral subi.",
+    "La faute de la cliente n'est pas établie par le dossier pénal.",
+    "Ces bases et périodes ne doivent pas être additionnées automatiquement.",
+    "Mitigation: la cliente a droit à une indemnité pour la détention.",
+    "Il faut ventiler les notes ; l'avocat d'office est rémunéré par l'État.",
+]
+
+
+def test_pointers_unknown_facts_and_checks_are_not_unsupported() -> None:
+    memo = _memo(risks=[*META, *STILL_CLAIMS])
+    assert unsupported_statements(memo, []) == STILL_CLAIMS
+
+
+# Review of candidate D: a short first clause before a colon was taken for
+# a label whatever it said, « n'est pas déterminé / précisé » for a fact
+# still unknown whatever followed, and « peut réunir / documenter » for
+# advice whoever its subject: these state the law and stay listed.
+STATED_BEFORE_A_COLON = [
+    "L'indemnité est exclue : les revenus perdus doivent être documentés.",
+    "Die Klage verjährt: die Belege sind noch zu prüfen.",
+    "Indemnité due : son montant reste à déterminer.",
+]
+RULES_NOT_UNKNOWN_FACTS = [
+    "La responsabilité de l'État n'est pas déterminée par la faute de ses "
+    "agents.",
+    "Le taux journalier n'est pas précisé par la loi.",
+    "Le montant du tort moral n'est pas déterminé par la loi mais laissé à "
+    "l'appréciation du juge.",
+    "Der Tagessatz der Genugtuung ist nicht bestimmt.",
+]
+RIGHTS_NOT_ADVICE = [
+    "La partie plaignante peut documenter son dommage par tout moyen de "
+    "preuve.",
+    "Le lésé peut réunir ses prétentions civiles et pénales dans une seule "
+    "demande.",
+    "Die geschädigte Person kann ihre Ansprüche im Strafverfahren sammeln.",
+    "The injured party may document the damage by any means of evidence.",
+]
+# What is still left out: a real label, a fact the file lacks, what the
+# client or the reader may gather.
+STILL_LEFT_OUT = [
+    "Risque : la cliente devrait réunir ses relevés bancaires et agendas.",
+    "À vérifier : la date de notification doit être contrôlée sur la "
+    "décision.",
+    "Hinweis: die Belege sind im Einzelnen noch zu prüfen.",
+    "Nota: i singoli documenti vanno verificati con la cliente.",
+    "Note: the exact dates must be checked with the client.",
+    "Estimation : reconstituer les revenus perdus mois par mois.",
+    "Perte de gain : réunir les relevés et les attestations de revenus.",
+    "Le revenu mensuel de la cliente n'est pas précisé dans la question.",
+    "Le montant de la perte de gain n'est pas déterminé à ce stade.",
+    "La durée exacte de l'activité reste inconnue.",
+    "Vous pouvez rassembler relevés, quittances et agendas utiles.",
+    "Die Mandantin kann ihre Kontoauszüge und Agenden vollständig sammeln.",
+    "La cliente può raccogliere estratti conto e ricevute disponibili.",
+    "The client can gather bank statements, receipts and diaries.",
+]
+
+
+def test_only_labels_unknown_facts_and_the_readers_gathering_are_left_out() -> (
+    None
+):
+    listed = [
+        *STATED_BEFORE_A_COLON,
+        *RULES_NOT_UNKNOWN_FACTS,
+        *RIGHTS_NOT_ADVICE,
+    ]
+    memo = _memo(
+        risks=[*STILL_LEFT_OUT, *listed],
+        amounts={
+            "summary": "",
+            "items": [
+                {"label": "Perte de gain", "value": "", "citations": ["S1"]}
+            ],
+        },
+    )
+    assert unsupported_statements(memo, []) == listed
+    # A label is the memo's own title only as it is written.
+    memo["amounts"]["items"] = []
+    assert unsupported_statements(memo, []) == [
+        "Perte de gain : réunir les relevés et les attestations de revenus.",
+        *listed,
+    ]
+
+
+def test_a_restated_calculation_is_backed_by_the_calculation() -> None:
+    # Research 68: the short answer restated the verified calculation
+    # (137 days at CHF 200) without its markers.
+    restated = (
+        "Les quelque 137 jours donnent ainsi un repère brut de CHF 27'400, "
+        "non une estimation ferme ni un minimum."
+    )
+    other = "Les quelque 137 jours donnent un repère brut de CHF 30'000."
+    calculation = {
+        "determined": True,
+        "text": "137 jours x CHF 200 = CHF 27'400 [S1].",
+        "low": 27400,
+        "high": 27400,
+        "components": [
+            {
+                "quantity": 137,
+                "quantity_high": None,
+                "rate": {"amount": 200, "currency": "CHF"},
+                "low_rate": None,
+                "low": 27400,
+                "high": 27400,
+            }
+        ],
+    }
+    memo = _memo(
+        short_answer=f"{restated} {other}",
+        amounts={"summary": "", "items": [], "calculation": calculation},
+    )
+    assert unsupported_statements(memo, []) == [other]
+    # An undetermined calculation backs nothing.
+    calculation["determined"] = False
+    assert unsupported_statements(memo, []) == [restated, other]
+    # Nor does it back a sentence naming a court.
+    calculation["determined"] = True
+    memo["short_answer"] = (
+        "Le Tribunal fédéral retient ainsi CHF 27'400 pour 137 jours."
+    )
+    assert unsupported_statements(memo, []) == [memo["short_answer"]]
+
+
+def test_a_sentence_about_the_decisions_just_cited_is_backed_by_them() -> None:
+    about = (
+        "Ces affaires concernaient des dépenses de défense et non une "
+        "détention."
+    )
+    memo = _memo(
+        issues=[
+            _issue(
+                f"Le Tribunal fédéral réduit le taux pour une longue "
+                f"détention [S1]. {about} Ces affaires ne garantissent pas "
+                f"une extrapolation linéaire du taux.",
+                ["S1"],
+            )
+        ]
+    )
+    # The first follows a cited sentence; the second follows the first.
+    assert unsupported_statements(memo, []) == [
+        "Ces affaires ne garantissent pas une extrapolation linéaire du taux."
+    ]
 
 
 def test_the_undetermined_amount_statement_is_not_unsupported() -> None:
@@ -761,6 +1000,7 @@ def test_court_holidays_are_stated_from_the_listed_article() -> None:
         "details": "Art. 89 al. 2 CPP : « La procédure pénale ne connaît pas "
         "de féries » [L23]",
         "deadline": "",
+        "deadline_short": "",
         "trigger": "",
         "authority": "",
         "citations": ["L23"],
@@ -918,6 +1158,68 @@ def test_an_article_the_procedure_cites_adds_no_step() -> None:
     assert memo["procedure"] == [step]
 
 
+ART_336B_OR = StatuteArticle(
+    sr="220",
+    act_abbr="OR",
+    act_title="Obligationenrecht",
+    lang="de",
+    article="336b",
+    heading="Sanktionen",
+    text=(
+        "1 Wer gestützt auf Artikel 336 und 336a eine Entschädigung geltend "
+        "machen will, muss gegen die Kündigung längstens bis zum Ende der "
+        "Kündigungsfrist beim Kündigenden schriftlich Einsprache erheben.\n"
+        "2 Ist die Einsprache gültig erfolgt und einigen sich die Parteien "
+        "nicht über die Fortsetzung des Arbeitsverhältnisses, so kann die "
+        "Partei, der gekündigt worden ist, ihren Anspruch auf Entschädigung "
+        "geltend machen. Wird nicht innert 180 Tagen nach Beendigung des "
+        "Arbeitsverhältnisses eine Klage anhängig gemacht, ist der Anspruch "
+        "verwirkt."
+    ),
+    url="https://www.fedlex.admin.ch/eli/cc/27/317_321_377/de#art_336_b",
+    paragraphs=(
+        StatuteParagraph("1", "Wer gestützt auf Artikel 336 und 336a"),
+        StatuteParagraph("2", "Ist die Einsprache gültig erfolgt"),
+    ),
+)
+
+
+@pytest.mark.parametrize(
+    ("question", "stated"),
+    [
+        # rep36/G8 (production): a fall on an icy staircase got the step
+        # « Einsprache gegen die Kündigung » quoting art. 336b OR.
+        (
+            "Unsere Klientin stürzte im Januar auf einer unbeleuchteten, "
+            "vereisten Aussentreppe eines Mehrfamilienhauses, als sie eine "
+            "Freundin besuchte, und brach sich das Handgelenk (drei Monate "
+            "Lohnausfall). Haftet die Eigentümerin, und was ist zu beachten?",
+            False,
+        ),
+        (
+            "Unser Mandant (Lagerist, 8 Dienstjahre, Monatslohn CHF 5'600) "
+            "wurde am 3. März fristlos entlassen. Welche Ansprüche hat er?",
+            True,
+        ),
+    ],
+)
+def test_the_objection_to_a_dismissal_needs_a_dismissal(
+    question: str, stated: bool
+) -> None:
+    from lr_research.memo import state_required_steps
+
+    memo = _memo(legal_bases=[{"id": "L26"}])
+    state_required_steps(
+        memo,
+        [_procedural_entry(ART_336B_OR, "L26")],
+        "de",
+        question=question,
+    )
+    steps = [step["step"] for step in memo["procedure"]]
+    expected = ["Einsprache gegen die Kündigung und Klage auf Entschädigung"]
+    assert steps == (expected if stated else [])
+
+
 @pytest.mark.parametrize(
     ("sentence", "left_open"),
     [
@@ -1008,3 +1310,86 @@ def test_procedural_articles_stay_listed_uncited() -> None:
     )
     assert [b["id"] for b in memo["legal_bases"]] == ["L1", "L2"]
     assert memo["legal_bases"][1]["relevance"] == "Procédure de la demande"
+
+
+# What verification counts ---------------------------------------------------------
+
+
+def test_removed_counts_each_removal_not_each_distinct_warning() -> None:
+    # Audit W7: two sentences removed for the same unknown « ATF 999 IV 1 »
+    # gave one warning and ``removed`` 1.
+    memo = _memo(
+        case_law=[_record(ATF), _record(GENEVA), _record(ECHR)],
+        short_answer=(
+            "La réparation est due [L1]. Selon l'ATF 999 IV 1 [S1], le taux "
+            "est de 500 fr. par jour. L'ATF 999 IV 1 [S1] exclut toute "
+            "réduction."
+        ),
+    )
+    verification = _verify(memo)
+
+    assert memo["short_answer"] == "La réparation est due [L1]."
+    removed = [w for w in verification["warnings"] if "ATF 999 IV 1" in w]
+    assert len(removed) == 1
+    assert verification["removed"] == 2
+
+
+def test_removed_counts_an_unknown_marker_once_per_text() -> None:
+    # The same unknown [S99] in two texts is two removals; in one unit's
+    # text and its citations list, one.
+    memo = _memo(
+        case_law=[_record(ATF), _record(GENEVA), _record(ECHR)],
+        short_answer="La réparation est due [L1] [S99].",
+        risks=["L'indemnité peut être réduite [L2] [S99]."],
+        issues=[_issue("La réparation est due [L1] [S99].", ["L1", "S99"])],
+    )
+    verification = _verify(memo)
+
+    assert "S99" not in memo["short_answer"] + memo["risks"][0]
+    assert memo["issues"][0]["citations"] == ["L1"]
+    assert sum("S99" in w for w in verification["warnings"]) == 1
+    assert verification["removed"] == 3
+
+
+def test_reader_counts_what_the_reading_stage_extracted() -> None:
+    # Audit 5-F « quotes ok »: the reader blanks the quotes it cannot find,
+    # so quotes_verified / quotes_total is 100 % by construction. The
+    # reader's own drops make the denominator.
+    read = {
+        **_record(ATF),
+        "quote": "taux de 200 fr. par jour",
+        "quote_verified": True,
+        "points": [
+            {"rule": "r", "quote": "q", "pinpoint": "", "quote_verified": True}
+        ]
+        * 2,
+        "amounts": [
+            {
+                "amount": 300.0,
+                "currency": "CHF",
+                "unit": "total",
+                "kind": "costs",
+                "context": "frais de procédure",
+            }
+        ],
+    }
+    memo = _memo(case_law=[read, _record(GENEVA), _record(ECHR)])
+    verify_memo(
+        memo,
+        VerificationInput(
+            language="fr",
+            index=_index(),
+            issue_status={},
+            grounds=Grounds(
+                money=frozenset(), days=frozenset(), question=frozenset()
+            ),
+            warnings=[],
+            reader_dropped=3,
+        ),
+    )
+    verification = memo["verification"]
+
+    assert verification["quotes_total"] == verification["quotes_verified"]
+    assert verification["reader_verified"] == 4
+    assert verification["reader_total"] == 7
+    assert verification["removed"] == 3

@@ -64,13 +64,18 @@ class PlannedBasis:
     without a warning. ``procedural`` marks every provision of the forum's
     procedure the engine requests, added by it or already listed by the
     planner: it keeps its place under the statutes' cap and in the memo,
-    cited or not.
+    cited or not. ``requested`` marks every provision the engine requests,
+    procedural or of substance (the claim's own articles, the interest
+    rate, the Convention article the plan's searches target), added by it
+    or already listed by the planner: it is kept on top of the statutes'
+    cap and takes no place of the planner's other references.
     """
 
     reference: str
     why: str
     added: bool = False
     procedural: bool = False
+    requested: bool = False
 
 
 @dataclass(slots=True)
@@ -117,7 +122,11 @@ class Plan:
     """The planner's analysis of the question.
 
     ``forum_canton`` is the two-letter code of the canton whose courts would
-    hear the matter, or ``""`` when the question names none.
+    hear the matter, or ``""`` when the question names none. ``dropped``
+    lists what validating the planner's reply left out, one record each
+    (``kind``, ``value``, ``reason`` and, for an issue's part, ``issue``;
+    :func:`lr_research.planning.validate_plan`), for the memo's
+    ``search_trace``.
     """
 
     language: str
@@ -133,6 +142,7 @@ class Plan:
     regime_changes: list[RegimeChange] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
     forum_canton: str = ""
+    dropped: list[dict[str, str]] = field(default_factory=list)
 
 
 @dataclass(slots=True)
@@ -244,7 +254,9 @@ class ReadDecision:
     ``facts`` states the facts that make it comparable (or not) with the
     client's matter; ``former_law_note`` the provision that changed since
     and the date (``art. 429 CPP, 1.1.2024``) when ``former_law`` is set;
-    ``dropped`` counts the quotes, points and amounts the checks removed.
+    ``dropped`` counts the quotes, points and amounts the checks removed;
+    ``amounts_found`` the amounts the reader gave, before the cap of
+    :data:`lr_research.reading.MAX_AMOUNTS` and the checks.
     """
 
     candidate: Candidate
@@ -268,3 +280,4 @@ class ReadDecision:
     facts: str = ""
     former_law_note: str = ""
     dropped: int = 0
+    amounts_found: int = 0

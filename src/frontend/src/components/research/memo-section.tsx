@@ -3,7 +3,44 @@ import { useId, useState, type ReactNode } from "react";
 
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
+import { focusSection } from "@/lib/scroll";
 import { cn } from "@/lib/utils";
+
+/**
+ * A line that sends the reader to another section (« Tous les délais … :
+ * voir « Procédure et délais ». »): the `{section}` of `template` is a link
+ * to it.
+ */
+export function SectionPointer({
+  template,
+  section,
+  target,
+  className,
+}: {
+  template: string;
+  section: string;
+  /** The `id` of the section. */
+  target: string;
+  className?: string;
+}) {
+  const [before, after = ""] = template.split("{section}");
+  return (
+    <p className={cn("text-xs text-muted-foreground", className)}>
+      {before}
+      <a
+        href={`#${target}`}
+        onClick={(event) => {
+          event.preventDefault();
+          focusSection(target);
+        }}
+        className="font-medium text-primary-text hover:underline"
+      >
+        {section}
+      </a>
+      {after}
+    </p>
+  );
+}
 
 /**
  * One memo section: a card with an `h2` heading (in the memo's language),

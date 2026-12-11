@@ -1,6 +1,16 @@
 {
   "sections": [
     "essentials",
+    "analysis",
+    "amounts",
+    "risks",
+    "procedure",
+    "toComplete",
+    "limits",
+    "conclusions"
+  ],
+  "fullSections": [
+    "essentials",
     "client",
     "amounts",
     "analysis",
@@ -291,7 +301,8 @@
         "conclusions": "Projet de conclusions",
         "draft": "Projet d'acte",
         "annex": "Annexes",
-        "followUp": "Questions complémentaires"
+        "followUp": "Questions complémentaires",
+        "toComplete": "À compléter"
       },
       "annexSections": {
         "caseLaw": "Jurisprudence",
@@ -558,7 +569,37 @@
       "copyFailed": "Copie impossible : le presse-papiers n'est pas disponible.",
       "contents": "Sommaire",
       "backToText": "Retour au texte",
-      "disclaimer": "Document de travail généré automatiquement à partir des sources citées ; à vérifier avant tout usage professionnel."
+      "disclaimer": "Document de travail généré automatiquement à partir des sources citées ; à vérifier avant tout usage professionnel.",
+      "issueFor": "Pour",
+      "issueAgainst": "Contre",
+      "citedProvisions": "Textes cités",
+      "provisionsInAnnex": "texte en annexe {letter}",
+      "allDeadlinesIn": "Tous les délais, autorités et points de départ : voir « {section} ».",
+      "otherActions": "Autres actions",
+      "questionsLabel": "Questions au client",
+      "documentsLabel": "Pièces",
+      "otherDecisionsInFull": {
+        "one": "{count} autre décision consultée, non citée : {list} (détail dans le dossier complet).",
+        "other": "{count} autres décisions consultées, non citées : {list} (détail dans le dossier complet)."
+      },
+      "uncitedStatutesInFull": {
+        "one": "{count} autre disposition trouvée, non citée : {list} (texte dans le dossier complet).",
+        "other": "{count} autres dispositions trouvées, non citées : {list} (texte dans le dossier complet)."
+      },
+      "amountsInFull": {
+        "one": "{count} montant relevé dans les décisions : voir le dossier complet.",
+        "other": "{count} montants relevés dans les décisions : voir le dossier complet."
+      },
+      "searchesInFull": {
+        "one": "{count} recherche : voir le dossier complet.",
+        "other": "{count} recherches : voir le dossier complet."
+      },
+      "sourcesInFull": {
+        "one": "{count} source consultée ({empty} sans résultat) : voir le dossier complet.",
+        "other": "{count} sources consultées ({empty} sans résultat) : voir le dossier complet."
+      },
+      "exportNote": "Note de recherche",
+      "exportFull": "Dossier complet"
     },
     "de": {
       "locale": "de-CH",
@@ -581,7 +622,8 @@
         "conclusions": "Entwurf der Rechtsbegehren",
         "draft": "Entwurf der Eingabe",
         "annex": "Anhang",
-        "followUp": "Weiterführende Fragen"
+        "followUp": "Weiterführende Fragen",
+        "toComplete": "Zu ergänzen"
       },
       "annexSections": {
         "caseLaw": "Rechtsprechung",
@@ -848,7 +890,37 @@
       "copyFailed": "Kopieren nicht möglich: Die Zwischenablage ist nicht verfügbar.",
       "contents": "Inhalt",
       "backToText": "Zurück zum Text",
-      "disclaimer": "Automatisch aus den zitierten Quellen erstelltes Arbeitsdokument; vor jeder beruflichen Verwendung zu prüfen."
+      "disclaimer": "Automatisch aus den zitierten Quellen erstelltes Arbeitsdokument; vor jeder beruflichen Verwendung zu prüfen.",
+      "issueFor": "Dafür",
+      "issueAgainst": "Dagegen",
+      "citedProvisions": "Zitierte Bestimmungen",
+      "provisionsInAnnex": "Text in Anhang {letter}",
+      "allDeadlinesIn": "Alle Fristen, Behörden und Fristbeginne: siehe «{section}».",
+      "otherActions": "Weitere Schritte",
+      "questionsLabel": "Fragen an die Mandantschaft",
+      "documentsLabel": "Unterlagen",
+      "otherDecisionsInFull": {
+        "one": "{count} weiterer geprüfter, nicht zitierter Entscheid: {list} (Einzelheiten im vollständigen Dossier).",
+        "other": "{count} weitere geprüfte, nicht zitierte Entscheide: {list} (Einzelheiten im vollständigen Dossier)."
+      },
+      "uncitedStatutesInFull": {
+        "one": "{count} weitere gefundene, nicht zitierte Bestimmung: {list} (Text im vollständigen Dossier).",
+        "other": "{count} weitere gefundene, nicht zitierte Bestimmungen: {list} (Text im vollständigen Dossier)."
+      },
+      "amountsInFull": {
+        "one": "{count} in den Entscheiden erfasster Betrag: siehe vollständiges Dossier.",
+        "other": "{count} in den Entscheiden erfasste Beträge: siehe vollständiges Dossier."
+      },
+      "searchesInFull": {
+        "one": "{count} Suche: siehe vollständiges Dossier.",
+        "other": "{count} Suchen: siehe vollständiges Dossier."
+      },
+      "sourcesInFull": {
+        "one": "{count} durchsuchte Quelle ({empty} ohne Ergebnis): siehe vollständiges Dossier.",
+        "other": "{count} durchsuchte Quellen ({empty} ohne Ergebnis): siehe vollständiges Dossier."
+      },
+      "exportNote": "Recherchenotiz",
+      "exportFull": "Vollständiges Dossier"
     },
     "it": {
       "locale": "it-CH",
@@ -871,7 +943,8 @@
         "conclusions": "Bozza delle conclusioni",
         "draft": "Bozza dell'atto",
         "annex": "Allegati",
-        "followUp": "Domande di approfondimento"
+        "followUp": "Domande di approfondimento",
+        "toComplete": "Da completare"
       },
       "annexSections": {
         "caseLaw": "Giurisprudenza",
@@ -1138,7 +1211,37 @@
       "copyFailed": "Copia non riuscita: gli appunti non sono disponibili.",
       "contents": "Indice",
       "backToText": "Torna al testo",
-      "disclaimer": "Documento di lavoro generato automaticamente dalle fonti citate; da verificare prima di ogni uso professionale."
+      "disclaimer": "Documento di lavoro generato automaticamente dalle fonti citate; da verificare prima di ogni uso professionale.",
+      "issueFor": "A favore",
+      "issueAgainst": "Contro",
+      "citedProvisions": "Norme citate",
+      "provisionsInAnnex": "testo nell'allegato {letter}",
+      "allDeadlinesIn": "Tutti i termini, le autorità e le decorrenze: vedi «{section}».",
+      "otherActions": "Altre azioni",
+      "questionsLabel": "Domande al cliente",
+      "documentsLabel": "Documenti",
+      "otherDecisionsInFull": {
+        "one": "{count} altra decisione consultata, non citata: {list} (dettagli nel dossier completo).",
+        "other": "{count} altre decisioni consultate, non citate: {list} (dettagli nel dossier completo)."
+      },
+      "uncitedStatutesInFull": {
+        "one": "{count} altra norma trovata, non citata: {list} (testo nel dossier completo).",
+        "other": "{count} altre norme trovate, non citate: {list} (testo nel dossier completo)."
+      },
+      "amountsInFull": {
+        "one": "{count} importo rilevato nelle decisioni: vedi il dossier completo.",
+        "other": "{count} importi rilevati nelle decisioni: vedi il dossier completo."
+      },
+      "searchesInFull": {
+        "one": "{count} ricerca: vedi il dossier completo.",
+        "other": "{count} ricerche: vedi il dossier completo."
+      },
+      "sourcesInFull": {
+        "one": "{count} fonte consultata ({empty} senza risultati): vedi il dossier completo.",
+        "other": "{count} fonti consultate ({empty} senza risultati): vedi il dossier completo."
+      },
+      "exportNote": "Nota di ricerca",
+      "exportFull": "Dossier completo"
     },
     "en": {
       "locale": "en-GB",
@@ -1161,7 +1264,8 @@
         "conclusions": "Draft prayers for relief",
         "draft": "Draft outline",
         "annex": "Appendix",
-        "followUp": "Follow-up questions"
+        "followUp": "Follow-up questions",
+        "toComplete": "To complete"
       },
       "annexSections": {
         "caseLaw": "Case law",
@@ -1428,7 +1532,37 @@
       "copyFailed": "Copy failed: the clipboard is unavailable.",
       "contents": "Contents",
       "backToText": "Back to the text",
-      "disclaimer": "Working document generated automatically from the cited sources; check it before any professional use."
+      "disclaimer": "Working document generated automatically from the cited sources; check it before any professional use.",
+      "issueFor": "For",
+      "issueAgainst": "Against",
+      "citedProvisions": "Provisions cited",
+      "provisionsInAnnex": "text in appendix {letter}",
+      "allDeadlinesIn": "All time limits, authorities and starting points: see “{section}”.",
+      "otherActions": "Other actions",
+      "questionsLabel": "Questions for the client",
+      "documentsLabel": "Documents",
+      "otherDecisionsInFull": {
+        "one": "{count} other decision consulted, not cited: {list} (details in the full dossier).",
+        "other": "{count} other decisions consulted, not cited: {list} (details in the full dossier)."
+      },
+      "uncitedStatutesInFull": {
+        "one": "{count} other provision found, not cited: {list} (text in the full dossier).",
+        "other": "{count} other provisions found, not cited: {list} (text in the full dossier)."
+      },
+      "amountsInFull": {
+        "one": "{count} amount taken from the decisions: see the full dossier.",
+        "other": "{count} amounts taken from the decisions: see the full dossier."
+      },
+      "searchesInFull": {
+        "one": "{count} search: see the full dossier.",
+        "other": "{count} searches: see the full dossier."
+      },
+      "sourcesInFull": {
+        "one": "{count} source searched ({empty} without results): see the full dossier.",
+        "other": "{count} sources searched ({empty} without results): see the full dossier."
+      },
+      "exportNote": "Research note",
+      "exportFull": "Full dossier"
     }
   }
 }

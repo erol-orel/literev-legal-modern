@@ -26,11 +26,12 @@ Five properties matter for the engine:
   (:func:`search_preference`): a query is served by the same shard copies
   on every run, so it ranks its decisions the same way each time.
 - **An outage is never "no case law".** Sub-searches rejected for load
-  (HTTP 429) are retried; when every sub-search fails, ``search`` raises
+  (HTTP 429, or on some shards only) are retried; when every sub-search
+  fails, ``search`` raises
   :class:`CaseLawUnavailable`. A partial failure (one level failing, or
   failed shards) keeps the healthy results and is recorded in
-  ``ElasticsearchCaseLawSearch.warnings``, which the runner adds to the
-  memo's ``verification.warnings``.
+  ``ElasticsearchCaseLawSearch.warnings_in``, which the runner adds to the
+  memo's ``verification.warnings`` in the memo's language.
 - **Language is a preference, not a hard filter.** Upstream language tags are
   unreliable (thousands of French Geneva decisions are tagged ``lt`` or
   ``sl``, some courts have no tag at all). Documents in a requested language
@@ -69,11 +70,14 @@ from lr_contracts.research import (
     PRACTICE_LEVELS,
     PRACTICE_SHARE,
     CaseLawHit,
+    CaseLawHits,
     CourtLevel,
+    SearchReport,
 )
 from lr_legal import decision_outcome, outcome_from_label
 from lr_legal.structure import DecisionParts, split_decision
 from lr_research.citations import find_decision_citations
+from lr_research.i18n import t
 
 logger = logging.getLogger(__name__)
 
@@ -143,21 +147,32 @@ PASSAGES_PER_HIT = 3
 # erroring on very long texts (index.highlight.max_analyzed_offset).
 MAX_HIGHLIGHT_OFFSET = 500_000
 MAX_SIZE = 100
-# Sub-searches rejected for load are retried this many times.
-MSEARCH_RETRIES = 2
-MSEARCH_BACKOFF_S = 0.5
+# Sub-searches rejected for load, whole or on some shards, are retried this
+# many times, after 1, 2 and 4 seconds: in research 53 a force merge and
+# parallel replays made the cluster reject 902 searches within two minutes,
+# and one cantonal search lost 90 of its 93 shards.
+MSEARCH_RETRIES = 3
+MSEARCH_BACKOFF_S = 1.0
 REJECTION_ERRORS = frozenset(
     {"es_rejected_execution_exception", "circuit_breaking_exception"}
 )
-LEVEL_NAMES: dict[str, str] = {
-    "federal": "federal courts",
-    "cantonal": "cantonal courts",
-    "international": "international courts",
-    "administrative": "administrative authorities",
-    "arbitration": "arbitral tribunals",
-}
 MAX_RERANK_POOL = 100
 TITLE_FALLBACK_CHARS = 200
+# The research searches find only decisions with a text to read
+# (``document_text``, or the ``document`` markup :meth:`fetch_text` falls
+# back to): 5,502 Geneva decisions have neither, and a chosen one wasted a
+# reading slot (audit S5). False lets them be found again (replay: --set
+# literev.libs.research.case_law:REQUIRE_TEXT=false).
+REQUIRE_TEXT = True
+TEXT_FILTER: dict[str, Any] = {
+    "bool": {
+        "should": [
+            {"exists": {"field": "document_text"}},
+            {"exists": {"field": "document"}},
+        ],
+        "minimum_should_match": 1,
+    }
+}
 # The international level holds the ECtHR's cases against Switzerland and its
 # leading case law against every State (docs/echr-integration.md). For the
 # same text match, a case against Switzerland ranks first, then Grand Chamber
@@ -262,12 +277,23 @@ def describe_error(error: Any) -> str:
 
 
 def _is_rejection(item: dict[str, Any]) -> bool:
-    """Whether an msearch item failed because the cluster was overloaded."""
+    """Whether an msearch item failed, whole or on some shards, because the
+    cluster was overloaded."""
     error = item.get("error")
-    if not error:
+    if error:
+        error_type = error.get("type") if isinstance(error, dict) else ""
+        return item.get("status") == 429 or error_type in REJECTION_ERRORS
+    if item.get("timed_out"):
+        return True
+    shards = item.get("_shards") or {}
+    if not int(shards.get("failed") or 0):
         return False
-    error_type = error.get("type") if isinstance(error, dict) else ""
-    return item.get("status") == 429 or error_type in REJECTION_ERRORS
+    return any(
+        isinstance(failure, dict)
+        and isinstance(failure.get("reason"), dict)
+        and failure["reason"].get("type") in REJECTION_ERRORS
+        for failure in shards.get("failures") or []
+    )
 
 
 def msearch_with_retries(
@@ -275,12 +301,15 @@ def msearch_with_retries(
     plan: list[tuple[Key, dict[str, Any], dict[str, Any]]],
     *,
     sleep: Callable[[float], None] = time.sleep,
+    retried: dict[Key, int] | None = None,
 ) -> dict[Key, dict[str, Any]]:
     """Run one ``msearch`` sub-search per ``(key, header, body)``.
 
     Sub-searches the cluster rejected for load (HTTP 429, for example
-    ``es_rejected_execution_exception``) are retried with backoff; a
-    sub-search with no response is reported as an error.
+    ``es_rejected_execution_exception``), on every shard or only some, or
+    that timed out, are retried with backoff; the last attempt's answer is
+    kept, partial or not. A sub-search with no response is reported as an
+    error.
 
     Parameters
     ----------
@@ -290,6 +319,8 @@ def msearch_with_retries(
         The sub-searches, each under a distinct key.
     sleep
         Sleep function used between retries, injectable for tests.
+    retried
+        When given, counts per key the times its sub-search was sent again.
 
     Returns
     -------
@@ -314,6 +345,7 @@ def msearch_with_retries(
             response = client.msearch(searches=searches)
         except ApiError as exc:
             if _status_of(exc) == 429 and not last_attempt:
+                _count_retries(retried, pending)
                 sleep(MSEARCH_BACKOFF_S * 2**attempt)
                 continue
             raise CaseLawUnavailable(describe_error(exc)) from exc
@@ -333,9 +365,20 @@ def msearch_with_retries(
                 results[search[0]] = item
         if not retry:
             break
+        _count_retries(retried, retry)
         pending = retry
         sleep(MSEARCH_BACKOFF_S * 2**attempt)
     return {key: results[key] for key, _header, _body in plan}
+
+
+def _count_retries(
+    retried: dict[Key, int] | None,
+    searches: list[tuple[Key, dict[str, Any], dict[str, Any]]],
+) -> None:
+    if retried is None:
+        return
+    for key, _header, _body in searches:
+        retried[key] = retried.get(key, 0) + 1
 
 
 def resolve_sources(sources: Sequence[str] | None) -> list[SourceInfo]:
@@ -484,9 +527,13 @@ def build_search_body(
     highlight fragments of ``document_text`` (the ``passages`` of each hit).
     A hit whose full text did not match, or matched only beyond the
     highlighting limit, has no passages: the engine then reads the text
-    itself rather than being handed the opening of the decision.
+    itself rather than being handed the opening of the decision. With
+    ``REQUIRE_TEXT``, a filter (no score) keeps only the decisions with a
+    text to read (:data:`TEXT_FILTER`), after the language filter.
     """
     filters, should = language_clauses(languages)
+    if REQUIRE_TEXT:
+        filters = [*filters, TEXT_FILTER]
     text_match: dict[str, Any] = {
         "query": query,
         "fields": list(SEARCH_FIELDS),
@@ -732,6 +779,9 @@ def hit_to_case_law(hit: dict[str, Any]) -> CaseLawHit | None:
         passage for passage in (_clean(_text(f)) for f in fragments) if passage
     )
     dockets = document.get("dockets") or []
+    # The ECtHR's respondent States and importance: returned by the
+    # international sub-search (:func:`authority_ranked`).
+    respondents = document.get("respondents") or []
     aliases = tuple(
         alias
         for alias in (
@@ -756,6 +806,14 @@ def hit_to_case_law(hit: dict[str, Any]) -> CaseLawHit | None:
         canton=meta["canton"],
         aliases=aliases,
         truncated=_flag(document.get("truncated")),
+        respondents=tuple(
+            _text(code).upper()
+            for code in (
+                respondents if isinstance(respondents, list) else [respondents]
+            )
+            if _text(code)
+        ),
+        key_case=_text(document.get("importance")) == "1",
     )
 
 
@@ -1044,23 +1102,45 @@ class ElasticsearchCaseLawSearch:
         )
         self._sleep = sleep
         self._lock = threading.Lock()
-        self._warnings: list[str] = []
+        # (message key, court level) of each problem, deduplicated.
+        self._problems: list[tuple[str, str]] = []
 
     @property
     def warnings(self) -> list[str]:
-        """Problems met by the searches so far (deduplicated, in order).
+        """Problems met by the searches so far, in English (for logs and
+        scripts); :meth:`warnings_in` writes them in the memo's language."""
+        return self.warnings_in("en")
+
+    def warnings_in(self, language: str) -> list[str]:
+        """Problems met by the searches so far (deduplicated, in order),
+        written in ``language``.
 
         Partial failures keep the healthy results; these messages say which
         part of the case law may be missing, for the memo's
         ``verification.warnings``.
+
+        Parameters
+        ----------
+        language
+            ``fr``, ``de``, ``it`` or ``en`` (anything else: French, as
+            :func:`lr_research.i18n.t`).
+
+        Returns
+        -------
+        list[str]
+            One message per problem.
         """
         with self._lock:
-            return list(self._warnings)
+            problems = list(self._problems)
+        return [
+            t(key, language, courts=t(f"search.courts.{level}", language))
+            for key, level in problems
+        ]
 
-    def _warn(self, message: str) -> None:
+    def _warn(self, key: str, level: str) -> None:
         with self._lock:
-            if message not in self._warnings:
-                self._warnings.append(message)
+            if (key, level) not in self._problems:
+                self._problems.append((key, level))
 
     def search(
         self,
@@ -1071,18 +1151,25 @@ class ElasticsearchCaseLawSearch:
         size: int = 20,
         cantons: Sequence[str] | None = None,
         require_most_terms: bool = False,
-    ) -> list[CaseLawHit]:
+        levels: Sequence[str] | None = None,
+    ) -> CaseLawHits:
         """Return up to ``size`` court decisions matching ``query``, then
         the practice decisions (see :func:`interleave_levels`).
 
         Runs one sub-search per level over the requested sources (only
-        the cantonal courts of ``cantons`` when given; with
+        those of ``levels`` when given, only the cantonal courts of
+        ``cantons`` when given; with
         ``require_most_terms``, a decision must contain
         ``KEYWORD_MINIMUM_SHOULD_MATCH`` of the query's terms), optionally
         reranks each level with the cross-encoder (``RERANK_ENABLED``) and
         interleaves the levels by rank. A lookup by reference
         (:func:`reference_key`) is never reranked: the cross-encoder
         reads a citation as text, and could drop the decision it names.
+
+        The hits carry a :class:`~lr_contracts.research.SearchReport`: the
+        shards that failed of those searched by the levels answered, the
+        retry rounds of the most retried sub-search, and the levels whose
+        sub-search failed.
 
         Raises
         ------
@@ -1105,10 +1192,12 @@ class ElasticsearchCaseLawSearch:
             size=pool,
             cantons=cantons,
             require_most_terms=require_most_terms,
+            levels=levels,
         )
         if not plan:
-            return []
-        results = self._msearch(plan)
+            return CaseLawHits()
+        retried: dict[str, int] = {}
+        results = self._msearch(plan, retried)
 
         failed = {
             level: result["error"]
@@ -1125,6 +1214,7 @@ class ElasticsearchCaseLawSearch:
             )
         groups: dict[str, list[CaseLawHit]] = {}
         factors: dict[tuple[str, str], float] = {}
+        failed_shards = total_shards = 0
         for level, result in results.items():
             if level in failed:
                 logger.warning(
@@ -1132,12 +1222,11 @@ class ElasticsearchCaseLawSearch:
                     level,
                     describe_error(failed[level]),
                 )
-                self._warn(
-                    f"The {LEVEL_NAMES[level]} could not be searched for "
-                    "some queries: decisions from them may be missing."
-                )
+                self._warn("warn.level_search_failed", level)
                 continue
             shards = result.get("_shards") or {}
+            failed_shards += int(shards.get("failed") or 0)
+            total_shards += int(shards.get("total") or 0)
             if int(shards.get("failed") or 0) > 0:
                 logger.warning(
                     "Case-law search of the %s courts was partial "
@@ -1146,10 +1235,7 @@ class ElasticsearchCaseLawSearch:
                     shards.get("failed"),
                     shards.get("total"),
                 )
-                self._warn(
-                    f"Some searches of the {LEVEL_NAMES[level]} returned "
-                    "partial results: decisions from them may be missing."
-                )
+                self._warn("warn.level_search_partial", level)
             groups[level] = []
             for hit in (result.get("hits") or {}).get("hits") or []:
                 mapped = hit_to_case_law(hit)
@@ -1163,7 +1249,15 @@ class ElasticsearchCaseLawSearch:
 
         if rerank:
             groups = _rerank_by_level(text, groups, factors)
-        return interleave_levels(groups, size)
+        return CaseLawHits(
+            interleave_levels(groups, size),
+            SearchReport(
+                failed_shards=failed_shards,
+                total_shards=total_shards,
+                retried=max(retried.values(), default=0),
+                failed_levels=tuple(failed),
+            ),
+        )
 
     def level_searches(
         self,
@@ -1174,6 +1268,7 @@ class ElasticsearchCaseLawSearch:
         size: int = 20,
         cantons: Sequence[str] | None = None,
         require_most_terms: bool = False,
+        levels: Sequence[str] | None = None,
     ) -> list[tuple[str, dict[str, Any], dict[str, Any]]]:
         """The ``msearch`` sub-searches :meth:`search` runs for ``query``.
 
@@ -1184,7 +1279,7 @@ class ElasticsearchCaseLawSearch:
         ----------
         query
             The query text (stripped).
-        languages, sources, cantons, require_most_terms
+        languages, sources, cantons, require_most_terms, levels
             As for :meth:`search`.
         size
             Hits each sub-search returns (the reranker's pool when it is
@@ -1206,6 +1301,10 @@ class ElasticsearchCaseLawSearch:
         selected = resolve_sources(
             sources if sources is not None else self._default_sources
         )
+        if levels is not None:
+            selected = [
+                source for source in selected if source.level in levels
+            ]
         if cantons is not None:
             wanted = {str(code).strip().upper() for code in cantons}
             selected = [
@@ -1254,11 +1353,16 @@ class ElasticsearchCaseLawSearch:
         ]
 
     def _msearch(
-        self, plan: list[tuple[str, dict[str, Any], dict[str, Any]]]
+        self,
+        plan: list[tuple[str, dict[str, Any], dict[str, Any]]],
+        retried: dict[str, int] | None = None,
     ) -> dict[str, dict[str, Any]]:
         """Run one sub-search per ``(level, header, body)``; return each
-        response (:func:`msearch_with_retries`)."""
-        return msearch_with_retries(self._client, plan, sleep=self._sleep)
+        response (:func:`msearch_with_retries`), counting the retries in
+        ``retried``."""
+        return msearch_with_retries(
+            self._client, plan, sleep=self._sleep, retried=retried
+        )
 
     def fetch_text(self, source: str, record_key: str) -> str:
         """Return a decision's full text, or ``""`` when it cannot be found."""

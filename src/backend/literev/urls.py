@@ -208,6 +208,11 @@ api_urlpatterns: list[URL] = [
         research_api.ResearchReportDocxAPIView.as_view(),
         name="api-research-report-docx",
     ),
+    path(
+        "research/<int:research_id>/report.pdf/",
+        research_api.ResearchReportPdfAPIView.as_view(),
+        name="api-research-report-pdf",
+    ),
     # Before api-decision, whose <path:record_key> would take "/cited-by"
     # and "/history".
     path(

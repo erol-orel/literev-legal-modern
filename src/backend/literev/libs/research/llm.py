@@ -50,6 +50,7 @@ from literev.libs.openai_chat import (
     chat_request_options,
     reasoning_headroom_tokens,
 )
+from lr_contracts.research import ReplyTruncated
 
 logger = logging.getLogger(__name__)
 
@@ -180,7 +181,8 @@ def parse_json_object(content: str, *, truncated: bool = False) -> dict:
     Tolerates a Markdown code fence and prose around the object (some local
     models add them). ``NaN`` and ``Infinity`` are rejected: they are not
     JSON and the database cannot store them. Raises ``ValueError`` when no
-    JSON object can be read.
+    JSON object can be read, :class:`~lr_contracts.research.ReplyTruncated`
+    when ``truncated`` (the reply stopped at the output limit).
     """
     text = (content or "").strip()
     fenced = _FENCE.match(text)
@@ -200,12 +202,14 @@ def parse_json_object(content: str, *, truncated: bool = False) -> dict:
         raise ValueError(
             f"The model returned JSON {type(parsed).__name__}, not an object."
         )
-    reason = (
-        "the reply was cut off at the token limit"
-        if truncated
-        else "the reply is not valid JSON"
+    if truncated:
+        raise ReplyTruncated(
+            "The model did not return a JSON object: the reply was cut off "
+            "at the token limit."
+        )
+    raise ValueError(
+        "The model did not return a JSON object: the reply is not valid JSON."
     )
-    raise ValueError(f"The model did not return a JSON object: {reason}.")
 
 
 def _with_json_instruction(system: str, user: str) -> str:
