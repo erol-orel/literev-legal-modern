@@ -2958,7 +2958,9 @@ def _note_ceiling(
     language: str,
     warn: Callable[..., None],
 ) -> None:
-    """Say that a daily line's figure is a ceiling (:func:`ceiling_sources`):
+    """Say that a daily line's figure is the rate of a short detention before
+    its reduction, not a ceiling the case law sets (« ceiling » in the code,
+    :func:`ceiling_sources`):
     a sentence after the short answer's sentence giving it (else at the end
     of the short answer), the same at the end of the calculation's text,
     and ``warn`` is told. The writer wrote the rate of a short detention
@@ -2969,9 +2971,9 @@ def _note_ceiling(
     line, its bound is the total's: the calculation gets ``ceiling``. With
     several, the note names the line (its label, else its basis, else its
     quantity) and the calculation gets no ``ceiling``: « Total CHF 41'100.
-    Au plus CHF 27'400 » would read as a bound on the total. A scenario
-    giving the line's figure alone says it is a ceiling too (« Au plus CHF
-    27'400 », :func:`_note_scenarios`)."""
+    CHF 27'400 avant réduction » would read as a bound on the total. A
+    scenario giving the line's figure alone says it is unreduced too (« CHF
+    27'400 avant réduction », :func:`_note_scenarios`)."""
     high = float(component["high"])
     rate = float(component["rate"]["amount"])
     markers = " ".join(f"[{i}]" for i in component["ceiling"])
@@ -3014,11 +3016,13 @@ def _note_ceiling(
         result=_money(calculation, high, high),
         sources=", ".join(f"[{i}]" for i in component["ceiling"]),
     )
-    # The note's opening words: « Au plus CHF 27'400 ».
-    at = note.find(values["result"])
-    if at >= 0:
-        bound = note[: at + len(values["result"])]
-        _note_scenarios(memo, calculation, high, bound)
+    # Page 1's scenarios: « CHF 27'400 avant réduction ».
+    _note_scenarios(
+        memo,
+        calculation,
+        high,
+        t("calculation.unreduced", language, result=values["result"]),
+    )
     summary = memo.get("short_answer") or ""
     if note in summary:
         return
@@ -3043,14 +3047,14 @@ def _note_scenarios(
     figure: float,
     replacement: str,
 ) -> None:
-    """Write ``replacement`` (« CHF 13'700 - 27'400 », « Au plus CHF
-    27'400 ») in place of ``figure`` written alone in a scenario's
+    """Write ``replacement`` (« CHF 13'700 - 27'400 », « CHF 27'400 avant
+    réduction ») in place of ``figure`` written alone in a scenario's
     ``amount_range``, page 1's « Fourchette » column, which must not give
     one figure beside the calculation's range: G1 research 22, 24 and 27
     showed « CHF 27'400 » there beside CHF 13'700 - 27'400. The
     figure goes with its approximation word and « .-- »; a range the
     writer gave stays, as does a figure in another currency. Words
-    (« Au plus ») start lower case within a sentence."""
+    start lower case within a sentence."""
     currency = calculation.get("currency") or "CHF"
     assessment = memo.get("assessment")
     scenarios = (

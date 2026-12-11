@@ -693,8 +693,8 @@ class TestCalculation:
         amounts = _between(_document(_v2()), "Chiffrage", "Analyse")
         assert (
             "Tort moral | art. 429 al. 1 let. c CPP | "
-            f"137 jours {TIMES} CHF 100 {DASH} 200 par jour | CHF 13'700 | "
-            "CHF 27'400"
+            f"137 jours {TIMES} CHF 100 {DASH} 200 par jour | "
+            f"CHF 13'700 {DASH} 27'400 |"
         ) in amounts
         assert "Intérêts moratoires | art. 73 al. 1 CO | 5 % l'an" in amounts
         # The item the component covers is not listed twice.
@@ -716,7 +716,7 @@ class TestCalculation:
         )
         assert f"CHF 13'700 {DASH} 27'400" not in page
         rows = _between(_document(memo), "Chiffrage", "Analyse")
-        assert "CHF 13'700 |" not in rows
+        assert "| CHF 13'700" not in rows
 
     def test_without_a_reason_the_line_is_bare(self) -> None:
         memo = _v2()
@@ -778,8 +778,20 @@ class TestCalculation:
         amounts = _between(_document(memo), "Chiffrage", None)
         assert (
             f"Montant | 137 jours {TIMES} CHF 100 {DASH} 200 par jour | "
-            "CHF 13'700 | CHF 27'400"
+            f"CHF 13'700 {DASH} 27'400"
         ) in amounts
+
+    def test_a_single_figure_is_not_shown_as_a_range(self) -> None:
+        # A lawyer's review of the G1 dossier: « Bas » and « Haut » both at
+        # CHF 27'400 read as a range where there is one figure.
+        memo = _v2()
+        memo["amounts"]["calculation"].update(low=27400, high=27400)
+        component = memo["amounts"]["calculation"]["components"][0]
+        component.update(low=27400, high=27400)
+        amounts = _between(_document(memo), "Chiffrage", "Analyse")
+        assert "Poste | Base | Calcul | Montant | Sources" in amounts
+        assert "| CHF 27'400 |" in amounts
+        assert "| Bas |" not in amounts and "| Haut |" not in amounts
 
 
 class TestComparables:
@@ -1068,7 +1080,7 @@ class TestComplete:
 
     @pytest.mark.parametrize(
         ("ceiling", "headline"),
-        [(True, "Au plus CHF 27'400"), (False, "CHF 27'400")],
+        [(True, "CHF 27'400 avant réduction"), (False, "CHF 27'400")],
     )
     def test_a_single_figure_leads_the_amount(
         self, ceiling: bool, headline: str
@@ -1738,10 +1750,13 @@ class TestNote:
     def test_the_note_has_no_method_appendix(self) -> None:
         document = _note(_v2())
         assert not any("Méthode" in h for h in _headings(document))
-        assert (
-            _page_one(document)
-            .rstrip()
-            .endswith("détails dans l'application et le dossier complet")
+        line = _page_one(document).rstrip().split("\n")[-1]
+        assert line.endswith(
+            "détails dans l'application et le dossier complet"
+        )
+        # A quote found verbatim is no legal review of its reading.
+        assert line.startswith(
+            "Contrôle automatique, non une validation juridique : "
         )
         full = _text(_document(_v2()))
         assert "Méthode et vérification" in full

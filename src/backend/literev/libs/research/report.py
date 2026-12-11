@@ -497,7 +497,7 @@ def _calculation(raw: Any) -> dict[str, Any] | None:
         "citations": _strings(raw.get("citations")),
         "determined": determined,
         "reason": text_of(raw.get("reason")),
-        # The figure is an upper bound (« Au plus CHF 27'400 »).
+        # The figure is the unreduced rate (« CHF 27'400 avant réduction »).
         "ceiling": determined and raw.get("ceiling") is True,
     }
     has_figure = (
@@ -1928,8 +1928,10 @@ def format_range(
 
 def amount_headline(calc: dict[str, Any], language: str) -> str:
     """Page 1's figure, on its own line: the range when the calculation has
-    two ends (« CHF 13'700 - 27'400 »), « Au plus CHF 27'400 » when it is a
-    ceiling, else the figure; ``""`` for an undetermined calculation."""
+    two ends (« CHF 13'700 - 27'400 »), « CHF 27'400 avant réduction » when
+    it is the rate of a short detention before its reduction (``ceiling``:
+    not a ceiling the case law sets, so never « au plus »), else the
+    figure; ``""`` for an undetermined calculation."""
     if not calc["determined"]:
         return ""
     figure = format_range(
@@ -1937,7 +1939,7 @@ def amount_headline(calc: dict[str, Any], language: str) -> str:
     )
     single = calc["low"] is None or calc["low"] == calc["high"]
     if figure and calc["ceiling"] and single:
-        return fill(memo_labels(language)["amountAtMost"], amount=figure)
+        return fill(memo_labels(language)["amountUnreduced"], amount=figure)
     return figure
 
 
@@ -2797,6 +2799,7 @@ class _Writer:
                 f"{a['confidence']['reason']}",
             )
         state, parts = verification_line(memo)
+        line = " · ".join(parts)
         if state != "unavailable":
             # The note has no method appendix: the page and the full
             # dossier give the details.
@@ -2805,8 +2808,9 @@ class _Writer:
                 if self.compact
                 else "verificationDetails"
             )
-            parts = [*parts, labels[details]]
-        self.note(" · ".join(parts))
+            # A quote found verbatim is not a legal review of its reading.
+            line = f"{labels['verificationLead']} {line} · {labels[details]}"
+        self.note(line)
 
     def essential_todo(self) -> None:
         """Page 1's « À faire » in the note: three rows, then the pointer."""
@@ -3004,16 +3008,12 @@ class _Writer:
                         )
                     ),
                 ),
+                # One column: « Bas » and « Haut » both at CHF 27'400 read
+                # as a range where there is one figure.
                 (
-                    labels["columnLow"],
+                    labels["amount"],
                     lambda i: format_range(
-                        i["low"], None, i["currency"], language
-                    ),
-                ),
-                (
-                    labels["columnHigh"],
-                    lambda i: format_range(
-                        None, i["high"], i["currency"], language
+                        i["low"], i["high"], i["currency"], language
                     ),
                 ),
                 (

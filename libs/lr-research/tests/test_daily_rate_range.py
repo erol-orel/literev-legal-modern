@@ -342,9 +342,9 @@ def test_no_comparable_award_makes_the_rate_a_ceiling() -> None:
     )
     calculation = memo["amounts"]["calculation"]
     note = (
-        "Au plus CHF 27'400 : lorsque la durée atteint plusieurs mois, la "
-        "jurisprudence lue réduit en règle générale le taux de CHF 200 par "
-        "jour [S3] [S9]."
+        "CHF 27'400 avant réduction : lorsque la durée atteint plusieurs "
+        "mois, la jurisprudence lue réduit en règle générale le taux de CHF "
+        "200 par jour [S3] [S9]."
     )
     assert calculation["ceiling"] is True
     assert "ceiling" not in calculation["components"][0]
@@ -924,9 +924,9 @@ def test_a_ceiling_on_one_line_of_several_names_that_line() -> None:
     warnings = _run(memo, sources)
     calculation = memo["amounts"]["calculation"]
     note = (
-        "Au plus CHF 27'400 pour « Tort moral » : lorsque la durée atteint "
-        "plusieurs mois, la jurisprudence lue réduit en règle générale le "
-        "taux de CHF 200 par jour [S3] [S9]."
+        "CHF 27'400 avant réduction pour « Tort moral » : lorsque la durée "
+        "atteint plusieurs mois, la jurisprudence lue réduit en règle "
+        "générale le taux de CHF 200 par jour [S3] [S9]."
     )
     assert (calculation["low"], calculation["high"]) == (41100, 41100)
     assert "ceiling" not in calculation
@@ -985,7 +985,8 @@ def test_a_range_is_written_in_the_scenario_giving_its_top_alone() -> None:
 
 def test_a_ceiling_is_written_in_the_scenario_giving_it_alone() -> None:
     # Research 65, 66 and 68: « CHF 27'400 » alone in the scenario beside
-    # « Au plus CHF 27'400 » on page 1.
+    # « CHF 27'400 avant réduction » on page 1. The figure is the rate of a
+    # short detention, not a ceiling the case law sets: no « au plus ».
     memo = _r53()
     memo["assessment"] = _scenarios("CHF 27'400", "Montant : CHF 27'400")
     _run(
@@ -996,8 +997,8 @@ def test_a_ceiling_is_written_in_the_scenario_giving_it_alone() -> None:
     )
     assert memo["amounts"]["calculation"]["ceiling"] is True
     assert [s["amount_range"] for s in memo["assessment"]["scenarios"]] == [
-        "Au plus CHF 27'400",
-        "Montant : au plus CHF 27'400",
+        "CHF 27'400 avant réduction",
+        "Montant : CHF 27'400 avant réduction",
     ]
 
 
@@ -1021,16 +1022,16 @@ def test_a_line_ceiling_is_written_where_the_line_figure_stands() -> None:
     _run(memo, sources)
     assert [s["amount_range"] for s in memo["assessment"]["scenarios"]] == [
         "CHF 41'100",
-        "Tort moral : au plus CHF 27'400",
+        "Tort moral : CHF 27'400 avant réduction",
     ]
 
 
 @pytest.mark.parametrize(
     ("language", "expected"),
     [
-        ("de", "höchstens CHF 27'400"),
-        ("it", "al massimo CHF 27'400"),
-        ("en", "at most CHF 27'400"),
+        ("de", "CHF 27'400 vor Kürzung"),
+        ("it", "CHF 27'400 prima della riduzione"),
+        ("en", "CHF 27'400 before reduction"),
     ],
 )
 def test_the_scenario_ceiling_is_in_the_memo_language(

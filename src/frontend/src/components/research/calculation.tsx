@@ -105,23 +105,12 @@ export function AmountsSection({
               ),
             },
             {
-              key: "low",
-              header: labels.columnLow,
-              cell: (row) =>
-                row.low === null
-                  ? ""
-                  : formatRange(row.low, null, row.currency, labels),
-              has: (row) => row.low !== null,
-              numeric: true,
-            },
-            {
-              key: "high",
-              header: labels.columnHigh,
-              cell: (row) =>
-                row.high === null
-                  ? ""
-                  : formatRange(null, row.high, row.currency, labels),
-              has: (row) => row.high !== null && range(row) !== "",
+              // One column: « Bas » and « Haut » both at CHF 27'400 read as
+              // a range where there is one figure.
+              key: "amount",
+              header: labels.amount,
+              cell: range,
+              has: (row) => range(row) !== "",
               numeric: true,
             },
             {

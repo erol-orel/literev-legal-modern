@@ -1915,8 +1915,9 @@ export function calculationRange(
 
 /**
  * Page 1's « Montant » headline: the range when the calculation has two
- * ends (« CHF 13'700 – 27'400 »), `amountAtMost` when its figure is a
- * ceiling (« Au plus CHF 27'400 »), else the figure; "" without a checked
+ * ends (« CHF 13'700 – 27'400 »), `amountUnreduced` when its figure is
+ * the rate of a short detention before its reduction (`ceiling`: « CHF
+ * 27'400 avant réduction », never « au plus »), else the figure; "" without a checked
  * figure. The Word export writes the same (`report.amount_headline`).
  */
 export function amountHeadline(
@@ -1931,7 +1932,7 @@ export function amountHeadline(
       calculation.currency,
       labels,
     );
-    return top ? fill(labels.amountAtMost, { amount: top }) : "";
+    return top ? fill(labels.amountUnreduced, { amount: top }) : "";
   }
   return calculationRange(calculation, labels);
 }

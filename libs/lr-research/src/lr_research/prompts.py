@@ -226,7 +226,7 @@ def _planning_schema(languages: list[str], international: bool) -> str:
         }
     example = {
         "language": "fr | de | it | en",
-        "title": "Short title of the matter, at most 12 words",
+        "title": "Short neutral title of the legal matter, at most 12 words",
         "facts": "The facts exactly as stated",
         "forum_canton": "GE | VD | ZH | … or empty",
         "terminology": ["Lay term → statutory term (article)"],
@@ -734,7 +734,8 @@ client to.
 moralise, and assume nothing about the client's person.
 
 The memo, field by field (every text in {language}; Markdown allowed):
-- "title": short title of the matter, at most 12 words.
+- "title": short title of the matter, at most 12 words, naming the legal \
+question (e.g. "Indemnisation après détention provisoire à Genève"), never the client's occupation, origin or other personal trait.
 - "short_answer": three to six sentences, at most 120 words, bottom line \
 first: the answer under the facts given (per scenario only for an open \
 fact), the figure of "amounts.calculation" with its rule, and the decisive \

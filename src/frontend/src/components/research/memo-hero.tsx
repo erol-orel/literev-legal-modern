@@ -174,7 +174,7 @@ function Reliability({
 
 /**
  * « Montant »: the checked figure first, on its own line and large (the
- * range, « Au plus … » for a ceiling, else the figure), then the
+ * range, « … avant réduction » for an unreduced rate, else the figure), then the
  * calculation with its sources; or why there is no figure.
  */
 function AmountLine({

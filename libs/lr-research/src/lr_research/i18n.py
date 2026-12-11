@@ -909,49 +909,55 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "en": "For comparable durations, the case law read applies {rate} "
         "per day {markers}.",
     },
+    "calculation.unreduced": {
+        "fr": "{result} avant réduction",
+        "de": "{result} vor Kürzung",
+        "it": "{result} prima della riduzione",
+        "en": "{result} before reduction",
+    },
     "calculation.ceiling_note": {
-        "fr": "Au plus {result} : lorsque la durée atteint plusieurs mois, la "
-        "jurisprudence lue réduit en règle générale le taux de {rate} par "
-        "jour {markers}.",
-        "de": "Höchstens {result}: Bei einer Dauer von mehreren Monaten setzt "
-        "die gelesene Rechtsprechung den Ansatz von {rate} pro Tag in der "
-        "Regel herab {markers}.",
-        "it": "Al massimo {result}: quando la durata raggiunge diversi mesi, "
-        "la giurisprudenza letta riduce di regola la tariffa di {rate} al "
-        "giorno {markers}.",
-        "en": "At most {result}: when the duration reaches several months, "
-        "the case law read as a rule reduces the rate of {rate} per day "
-        "{markers}.",
+        "fr": "{result} avant réduction : lorsque la durée atteint plusieurs "
+        "mois, la jurisprudence lue réduit en règle générale le taux de "
+        "{rate} par jour {markers}.",
+        "de": "{result} vor Kürzung: Bei einer Dauer von mehreren Monaten "
+        "setzt die gelesene Rechtsprechung den Ansatz von {rate} pro Tag in "
+        "der Regel herab {markers}.",
+        "it": "{result} prima della riduzione: quando la durata raggiunge "
+        "diversi mesi, la giurisprudenza letta riduce di regola la tariffa "
+        "di {rate} al giorno {markers}.",
+        "en": "{result} before reduction: when the duration reaches several "
+        "months, the case law read as a rule reduces the rate of {rate} per "
+        "day {markers}.",
     },
     "calculation.ceiling_note_line": {
-        "fr": "Au plus {result} pour « {label} » : lorsque la durée atteint "
-        "plusieurs mois, la jurisprudence lue réduit en règle générale le "
-        "taux de {rate} par jour {markers}.",
-        "de": "Höchstens {result} für «{label}»: Bei einer Dauer von mehreren "
-        "Monaten setzt die gelesene Rechtsprechung den Ansatz von {rate} pro "
-        "Tag in der Regel herab {markers}.",
-        "it": "Al massimo {result} per «{label}»: quando la durata raggiunge "
-        "diversi mesi, la giurisprudenza letta riduce di regola la tariffa di "
-        "{rate} al giorno {markers}.",
-        "en": 'At most {result} for "{label}": when the duration reaches '
-        "several months, the case law read as a rule reduces the rate of "
-        "{rate} per day {markers}.",
+        "fr": "{result} avant réduction pour « {label} » : lorsque la durée "
+        "atteint plusieurs mois, la jurisprudence lue réduit en règle "
+        "générale le taux de {rate} par jour {markers}.",
+        "de": "{result} vor Kürzung für «{label}»: Bei einer Dauer von "
+        "mehreren Monaten setzt die gelesene Rechtsprechung den Ansatz von "
+        "{rate} pro Tag in der Regel herab {markers}.",
+        "it": "{result} prima della riduzione per «{label}»: quando la durata "
+        "raggiunge diversi mesi, la giurisprudenza letta riduce di regola la "
+        "tariffa di {rate} al giorno {markers}.",
+        "en": '{result} before reduction for "{label}": when the duration '
+        "reaches several months, the case law read as a rule reduces the "
+        "rate of {rate} per day {markers}.",
     },
     "warn.calculation_ceiling": {
         "fr": "Aucune décision lue n'alloue de taux de base pour une durée "
-        "comparable : {result} est un plafond, la jurisprudence lue "
-        "réduisant le taux pour une longue durée ({sources}).",
+        "comparable : {result} est une référence brute, que la jurisprudence "
+        "lue réduit pour une longue durée ({sources}), et non un plafond.",
         "de": "Kein gelesener Entscheid spricht einen Grundansatz für eine "
-        "vergleichbare Dauer zu: {result} ist eine Obergrenze, da die "
-        "gelesene Rechtsprechung den Ansatz bei langer Dauer herabsetzt "
-        "({sources}).",
+        "vergleichbare Dauer zu: {result} ist ein ungekürzter Richtwert, den "
+        "die gelesene Rechtsprechung bei langer Dauer herabsetzt "
+        "({sources}), keine Obergrenze.",
         "it": "Nessuna decisione letta applica una tariffa di base per una "
-        "durata comparabile: {result} è un tetto massimo, poiché la "
-        "giurisprudenza letta riduce la tariffa per una lunga durata "
-        "({sources}).",
+        "durata comparabile: {result} è un riferimento lordo, che la "
+        "giurisprudenza letta riduce per una lunga durata ({sources}), non "
+        "un tetto massimo.",
         "en": "No decision read awards a base rate for a comparable "
-        "duration: {result} is a ceiling, the case law read reducing the "
-        "rate for a long duration ({sources}).",
+        "duration: {result} is an unreduced reference, which the case law "
+        "read reduces for a long duration ({sources}), not a ceiling.",
     },
     "warn.calculation_rate_shorter": {
         "fr": "Le taux de {rate} par jour ne résulte que d'une indemnité pour "
