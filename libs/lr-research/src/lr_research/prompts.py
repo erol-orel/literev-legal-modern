@@ -722,9 +722,11 @@ and the risks state the law and how it applies to the client, each \
 statement with its marker. A fact still to establish or a point still to \
 confirm (the stage of the proceedings, the competent authority, a condition \
 the sources leave open) is written once, as a question in "to_complete" or \
-a gap in "gaps", not as a sentence of the analysis; what the lawyer must \
-obtain, gather or check is a step in "next_steps" or a document in \
-"to_complete", not a risk.
+a gap in "gaps", not as a sentence of the analysis. What the lawyer must \
+still do, obtain, gather or check (« … sind zu belegen », « … ist zu \
+klären », « … reste à vérifier ») is a step in "next_steps" or a document \
+in "to_complete", not a sentence of the analysis nor a risk; a rule on who \
+must prove what stays in the analysis, with its marker.
 - Evidence: what the client must prove, with which documents or witnesses, \
 how the court assesses that evidence, and what producing it may expose the \
 client to.

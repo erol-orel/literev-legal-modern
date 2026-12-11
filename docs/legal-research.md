@@ -1969,8 +1969,10 @@ The writer is asked to keep each part to what it is for, so that open points
 and advice do not sit among the assertions as if they were law: a fact still
 to establish or a point to confirm (« La phase et l'autorité compétente
 restent à identifier ») is written once, as a question in `to_complete` or a
-gap in `gaps`, not in an issue's analysis; what the lawyer must obtain or
-check is a next step or a document, not a risk; a risk and its mitigation
+gap in `gaps`, not in an issue's analysis; what the lawyer must still do,
+obtain or check (« … sind zu belegen », « … ist zu klären ») is a next step
+or a document, not a sentence of the analysis nor a risk, while a rule on
+who must prove what stays in the analysis with its marker; a risk and its mitigation
 carry the marker of the source they rest on; every procedure step cites the
 statute that governs it, and a step no listed statute governs (an
 application whose conditions the brief does not give) goes to `gaps` or
@@ -1978,7 +1980,8 @@ application whose conditions the brief does not give) goes to `gaps` or
 limit, governs the filing or grants the right it exercises. In candidate G's
 G1 run 51, 10 sentences were listed: 4 such open points in the analyses,
 2 advice sentences among the risks, one procedure step and 2 next steps
-without a source.
+without a source; on G2–G8, 18 of G5's 28 were German advice in the
+analyses.
 
 Before an amount counts as unsupported, the Swiss ways of writing it are all
 read as the same number: `69'795`, `69 795`, `69’795.–`, `CHF 69'795.00`,
@@ -2959,7 +2962,8 @@ point: its rule with its pinpoint, and its quote when it was verified;
 the rule of a point quoting the main passage stays, an unverified quote is
 never shown); practice under its own heading as in the full dossier; the
 decisions consulted and not cited are
-counted (`otherDecisionsInFull`). **B** the cited articles, each with its
+named in one line, their details left to the full dossier
+(`otherDecisionsInFull`), as the web page names them. **B** the cited articles, each with its
 SR number, its link and the cited paragraph or letter only
 (`statute_excerpt`); the provisions found and not cited are named in
 one line, their text left to the full dossier (`uncitedStatutesInFull`):

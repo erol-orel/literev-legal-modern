@@ -1878,6 +1878,9 @@ def test_the_writer_keeps_open_points_and_unsourced_steps_apart() -> None:
         "and time limit the brief does not give) is not a procedure step"
     ) in text
     assert "the risk and its mitigation with the marker" in text
+    # German advice in the analyses made G5's 18 (candidate G).
+    assert "« … sind zu belegen », « … ist zu klären »" in text
+    assert "a rule on who must prove what stays in the analysis" in text
 
 
 def test_an_urgency_is_no_deadline() -> None:
