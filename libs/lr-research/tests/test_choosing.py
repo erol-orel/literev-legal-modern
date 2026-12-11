@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import Any
 
 import pytest
@@ -15,6 +16,7 @@ from lr_research.choosing import (
     keep_authorities,
     keep_forum,
     keep_low_award,
+    keep_top_leading,
     low_awards,
     parse_pick,
     stated_rates,
@@ -548,4 +550,68 @@ def test_the_chooser_reads_the_low_award_beyond_its_cap() -> None:
         "AARP/1/2021",
         "ATF 102 IV 2",
         "AARP/6/2021",
+    ]
+
+
+def _leading(index: int) -> Candidate:
+    candidate = _candidate(index)
+    candidate.leading = True
+    return candidate
+
+
+def test_the_leading_decisions_ranked_on_top_are_read_beside_the_picks() -> (
+    None
+):
+    # G1, candidate H, run 1: the model left out ATF 146 IV 332, 143 IV 339
+    # and 137 IV 352, ranked 3rd, 12th and 13th of its pool.
+    pool = [
+        _leading(i) if i in (2, 5, 11, 12, 13, 16) else _candidate(i)
+        for i in range(20)
+    ]
+    picks = [pool[0], pool[5], pool[7]]
+
+    assert keep_top_leading(picks, pool) == [
+        *picks,
+        pool[2],
+        pool[11],
+        pool[12],
+    ]
+    # Already read: nothing changes; beyond TOP_LEADING_RANK: never read.
+    every = [*picks, pool[2], pool[11], pool[12], pool[13]]
+    assert keep_top_leading(every, pool) == every
+
+
+def test_a_practice_decision_is_never_a_top_leading_read() -> None:
+    authority = _leading(1)
+    authority.hit = replace(authority.hit, level="administrative")
+    assert keep_top_leading([_candidate(0)], [_candidate(0), authority]) == [
+        _candidate(0)
+    ]
+
+
+def test_the_top_leading_reads_can_be_turned_off(monkeypatch: Any) -> None:
+    pool = [_candidate(0), _leading(1)]
+    monkeypatch.setattr(choosing, "TOP_LEADING_READS", 0)
+    assert keep_top_leading(pool[:1], pool) == pool[:1]
+    monkeypatch.setattr(choosing, "TOP_LEADING_READS", 3)
+    monkeypatch.setattr(choosing, "TOP_LEADING_RANK", 1)
+    assert keep_top_leading(pool[:1], pool) == pool[:1]
+
+
+def test_the_chooser_reads_the_top_leading_decisions_beyond_its_cap() -> None:
+    ranked = [
+        _candidate(0),
+        _leading(1),
+        *(_candidate(i) for i in range(2, 6)),
+    ]
+    llm = _LLM({"pick": ["c0", "c2"]})
+
+    chosen = choose_decisions(
+        llm, "Question ?", _plan(), ranked, ranked[:2], max_decisions=2
+    )
+
+    assert [c.hit.citation for c in chosen] == [
+        "ATF 100 IV 0",
+        "ATF 102 IV 2",
+        "ATF 101 IV 1",
     ]

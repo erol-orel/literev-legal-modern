@@ -437,6 +437,25 @@ def test_the_decision_read_for_the_lowest_daily_rate_is_reported(
     )
 
 
+def test_the_leading_decisions_read_on_top_of_the_pool_are_reported(
+    script: ModuleType,
+) -> None:
+    replay = script.CaseReplay(
+        case="G1",
+        plan="plan.json",
+        forum_canton="GE",
+        searches=1,
+        dropped=[],
+        gold=[],
+        reading=[],
+        top_leading=[{"citation": "ATF 146 IV 332", "rank": 3, "gold": True}],
+    )
+    assert (
+        "read as a leading decision ranked on top: ATF 146 IV 332 "
+        "(pool rank 3, gold)" in script.format_replay(replay)
+    )
+
+
 def test_a_stored_research_is_rebuilt_from_its_trace(
     script: ModuleType,
     memo: dict[str, Any],

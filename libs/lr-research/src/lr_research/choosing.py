@@ -36,6 +36,13 @@ range starts at the lowest rate the decisions read award
 at CHF 150 to 200 a day (G1, candidate F: the decisions awarding CHF 100 a
 day were in the pool in two runs of three, never picked).
 
+The model also left out leading decisions the fusion ranks on top of the
+pool (G1, candidate H, run 1: ATF 146 IV 332, 143 IV 339 and 137 IV 352,
+ranked 3rd, 12th and 13th, while the five other runs of G and H missed at
+most one gold decision of their pool each), so the ``TOP_LEADING_READS``
+best ranked leading decisions among the first ``TOP_LEADING_RANK`` of the
+pool are read beside the picks (:func:`keep_top_leading`).
+
 A failed or unusable reply keeps the case-law stage's own selection, with
 the pool's most cited authorities put back all the same, and the memo's
 ``search_trace.chooser`` says so (``fallback:<error type>``). The model's
@@ -82,6 +89,12 @@ AUTHORITY_READS = 2
 # the pool state one; 0 turns it off.
 LOW_AWARD_READS = 1
 LOW_AWARD_MIN = 2
+# Leading decisions (ATF series, ECtHR Grand Chamber cases) among the first
+# TOP_LEADING_RANK candidates of the pool read beside the picks
+# (:func:`keep_top_leading`), at most TOP_LEADING_READS of them, best ranked
+# first; 0 turns it off.
+TOP_LEADING_RANK = 15
+TOP_LEADING_READS = 3
 CHOOSING_MAX_TOKENS = 1000
 _ID_RE = re.compile(r"^\s*c?(\d+)\s*$", re.IGNORECASE)
 
@@ -315,6 +328,42 @@ def keep_authorities(
     return kept
 
 
+def keep_top_leading(
+    chosen: list[Candidate], candidates: list[Candidate]
+) -> list[Candidate]:
+    """Read the leading decisions ranked on top of the pool.
+
+    Parameters
+    ----------
+    chosen
+        The reading set, best first.
+    candidates
+        The pool the model chose from (:func:`chooser_pool`), best ranked
+        first.
+
+    Returns
+    -------
+    list[Candidate]
+        ``chosen`` with, at the end, the leading decisions (``leading``: ATF
+        series, ECtHR Grand Chamber cases) among the first
+        ``TOP_LEADING_RANK`` of ``candidates`` that ``chosen`` lacks, best
+        ranked first, at most ``TOP_LEADING_READS`` of them. They are read
+        beside the picks, never in place of one: the cap on decisions read
+        does not count them.
+    """
+    if TOP_LEADING_READS <= 0 or TOP_LEADING_RANK <= 0:
+        return chosen
+    keys = {candidate.key for candidate in chosen}
+    missing = [
+        candidate
+        for candidate in candidates[:TOP_LEADING_RANK]
+        if candidate.leading
+        and candidate.key not in keys
+        and not is_practice(candidate.hit)
+    ]
+    return chosen + missing[:TOP_LEADING_READS]
+
+
 def stated_rates(candidate: Candidate) -> list[float]:
     """The daily rates the passages of ``candidate`` state as ones for the
     duration (:func:`~lr_research.content_rules.per_day_rates`, not
@@ -443,10 +492,11 @@ def choose_decisions(
         fails; ``selected`` unchanged when there is nothing to choose. At
         most ``practice_cap(max_decisions)`` of them are practice decisions:
         the picks beyond it are left out. The pool's most cited authorities
-        left out are then put back (:func:`keep_authorities`), and the
-        pool's decision stating the lowest daily rate is read beside them
-        (:func:`keep_low_award`), on the model's picks and on the fallback
-        alike.
+        left out are then put back (:func:`keep_authorities`), the leading
+        decisions ranked on top of the pool are read beside them
+        (:func:`keep_top_leading`), and so is the pool's decision stating
+        the lowest daily rate (:func:`keep_low_award`), on the model's picks
+        and on the fallback alike.
     """
     report = on_outcome if on_outcome is not None else (lambda _: None)
     candidates = chooser_pool(ranked, plan.forum_canton, pool)
@@ -480,8 +530,11 @@ def choose_decisions(
         )
         report(f"fallback:{type(exc).__name__}")
         return keep_low_award(
-            keep_authorities(
-                selected, candidates, plan.forum_canton, max_decisions
+            keep_top_leading(
+                keep_authorities(
+                    selected, candidates, plan.forum_canton, max_decisions
+                ),
+                candidates,
             ),
             candidates,
         )
@@ -501,11 +554,14 @@ def choose_decisions(
         chosen.append(candidate)
         keys.add(candidate.key)
     return keep_low_award(
-        keep_authorities(
-            keep_forum(chosen, selected, plan.forum_canton),
+        keep_top_leading(
+            keep_authorities(
+                keep_forum(chosen, selected, plan.forum_canton),
+                candidates,
+                plan.forum_canton,
+                max_decisions,
+            ),
             candidates,
-            plan.forum_canton,
-            max_decisions,
         ),
         candidates,
     )

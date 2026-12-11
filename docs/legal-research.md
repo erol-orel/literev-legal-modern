@@ -614,8 +614,15 @@ decision) are read whatever the model picked (`choosing.keep_authorities`): in
 research 32 the model left out ATF 143 IV 339, cited by five decisions found.
 Each missing one fills a free slot, else takes the place of the last pick that
 is neither the forum's nor an authority and whose issues the other decisions
-still cover; with no such pick it stays out. Last, when at least
-`LOW_AWARD_MIN` (2) decisions of the pool state a daily rate in their
+still cover; with no such pick it stays out. Then the leading decisions (ATF
+series, ECtHR Grand Chamber cases; no practice decision) among the first
+`TOP_LEADING_RANK` (15) of the pool that the reading set lacks are read beside
+the picks, best ranked first, at most `TOP_LEADING_READS` (3)
+(`choosing.keep_top_leading`): in G1 run 1 of candidate H the model left out
+ATF 146 IV 332, 143 IV 339 and 137 IV 352, ranked 3rd, 12th and 13th of its
+pool, while the five other runs of candidates G and H missed at most one gold
+decision of their pool each. The cap on decisions read does not count them.
+Last, when at least `LOW_AWARD_MIN` (2) decisions of the pool state a daily rate in their
 passages (`content_rules.per_day_rates`: not a sum claimed, a day-fine or
 another head of damage such as the loss of earnings; no practice decision),
 the `LOW_AWARD_READS` (1) one stating the lowest is read beside the picks
@@ -631,7 +638,8 @@ candidate F the decisions awarding CHF 100 a day (AARP/605/2013,
 6B_909/2015) were in the pool in two G1 runs of three and never picked,
 while the model read those at CHF 152 and 160. An unusable reply is retried
 once; if the model still fails, the quota selection is kept, with the pool's
-most cited authorities and its lowest daily rate put back as above,
+most cited authorities, its leading decisions ranked on top and its lowest
+daily rate put back as above,
 `search_trace.chooser` records
 `fallback:<error type>` and a warning says so. When there are no more
 candidates than slots, the quota selection is kept unchanged (`chooser`
@@ -654,10 +662,12 @@ queries are the next lever.
 the gold set's expected decisions: per decision its fused rank and rank per
 level, its best rank in its level in any single search (`1-search`), whether
 the chooser sees it (`pool`), whether the quotas read it (`read`) and how many
-decisions found cite it (`cited`); then the decision `keep_low_award` reads
-beside the quotas' set for the lowest daily rate its passages state (`read for
-the lowest daily rate`, `gold` when it is a gold decision; `low_awards` in the
-JSON). A stored research runs again the searches
+decisions found cite it (`cited`); then the leading decisions
+`keep_top_leading` reads beside the quotas' set (`read as a leading decision
+ranked on top`, with their pool rank; `top_leading` in the JSON) and the
+decision `keep_low_award` reads beside them for the lowest daily rate its
+passages state (`read for the lowest daily rate`, `gold` when it is a gold
+decision; `low_awards` in the JSON). A stored research runs again the searches
 its `search_trace` records, exactly as they ran
 (`lr_research.case_law.run_searches`); with `--rebuild` its recorded searches,
 run and dropped, become a plan again and are built anew (budget and forum
