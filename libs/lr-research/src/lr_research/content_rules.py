@@ -2917,29 +2917,37 @@ def _note_range(
     its upper end (else at the end of the short answer): the writer wrote
     one figure, the engine found a lower rate for comparable durations
     (:func:`_comparable_range`). A scenario giving that figure alone gives
-    the range instead (:func:`_note_scenarios`)."""
+    the range instead (:func:`_note_scenarios`). When that sentence gives
+    the range already (the writer's own lower rate, lowered and rewritten),
+    the note gives the rate alone: « entre CHF 13'700 et 27'400 » is not
+    followed by « une fourchette de CHF 13'700 - 27'400 »."""
     value = float(low_rate["amount"])
     result = _money(
         calculation, float(calculation["low"]), float(calculation["high"])
     )
-    note = t(
-        "calculation.range_note",
-        language,
-        rate=_money(calculation, value, value),
-        markers=" ".join(f"[{i}]" for i in low_rate.get("citations") or []),
-        result=result,
-    )
+    values = {
+        "rate": _money(calculation, value, value),
+        "markers": " ".join(f"[{i}]" for i in low_rate.get("citations") or []),
+    }
     _note_scenarios(memo, calculation, float(calculation["high"]), result)
     text = memo.get("short_answer") or ""
     top = format_number(float(calculation["high"]))
     at = text.find(top)
     if at < 0:
+        note = t("calculation.range_note", language, result=result, **values)
         memo["short_answer"] = f"{text.rstrip()}\n\n{note}".strip()
         return
-    end = next(
-        (stop for start, stop in sentence_spans(text) if start <= at < stop),
-        len(text),
+    start, end = next(
+        (span for span in sentence_spans(text) if span[0] <= at < span[1]),
+        (0, len(text)),
     )
+    low = format_number(float(calculation["low"]))
+    key = (
+        "calculation.range_note_rate"
+        if low in text[start:end]
+        else "calculation.range_note"
+    )
+    note = t(key, language, result=result, **values)
     memo["short_answer"] = f"{text[:end].rstrip()} {note}{text[end:]}"
 
 

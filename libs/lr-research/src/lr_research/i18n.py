@@ -899,6 +899,16 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "en": "For comparable durations, the case law read applies {rate} "
         "per day {markers}: the amount thus lies in a range of {result}.",
     },
+    "calculation.range_note_rate": {
+        "fr": "Pour des durées comparables, la jurisprudence lue retient "
+        "{rate} par jour {markers}.",
+        "de": "Für eine vergleichbare Dauer geht die gelesene Rechtsprechung "
+        "von {rate} pro Tag aus {markers}.",
+        "it": "Per durate comparabili, la giurisprudenza letta applica "
+        "{rate} al giorno {markers}.",
+        "en": "For comparable durations, the case law read applies {rate} "
+        "per day {markers}.",
+    },
     "calculation.ceiling_note": {
         "fr": "Au plus {result} : lorsque la durée atteint plusieurs mois, la "
         "jurisprudence lue réduit en règle générale le taux de {rate} par "
