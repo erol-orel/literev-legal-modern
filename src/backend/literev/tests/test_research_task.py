@@ -64,6 +64,8 @@ class FakeResearchOptions:
     max_workers: int = 4
     parent_context: str = ""
     context_tokens: int = 32768
+    after_reading_reads: int = 4
+    time_limit_s: float | None = None
 
 
 @dataclass
@@ -557,6 +559,8 @@ class EngineOptionsTests(TestCase):
         RESEARCH_MAX_WORKERS=3,
         USE_HACTAR_LLM=False,
         RESEARCH_LLM_MAX_CONTEXT=128000,
+        RESEARCH_AFTER_READING_READS=2,
+        RESEARCH_TIME_LIMIT_S=1200,
     )
     def test_defaults(self) -> None:
         options = runner.engine_options(self._research())
@@ -570,8 +574,15 @@ class EngineOptionsTests(TestCase):
                 "max_workers": 3,
                 "parent_context": "",
                 "context_tokens": 128000,
+                "after_reading_reads": 2,
+                "time_limit_s": 1200.0,
             },
         )
+
+    @override_settings(RESEARCH_AFTER_READING_READS=0)
+    def test_the_search_after_reading_can_be_turned_off(self) -> None:
+        options = runner.engine_options(self._research())
+        self.assertEqual(options["after_reading_reads"], 0)
 
     @override_settings(
         USE_HACTAR_LLM=True,
@@ -906,6 +917,8 @@ def test_engine_options_match_the_real_research_options() -> None:
         "max_workers",
         "parent_context",
         "context_tokens",
+        "after_reading_reads",
+        "time_limit_s",
     ):
         assert name in parameters
     ports = inspect.signature(lr_research.ResearchPorts).parameters

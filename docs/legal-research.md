@@ -223,7 +223,7 @@ through `on_snapshot(preview: dict)` (see "Partial results" below):
 | `planning`  | 0–15    | LLM analyses the question: language, facts as stated, missing facts, legal issues, the forum canton; for each issue the candidate legal bases (article references), keyword search queries in French, German and Italian (one without the claim's article for a side point the courts decide apart from it: the lawfulness of an activity, the validity of a contract, proof of income). |
 | `statutes`  | 15–30   | Resolve every candidate reference with `StatutePort.get`; add `StatutePort.search` hits per issue; deduplicate; keep at most 28 plus the articles the engine requests: the forum's procedural articles, the claim's own, the interest rate and the Convention articles searched, first, whoever listed them (`procedure.py`), then the issues taking turns so each keeps its first references, and each issue's acts taking turns among its references (the appeal to the Federal Supreme Court, art. 100 LTF, after a dozen CPP articles was cut).                                                                                             |
 | `case_law`  | 30–55   | Run each issue's searches of the forum canton's courts and its keyword queries, each language its share of the budget, through `CaseLawSearchPort.search` (with `RESEARCH_DENSE_ENABLED`, also one semantic search per issue and one for the question through `SimilarCaseLawPort.similar`, court decisions only); fuse the results by rank; rank higher the decisions the decisions found keep citing, and look up those no search found (co-citation); the model chooses the decisions to read among the best 60 and the forum's best 6 (fallback: the best decisions per level, so the memo is not all one court, and up to 2 of the forum's courts, which the model's choice keeps); practice at most a quarter of them. |
-| `reading`   | 55–80   | For each kept decision (bounded concurrency), LLM reads the excerpts below and extracts: holding, relevance to the issue, pinpoint (consid.), a verbatim quote, and any amounts awarded (at most 24 kept, the awards first, then the claims, the other sums and the costs, in the reader's order; a warning says when the cap cuts, and `ReadDecision.amounts_found` keeps the reader's count). Then up to 4 decisions the reads cite (citation chaining) and up to 2 leading decisions with the evidence of an authority are read ("Citation chaining and authority reads" below). |
+| `reading`   | 55–80   | For each kept decision (bounded concurrency), LLM reads the excerpts below and extracts: holding, relevance to the issue, pinpoint (consid.), a verbatim quote, and any amounts awarded (at most 24 kept, the awards first, then the claims, the other sums and the costs, in the reader's order; a warning says when the cap cuts, and `ReadDecision.amounts_found` keeps the reader's count). Then up to 4 decisions the reads cite (citation chaining) and up to 2 leading decisions with the evidence of an authority are read ("Citation chaining and authority reads" below). Last, when an issue still has no decision read as its source, one search after reading: one model call writes new queries for those issues from what the reads taught, and up to 4 more decisions are read ("Searching again after reading" below). |
 | `writing`   | 80–95   | LLM writes the memo JSON (schema below), citing only the provided statutes (`L1`, `L2`, …) and decisions (`S1`, `S2`, …).                                                                                   |
 | `verifying` | 95–100  | Deterministic checks: every citation id exists; every quote is found in the decision text (fuzzy match); statements citing nothing are listed; numbers in the memo that appear in no source are flagged; a citation's marker naming another retrieved source is corrected, unless the group of markers after it names the citation's own (« art. 318 et 429 al. 2 CPP [L22] [L6] » stays). A Geneva criminal ruling cited with the wrong chamber prefix (« AARP/434/2014 » when the ACPR/434/2014 was given: AARP, OARP, ACPR and OCPR number their rulings per year) gets the prefix of the one given ruling with that number and year (« Référence corrigée »), unless its sentence's decision markers name only other decisions; otherwise an unretrieved decision is removed. A time limit must cite the statute stating it, except in what the reader wrote about a decision (its facts, holding, relevance), which tells the case's time limits, not the client's.    |
 
@@ -775,6 +775,99 @@ raise the gold read from 4.65 to 5.11 (spread 2–7 to 3–7, standard deviation
 decisions no decision cites (ATF 149 IV 289 and 146 IV 332, recent) still
 depend on the model's choice.
 
+#### Searching again after reading
+
+The case-law searches are written by the planner before any decision is
+read. Once the reading is done (the chained and authority reads included),
+`lr_research.after_reading` searches once more for the issues still without
+a source, with what the reading taught.
+
+**Issues without a source.** An issue has a source when a decision read
+successfully (`ok`) and judged `high` or `medium` lists it among its
+`issues` (the reader's ids, else those of the searches that found it), the
+two readings of one judgment (its ATF and its docket) counted as the memo
+keeps them (`chaining.dedupe_reads`). A decision only tangential to the
+issue (`low`), judged irrelevant (`none`) or whose reading failed is no
+source (`after_reading.issues_without_source`).
+
+**When the round runs.** Once per research, never twice, and not at all
+(`after_reading.round_outcome`) when `ResearchOptions.after_reading_reads`
+is 0 (`off`; the runner sets it from `RESEARCH_AFTER_READING_READS`, default
+4), when every issue has a source (`not_needed`), or when less than
+`AFTER_READING_RESERVE_S` (900 s: the round and the writing call) of the
+run's `ResearchOptions.time_limit_s` would be left (`time`; the runner
+passes `RESEARCH_TIME_LIMIT_S`; `None` or 0 for no limit).
+
+**The queries.** One model call (`prompts.AFTER_READING_SYSTEM`, at most
+`AFTER_READING_MAX_TOKENS`, 1,500, of output) gets the question, the forum
+canton and, per issue without a source, its question, legal bases, the
+provisions found for it and the queries already run for it; then up to 12
+decisions read (not irrelevant, or found for these issues; those found for
+these issues first, then by relevance), each with its holding, up to three
+rules of practice, its quote, the provisions its amounts apply and the
+decisions it cites. It writes at most `AFTER_READING_QUERIES` (2) keyword
+queries per issue and query language, in the courts' words (the article and
+act first, then terms of art), none for a pure question of fact; the
+queries are cleaned as the planner's are, and any other issue or language
+is left out (`after_reading.parse_after_reading`).
+
+**The searches** are of kind `after_reading` and run as the planner's rule
+queries do: every selected source, the Swiss courts and practice (the ECtHR
+has its own searches), most terms required. Each issue's first query in
+every language comes before any second one; a query whose significant words
+overlap a query already run in its language by `NEAR_DUPLICATE` (0.8) or
+more is not run; near duplicates are merged and at most
+`AFTER_READING_MAX_SEARCHES` (12) run, each language its share
+(`search_budget.budget_searches`; the others go to `search_trace.dropped`).
+They run concurrently; a failed search fails open.
+
+**The decisions read.** The hits are fused by rank (`case_law.merge_hits`:
+two sources' copies merged, an ATF and its docket one candidate), regime
+changes applied, and the decisions already read are left out: by record (a
+read decision's twin included) and by any citation of it (its ATF or
+docket, another source's copy by its number). `case_law.select_decisions`
+then keeps `AFTER_READING_PER_ISSUE` (2) decisions per issue without a
+source in all (two for one issue, four for two or more), at most
+`after_reading_reads` (4): each issue's best decision first (a court
+decision before practice), then the best of the others, with the forum's
+courts and the practice cap as in the case-law stage and no minimum per
+level. No model chooses them, and the
+round adds no co-citation lookup and no semantic search. They are read with
+the same excerpts and checks as every other decision, in one wave, beside
+the decisions already read (on top of `max_decisions`), and the writing
+brief receives them like the others.
+
+**Trace.** The round's searches are in `search_trace.queries` (kind
+`after_reading`, after the planned ones, their outcomes at the same place in
+`search_outcomes`) and those the cap left out in `dropped`; the decisions it
+found that no earlier search found count in `decisions_considered` and
+`levels.found`, those it read in `levels.read`. `search_trace.after_reading`
+records the round: its `outcome`, the `issues` without a source when the
+reading was done, and how many decisions it gave to `read`;
+`search_trace.llm_calls.after_reading` its model call, when it was made.
+`scripts/replay_retrieval.py` replays the case-law stage only: it leaves
+the searches after reading out, the reads having written them.
+
+**Progress.** The first reads report 55 to 70 %, the chained reads 70 to
+73 %, the authority reads 73 to 75 %, the round's searches 75 % and its
+reads 76 to 79 %; percents never go back.
+
+**Cost.** When it runs: one call (a prompt of about 3,000 to 6,000 tokens)
+and up to four reads of about 15,500 tokens each, beside the up to 18 reads
+before it: about 15 % more tokens than the same memo without it (reading
+takes about 70 % of a memo's tokens, "Model" below), some USD 0.05 at the
+December 2026 cost per memo, and one to three minutes (the searches in
+three waves, the reads in one with the default four workers). Nothing when
+every issue has a source. With four more decisions, a brief of 22 decisions
+may drop to a lower detail level ("Model context" below): unmeasured.
+
+Why: an issue whose searches found only decisions on another point, or
+decisions that merely touch it, stays without a source, and the memo says
+the corpus has nothing on it; the reads show the words the courts use and
+the provisions they apply, which the planner did not know. The default (on,
+4 reads) is not measured yet: three G1 runs with it against three with
+`RESEARCH_AFTER_READING_READS=0` decide it (HANDOFF.md).
+
 ### Reading excerpts
 
 The model reads at most 12,000 characters of a decision (24,000 for a leading
@@ -910,7 +1003,8 @@ answer and fits the brief in the rest, dropping detail
 level by level (`prompts.DETAIL_LEVELS`) only when it does not fit; with
 128,000 tokens a brief of 28 statutes, the articles the engine requests
 on top of them (16 for G1) and 18 decisions (12 read, 4 chained and 2
-authority reads) keeps every detail (level 0). A reading call needs at most about 15,500 tokens (24,000
+authority reads) keeps every detail (level 0); the up to 4 decisions of the
+search after reading come on top, whose effect on the level is unmeasured. A reading call needs at most about 15,500 tokens (24,000
 characters of excerpts and up to about 9,000 of instructions, question,
 issues and database summary, at three characters a token, plus 4,000 tokens
 of answer, room for the 24 amounts it keeps at about 100 tokens each beside
@@ -938,8 +1032,8 @@ later snapshots only add to earlier ones), from the calling thread, and its
 exceptions propagate unchanged like those of `on_progress`. Snapshots are
 published after planning (the plan), after the statutes stage (the provisions
 found), after the case-law search (the decisions selected for reading), when
-citation chaining or the authority reads add decisions, and as each decision's
-reading completes. No LLM call is added and the memo's text is never streamed:
+citation chaining, the authority reads or the search after reading add
+decisions, and as each decision's reading completes. No LLM call is added and the memo's text is never streamed:
 the writer's output is only shown once the verifier has checked it.
 
 What the preview shows of a decision has gone through the memo's checks:
@@ -1642,6 +1736,9 @@ for decisions; the frontend turns them into links to the corresponding item.
     }
   ],
   "facts": {
+    "established": [
+      "La cliente a fait 4,5 mois de détention préventive à Genève."
+    ],
     "summary": "Facts as understood from the question.",
     "assumptions": ["Assumption the analysis relies on"],
     "missing_facts": [
@@ -1816,6 +1913,7 @@ for decisions; the frontend turns them into links to the corresponding item.
   "to_complete": [
     {
       "theme": "Détention",
+      "stakes": "tort moral et imputation",
       "questions": ["Dates exactes de l'arrestation et de la libération ?"],
       "documents": ["Ordres de détention, prolongations, décision de libération"]
     }
@@ -1909,6 +2007,7 @@ for decisions; the frontend turns them into links to the corresponding item.
       }
     ],
     "chooser": "model",
+    "after_reading": { "outcome": "ran", "issues": ["I3"], "read": 2 },
     "llm_calls": {
       "planning": {
         "max_tokens": 12000,
@@ -1917,6 +2016,14 @@ for decisions; the frontend turns them into links to the corresponding item.
         "truncated": 0,
         "error": "",
         "reply_chars": 6100
+      },
+      "after_reading": {
+        "max_tokens": 1500,
+        "retry_max_tokens": 0,
+        "retries": 0,
+        "truncated": 0,
+        "error": "",
+        "reply_chars": 640
       },
       "writing": {
         "max_tokens": 14000,
@@ -2122,6 +2229,17 @@ and a memo stored before has none of them (see "Older memos" below).
   `assessment.next_action` is
   filled from the first step when the writer left it empty, so renderers
   that only know `next_action` still show it.
+- `amounts.items`: one row per head of claim or hypothesis the
+  calculation does not quantify (lost income, defence costs, a reduced
+  rate for several months, unlawful conditions), its `value` a figure or
+  « à déterminer » and what it depends on; never another case's award,
+  which the comparables list. The writer is told that a decision's rate is
+  either what it awarded in its own case, for which duration, or the rate
+  it states as the rule, and to say which (the lawyer's review of the G1
+  dossier: ATF 143 IV 339 awarded a sum for a few hours of detention, the
+  memo read it as the daily rate of a long one). The amounts are thus
+  hypotheses: the raw reference, its reduction, the excessive detention,
+  the unlawful conditions.
 - `amounts.calculation`: the client's figure, proposed by the model and
   checked by the engine (`content_rules.check_calculation`). It has one
   `components` entry per head of claim (at most four): a `quantity` in
@@ -2626,10 +2744,25 @@ and a memo stored before has none of them (see "Older memos" below).
   `""` when the step has none. The engine keeps it only when every number
   and duration it writes is in the step's `deadline` once that is checked,
   else sets it to `""`; a renderer then shows `deadline`.
+- `facts.established`: the facts the question itself states, at most
+  five, in its words, without computation or legal qualification (« La
+  cliente a fait 4,5 mois de détention préventive à Genève. »). A
+  lawyer's review of the G1 dossier asked to keep what is legally
+  possible, what the file establishes and what remains to be proven
+  apart. The verifier (`verifying.check_established`) keeps a fact only
+  when every number it writes is in the question (« 4,5 » and « 4.5 »
+  alike, « 4'500 » one number) and at least half its words of four
+  letters or more are, accents and case aside; it drops the others with
+  `warn.established_dropped` (« 137 jours », computed from « 4,5 mois »,
+  is an assumption). That warning is no removal: the fact may stand
+  elsewhere, only its label goes, so page 1's verification line does not
+  count it. `[]` in older memos.
 - `to_complete`: what the lawyer must still obtain, by theme, at most six:
-  `[{"theme", "questions": [...], "documents": [...]}]` (« Détention » :
-  the exact dates; the detention orders and release decisions), each
-  question asked and each document listed once. When the writer gives it,
+  `[{"theme", "stakes", "questions": [...], "documents": [...]}]`
+  (« Détention », for « tort moral et imputation » : the exact dates; the
+  detention orders and release decisions), each question asked and each
+  document listed once; `stakes` is the claim or point the theme decides
+  (`""` in older memos). When the writer gives it,
   `facts.missing_facts` is every question and `court_preparation.evidence`
   every document, in its order, so the full dossier and older renderers
   show the same lists; the figure rewrites cover its texts like those
@@ -2890,10 +3023,12 @@ found, that were read in depth and that the memo retained (a practice level
 only when the searches found decisions of it); `sources_without_results` lists the searched sources
 that returned nothing, so the UI can show coverage gaps honestly. `queries`
 lists the searches run and `dropped` those the cap left out, each with its
-`kind` (`forum`, `rule`, `adverse` or `echr`) and the `issues` it serves; with
-`forum_canton` (the canton a `forum` search is scoped to, `""` for none) and
-`regime_changes` they let `scripts/replay_retrieval.py` run the same searches
-again without the model. `similar` lists the semantic searches of the dense
+`kind` (`forum`, `rule`, `adverse`, `echr`, or `after_reading` for a query
+written after the reading, "Searching again after reading" above) and the
+`issues` it serves; with `forum_canton` (the canton a `forum` search is
+scoped to, `""` for none) and `regime_changes` they let
+`scripts/replay_retrieval.py` run the same searches again without the model
+(the `after_reading` ones excepted). `similar` lists the semantic searches of the dense
 leg (kind `similar`, the question's one with no issue), empty when it was off;
 they are not in `queries`, so a client reading `queries` sees the keyword
 searches only. Memos stored before these fields existed lack them.
@@ -2927,7 +3062,14 @@ can be told from its sources alone:
 - `chooser`: who chose the decisions read, `model`, `ranking` (no more
   candidates than slots) or `fallback:<error type>` (the model failed; a
   warning says so in `verification.warnings`).
-- `llm_calls`: for `planning` and `writing`, the output caps asked
+- `after_reading`: the search after reading. Its `outcome`: `ran`, `off`
+  (turned off), `not_needed` (every issue had a source), `time` (too close
+  to the time limit), `no_queries` (the model wrote no query not run
+  already) or `failed:<error type>` (the call or the round failed; the
+  research went on without it); the `issues` without a source once the
+  reading was done; and the number of decisions it gave to `read`.
+- `llm_calls`: for `planning`, `after_reading` (when its call was made) and
+  `writing`, the output caps asked
   (`max_tokens`, `retry_max_tokens`), the repair `retries` (0 or 1), the
   replies cut off at the output limit (`truncated`: the LLM port raises
   `ReplyTruncated` when the model stopped at the limit), the first reply's
@@ -3071,13 +3213,19 @@ way, in the note and on the page:
   jours dès la notification de l'expédition complète, sous réserve des
   règles de suspension »), `deadline` alone without a short one; page 1
   shows the short one alone (`report.step_deadline`).
-- **« À compléter »** (`toComplete`) takes the place of « À demander au
-  client » and « Pièces à réunir »: with `to_complete`, one entry per
-  theme, the theme, its questions, then `documentsLabel` and its
+- **« Faits : établi et à démontrer »** (`toComplete`), second after
+  « L'essentiel », takes the place of « À demander au client » and
+  « Pièces à réunir »: first `established` and the facts the question
+  establishes (`facts.established`), then `toProve` when there are both;
+  with `to_complete`, one entry per theme, the theme, `stakes` and the
+  claim it decides, its questions, then `documentsLabel` and its
   documents; without, `questionsLabel` and the questions of « À demander
   au client », then `documentsLabel` and the documents of « Pièces à
   réunir ». Then the assumptions, and the facts summary when it adds to
-  the question.
+  the question. It comes before the analysis (it was « À compléter »,
+  after the procedure): the lawyer's review asked to see what is
+  established and what remains to be proven before the law. In the full
+  dossier, « À demander au client » opens with the established facts.
 
 The note's appendices list the sources in one line each, their details
 left to the page and the full dossier (« sans liste interminable » : a G1
@@ -3255,9 +3403,9 @@ included (read-only, each opening logged); keep that group small.
     figures marked unverified in its text, each counted once however often it
     is repeated; then unsupported sentences). It is green only when nothing
     was removed or left to check.
-  - **Body**: to ask the client (missing facts merged with the client
-    questions, the assumptions, the facts summary only when it adds to the
-    question), quantum (one row per head of claim: each calculation component
+  - **Body**: to ask the client (the established facts, missing facts
+    merged with the client questions, the assumptions, the facts summary
+    only when it adds to the question), quantum (one row per head of claim: each calculation component
     as quantity × rate, `low_rate` giving the low end, months for `per_month`
     amounts; a calculation without components is one row, its formula when
     `determined`, else « Montant non déterminé » and its reason; then the

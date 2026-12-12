@@ -457,8 +457,9 @@ function Checklist({ items }: { items: string[] }) {
 }
 
 /**
- * « À compléter »: what the lawyer must still obtain — by theme when the
- * memo groups it (the theme, its questions, its documents), else the
+ * « Faits : établi et à démontrer »: the facts the question establishes,
+ * then what the lawyer must still obtain — by theme when the memo groups it
+ * (the theme, the claim it decides, its questions, its documents), else the
  * questions for the client and the documents to gather; the documents are a
  * list to tick. Then the assumptions in one line, and the facts summary
  * only when it adds to the question.
@@ -468,10 +469,8 @@ export function ToCompleteSection({
   labels,
   question,
 }: SectionProps & { question: string }) {
-  const { entries, assumptions, factsSummary } = toCompleteSection(
-    memo,
-    question,
-  );
+  const { established, entries, assumptions, factsSummary } =
+    toCompleteSection(memo, question);
   return (
     <MemoSection
       id="memo-to-complete"
@@ -479,6 +478,15 @@ export function ToCompleteSection({
       icon={FileQuestion}
     >
       <div className="space-y-4 text-sm">
+        {established.length > 0 && (
+          <div className="space-y-1">
+            <FieldLabel>{labels.established}</FieldLabel>
+            <MarkdownList items={established} />
+          </div>
+        )}
+        {established.length > 0 && entries.length > 0 && (
+          <FieldLabel>{labels.toProve}</FieldLabel>
+        )}
         {entries.map((entry, index) => (
           <div key={index} className="space-y-2">
             {entry.theme ? (
@@ -489,6 +497,15 @@ export function ToCompleteSection({
               entry.questions.length > 0 && (
                 <FieldLabel>{labels.questionsLabel}</FieldLabel>
               )
+            )}
+            {entry.stakes && (
+              <p className="text-muted-foreground">
+                <span className="font-medium">
+                  {labels.stakes}
+                  {labels.colon}
+                </span>
+                <Markdown source={entry.stakes} inline />
+              </p>
             )}
             {entry.questions.length > 0 && (
               <MarkdownList items={entry.questions} />

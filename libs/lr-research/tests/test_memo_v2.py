@@ -72,6 +72,7 @@ from lr_research.text import (
 )
 from lr_research.verifying import (
     _Log,
+    check_established,
     check_short_deadlines,
     remove_case_law_sentences,
     without_citations,
@@ -2859,3 +2860,96 @@ def test_the_writer_titles_the_legal_question_not_the_client() -> None:
     assert (
         "never the client's occupation, origin or other personal trait" in text
     )
+
+
+# Established facts and hypotheses (lawyer's review of the G1 dossier) ------
+
+G1_QUESTION = (
+    "Éventuelle indemnisation d'une prostituée qui a fait 4,5 mois de "
+    "détention préventive à Genève : sur quelles bases, pour quels montants, "
+    "avec quels risques et dans quels délais ?"
+)
+
+
+def test_an_established_fact_must_be_stated_by_the_question() -> None:
+    """« Possible, established, to prove » apart: a computed duration, a
+    legal qualification or a figure the question does not give is not
+    established."""
+    memo = {
+        "facts": {
+            "established": [
+                "La cliente a fait 4.5 mois de détention préventive à "
+                "Genève [L1].",
+                "La détention a duré 137 jours.",
+                "La détention était injustifiée et illicite au regard du "
+                "droit fédéral.",
+                "Elle a perdu un revenu de CHF 8'000 par mois.",
+            ]
+        }
+    }
+    log = _Log("fr")
+    check_established(memo, G1_QUESTION, log.add)
+    assert memo["facts"]["established"] == [
+        "La cliente a fait 4.5 mois de détention préventive à Genève."
+    ]
+    assert len(log.warnings) == 3
+    assert log.removals == 0
+    assert any("137 jours" in warning for warning in log.warnings)
+
+
+def test_established_facts_are_kept_without_a_question() -> None:
+    memo = {"facts": {"established": ["La détention a duré 137 jours."]}}
+    log = _Log("fr")
+    check_established(memo, " ", log.add)
+    assert memo["facts"]["established"] == ["La détention a duré 137 jours."]
+    assert log.warnings == []
+
+
+def test_grouped_digits_are_one_number_in_an_established_fact() -> None:
+    memo = {
+        "facts": {
+            "established": [
+                "Son revenu était de CHF 4\N{RIGHT SINGLE QUOTATION MARK}500."
+            ]
+        }
+    }
+    log = _Log("fr")
+    check_established(
+        memo, "Mon revenu était de 4'500 francs par mois.", log.add
+    )
+    assert memo["facts"]["established"] == [
+        "Son revenu était de CHF 4\N{RIGHT SINGLE QUOTATION MARK}500."
+    ]
+
+
+def test_the_writer_gives_established_facts_and_stakes() -> None:
+    written = validate_written(
+        {
+            "short_answer": "Oui.",
+            "issues": [],
+            "facts": {"established": [f"Fait {n}." for n in range(8)]},
+            "to_complete": [
+                {
+                    "theme": "Revenus",
+                    "stakes": "Perte de gain",
+                    "questions": ["Revenus effectifs ?"],
+                }
+            ],
+        }
+    )
+    assert written["facts"]["established"] == [f"Fait {n}." for n in range(5)]
+    assert written["to_complete"][0]["stakes"] == "Perte de gain"
+
+
+def test_the_writer_keeps_an_award_apart_from_a_stated_rate() -> None:
+    """ATF 143 IV 339 awarded an amount for a few hours of detention; the
+    rate it states as the rule is another thing."""
+    text = " ".join(WRITING_SYSTEM.split())
+    assert (
+        "A decision's rate is what it awarded in its own case (then say for "
+        "which duration) or the rate it states as the rule: say which"
+    ) in text
+    assert (
+        "one per head of claim or hypothesis the calculation does not" in text
+    )
+    assert "never another case's award" in text

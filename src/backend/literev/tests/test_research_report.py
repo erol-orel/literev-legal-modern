@@ -977,6 +977,21 @@ class TestAppendix:
             "DE · For · Genugtuung Untersuchungshaft Tagessatz · question 1"
         ) in method
 
+    def test_searches_after_reading_carry_their_kind(self) -> None:
+        memo = _v2()
+        memo["search_trace"]["queries"].append(
+            {
+                "language": "fr",
+                "query": "429 CPP activité lucrative salaire hypothétique",
+                "kind": "after_reading",
+                "issues": ["I1"],
+            }
+        )
+        assert (
+            "FR · Après lecture · 429 CPP activité lucrative salaire "
+            "hypothétique · question 1"
+        ) in _text(_document(memo))
+
     def test_searches_alone_make_the_method_appendix(self) -> None:
         memo = {
             "language": "fr",
@@ -1350,12 +1365,14 @@ class TestNote:
         assert document.paragraphs[1].text == "Note de recherche"
         assert _headings(document) == [
             "L'essentiel",
+            # What is established and what remains to prove, before the
+            # analysis (a lawyer's review of the G1 dossier).
+            "Faits : établi et à démontrer",
             "Analyse",
             "Chiffrage",
             # The risks and the arguments against are under the issue they
             # concern: nothing is left for « Risques et arguments adverses ».
             "Procédure et délais",
-            "À compléter",
             "Limites de la recherche",
             "Projet d'acte",
             "Annexes",
@@ -1628,7 +1645,9 @@ class TestNote:
             "Chiffrer et documenter les prétentions | dans le délai fixé par "
             "le Ministère public — droit perdu si le délai est manqué"
         ) in page
-        procedure = _between(_note(memo), "Procédure et délais", "À compléter")
+        procedure = _between(
+            _note(memo), "Procédure et délais", "Limites de la recherche"
+        )
         assert "| dans le délai fixé par le Ministère public |" in procedure
 
     def test_to_complete_merges_the_client_questions_and_documents(
@@ -1636,11 +1655,11 @@ class TestNote:
     ) -> None:
         section = _between(
             _note(_v2(), question="Indemnisation ?"),
-            "À compléter",
-            "Limites de la recherche",
+            "Faits : établi et à démontrer",
+            "Analyse",
         )
         assert section.split("\n") == [
-            "À compléter",
+            "Faits : établi et à démontrer",
             "Questions au client",
             "Les dates exactes d'arrestation et de libération.",
             "Quelles sont les dates exactes d'arrestation et de libération ?",
@@ -1667,11 +1686,11 @@ class TestNote:
         ]
         section = _between(
             _note(memo, question="Indemnisation ?"),
-            "À compléter",
-            "Limites de la recherche",
+            "Faits : établi et à démontrer",
+            "Analyse",
         )
         assert section.split("\n")[:6] == [
-            "À compléter",
+            "Faits : établi et à démontrer",
             "Détention",
             "Quelles sont les dates exactes ?",
             "Pièces : ordres de détention; décision de libération",
@@ -1684,7 +1703,47 @@ class TestNote:
         # The full dossier shows the lists the themes come from.
         headings = _headings(_document(memo))
         assert "À demander au client" in headings
-        assert "À compléter" not in headings
+        assert "Faits : établi et à démontrer" not in headings
+
+    def test_established_facts_come_before_what_to_prove(self) -> None:
+        """A lawyer's review of the G1 dossier: what the question
+        establishes apart from what remains to be proven, each theme with
+        the claim it decides."""
+        memo = _v2()
+        memo["facts"]["established"] = [
+            "La cliente a fait 4,5 mois de détention préventive à Genève."
+        ]
+        memo["to_complete"] = [
+            {
+                "theme": "Revenus",
+                "stakes": "perte de gain",
+                "questions": ["Quels étaient ses revenus déclarés ?"],
+                "documents": ["avis de taxation"],
+            }
+        ]
+        section = _between(
+            _note(memo, question="Indemnisation ?"),
+            "Faits : établi et à démontrer",
+            "Analyse",
+        )
+        assert section.split("\n")[:7] == [
+            "Faits : établi et à démontrer",
+            "Établi (selon la question)",
+            "La cliente a fait 4,5 mois de détention préventive à Genève.",
+            "À démontrer",
+            "Revenus",
+            "Enjeu : perte de gain",
+            "Quels étaient ses revenus déclarés ?",
+        ]
+        client = _between(
+            _document(memo, question="Indemnisation ?"),
+            "À demander au client",
+            "Chiffrage",
+        )
+        assert client.split("\n")[1:3] == [
+            "Établi (selon la question)",
+            "La cliente a fait 4,5 mois de détention préventive à Genève.",
+        ]
 
     def test_appendix_a_is_a_table_and_counts_the_others(self) -> None:
         document = _note(_v2())
@@ -1962,8 +2021,9 @@ class TestNoteRules:
             }
         )
         assert odd["to_complete"] == [
-            {"theme": "3", "questions": [], "documents": ["a"]}
+            {"theme": "3", "stakes": "", "questions": [], "documents": ["a"]}
         ]
+        assert memo["facts"]["established"] == []
         assert odd["next_steps"][0]["deadline_short"] == "10 jours"
         assert normalize_memo({"to_complete": "x"})["to_complete"] == []
 

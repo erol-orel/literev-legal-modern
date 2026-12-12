@@ -1,11 +1,11 @@
 {
   "sections": [
     "essentials",
+    "toComplete",
     "analysis",
     "amounts",
     "risks",
     "procedure",
-    "toComplete",
     "limits",
     "conclusions"
   ],
@@ -303,7 +303,7 @@
         "draft": "Projet d'acte",
         "annex": "Annexes",
         "followUp": "Questions complémentaires",
-        "toComplete": "À compléter"
+        "toComplete": "Faits : établi et à démontrer"
       },
       "annexSections": {
         "caseLaw": "Jurisprudence",
@@ -438,6 +438,9 @@
       },
       "assumptions": "Hypothèses retenues",
       "factsSummary": "Faits retenus",
+      "established": "Établi (selon la question)",
+      "toProve": "À démontrer",
+      "stakes": "Enjeu",
       "columnItem": "Poste",
       "columnCalculation": "Calcul",
       "sources": "Sources",
@@ -570,6 +573,7 @@
         "rule": "Règle",
         "adverse": "Contraire",
         "echr": "CEDH",
+        "after_reading": "Après lecture",
         "similar": "Sémantique"
       },
       "showAll": "Tout afficher ({count})",
@@ -635,7 +639,7 @@
         "draft": "Entwurf der Eingabe",
         "annex": "Anhang",
         "followUp": "Weiterführende Fragen",
-        "toComplete": "Zu ergänzen"
+        "toComplete": "Sachverhalt: festgestellt und zu beweisen"
       },
       "annexSections": {
         "caseLaw": "Rechtsprechung",
@@ -770,6 +774,9 @@
       },
       "assumptions": "Annahmen",
       "factsSummary": "Sachverhalt",
+      "established": "Festgestellt (laut Frage)",
+      "toProve": "Zu beweisen",
+      "stakes": "Relevant für",
       "columnItem": "Position",
       "columnCalculation": "Berechnung",
       "sources": "Quellen",
@@ -902,6 +909,7 @@
         "rule": "Regel",
         "adverse": "Gegenteilig",
         "echr": "EGMR",
+        "after_reading": "Nach Lektüre",
         "similar": "Semantisch"
       },
       "showAll": "Alle anzeigen ({count})",
@@ -967,7 +975,7 @@
         "draft": "Bozza dell'atto",
         "annex": "Allegati",
         "followUp": "Domande di approfondimento",
-        "toComplete": "Da completare"
+        "toComplete": "Fatti: accertato e da dimostrare"
       },
       "annexSections": {
         "caseLaw": "Giurisprudenza",
@@ -1102,6 +1110,9 @@
       },
       "assumptions": "Ipotesi",
       "factsSummary": "Fatti considerati",
+      "established": "Accertato (secondo la domanda)",
+      "toProve": "Da dimostrare",
+      "stakes": "Rilevante per",
       "columnItem": "Voce",
       "columnCalculation": "Calcolo",
       "sources": "Fonti",
@@ -1234,6 +1245,7 @@
         "rule": "Regola",
         "adverse": "Contraria",
         "echr": "CEDU",
+        "after_reading": "Dopo la lettura",
         "similar": "Semantica"
       },
       "showAll": "Mostra tutto ({count})",
@@ -1299,7 +1311,7 @@
         "draft": "Draft outline",
         "annex": "Appendix",
         "followUp": "Follow-up questions",
-        "toComplete": "To complete"
+        "toComplete": "Facts: established and to prove"
       },
       "annexSections": {
         "caseLaw": "Case law",
@@ -1434,6 +1446,9 @@
       },
       "assumptions": "Assumptions",
       "factsSummary": "Facts as understood",
+      "established": "Established (as the question states)",
+      "toProve": "To prove",
+      "stakes": "Bears on",
       "columnItem": "Item",
       "columnCalculation": "Calculation",
       "sources": "Sources",
@@ -1566,6 +1581,7 @@
         "rule": "Rule",
         "adverse": "Adverse",
         "echr": "ECHR",
+        "after_reading": "After reading",
         "similar": "Semantic"
       },
       "showAll": "Show all ({count})",

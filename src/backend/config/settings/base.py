@@ -253,6 +253,12 @@ RESEARCH_LLM_MAX_OUTPUT_TOKENS = _env_int(
 # Decisions read in depth per research, and how many are read in parallel.
 RESEARCH_MAX_DECISIONS = _env_int("RESEARCH_MAX_DECISIONS", 12)
 RESEARCH_MAX_WORKERS = _env_int("RESEARCH_MAX_WORKERS", 4)
+# Search after reading (docs/legal-research.md, « Searching again after
+# reading »): decisions read at most, on top of RESEARCH_MAX_DECISIONS, for
+# the issues no decision read is a source for; 0 turns the round off.
+RESEARCH_AFTER_READING_READS = max(
+    0, _env_int("RESEARCH_AFTER_READING_READS", 4)
+)
 # Dense leg of the case-law search: one semantic (kNN) search per issue and
 # one for the whole question over the selected sources' ``<source>_sections``
 # indexes, fused with the keyword searches by rank (docs/legal-research.md,

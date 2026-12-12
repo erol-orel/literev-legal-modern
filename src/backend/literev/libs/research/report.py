@@ -94,8 +94,16 @@ _KINDS = ("awarded", "claimed", "costs", "other")
 _CONFIDENCES = ("high", "medium", "low")
 _RATINGS = ("good", "uncertain", "poor")
 _STANCES = ("favourable", "adverse", "mixed", "neutral")
-# What a case-law search looked for; ``similar`` is a semantic search.
-_SEARCH_KINDS = ("forum", "rule", "adverse", "echr", "similar")
+# What a case-law search looked for; ``similar`` is a semantic search,
+# ``after_reading`` a query written after the reading.
+_SEARCH_KINDS = (
+    "forum",
+    "rule",
+    "adverse",
+    "echr",
+    "after_reading",
+    "similar",
+)
 
 _MARKER = re.compile(r"\[\s*([LS]\d+(?:\s*[,;]\s*[LS]\d+)*)\s*\](?!\()")
 _MARKER_ID = re.compile(r"[LS]\d+")
@@ -669,6 +677,7 @@ def normalize_memo(raw: Any) -> Memo:
         "short_answer": text_of(memo.get("short_answer")),
         "assessment": _assessment(memo.get("assessment")),
         "facts": {
+            "established": _strings(facts.get("established")),
             "summary": text_of(facts.get("summary")),
             "assumptions": _strings(facts.get("assumptions")),
             "missing_facts": _strings(facts.get("missing_facts")),
@@ -764,6 +773,7 @@ def normalize_memo(raw: Any) -> Memo:
             for theme in (
                 {
                     "theme": text_of(item.get("theme")),
+                    "stakes": text_of(item.get("stakes")),
                     "questions": _strings(item.get("questions")),
                     "documents": _strings(item.get("documents")),
                 }
@@ -1069,6 +1079,7 @@ def body_texts(memo: Memo) -> list[str]:
     for item in memo["amounts"]["items"]:
         texts += [item["label"], item["value"], item["basis"]]
     texts += [memo["facts"]["summary"], *memo["facts"]["assumptions"]]
+    texts += memo["facts"]["established"]
     texts += memo["facts"]["missing_facts"]
     for issue in memo["issues"]:
         texts += [issue["question"], issue["analysis"], issue["conclusion"]]
@@ -1330,7 +1341,8 @@ def verification_line(memo: Memo) -> tuple[str, list[str]]:
 
 
 def client_section(memo: Memo, question: str) -> dict[str, Any]:
-    """« À demander au client »: questions once each, assumptions, new facts."""
+    """« À demander au client »: the facts the question establishes, the
+    questions once each, assumptions, new facts."""
     summary_words = [
         w.lower() for w in _WORD.findall(memo["facts"]["summary"])
     ]
@@ -1340,6 +1352,7 @@ def client_section(memo: Memo, question: str) -> dict[str, Any]:
         not question or known / len(summary_words) < SUMMARY_OVERLAP
     )
     return {
+        "established": memo["facts"]["established"],
         "questions": dedupe(
             memo["facts"]["missing_facts"]
             + memo["court_preparation"]["client_questions"]
@@ -1614,7 +1627,8 @@ def present_sections(memo: Memo, question: str) -> list[str]:
     has = {
         "essentials": True,
         "client": bool(
-            client["questions"]
+            client["established"]
+            or client["questions"]
             or client["assumptions"]
             or client["facts_summary"]
         ),
@@ -2364,12 +2378,16 @@ def has_procedure_section(memo: Memo) -> bool:
 
 
 def to_complete_section(memo: Memo, question: str) -> dict[str, Any]:
-    """« À compléter »: what the lawyer must still obtain, then the facts.
+    """« Faits : établi et à démontrer »: what the question establishes,
+    what the lawyer must still obtain, then the assumptions.
 
-    By theme when the memo has ``to_complete``; otherwise the questions of
-    « À demander au client » and the documents of « Pièces à réunir ».
-    Then the assumptions, and the facts summary when it adds to the
-    question (``client_section``).
+    A lawyer's review of the G1 dossier asked to keep what the file
+    establishes apart from what remains to be proven. First the facts the
+    question states (``facts.established``); then by theme, each with the
+    claim it decides, when the memo has ``to_complete``; otherwise the
+    questions of « À demander au client » and the documents of « Pièces à
+    réunir ». Then the assumptions, and the facts summary when it adds to
+    the question (``client_section``).
 
     Parameters
     ----------
@@ -2381,13 +2399,14 @@ def to_complete_section(memo: Memo, question: str) -> dict[str, Any]:
     Returns
     -------
     dict[str, Any]
-        ``themes`` (``{"theme", "questions", "documents"}``), ``questions``
-        and ``documents`` (empty when there are themes), ``assumptions``
-        and ``facts_summary``.
+        ``established``, ``themes`` (``{"theme", "stakes", "questions",
+        "documents"}``), ``questions`` and ``documents`` (empty when there
+        are themes), ``assumptions`` and ``facts_summary``.
     """
     client = client_section(memo, question)
     themes = memo["to_complete"]
     return {
+        "established": client["established"],
         "themes": themes,
         "questions": [] if themes else client["questions"],
         "documents": [] if themes else evidence_section(memo),
@@ -2974,6 +2993,9 @@ class _Writer:
     def client(self, question: str) -> None:
         section = client_section(self.memo, question)
         self.heading(self.labels["sections"]["client"], 1)
+        if section["established"]:
+            self.field_label(self.labels["established"])
+            self.bullets(section["established"])
         self.bullets(section["questions"])
         if section["assumptions"]:
             self.labelled(
@@ -3229,13 +3251,21 @@ class _Writer:
             self.todo_table(others, short=True)
 
     def to_complete(self, question: str) -> None:
-        """« À compléter »: by theme, or the client questions and documents."""
+        """« Faits : établi et à démontrer »: the established facts, then
+        what to prove by theme, or the client questions and documents."""
         labels = self.labels
         section = to_complete_section(self.memo, question)
         self.heading(labels["sections"]["toComplete"], 1)
+        if section["established"]:
+            self.heading(labels["established"], 2)
+            self.bullets(section["established"])
+            if section["themes"] or section["questions"]:
+                self.heading(labels["toProve"], 2)
         for theme in section["themes"]:
             if theme["theme"]:
                 self.field_label(self.plain(theme["theme"]))
+            if theme["stakes"]:
+                self.labelled(labels["stakes"], theme["stakes"])
             self.bullets(theme["questions"])
             if theme["documents"]:
                 self.labelled(

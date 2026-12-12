@@ -247,11 +247,11 @@ describe("MemoView order", () => {
     renderMemo();
     expect(h2s()).toEqual([
       "L'essentiel",
+      "Faits : établi et à démontrer",
       "Analyse",
       "Chiffrage",
       "Risques et arguments adverses",
       "Procédure et délais",
-      "À compléter",
       "Limites de la recherche",
       // No conclusions: the old draft outline takes their place.
       "Projet d'acte",
@@ -565,7 +565,9 @@ describe("Body sections", () => {
 
   it("merges the client questions with the missing facts, then the documents", () => {
     renderMemo(v2Memo());
-    const section = screen.getByRole("region", { name: "À compléter" });
+    const section = screen.getByRole("region", {
+      name: "Faits : établi et à démontrer",
+    });
     expect(section).toHaveTextContent(
       /Questions au client.*Les dates exactes.*Quelles sont les dates.*Pièces.*Décisions de mise en détention.*Réunir l'ordonnance.*Hypothèses retenues/,
     );
@@ -610,7 +612,9 @@ describe("Body sections", () => {
   it("lets the lawyer tick the documents to gather", async () => {
     const user = userEvent.setup();
     renderMemo();
-    const evidence = screen.getByRole("region", { name: "À compléter" });
+    const evidence = screen.getByRole("region", {
+      name: "Faits : établi et à démontrer",
+    });
     const box = within(evidence).getByRole("checkbox", {
       name: /Calculer la durée exacte/,
     });
@@ -1364,6 +1368,28 @@ describe("Nothing left out of the page, the print or the copy", () => {
     );
   });
 
+  it("labels the searches run after the reading", () => {
+    const memo = normalizeMemo({
+      ...v2Fixture,
+      search_trace: {
+        ...v2Fixture.search_trace,
+        queries: [
+          ...v2Fixture.search_trace.queries,
+          {
+            language: "fr",
+            query: "429 CPP activité lucrative salaire hypothétique",
+            kind: "after_reading",
+            issues: ["I1"],
+          },
+        ],
+      },
+    });
+    expect(memo.search_trace.queries.at(-1)?.kind).toBe("after_reading");
+    expect(memoToText(memo, FIXTURE_QUESTION)).toContain(
+      "- FR · Après lecture · 429 CPP activité lucrative salaire hypothétique · question 1",
+    );
+  });
+
   it("keeps outcome, facts, stance and former law in the other decisions' table", () => {
     renderMemo(v2Memo());
     const row = document.getElementById("memo-ref-S3") as HTMLElement;
@@ -1434,7 +1460,9 @@ describe("Nothing left out of the page, the print or the copy", () => {
     // The column name, shown on a phone where the header row is hidden.
     expect(cell.firstElementChild).toHaveTextContent("Poste");
     expect(cell.firstElementChild).toHaveClass("sm:hidden");
-    const evidence = screen.getByRole("region", { name: "À compléter" });
+    const evidence = screen.getByRole("region", {
+      name: "Faits : établi et à démontrer",
+    });
     const counter = within(evidence).getByText(/^0\/\d+$/);
     expect(counter).toHaveAttribute("aria-hidden", "true");
     expect(counter).not.toHaveAttribute("aria-live");

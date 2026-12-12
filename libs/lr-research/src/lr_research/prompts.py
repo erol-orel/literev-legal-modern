@@ -13,10 +13,11 @@ from __future__ import annotations
 import json
 import re
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from .case_law import canton_of
+from .case_law import Search, canton_of
 from .i18n import LANGUAGE_NAMES, t
 from .model import (
     Candidate,
@@ -430,6 +431,187 @@ def choosing_messages(
     return system, "\n".join(parts)
 
 
+# Searching again after reading ----------------------------------------------
+
+AFTER_READING_SYSTEM = """\
+You are a senior Swiss litigator. Your associate searched the case law for \
+a client matter with keyword queries and read the decisions found. For the \
+legal issues listed under ISSUES WITHOUT A SOURCE, no decision read decides \
+the issue or states its rule: the queries missed the decisions that do, or \
+found decisions on another point. Write new keyword queries for those \
+issues only, with what the reading taught you.
+
+Rules:
+- Use the words the courts use for the point, as the decisions read show \
+them (their holdings, rules, quotations and the provisions they apply), and \
+the statutory terms of each language, never the client's own words.
+- Start a query with the article and the act abbreviation in that language \
+whenever the issue has a statutory basis ("430 CPP", "430 StPO", "337c \
+OR"), then three to six terms of art.
+- Aim at what the decisions read leave open. When the searches found \
+decisions that only touch the issue, name the point they do not decide; \
+when they found decisions on another matter, leave out the words that led \
+there.
+- Never repeat a query already run for the issue, nor merely reorder its \
+words.
+- No full sentences, no boolean operators, no quotation marks, no names of \
+private parties.
+- At most two queries per issue in each of these languages: {languages}. \
+Write none for an issue that case law cannot answer (a pure question of \
+fact, or of the client's own documents).
+
+Reply with a single JSON object and nothing else:
+{schema}"""
+
+# Decisions read shown to the call after reading, and how much of each.
+AFTER_READING_NOTES = 12
+AFTER_READING_NOTE_CHARS = 300
+AFTER_READING_RULES = 3
+AFTER_READING_CITED = 5
+AFTER_READING_RAN_SHOWN = 24
+AFTER_READING_STATUTES_SHOWN = 12
+_NOTE_RELEVANCE = {"high": 0, "medium": 1, "low": 2, "none": 3}
+
+
+def _after_reading_note(read: ReadDecision) -> list[str]:
+    """What one decision read says, for the call after reading."""
+    hit = read.candidate.hit
+    level = level_label(hit.level)
+    if hit.level == "cantonal" and canton_of(hit):
+        level = f"{level} {canton_of(hit)}"
+    issues = "/".join(read.issues) or "-"
+    lines = [
+        f"- {read.candidate.display} ({level}, "
+        f"{hit.decision_date or 'no date'}; relevance "
+        f"{read.relevance_level}; issues {issues})"
+    ]
+    if read.holding:
+        lines.append(
+            f"  Holding: {clip(read.holding, AFTER_READING_NOTE_CHARS)}"
+        )
+    rules = [
+        clip(point.rule, AFTER_READING_NOTE_CHARS)
+        for point in read.points[:AFTER_READING_RULES]
+        if point.rule
+    ]
+    if rules:
+        lines.append(f"  Rules: {' | '.join(rules)}")
+    if read.quote:
+        lines.append(
+            f"  Quote: « {clip(read.quote, AFTER_READING_NOTE_CHARS)} »"
+        )
+    bases = list(dict.fromkeys(a.basis for a in read.amounts if a.basis))
+    if bases:
+        lines.append(f"  Provisions applied: {'; '.join(bases)}")
+    if read.cited:
+        lines.append(f"  Cites: {'; '.join(read.cited[:AFTER_READING_CITED])}")
+    return lines
+
+
+def after_reading_messages(
+    question: str,
+    plan: Plan,
+    missing: list[str],
+    *,
+    reads: list[ReadDecision],
+    statutes: list[StatuteEntry],
+    ran: Sequence[Search],
+    languages: list[str],
+) -> tuple[str, str]:
+    """Build the prompts that write the queries of the search after reading.
+
+    Parameters
+    ----------
+    question
+        The lawyer's question.
+    plan
+        The planner's analysis (issues, legal bases, forum canton).
+    missing
+        Ids of the issues still without a source, in plan order.
+    reads
+        Every decision read so far.
+    statutes
+        The provisions found, with the issues they serve.
+    ran
+        The searches already run (their queries are not to be repeated).
+    languages
+        The query languages.
+
+    Returns
+    -------
+    tuple[str, str]
+        ``(system, user)``: per issue without a source, its question, legal
+        bases, the provisions found for it and the queries already run for
+        it; then up to ``AFTER_READING_NOTES`` decisions read successfully
+        (relevant to some issue, or found for these issues), those found
+        for these issues first, then by relevance, each with its
+        holding, rules of practice, quote, the provisions its amounts apply
+        and the decisions it cites.
+    """
+    example = {
+        "issues": [
+            {
+                "id": missing[0] if missing else "I1",
+                "queries": {lang: ["keyword query"] for lang in languages},
+            }
+        ]
+    }
+    system = fill(
+        AFTER_READING_SYSTEM,
+        languages=", ".join(languages),
+        schema=json.dumps(example, ensure_ascii=False),
+    )
+    parts = ["CLIENT MATTER", question.strip()]
+    if plan.forum_canton:
+        parts += ["", "FORUM CANTON", plan.forum_canton]
+    parts += ["", "ISSUES WITHOUT A SOURCE"]
+    for issue in plan.issues:
+        if issue.id not in missing:
+            continue
+        parts.append(f"- {issue.id}: {issue.question}")
+        if issue.bases:
+            parts.append(
+                "  Legal bases: "
+                + "; ".join(basis.reference for basis in issue.bases)
+            )
+        found = [
+            format_label(entry.article, entry.paragraph, entry.letter)
+            + (f" ({entry.article.heading})" if entry.article.heading else "")
+            for entry in statutes
+            if issue.id in entry.issues
+        ][:AFTER_READING_STATUTES_SHOWN]
+        if found:
+            parts.append(f"  Provisions found: {'; '.join(found)}")
+        queries = [
+            f"[{search.language}] {search.query}"
+            for search in ran
+            if search.kind != "similar" and issue.id in search.issues
+        ][:AFTER_READING_RAN_SHOWN]
+        if queries:
+            parts.append("  Queries already run:")
+            parts += [f"    {query}" for query in queries]
+    notes = sorted(
+        (
+            read
+            for read in reads
+            if read.ok
+            and (
+                read.relevance_level != "none"
+                or set(read.issues) & set(missing)
+            )
+        ),
+        key=lambda read: (
+            not set(read.issues) & set(missing),
+            _NOTE_RELEVANCE.get(read.relevance_level, 2),
+        ),
+    )[:AFTER_READING_NOTES]
+    if notes:
+        parts += ["", "DECISIONS READ"]
+        for read in notes:
+            parts += _after_reading_note(read)
+    return system, "\n".join(parts)
+
+
 # Reading ---------------------------------------------------------------------
 
 READING_SYSTEM = """\
@@ -677,7 +859,9 @@ table (amounts awarded only, by legal basis, in the same unit: per day, or \
 months of salary), with the markers of the decisions behind them; never \
 combine amounts awarded on different bases, and never use court costs, \
 penalty units, restitutions or a rate cut for reasons that do not apply to \
-the client.
+the client. A decision's rate is what it awarded in its own case (then \
+say for which duration) or the rate it states as the rule: say which, never \
+one for the other.
 - Time limits: state a time limit only together with the article that sets \
 it; the marker after it must be that statute, and the figure must appear in \
 its text as given in the brief. Say from which event it runs and before \
@@ -762,13 +946,15 @@ decision; never "" beside a time limit), \
 missing it loses the right), "citations" (the statute or decision the step \
 rests on: the article that sets its time limit, governs the filing or grants \
 the right it exercises)}].
-- "facts": {"summary": only facts the question does not state, \
-"assumptions": [...]}.
+- "facts": {"established": [at most five facts the question states, in \
+its words, without computation or legal qualification], "summary": only \
+facts the question does not state, "assumptions": [...]}.
 - "to_complete": [what the lawyer must still obtain, by theme, at most six \
 themes in the order the lawyer works them (e.g. the proceedings, the \
 detention, the income, the defence): {"theme" (two or three words), \
-"questions": [each fact to establish or question for the client, with why \
-it matters], "documents": [the documents and testimony to gather for that \
+"stakes" (the claim it decides, a few words), "questions": [each fact to \
+establish or question for the client, with why it matters], "documents": \
+[the documents and testimony to gather for that \
 theme, specific to this matter]}]. Ask each question and list each \
 document once, under one theme.
 - "issues": one entry per issue of the brief, same id, same order: {"id", \
@@ -791,10 +977,12 @@ is 0, never null), "unit": \
 whose verified quote or point states the rate, or the statute; for a salary, \
 the question)}, "low_rate" (a reduced rate, same shape, or null), "low", \
 "high", "citations"}], "low", "high", "currency", "interest" (rate, start \
-date and that it must be requested), "citations"}, "items": [{"label", \
-"value" (e.g. "CHF 200 par jour"), "days" (or null), "basis", \
-"citations"}]}. The app recomputes every figure and rejects a rate or \
-quantity no source gives.
+date and that it must be requested), "citations"}, "items": [one per head \
+of claim or hypothesis the calculation does not quantify (lost income, \
+defence costs, a reduced rate, unlawful conditions): {"label", "value" (a \
+figure, or « à déterminer » and what it depends on), "days" (or null), \
+"basis", "citations"}; never another case's award]}. The app recomputes \
+every figure and rejects a rate or quantity no source gives.
 - "arguments": {"for": [{"text", "citations"}], "against": [{"text", \
 "citations"}]}: the client's best arguments, and the other side's (the \
 State, the prosecution, the opposing party), including every adverse \
@@ -850,8 +1038,9 @@ WRITING_SCHEMA = """\
   "next_steps": [{"action": "", "deadline": "", "deadline_short": "",
                   "trigger": "", "authority": "", "forfeiture": false,
                   "citations": ["L2"]}],
-  "facts": {"summary": "", "assumptions": [""]},
-  "to_complete": [{"theme": "", "questions": [""], "documents": [""]}],
+  "facts": {"established": [""], "summary": "", "assumptions": [""]},
+  "to_complete": [{"theme": "", "stakes": "", "questions": [""],
+                   "documents": [""]}],
   "issues": [
     {"id": "I1", "question": "", "analysis": "", "conclusion": "",
      "confidence": "high | medium | low", "citations": ["L1", "S1"]}

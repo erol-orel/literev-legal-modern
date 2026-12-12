@@ -721,6 +721,13 @@ def test_the_traced_searches_rebuild_the_same_searches() -> None:
             for search in searches
         ]
         assert rebuilt == searches
+    # A search written after the reading keeps its kind.
+    after = Search(
+        "fr", "perte de gain", None, ("I1",), False, "after_reading"
+    )
+    record = search_record(after)
+    assert record["kind"] == "after_reading"
+    assert search_from_record(record, sources=None, forum_canton="GE") == after
 
 
 # Chaining -----------------------------------------------------------------------
