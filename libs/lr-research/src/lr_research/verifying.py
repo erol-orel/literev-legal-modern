@@ -2297,8 +2297,26 @@ def verify_memo(memo: dict[str, Any], data: VerificationInput) -> None:
 
 # A fact is established when at least this share of its words, and every
 # number it writes, are in the question.
-ESTABLISHED_SHARE = 0.5
+ESTABLISHED_SHARE = 1 / 3
 _FACT_WORD_RE = re.compile(r"[^\W\d_]{4,}")
+# Two words are one in another form (« prostituée », « prostitution ») when
+# they share their first ESTABLISHED_STEM letters, accents and case aside.
+ESTABLISHED_STEM = 6
+# How a memo names the client: never a fact the question must state.
+_CLIENT_WORDS = frozenset(
+    {
+        "client",
+        "cliente",
+        "clients",
+        "clientes",
+        "klient",
+        "klientin",
+        "mandant",
+        "mandantin",
+        "assistito",
+        "assistita",
+    }
+)
 _GROUPED_DIGITS_RE = re.compile(
     r"(?<=\d)['\N{RIGHT SINGLE QUOTATION MARK}\s](?=\d{3}\b)"
 )
@@ -2317,13 +2335,26 @@ def _fact_numbers(text: str) -> set[str]:
     return numbers
 
 
+def _stated(word: str, words: set[str]) -> bool:
+    """Whether the question's ``words`` hold ``word``, or the same word in
+    another form: the first :data:`ESTABLISHED_STEM` letters of both."""
+    if word in words:
+        return True
+    if len(word) < ESTABLISHED_STEM:
+        return False
+    stem = word[:ESTABLISHED_STEM]
+    return any(other.startswith(stem) for other in words)
+
+
 def check_established(
     memo: dict[str, Any], question: str, warn: Callable[..., None]
 ) -> None:
     """Keep a fact the writer gives as established (``facts.established``)
     only when the question states it: every number it writes is in the
     question, and at least :data:`ESTABLISHED_SHARE` of its words of four
-    letters or more, accents and case aside. A lawyer's review of the G1
+    letters or more, accents and case aside, are the question's, in any
+    form (« prostitution » for « prostituée »: :func:`_stated`); the words
+    naming the client (« la cliente ») do not count. A lawyer's review of the G1
     dossier asked to tell what is established from what remains to be
     proven; « 137 jours », computed from « 4,5 mois », is an assumption,
     not a fact the question establishes. The warning is no removal: the
@@ -2340,11 +2371,12 @@ def check_established(
     kept = []
     for fact in established:
         text = re.sub(r"\s+([.,;:])", r"\1", MARKER_RE.sub("", fact))
-        own = set(_FACT_WORD_RE.findall(fold(text)))
+        own = set(_FACT_WORD_RE.findall(fold(text))) - _CLIENT_WORDS
         if (
             own
             and _fact_numbers(text) <= numbers
-            and len(own & words) >= ESTABLISHED_SHARE * len(own)
+            and sum(_stated(word, words) for word in own)
+            >= ESTABLISHED_SHARE * len(own)
         ):
             kept.append(text.strip())
         else:
