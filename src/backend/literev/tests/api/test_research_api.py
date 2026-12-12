@@ -43,7 +43,16 @@ DELAY = "literev.tasks.run_legal_research.delay"
 TO_PDF = "literev.libs.research.report_pdf.docx_to_pdf"
 ES_CLIENT = "literev.libs.research.case_law.elasticsearch_client"
 
-SUMMARY_KEYS = {"id", "question", "title", "status", "created_at", "parent"}
+SUMMARY_KEYS = {
+    "id",
+    "question",
+    "title",
+    "status",
+    "stage",
+    "progress",
+    "created_at",
+    "parent",
+}
 OBJECT_KEYS = {
     "id",
     "question",
