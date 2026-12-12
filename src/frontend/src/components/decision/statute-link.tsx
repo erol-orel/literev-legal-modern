@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import type { DecisionLinkToStatute } from "@/api/decisions";
 import { useStatute } from "@/api/research";
 import { statuteLanguage } from "@/api/statutes";
+import { ArticleCommentaries } from "@/components/decision/article-commentaries";
 import { StatuteCitedBy } from "@/components/decision/statute-cited-by";
 import {
   Popover,
@@ -79,6 +80,10 @@ function ArticlePreview({
           </a>
         )}
       </p>
+      <ArticleCommentaries
+        commentaries={article.commentaries}
+        className="border-t pt-2"
+      />
       {!link.canton && (
         // No « Décisions qui appliquent cet article » for Geneva yet.
         <StatuteCitedBy

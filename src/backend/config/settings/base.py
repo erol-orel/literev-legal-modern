@@ -253,6 +253,12 @@ RESEARCH_LLM_MAX_OUTPUT_TOKENS = _env_int(
 # Decisions read in depth per research, and how many are read in parallel.
 RESEARCH_MAX_DECISIONS = _env_int("RESEARCH_MAX_DECISIONS", 12)
 RESEARCH_MAX_WORKERS = _env_int("RESEARCH_MAX_WORKERS", 4)
+# Search after reading (docs/legal-research.md, « Searching again after
+# reading »): decisions read at most, on top of RESEARCH_MAX_DECISIONS, for
+# the issues no decision read is a source for; 0 turns the round off.
+RESEARCH_AFTER_READING_READS = max(
+    0, _env_int("RESEARCH_AFTER_READING_READS", 4)
+)
 # Dense leg of the case-law search: one semantic (kNN) search per issue and
 # one for the whole question over the selected sources' ``<source>_sections``
 # indexes, fused with the keyword searches by rank (docs/legal-research.md,
@@ -309,6 +315,16 @@ FEDLEX_INDEX = os.environ.get("FEDLEX_INDEX", "").strip() or "fedlex_articles"
 RSGE_INDEX = os.environ.get("RSGE_INDEX", "").strip() or "rsge_articles"
 # The catalogue of every federal act in force is FEDLEX_CATALOGUE_PATH, below
 # LITEREV_CACHE_DIR (cache block).
+
+# --- Legal doctrine (onlinekommentar.ch) -------------------------------------
+# Elasticsearch alias with one document per margin paragraph and language of
+# the open-access commentaries of onlinekommentar.ch (CC BY 4.0), imported by
+# ``manage.py import_commentaries``. Read by the statute API (the commentaries
+# on an article), the coverage page and the legal research assistant (the
+# doctrine it quotes). Empty-string-safe like FEDLEX_INDEX. See docs/doctrine.md.
+COMMENTARY_INDEX = (
+    os.environ.get("COMMENTARY_INDEX", "").strip() or "commentary_paragraphs"
+)
 
 APP_NAME = "literev"
 ALLOWED_HOSTS = [

@@ -902,6 +902,7 @@ describe("Appendix", () => {
             letters: [],
           },
         ],
+        commentaries: [],
       },
     }));
     renderMemoOpen();
@@ -932,6 +933,8 @@ describe("Appendix", () => {
         url,
         version_date: "2025-06-01",
         canton: "GE",
+        // Onlinekommentar.ch comments federal acts only.
+        commentaries: [],
         paragraphs: [
           {
             number: "1",
@@ -1431,6 +1434,28 @@ describe("Nothing left out of the page, the print or the copy", () => {
     );
     expect(text).toContain(
       "Requêtes non lancées (plafond) (1)\n- DE · For · Genugtuung Untersuchungshaft Tagessatz · question 1",
+    );
+  });
+
+  it("labels the searches run after the reading", () => {
+    const memo = normalizeMemo({
+      ...v2Fixture,
+      search_trace: {
+        ...v2Fixture.search_trace,
+        queries: [
+          ...v2Fixture.search_trace.queries,
+          {
+            language: "fr",
+            query: "429 CPP activité lucrative salaire hypothétique",
+            kind: "after_reading",
+            issues: ["I1"],
+          },
+        ],
+      },
+    });
+    expect(memo.search_trace.queries.at(-1)?.kind).toBe("after_reading");
+    expect(memoToText(memo, FIXTURE_QUESTION)).toContain(
+      "- FR · Après lecture · 429 CPP activité lucrative salaire hypothétique · question 1",
     );
   });
 

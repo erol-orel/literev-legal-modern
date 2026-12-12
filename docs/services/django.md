@@ -263,7 +263,8 @@ Django by:
   citing one (citation forms, passages, treatment, signals) with the query
   bodies of `lr_search.citing`, `llm.py` implements `LLMPort` (OpenAI JSON mode
   or Hactar), `statutes.py` builds the `StatutePort` over `FEDLEX_INDEX` and
-  `RSGE_INDEX`,
+  `RSGE_INDEX` (`literev/libs/commentaries.py` the `DoctrinePort` over
+  `COMMENTARY_INDEX`, not used by the engine yet),
   `runner.py` is the body of the `run_legal_research` Celery task (progress and
   preview writes), `service.py` validates, creates, lists (filtered,
   accent-insensitive), reruns and deletes research, `feedback.py` reads, saves
@@ -302,7 +303,7 @@ Django by:
 | GET    | `/api/project/decisions/<source>/<path:record_key>/cited-by/?page=` | the decisions citing it, 20 per page (one `msearch`); `400` for a page outside 1–50, `404` as above, `503` when ES is unreachable                                                  |
 | GET    | `/api/project/decisions/<source>/<path:record_key>/history/`        | its subsequent history (appeal rulings) and how many decisions cite it (one `msearch`); `404` as above, `503` when ES is unreachable                                               |
 | GET    | `/api/project/statutes/<act>/<article>/cited-by/?lang=&page=`       | « Décisions qui appliquent cet article »: the decisions citing the article, 20 per page, with their outcome (one `msearch`); `?count=1` counts only; counts and pages cached an hour; `400` for a `lang` other than fr/de/it or a page outside 1–50, `404` for an article not in the statute index or a Geneva article, `503` when ES is unreachable |
-| GET    | `/api/project/statutes/coverage/`                                   | the statute indexes' acts, articles and build date for the coverage page, federal (`statutes`) and Geneva (`geneva_statutes`), each `null` when its index is missing, cached a day and counted again when `import_fedlex` or `import_silgeneve` ends |
+| GET    | `/api/project/statutes/coverage/`                                   | the statute indexes' acts, articles and build date, federal (`statutes`) and Geneva (`geneva_statutes`), and the commentaries indexed (`commentaries`), for the coverage page, each `null` when its index is missing, cached a day and counted again when `import_fedlex`, `import_silgeneve` or `import_commentaries` ends |
 
 Rules the endpoints enforce:
 
@@ -520,6 +521,21 @@ relevant, rating, comment) to standard output or `--output`, optionally
 `--since YYYY-MM-DD`, for reviewers growing `scripts/research_gold_set.json`. No
 account is named, but the question and the comment are copied verbatim and may
 hold client facts: treat the export as confidential.
+
+`import_commentaries` (`makim django.import-commentaries`) imports the
+commentaries of Onlinekommentar.ch (legal doctrine, CC BY 4.0) into
+`settings.COMMENTARY_INDEX` (`libs/commentaries.py` over `libs/lr-commentary`):
+every run lists the commentaries in German, French, Italian and English, copies
+from the served index the versions it holds with the same date
+(`--no-reuse` fetches everything again), fetches the others one request every
+1.5 s (`--min-interval`), maps each work to the SR number of the statute
+catalogue, fills a new index and swaps the alias, unless Elasticsearch refused
+a paragraph, more than `--max-failed` (0.02) of the versions failed or the new
+index holds fewer paragraphs than `--min-ratio` (0.9) of the served one.
+`--dry-run` (with `--limit N`) fetches and parses without writing. The log lists
+the unmapped acts. The statute article API adds the commentaries on the article
+(`commentaries`, empty when the index is unavailable); see
+[../doctrine.md](../doctrine.md).
 
 `import_echr` (`makim echr.import`) imports European Court of Human Rights
 judgments, decisions and Commission reports from HUDOC into the `echr` index:

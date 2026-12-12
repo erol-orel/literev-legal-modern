@@ -1,6 +1,7 @@
 """Statute API: one article of a federal act (Fedlex) or of a Geneva act
-(silgeneve), the decisions that apply a federal article, and the statute
-indexes' coverage."""
+(silgeneve), with the commentaries on a federal article (onlinekommentar.ch),
+the decisions that apply a federal article, and the coverage of the statute
+and commentary indexes."""
 
 from __future__ import annotations
 
@@ -11,7 +12,12 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from literev.libs.coverage import geneva_statute_coverage, statute_coverage
+from literev.libs.commentaries import article_commentaries
+from literev.libs.coverage import (
+    commentary_coverage,
+    geneva_statute_coverage,
+    statute_coverage,
+)
 from literev.libs.research.case_law import CaseLawUnavailable
 from literev.libs.research.statute_cited_by import MAX_PAGE, statute_cited_by
 from literev.libs.statutes import get_statute_store, statute_payload
@@ -44,8 +50,12 @@ class StatuteArticleAPIView(APIView):
     answers 404 like any act outside the indexes); ``article`` is the
     article number (``429``, ``5a``). When the article is not available in
     ``lang``, another language is returned (see the ``lang`` field of the
-    response); a Geneva article is French, with ``canton`` ``GE``. 503 when
-    the statute index is missing or failing.
+    response); a Geneva article is French, with ``canton`` ``GE``.
+    ``commentaries`` lists the commentaries on a federal article
+    (onlinekommentar.ch, in ``lang`` when translated, with their
+    attribution), empty when there is none, for a Geneva article, or when
+    the commentary index is unavailable. 503 when the statute index is
+    missing or failing.
     """
 
     permission_classes = [IsAuthenticated]
@@ -65,7 +75,13 @@ class StatuteArticleAPIView(APIView):
             return Response(
                 {"detail": NOT_FOUND}, status=status.HTTP_404_NOT_FOUND
             )
-        return Response(statute_payload(statute), status=status.HTTP_200_OK)
+        payload = statute_payload(statute)
+        payload["commentaries"] = (
+            []
+            if statute.canton
+            else article_commentaries(statute.sr, statute.article, lang)
+        )
+        return Response(payload, status=status.HTTP_200_OK)
 
 
 class StatuteCitedByAPIView(APIView):
@@ -120,12 +136,14 @@ class StatuteCitedByAPIView(APIView):
 
 
 class StatuteCoverageAPIView(APIView):
-    """``GET /api/project/statutes/coverage/``: the statute indexes' size.
+    """``GET /api/project/statutes/coverage/``: the size of the statute and
+    commentary indexes.
 
     ``{"statutes": {acts, articles, built_on, latest_version_date,
     catalogue_in_force_on}, "geneva_statutes": {acts, articles, built_on,
-    latest_version_date}}`` for the coverage page, each ``null`` when its
-    index is missing or unavailable. Cached for a day.
+    latest_version_date}, "commentaries": {commentaries, mapped, acts,
+    paragraphs, latest_date, built_on}}`` for the coverage page, each
+    ``null`` when its index is missing or unavailable. Cached for a day.
     """
 
     permission_classes = [IsAuthenticated]
@@ -135,6 +153,7 @@ class StatuteCoverageAPIView(APIView):
             {
                 "statutes": statute_coverage(),
                 "geneva_statutes": geneva_statute_coverage(),
+                "commentaries": commentary_coverage(),
             },
             status=status.HTTP_200_OK,
         )

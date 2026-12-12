@@ -387,7 +387,9 @@ def engine_options(research: LegalResearch) -> dict[str, Any]:
     longer registered, or whose index does not exist in this deployment,
     are dropped: they were not searched, so the memo must not list them as
     searched without results. International case law is included when the
-    list contains an international source.
+    list contains an international source. The search after reading reads
+    up to ``RESEARCH_AFTER_READING_READS`` decisions and is skipped near
+    the job's ``RESEARCH_TIME_LIMIT_S``.
     """
     stored = research.options if isinstance(research.options, dict) else {}
     requested = [str(key) for key in stored.get("sources") or []]
@@ -420,6 +422,8 @@ def engine_options(research: LegalResearch) -> dict[str, Any]:
         "max_workers": int(settings.RESEARCH_MAX_WORKERS),
         "parent_context": parent_context(research.parent),
         "context_tokens": context_tokens(),
+        "after_reading_reads": int(settings.RESEARCH_AFTER_READING_READS),
+        "time_limit_s": float(settings.RESEARCH_TIME_LIMIT_S),
     }
 
 

@@ -72,12 +72,34 @@ export interface StatuteCoverage {
 }
 
 /**
- * `GET /api/project/statutes/coverage/`: the federal statute index and the
- * Geneva one, each null when it is missing or unavailable.
+ * The federal statute index and the Geneva one, each null when it is
+ * missing or unavailable.
  */
 export interface StatuteIndexes {
   federal: StatuteCoverage | null;
   geneva: StatuteCoverage | null;
+}
+
+/**
+ * The commentaries of onlinekommentar.ch indexed (legal doctrine), from the
+ * same endpoint: works counted once whatever their languages.
+ */
+export interface CommentaryCoverage {
+  commentaries: number;
+  /** Commentaries on an act of the statute index. */
+  mapped: number;
+  /** Acts of the statute index commented. */
+  acts: number;
+  /** Margin paragraphs of the originals. */
+  paragraphs: number;
+  /** The most recent commentary (`YYYY-MM-DD`). */
+  latest_date: string | null;
+  built_on: string | null;
+}
+
+/** Every index of `GET /api/project/statutes/coverage/`. */
+export interface IndexCoverage extends StatuteIndexes {
+  commentaries: CommentaryCoverage | null;
 }
 
 /** Last page the endpoint serves (`cited_by.MAX_PAGE`). */
@@ -154,6 +176,21 @@ export function normalizeStatuteCoverage(
   };
 }
 
+export function normalizeCommentaryCoverage(
+  raw: unknown,
+): CommentaryCoverage | null {
+  const data = record(record(raw)?.commentaries);
+  if (!data) return null;
+  return {
+    commentaries: count(data.commentaries) ?? 0,
+    mapped: count(data.mapped) ?? 0,
+    acts: count(data.acts) ?? 0,
+    paragraphs: count(data.paragraphs) ?? 0,
+    latest_date: isoDate(data.latest_date),
+    built_on: isoDate(data.built_on),
+  };
+}
+
 /**
  * `<statutesBase><act>/<article>/cited-by/?lang=&page=`, or `count=1` for
  * the count alone.
@@ -187,13 +224,14 @@ export async function fetchStatuteCitedBy(
   );
 }
 
-export async function fetchStatuteCoverage(
+export async function fetchIndexCoverage(
   apiUrls: ApiUrls,
-): Promise<StatuteIndexes> {
+): Promise<IndexCoverage> {
   const raw = await api.get<unknown>(`${apiUrls.statutesBase}coverage/`);
   return {
     federal: normalizeStatuteCoverage(raw),
     geneva: normalizeStatuteCoverage(raw, "geneva_statutes"),
+    commentaries: normalizeCommentaryCoverage(raw),
   };
 }
 
@@ -256,13 +294,34 @@ export function useStatuteCitedBy(
   });
 }
 
-/** The size of the statute indexes, for the coverage page. */
-export function useStatuteCoverage() {
+function useIndexCoverage<T>(select: (coverage: IndexCoverage) => T) {
   const { api: apiUrls } = useAppContext();
   return useQuery({
     queryKey: ["statute", "coverage"] as const,
-    queryFn: () => fetchStatuteCoverage(apiUrls),
+    queryFn: () => fetchIndexCoverage(apiUrls),
+    select,
     staleTime: COVERAGE_STALE_MS,
     retry: false,
   });
+}
+
+const selectStatutes = ({
+  federal,
+  geneva,
+}: IndexCoverage): StatuteIndexes => ({
+  federal,
+  geneva,
+});
+const selectCommentaries = (coverage: IndexCoverage) => coverage.commentaries;
+
+/** The size of the statute indexes, federal and Geneva, for the coverage
+ * page. */
+export function useStatuteCoverage() {
+  return useIndexCoverage(selectStatutes);
+}
+
+/** The commentaries indexed, for the coverage page (one request with the
+ * statute index's size). */
+export function useCommentaryCoverage() {
+  return useIndexCoverage(selectCommentaries);
 }

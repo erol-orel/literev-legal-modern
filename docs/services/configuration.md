@@ -151,6 +151,15 @@ index built by `manage.py import_silgeneve`; see
 | `FEDLEX_CATALOGUE_PATH` | `$LITEREV_CACHE_DIR/fedlex/catalogue_acts.json` | Catalogue of the federal acts in force: written by `build_fedlex_catalogue`, read by every process (again within 30 s of a change); the packaged placeholder (curated acts) is used while it does not exist. The cache volume is shared by web and Celery, so no `.env` change is needed |
 | `RSGE_INDEX`            | `rsge_articles`                                 | Elasticsearch alias of the Geneva statute index, one document per article of the Geneva acts imported from silgeneve.ch by `manage.py import_silgeneve` (same mapping as `FEDLEX_INDEX`, documents in `<alias>-<timestamp>`); read beside it by the statute API and, for a Geneva forum, by the research job |
 
+### Legal Doctrine
+
+Commentary index built by `manage.py import_commentaries` from
+Onlinekommentar.ch; see [doctrine.md](../doctrine.md).
+
+| Variable           | Default                 | Description                                                                                                                                                                  |
+| ------------------ | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `COMMENTARY_INDEX` | `commentary_paragraphs` | Elasticsearch alias of the index with one document per margin paragraph and language version of the commentaries (the documents live in `<alias>-<timestamp>`); empty-safe |
+
 ### Response Cache
 
 Opt-in per-user cache for document-content payloads; see
@@ -184,6 +193,7 @@ values fall back to their defaults when unset, empty or not a number.
 | `RESEARCH_LLM_MAX_OUTPUT_TOKENS`       | `16384`                | cap on the visible output tokens the engine may request per call; a reasoning model gets its reasoning headroom on top |
 | `RESEARCH_MAX_DECISIONS`               | `12`                   | decisions read in depth per research                                                                                |
 | `RESEARCH_MAX_WORKERS`                 | `4`                    | decisions read in parallel                                                                                          |
+| `RESEARCH_AFTER_READING_READS`         | `4`                    | decisions the search after reading reads at most, on top of `RESEARCH_MAX_DECISIONS`, for the issues no decision read is a source for (one more model call); `0` turns it off. It is skipped when less than 900 s of `RESEARCH_TIME_LIMIT_S` would be left |
 | `RESEARCH_DENSE_ENABLED`               | `false`                | adds the dense leg: semantic searches over the selected sources' `<source>_sections` indexes, fused with the keyword searches by rank; its texts are embedded with `HYBRID_EMBED_ENGINE` (off with `USE_HACTAR_LLM` unless that engine is `hactar`) |
 | `RESEARCH_DENSE_K`                     | `50`                   | section chunks returned per semantic text and court level                                                           |
 | `RESEARCH_DENSE_NUM_CANDIDATES`        | `200`                  | kNN candidates per shard of each semantic search (at least `RESEARCH_DENSE_K`)                                      |

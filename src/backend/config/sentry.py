@@ -47,6 +47,7 @@ OWN_EXCEPTION_PACKAGES = frozenset(
         "literev",
         "literev_core",
         "lr_clustering",
+        "lr_commentary",
         "lr_contracts",
         "lr_echr",
         "lr_fedlex",

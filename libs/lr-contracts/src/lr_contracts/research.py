@@ -1,9 +1,9 @@
 """Contracts shared by the legal research assistant and its data sources.
 
 The research engine (``lr_research``) only talks to the outside world through
-the ports below (three required, the semantic case-law search optional), so it
-can run against Elasticsearch and an LLM in the app, and against in-memory
-fakes in tests. See ``docs/legal-research.md``.
+the ports below (three required, the semantic case-law search and the
+doctrine optional), so it can run against Elasticsearch and an LLM in the
+app, and against in-memory fakes in tests. See ``docs/legal-research.md``.
 """
 
 from __future__ import annotations
@@ -259,6 +259,65 @@ class StatutePort(Protocol):
     def search(
         self, query: str, *, lang: str, size: int = 10, canton: str = ""
     ) -> list[StatuteArticle]: ...
+
+
+@dataclass(frozen=True, slots=True)
+class DoctrinePassage:
+    """One margin paragraph of a commentary on a statute article.
+
+    ``key`` identifies the paragraph in its source (``source`` is
+    ``onlinekommentar``); ``sr`` and ``article`` are the statute article
+    the passage was found for, ``act`` and ``title`` the commentary's own
+    abbreviation and title in ``language`` (``DBG``, ``Art. 14 DBG``).
+    ``number`` is the margin number (``N. 12``) and ``text`` the
+    paragraph's words, footnotes left out. ``citation`` is the short
+    citation the commentary suggests with that number
+    (``OK-Bentele/Hongler, Art. 14 DBG N. 12``), ``citation_long`` the full
+    one. ``url`` opens the commentary at the paragraph. ``licence`` names
+    the licence the text is published under (``CC BY 4.0``), whose
+    attribution renderers must show; ``translated`` tells that ``text``
+    is the platform's machine translation, not the authors' own words.
+    """
+
+    source: str
+    key: str
+    sr: str
+    article: str
+    act: str
+    title: str
+    number: str
+    text: str
+    language: str
+    citation: str
+    citation_long: str = ""
+    authors: tuple[str, ...] = ()
+    editors: tuple[str, ...] = ()
+    url: str = ""
+    date: str = ""
+    licence: str = ""
+    licence_url: str = ""
+    translated: bool = False
+    headings: tuple[str, ...] = ()
+    score: float = 0.0
+
+
+@runtime_checkable
+class DoctrinePort(Protocol):
+    """Commentaries (doctrine) on statute articles.
+
+    Optional: the engine writes memos without doctrine when it has none.
+    ``passages`` returns, best first, up to ``size`` margin paragraphs of
+    the commentaries on article ``article`` of the act with SR number
+    ``sr`` that match ``query`` best (BM25), read in ``lang`` when the
+    commentary exists in that language and returned in the language the
+    commentary was written in; an empty list when no commentary covers the
+    article. It raises when the backend is unavailable; the engine then
+    carries on without doctrine.
+    """
+
+    def passages(
+        self, sr: str, article: str, query: str, *, lang: str, size: int = 3
+    ) -> list[DoctrinePassage]: ...
 
 
 @runtime_checkable

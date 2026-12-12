@@ -199,4 +199,52 @@ export const coverageMessages = defineMessages({
     it: "Non è stato possibile leggere l’indice delle leggi.",
     en: "The statute index could not be read.",
   },
+  commentariesTitle: {
+    fr: "Doctrine (Onlinekommentar.ch)",
+    de: "Lehre (Onlinekommentar.ch)",
+    it: "Dottrina (Onlinekommentar.ch)",
+    en: "Doctrine (Onlinekommentar.ch)",
+  },
+  commentariesDescription: {
+    fr: "Les commentaires en libre accès du droit fédéral, article par article, sous licence CC BY 4.0 ; chacun dans sa langue originale et en traduction automatique.",
+    de: "Die frei zugänglichen Kommentierungen des Bundesrechts, Artikel für Artikel, unter der Lizenz CC BY 4.0; jede in ihrer Originalsprache und maschinell übersetzt.",
+    it: "I commenti ad accesso aperto del diritto federale, articolo per articolo, con licenza CC BY 4.0; ciascuno nella lingua originale e in traduzione automatica.",
+    en: "The open-access commentaries on federal law, article by article, under CC BY 4.0; each in its original language and machine translated.",
+  },
+  commentaries: {
+    fr: "Commentaires",
+    de: "Kommentierungen",
+    it: "Commenti",
+    en: "Commentaries",
+  },
+  commentedActs: {
+    fr: "Actes commentés",
+    de: "Kommentierte Erlasse",
+    it: "Atti commentati",
+    en: "Acts commented",
+  },
+  marginParagraphs: {
+    fr: "Notes marginales",
+    de: "Randziffern",
+    it: "Note marginali",
+    en: "Margin paragraphs",
+  },
+  latestCommentary: {
+    fr: "Commentaire le plus récent",
+    de: "Neueste Kommentierung",
+    it: "Commento più recente",
+    en: "Newest commentary",
+  },
+  commentariesMissing: {
+    fr: "L’index de la doctrine n’est pas disponible sur cette installation.",
+    de: "Der Index der Lehre ist in dieser Installation nicht verfügbar.",
+    it: "L’indice della dottrina non è disponibile in questa installazione.",
+    en: "The doctrine index is not available in this deployment.",
+  },
+  commentariesFailed: {
+    fr: "L’index de la doctrine n’a pas pu être lu.",
+    de: "Der Index der Lehre konnte nicht gelesen werden.",
+    it: "Non è stato possibile leggere l’indice della dottrina.",
+    en: "The doctrine index could not be read.",
+  },
 });

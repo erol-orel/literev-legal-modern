@@ -1,4 +1,4 @@
-"""What the coverage page says of the statute indexes.
+"""What the coverage page says of the statute and commentary indexes.
 
 The page lists every court and authority with its number of decisions and
 the dates of its oldest and newest ones (``libs.search.get_source_status``,
@@ -11,6 +11,11 @@ index reads every act version (several seconds), so it is cached for a day
 and computed again by ``import_fedlex`` and ``import_silgeneve`` when an
 import ends (:func:`refresh_statute_coverage`,
 :func:`refresh_geneva_statute_coverage`).
+
+The commentaries of onlinekommentar.ch (legal doctrine) are counted the same
+way: works, those on an act of the statute index, the acts they comment,
+their margin paragraphs and the most recent one; cached for a day and
+computed again by ``import_commentaries`` (:func:`refresh_commentary_coverage`).
 """
 
 from __future__ import annotations
@@ -24,14 +29,18 @@ from django.conf import settings
 from django.core.cache import cache
 from elasticsearch import ApiError, TransportError
 
+from literev.libs.commentaries import commentary_store
 from literev.libs.statutes import elasticsearch_client
 from lr_fedlex import article_count, catalogue_source, indexed_versions
 from lr_search import alias_state
 
 __all__ = [
     "STATUTE_COVERAGE_TTL",
+    "CommentaryCoverage",
     "StatuteCoverage",
+    "commentary_coverage",
     "geneva_statute_coverage",
+    "refresh_commentary_coverage",
     "refresh_geneva_statute_coverage",
     "refresh_statute_coverage",
     "statute_coverage",
@@ -41,6 +50,7 @@ logger = logging.getLogger(__name__)
 
 STATUTE_COVERAGE_CACHE_KEY = "literev:coverage:statutes"
 GENEVA_COVERAGE_CACHE_KEY = "literev:coverage:geneva_statutes"
+COMMENTARY_COVERAGE_CACHE_KEY = "literev:coverage:commentaries"
 # The index changes only when an import runs, and the import computes the
 # coverage again as it ends: a day is the longest it can be out of date.
 STATUTE_COVERAGE_TTL = 24 * 3600
@@ -57,6 +67,17 @@ class StatuteCoverage(TypedDict):
     built_on: str | None
     latest_version_date: str | None
     catalogue_in_force_on: NotRequired[str | None]
+
+
+class CommentaryCoverage(TypedDict):
+    """The commentary index as the coverage page shows it."""
+
+    commentaries: int
+    mapped: int
+    acts: int
+    paragraphs: int
+    latest_date: str | None
+    built_on: str | None
 
 
 def _built_on(client: Any, indices: tuple[str, ...]) -> str | None:
@@ -167,4 +188,67 @@ def _compute(
                 None if source.packaged else source.in_force_on or None
             )
     cache.set(key, {"statutes": coverage}, STATUTE_COVERAGE_TTL)
+    return coverage
+
+
+def commentary_coverage(
+    client: Any | None = None,
+) -> CommentaryCoverage | None:
+    """The commentaries of the commentary index and when it was built.
+
+    ``commentaries`` counts each commentary once whatever its languages,
+    ``mapped`` those on an act of the statute index, ``acts`` those acts,
+    ``paragraphs`` the margin paragraphs of the originals and
+    ``latest_date`` the most recent commentary (see
+    ``lr_commentary.ElasticsearchCommentaryStore.coverage``). Cached for
+    :data:`STATUTE_COVERAGE_TTL` seconds; ``None`` when the index is
+    missing or Elasticsearch cannot be asked (remembered for a minute).
+    """
+    cached = cache.get(COMMENTARY_COVERAGE_CACHE_KEY)
+    if isinstance(cached, dict):
+        return cached.get("commentaries")
+    return _compute_commentaries(client)
+
+
+def refresh_commentary_coverage(client: Any | None = None) -> None:
+    """Count the commentary index again and cache it: ``import_commentaries``
+    calls it when an import ends. A count that fails keeps what is cached."""
+    _compute_commentaries(client, refresh=True)
+
+
+def _compute_commentaries(
+    client: Any | None, *, refresh: bool = False
+) -> CommentaryCoverage | None:
+    es = client if client is not None else elasticsearch_client()
+    try:
+        state = alias_state(es, settings.COMMENTARY_INDEX)
+        counts = commentary_store(es).coverage() if state.exists else None
+        built_on = _built_on(es, state.indices) if state.exists else None
+    except (ApiError, TransportError) as error:
+        logger.warning("Commentary coverage unknown: %s", type(error).__name__)
+        if refresh and isinstance(
+            cache.get(COMMENTARY_COVERAGE_CACHE_KEY), dict
+        ):
+            return None
+        cache.set(
+            COMMENTARY_COVERAGE_CACHE_KEY,
+            {"commentaries": None},
+            STATUTE_COVERAGE_FAILURE_TTL,
+        )
+        return None
+    coverage: CommentaryCoverage | None = None
+    if counts and counts.get("commentaries"):
+        coverage = {
+            "commentaries": int(counts["commentaries"]),
+            "mapped": int(counts["mapped"]),
+            "acts": int(counts["acts"]),
+            "paragraphs": int(counts["paragraphs"]),
+            "latest_date": counts.get("latest_date"),
+            "built_on": built_on,
+        }
+    cache.set(
+        COMMENTARY_COVERAGE_CACHE_KEY,
+        {"commentaries": coverage},
+        STATUTE_COVERAGE_TTL,
+    )
     return coverage

@@ -584,4 +584,35 @@ export const decisionMessages = defineMessages({
     en: "Text of art. {article} {act}",
   },
   srNumber: { fr: "RS {sr}", de: "SR {sr}", it: "RS {sr}", en: "SR {sr}" },
+  // Commentaries on an article (onlinekommentar.ch, CC BY 4.0)
+  commentariesTitle: {
+    fr: "Commentaires (doctrine)",
+    de: "Kommentierungen (Lehre)",
+    it: "Commenti (dottrina)",
+    en: "Commentaries (doctrine)",
+  },
+  commentaryEditors: {
+    fr: "éd. {editors}",
+    de: "Hrsg. {editors}",
+    it: "a cura di {editors}",
+    en: "eds. {editors}",
+  },
+  commentaryCitation: {
+    fr: "Citation suggérée : {citation}",
+    de: "Zitiervorschlag: {citation}",
+    it: "Citazione suggerita: {citation}",
+    en: "Suggested citation: {citation}",
+  },
+  commentaryLicence: {
+    fr: "Licence",
+    de: "Lizenz",
+    it: "Licenza",
+    en: "Licence",
+  },
+  commentaryTranslated: {
+    fr: "Traduction automatique d’Onlinekommentar.ch ; l’original fait foi.",
+    de: "Maschinelle Übersetzung von Onlinekommentar.ch; massgebend ist das Original.",
+    it: "Traduzione automatica di Onlinekommentar.ch; fa stato l’originale.",
+    en: "Machine translation by Onlinekommentar.ch; the original prevails.",
+  },
 });

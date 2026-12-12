@@ -103,7 +103,7 @@ own verification.
 | **Note**         | With `--note`: the gold decisions, provisions and key points found in the text of the exported note, beside the JSON's.                                                                                                                                                 |
 
 Statutes and decisions recall are the research-quality signals (planning,
-search, citation chaining); key points move with the writing prompt; the
+search, citation chaining, the search after reading); key points move with the writing prompt; the
 verification columns show how much the checks had to remove.
 
 ```bash
@@ -187,11 +187,12 @@ same engine version.
 
 ### Replaying the retrieval (`scripts/replay_retrieval.py`)
 
-Decisions recall mixes the planner, the search and citation chaining. To measure
-a retrieval change alone (query building, rank fusion, the reading-set quotas,
-the Elasticsearch body, the reranker), replay the case-law stage without the
-model: the script runs a stored research's recorded searches again
-(`lr_research.case_law.run_searches`), or validates a hand-written plan as a
+Decisions recall mixes the planner, the search, citation chaining and the
+search after reading. To measure a retrieval change alone (query building, rank
+fusion, the reading-set quotas, the Elasticsearch body, the reranker), replay
+the case-law stage without the model: the script runs a stored research's
+recorded searches again (`lr_research.case_law.run_searches`; not those of the
+search after reading, kind `after_reading`, which the reads wrote), or validates a hand-written plan as a
 planner reply and runs `lr_research.case_law.search_case_law`, against the
 Django adapter on `ES_HOST_URL` (read-only) and, for each of the case's
 `must_cite_decisions`, prints its rank among all decisions, its rank within its

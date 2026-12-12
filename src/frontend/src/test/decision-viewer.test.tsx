@@ -21,6 +21,7 @@ import {
   decisionBackend,
   linkedDecisionFixture,
   statuteCitedByFixture,
+  statuteCommentaryFixture,
   statuteFixture,
 } from "@/test/fixtures/decision";
 import { decisionFixture } from "@/test/fixtures/research-memo";
@@ -136,9 +137,9 @@ describe("decision text helpers", () => {
       ],
     });
     expect(history.cited_by_total).toBe(0);
-    expect(history.subsequent_history.map((item) => item.record_key)).toEqual(
-      ["b"],
-    );
+    expect(history.subsequent_history.map((item) => item.record_key)).toEqual([
+      "b",
+    ]);
     expect(normalizeHistory("garbage").subsequent_history).toEqual([]);
   });
 
@@ -246,6 +247,41 @@ describe("DecisionPage links", () => {
     ).toEqual(["GET /api/project/statutes/E%205%2010/62/?lang=fr"]);
   });
 
+  it("shows the commentaries on an article with their attribution", async () => {
+    const user = userEvent.setup();
+    mockFetch(
+      decisionBackend(linkedDecisionFixture, {
+        statutes: {
+          "/api/project/statutes/312.0/429/?lang=fr": {
+            ...statuteFixture,
+            commentaries: [statuteCommentaryFixture],
+          },
+        },
+      }),
+    );
+    renderDecision();
+    await user.click(
+      await screen.findByRole("button", { name: "art. 429 CPP" }),
+    );
+    const block = await screen.findByRole("region", {
+      name: "Commentaires (doctrine)",
+    });
+    expect(block).toHaveTextContent("Anna Muster, Ben Beispiel · Art. 429 CPP");
+    expect(block).toHaveTextContent("éd. Clara Exemple");
+    expect(block).toHaveTextContent(
+      "Citation suggérée : OK-Muster/Beispiel, Art. 429 CPP",
+    );
+    expect(block).toHaveTextContent(
+      "Traduction automatique d’Onlinekommentar.ch ; l’original fait foi.",
+    );
+    expect(
+      within(block).getByRole("link", { name: /Onlinekommentar\.ch/ }),
+    ).toHaveAttribute("href", statuteCommentaryFixture.url);
+    expect(
+      within(block).getByRole("link", { name: /CC BY 4\.0/ }),
+    ).toHaveAttribute("href", "https://creativecommons.org/licenses/by/4.0/");
+  });
+
   it("lists the decisions applying a statute article from its preview", async () => {
     const user = userEvent.setup();
     const base = "/api/project/statutes/312.0/429/";
@@ -322,7 +358,9 @@ describe("DecisionPage links", () => {
     for (const [page, body] of Object.entries(pages)) {
       statutes[`${base}cited-by/?lang=fr&page=${page}`] = body;
     }
-    const fetch = mockFetch(decisionBackend(linkedDecisionFixture, { statutes }));
+    const fetch = mockFetch(
+      decisionBackend(linkedDecisionFixture, { statutes }),
+    );
     renderDecision();
     await user.click(
       await screen.findByRole("button", { name: "art. 429 CPP" }),
@@ -582,7 +620,11 @@ describe("DecisionPage « Cited by »", () => {
 
     // Negative wording is a signal to check, with its passage; the label's
     // explanation is visible text tied to the badge.
-    const signals = screen.getByText(/À vérifier : formulations susceptibles de remettre en cause cette décision/).closest("[role=alert]");
+    const signals = screen
+      .getByText(
+        /À vérifier : formulations susceptibles de remettre en cause cette décision/,
+      )
+      .closest("[role=alert]");
     expect(signals).not.toBeNull();
     const badge = within(signals as HTMLElement).getByText("Critiqué ?");
     expect(badge).toHaveAccessibleDescription(
@@ -598,7 +640,9 @@ describe("DecisionPage « Cited by »", () => {
       "href",
       "/decision/atf/CH_BGE_006_BGE-147-IV-1_2021/?view=cited-by",
     );
-    expect(screen.getByText(/45 décisions citent « 6B_1234\/2020 »/)).toBeVisible();
+    expect(
+      screen.getByText(/45 décisions citent « 6B_1234\/2020 »/),
+    ).toBeVisible();
   });
 
   it("pages through the citing decisions and keeps the page in the URL", async () => {
@@ -624,7 +668,9 @@ describe("DecisionPage « Cited by »", () => {
     expect(
       await screen.findByText("The case-law search service is unavailable."),
     ).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Réessayer" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Réessayer" }),
+    ).toBeInTheDocument();
     // The text is still there.
     await userEvent.setup().click(screen.getByRole("tab", { name: "Texte" }));
     expect(screen.getByLabelText("Rechercher dans le texte")).toBeVisible();
@@ -647,7 +693,10 @@ describe("DecisionPage « Cited by »", () => {
       within(history).getByRole("link", {
         name: `Tribunal fédéral, 6B_500/2020, ${formatDate("2020-11-05")}`,
       }),
-    ).toHaveAttribute("href", "/decision/bundesgericht/FIXTURE_CH_BGer_6B-500-2020/");
+    ).toHaveAttribute(
+      "href",
+      "/decision/bundesgericht/FIXTURE_CH_BGer_6B-500-2020/",
+    );
     expect(
       within(history).getByText(/Le recours est partiellement admis/),
     ).toBeInTheDocument();
@@ -660,7 +709,9 @@ describe("DecisionPage « Cited by »", () => {
     await user.click(screen.getByRole("tab", { name: "Cité par (1)" }));
     const list = await screen.findByRole("list", { name: "Cité par" });
     const item = within(list).getByRole("listitem");
-    expect(within(item).getByText("Recours partiellement admis")).toBeInTheDocument();
+    expect(
+      within(item).getByText("Recours partiellement admis"),
+    ).toBeInTheDocument();
     // The appeal badge says it already: no second badge for the outcome.
     expect(item.querySelector("[data-outcome]")).toBeNull();
     expect(

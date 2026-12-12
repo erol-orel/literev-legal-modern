@@ -655,6 +655,52 @@ groups:
             $CMD
           fi
 
+      import-commentaries:
+        help: |
+          Import the commentaries of onlinekommentar.ch (legal doctrine,
+          CC BY 4.0) into the commentary index (COMMENTARY_INDEX alias,
+          default commentary_paragraphs): one document per margin paragraph
+          and language version, mapped to the SR number of the statute
+          catalogue. Every run rebuilds a new index and swaps the alias,
+          copying the versions the served index holds with the same date
+          (--no-reuse true fetches everything again, about 45 minutes).
+          Refused, index unchanged, when the new one holds less than
+          --min-ratio of the served paragraphs or more than 2% of the
+          versions failed. Safe to run weekly from cron. See docs/doctrine.md.
+          e.g. makim django.import-commentaries --dry-run --limit 3
+        env-files: .env
+        args:
+          dry-run:
+            help: Fetch and parse only, write nothing.
+            type: bool
+            action: store_true
+          limit:
+            help: With --dry-run, read only this many commentaries (0 = all).
+            type: string
+            default: "0"
+          no-reuse:
+            help: Fetch every version again instead of copying unchanged ones.
+            type: bool
+            action: store_true
+          min-ratio:
+            help: Refuse a new index with fewer paragraphs than this share of the served one (0 disables).
+            type: string
+            default: "0.9"
+        run: |
+          CMD="python manage.py import_commentaries --min-ratio ${{ args.min_ratio }}"
+          if [[ "${{ args.limit }}" != "0" ]]; then
+            CMD="$CMD --limit ${{ args.limit }}"
+          fi
+          CMD="$CMD ${{ '--dry-run' if args.dry_run else '' }}"
+          CMD="$CMD ${{ '--no-reuse' if args.no_reuse else '' }}"
+
+          if [[ "${{ env.USE_CONTAINER }}" == "true" ]]; then
+            sugar compose run --service literev --cmd "$CMD" -- --rm
+          else
+            cd ./src/backend/
+            $CMD
+          fi
+
       reindex-case-law:
         help: |
           Rebuild case-law indexes with the current case-law mapping (elision

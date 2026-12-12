@@ -77,6 +77,42 @@ GENEVA_DOCUMENT: dict[str, Any] = {
     "valid_until": "",
 }
 
+
+def _commentary(language: str) -> dict[str, Any]:
+    """The first paragraph of a version of a commentary on Art. 429 StPO."""
+    title = {"de": "Art. 429 StPO", "fr": "Art. 429 CPP"}[language]
+    return {
+        "commentary_id": f"{language}-429",
+        "work_key": "w429",
+        "original_id": "de-429",
+        "language": language,
+        "original_language": "de",
+        "translated": language != "de",
+        "title": title,
+        "kind": "article",
+        "articles": ["429"],
+        "subdivision": "",
+        "act_abbr": title.split()[-1],
+        "sr": "312.0",
+        "paragraphs": 12,
+        "authors": ["Anna Muster"],
+        "editors": ["Ben Beispiel"],
+        "citation_stem": f"OK-Muster, {title}",
+        "citation_long": (
+            "Anna Muster, Kommentierung zu Art. 429 StPO"
+            if language == "de"
+            else "Anna Muster, Commentaire de l\u2019art. 429 CPP"
+        ),
+        "date": "2025-03-01",
+        "commentary_url": (
+            f"https://onlinekommentar.ch/{language}/kommentare/stpo429"
+        ),
+        "pdf_url": "",
+        "licence": "CC BY 4.0",
+        "licence_url": "https://creativecommons.org/licenses/by/4.0/",
+    }
+
+
 DOCUMENTS = [
     _document("fr", "429", "Prétentions", "1 Si le prévenu est acquitté"),
     _document("de", "429", "Ansprüche", "1 Wird die beschuldigte Person"),
@@ -91,14 +127,24 @@ class FakeElasticsearch:
     def __init__(self) -> None:
         self.indices_used: list[str] = []
         self.index_exists = True
+        # Paragraphs of the commentary index (onlinekommentar.ch).
+        self.commentaries: list[dict[str, Any]] = []
+        self.commentary_error: Exception | None = None
         self.docs = {
             article_doc_id(doc["sr"], doc["lang"], doc["article"]): doc
             for doc in DOCUMENTS
         }
 
     def search(self, *, index: str, **body: Any) -> dict[str, Any]:
-        # Only reached for abbreviations outside the catalogue (LPAC).
         self.indices_used.append(index)
+        if index == "commentary_paragraphs":
+            if self.commentary_error is not None:
+                raise self.commentary_error
+            return {
+                "hits": {"hits": [{"_source": c} for c in self.commentaries]}
+            }
+        # Otherwise only reached for abbreviations outside the catalogue
+        # (LPAC).
         if not self.index_exists:
             raise NotFoundError(
                 "index_not_found_exception",
@@ -185,6 +231,7 @@ class StatuteArticleApiTests(APITestCase):
                 "section_path",
                 "paragraphs",
                 "canton",
+                "commentaries",
             },
         )
         self.assertEqual(payload["sr"], "312.0")
@@ -211,7 +258,55 @@ class StatuteArticleApiTests(APITestCase):
                 }
             ],
         )
-        self.assertEqual(self.es.indices_used, ["fedlex_articles"])
+        self.assertEqual(payload["commentaries"], [])
+        self.assertEqual(
+            self.es.indices_used, ["fedlex_articles", "commentary_paragraphs"]
+        )
+
+    def test_commentaries_on_the_article(self) -> None:
+        self.client.force_authenticate(user=self.user)
+        self.es.commentaries = [_commentary("de"), _commentary("fr")]
+        commentaries = self._get("CPP", "429", lang="fr").json()[
+            "commentaries"
+        ]
+        self.assertEqual(len(commentaries), 1)
+        self.assertEqual(
+            commentaries[0],
+            {
+                "source": "onlinekommentar",
+                "title": "Art. 429 CPP",
+                "kind": "article",
+                "subdivision": "",
+                "language": "fr",
+                "original_language": "de",
+                "translated": True,
+                "authors": ["Anna Muster"],
+                "editors": ["Ben Beispiel"],
+                "citation": "OK-Muster, Art. 429 CPP",
+                "citation_long": "Anna Muster, Commentaire de l\u2019art. 429 CPP",
+                "date": "2025-03-01",
+                "paragraphs": 12,
+                "url": "https://onlinekommentar.ch/fr/kommentare/stpo429",
+                "pdf_url": "",
+                "licence": "CC BY 4.0",
+                "licence_url": "https://creativecommons.org/licenses/by/4.0/",
+            },
+        )
+        # Asked about the article the statute index returned.
+        self.assertEqual(self.es.indices_used[-1], "commentary_paragraphs")
+
+    def test_unavailable_commentaries_leave_the_article(self) -> None:
+        self.client.force_authenticate(user=self.user)
+        self.es.commentary_error = ESConnectionError("down")
+        response = self._get("CPP", "429", lang="fr")
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.json()["commentaries"], [])
+
+    @override_settings(COMMENTARY_INDEX="doctrine_test")
+    def test_reads_the_configured_commentary_index(self) -> None:
+        self.client.force_authenticate(user=self.user)
+        self._get("CPP", "429")
+        self.assertEqual(self.es.indices_used[-1], "doctrine_test")
 
     def test_defaults_to_french_and_accepts_other_names(self) -> None:
         self.client.force_authenticate(user=self.user)
@@ -286,7 +381,7 @@ class StatuteArticleApiTests(APITestCase):
     def test_reads_the_configured_index(self) -> None:
         self.client.force_authenticate(user=self.user)
         self._get("CPP", "429")
-        self.assertEqual(self.es.indices_used, ["statutes_test"])
+        self.assertEqual(self.es.indices_used[0], "statutes_test")
 
     def test_store_is_the_statute_port_over_the_index(self) -> None:
         from literev.libs.statutes import get_statute_store
