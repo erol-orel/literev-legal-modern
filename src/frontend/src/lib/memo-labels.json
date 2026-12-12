@@ -1,11 +1,11 @@
 {
   "sections": [
     "essentials",
+    "toComplete",
     "analysis",
     "amounts",
     "risks",
     "procedure",
-    "toComplete",
     "limits",
     "conclusions"
   ],
@@ -303,7 +303,7 @@
         "draft": "Projet d'acte",
         "annex": "Annexes",
         "followUp": "Questions complémentaires",
-        "toComplete": "À compléter"
+        "toComplete": "Faits : établi et à démontrer"
       },
       "annexSections": {
         "caseLaw": "Jurisprudence",
@@ -438,6 +438,9 @@
       },
       "assumptions": "Hypothèses retenues",
       "factsSummary": "Faits retenus",
+      "established": "Établi (selon la question)",
+      "toProve": "À démontrer",
+      "stakes": "Enjeu",
       "columnItem": "Poste",
       "columnCalculation": "Calcul",
       "sources": "Sources",
@@ -545,6 +548,7 @@
       "fullArticle": "Texte complet de l'article",
       "uncitedStatutes": "Autres dispositions trouvées, non citées",
       "classifiedNumber": "RS {sr}",
+      "genevaNumber": "rsGE {sr}",
       "articleNotIndexed": "Le texte de l'article n'est pas encore dans la base légale.",
       "articleUnavailable": "Le texte de l'article n'a pas pu être chargé.",
       "sourcesSearched": "Sources consultées",
@@ -635,7 +639,7 @@
         "draft": "Entwurf der Eingabe",
         "annex": "Anhang",
         "followUp": "Weiterführende Fragen",
-        "toComplete": "Zu ergänzen"
+        "toComplete": "Sachverhalt: festgestellt und zu beweisen"
       },
       "annexSections": {
         "caseLaw": "Rechtsprechung",
@@ -770,6 +774,9 @@
       },
       "assumptions": "Annahmen",
       "factsSummary": "Sachverhalt",
+      "established": "Festgestellt (laut Frage)",
+      "toProve": "Zu beweisen",
+      "stakes": "Relevant für",
       "columnItem": "Position",
       "columnCalculation": "Berechnung",
       "sources": "Quellen",
@@ -877,6 +884,7 @@
       "fullArticle": "Ganzer Artikel",
       "uncitedStatutes": "Weitere gefundene, nicht zitierte Bestimmungen",
       "classifiedNumber": "SR {sr}",
+      "genevaNumber": "rsGE {sr}",
       "articleNotIndexed": "Der Artikeltext ist noch nicht in der Gesetzesdatenbank.",
       "articleUnavailable": "Der Artikeltext konnte nicht geladen werden.",
       "sourcesSearched": "Durchsuchte Quellen",
@@ -967,7 +975,7 @@
         "draft": "Bozza dell'atto",
         "annex": "Allegati",
         "followUp": "Domande di approfondimento",
-        "toComplete": "Da completare"
+        "toComplete": "Fatti: accertato e da dimostrare"
       },
       "annexSections": {
         "caseLaw": "Giurisprudenza",
@@ -1102,6 +1110,9 @@
       },
       "assumptions": "Ipotesi",
       "factsSummary": "Fatti considerati",
+      "established": "Accertato (secondo la domanda)",
+      "toProve": "Da dimostrare",
+      "stakes": "Rilevante per",
       "columnItem": "Voce",
       "columnCalculation": "Calcolo",
       "sources": "Fonti",
@@ -1209,6 +1220,7 @@
       "fullArticle": "Testo completo dell'articolo",
       "uncitedStatutes": "Altre disposizioni trovate, non citate",
       "classifiedNumber": "RS {sr}",
+      "genevaNumber": "rsGE {sr}",
       "articleNotIndexed": "Il testo dell'articolo non è ancora nella banca dati legislativa.",
       "articleUnavailable": "Non è stato possibile caricare il testo dell'articolo.",
       "sourcesSearched": "Fonti consultate",
@@ -1299,7 +1311,7 @@
         "draft": "Draft outline",
         "annex": "Appendix",
         "followUp": "Follow-up questions",
-        "toComplete": "To complete"
+        "toComplete": "Facts: established and to prove"
       },
       "annexSections": {
         "caseLaw": "Case law",
@@ -1434,6 +1446,9 @@
       },
       "assumptions": "Assumptions",
       "factsSummary": "Facts as understood",
+      "established": "Established (as the question states)",
+      "toProve": "To prove",
+      "stakes": "Bears on",
       "columnItem": "Item",
       "columnCalculation": "Calculation",
       "sources": "Sources",
@@ -1541,6 +1556,7 @@
       "fullArticle": "Full article",
       "uncitedStatutes": "Other provisions found, not cited",
       "classifiedNumber": "SR {sr}",
+      "genevaNumber": "rsGE {sr}",
       "articleNotIndexed": "The article text is not in the statute index yet.",
       "articleUnavailable": "The article text could not be loaded.",
       "sourcesSearched": "Sources searched",

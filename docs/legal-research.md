@@ -26,6 +26,7 @@ endpoint paths and JSON keys below are binding; change them here first.
 | Courts, authorities | `literev/libs/entscheidsuche.py`, `import_entscheidsuche`           | Federal and cantonal courts, authorities and sports tribunals on entscheidsuche.ch, registered as sources |
 | ECHR               | `libs/lr-echr/`, `manage.py import_echr`                             | HUDOC judgments and decisions into the `echr` case-law index       |
 | Statutes           | `libs/lr-fedlex/`, `manage.py import_fedlex`, `api/statutes.py`      | Federal acts from Fedlex, one ES document per article and language |
+| Geneva statutes    | `libs/lr-fedlex/` (`geneva`, `silgeneve`), `manage.py import_silgeneve` | Geneva acts from silgeneve.ch (rsGE), one ES document per article  |
 | Research engine    | `libs/lr-research/`                                                  | Framework-free pipeline: plan, retrieve, read, write, verify       |
 | Django integration | `literev/libs/research/`, `literev/api/research.py`, `LegalResearch` | Adapters for the ports, model, Celery task, REST API, Word export  |
 | Frontend           | `src/frontend/src/pages/research-*.tsx`, `components/research/`      | Question composer, progress, memo, sources, history                |
@@ -211,6 +212,68 @@ or an item written in the named letter's text (art. 83 let. c LTF). The
 entry then cites the article, or its letter, without the item; an item the
 article does not have is dropped with a warning like a paragraph.
 
+### Geneva statute index `rsge_articles`
+
+Geneva cantonal law is indexed beside the federal acts, from the official
+Recueil systématique genevois (rsGE) on silgeneve.ch
+([statutes.md](statutes.md#geneva-statutes-silgeneve)): the acts the
+corpus and the memos cite most (procedure, courts, costs, State liability,
+police, administration, construction, tax), and any act imported by its
+rsGE number. The documents have the mapping and fields of `fedlex_articles`,
+in their own alias `RSGE_INDEX` (default `rsge_articles`, over versioned
+indexes like the federal one), so a Geneva import or rebuild never touches
+the federal index. Document id: `{rsGE number}:fr:{article}`
+(`E 4 10:fr:10a`).
+
+| Field                    | Geneva value                                                                                      |
+| ------------------------ | ------------------------------------------------------------------------------------------------- |
+| `sr`                     | the rsGE number: `E 4 10`                                                                         |
+| `act_abbr` / `act_abbrs` | the official abbreviation: `LaCP` (the constitution: `Cst-GE`)                                    |
+| `act_title`              | `Loi d'application du code pénal suisse et d'autres lois fédérales en matière pénale`             |
+| `lang`                   | `fr`: Geneva law exists in French only                                                            |
+| `article`                | the canonical designation, as for federal acts: `10a` for art. 10A                                |
+| `url`                    | the act's page, `https://silgeneve.ch/legis/data/rsg_e4_10.htm` (silgeneve has no article anchor) |
+| `version_date`           | « Dernières modifications au … » of the page: the date of the text in force                       |
+| `valid_until`            | empty: silgeneve publishes the text in force only                                                 |
+| `act_kind`               | `act` (the constitution and the laws), `ordinance` (règlements), `other`                          |
+
+`StatuteArticle.canton` is `GE` for a Geneva article and empty for federal
+law (the index does not store it: the Geneva store sets it); `sr` is then the
+rsGE number. A Geneva act is designated, for the `StatutePort`, the statute
+API and the citation parser alike:
+
+- by its rsGE number: `E 4 10` (also `rsGE E 4 10`, `RSG E 4 10`);
+- by its abbreviation followed by the canton: `LPA/GE`, `LPA-GE`, `LPA GE`,
+  `LPA genevoise`, `Cst./GE` (the constitution, officially `Cst-GE`);
+- by its bare abbreviation (`LaCP`, `LREC`, `LPA`) only where the canton is
+  known to be Geneva (the text of a Geneva decision, the memo and the
+  planner's bases of a research whose forum canton is `GE`: the parser's
+  `canton="GE"`), and only when the abbreviation names no federal act there.
+  A curated federal act always wins (`CPP` is the federal code in Geneva too,
+  `Cst.` the federal constitution); a federal act generated from Fedlex with
+  the abbreviation of a Geneva act wins only when the text gives its SR
+  number or title; a withheld one (`LPA`, `LOJ`, `LPol`, `LCI`, `LIPP`,
+  `LIP`) is the Geneva act. `StatuteReference.canton` (`GE`) and
+  `cantonal_sr` (`E 5 10`) are then set and `sr` stays empty.
+
+Another canton's marker (`LPA/VD`, `KV ZH`) names no indexed act. The memo
+labels a Geneva article with the canton (`Art. 62 al. 1 LPA/GE`, the
+constitution `Art. 36 Cst-GE`), so its prose citations name the canton
+wherever they are read, and the writing brief gives its rsGE number
+(`(rsGE E 5 10)` where a federal act shows `(RS 312.0)`). The checks match a
+Geneva citation only to a retrieved Geneva article of that act, never to a
+federal article of the same number, and a federal citation never to a Geneva
+article.
+
+`StatutePort.get(act, article, lang=...)` reads a Geneva designation (rsGE
+number, or an abbreviation with a Geneva marker) from the Geneva index and
+everything else from the federal one: a bare abbreviation is always looked up
+as federal there. `StatutePort.search(query, lang=..., size=..., canton="GE")`
+keeps the federal results and adds the best Geneva articles (searched in
+French) after them, at most half of `size` (at least one), so the forum's law
+never displaces a federal article; without `canton` only federal law is
+searched.
+
 ## Pipeline
 
 `lr_research.run_research(question, ports, options, on_progress, on_snapshot)`
@@ -221,7 +284,7 @@ through `on_snapshot(preview: dict)` (see "Partial results" below):
 | Stage       | Percent | What happens                                                                                                                                                                                                |
 | ----------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `planning`  | 0–15    | LLM analyses the question: language, facts as stated, missing facts, legal issues, the forum canton; for each issue the candidate legal bases (article references), keyword search queries in French, German and Italian (one without the claim's article for a side point the courts decide apart from it: the lawfulness of an activity, the validity of a contract, proof of income). |
-| `statutes`  | 15–30   | Resolve every candidate reference with `StatutePort.get`; add `StatutePort.search` hits per issue; deduplicate; keep at most 28 plus the articles the engine requests: the forum's procedural articles, the claim's own, the interest rate and the Convention articles searched, first, whoever listed them (`procedure.py`), then the issues taking turns so each keeps its first references, and each issue's acts taking turns among its references (the appeal to the Federal Supreme Court, art. 100 LTF, after a dozen CPP articles was cut).                                                                                             |
+| `statutes`  | 15–30   | Resolve every candidate reference with `StatutePort.get` (with the forum canton `GE`, the Geneva acts too: « art. 4 LREC », « art. 62 LPA/GE »); add `StatutePort.search` hits per issue (with `canton="GE"` for a Geneva forum); deduplicate; keep at most 28 plus the articles the engine requests: the forum's procedural articles, the claim's own, the interest rate and the Convention articles searched, first, whoever listed them (`procedure.py`), then the issues taking turns so each keeps its first references, and each issue's acts taking turns among its references (the appeal to the Federal Supreme Court, art. 100 LTF, after a dozen CPP articles was cut).                                                                                             |
 | `case_law`  | 30–55   | Run each issue's searches of the forum canton's courts and its keyword queries, each language its share of the budget, through `CaseLawSearchPort.search` (with `RESEARCH_DENSE_ENABLED`, also one semantic search per issue and one for the question through `SimilarCaseLawPort.similar`, court decisions only); fuse the results by rank; rank higher the decisions the decisions found keep citing, and look up those no search found (co-citation); the model chooses the decisions to read among the best 60 and the forum's best 6 (fallback: the best decisions per level, so the memo is not all one court, and up to 2 of the forum's courts, which the model's choice keeps); practice at most a quarter of them. |
 | `reading`   | 55–80   | For each kept decision (bounded concurrency), LLM reads the excerpts below and extracts: holding, relevance to the issue, pinpoint (consid.), a verbatim quote, and any amounts awarded (at most 24 kept, the awards first, then the claims, the other sums and the costs, in the reader's order; a warning says when the cap cuts, and `ReadDecision.amounts_found` keeps the reader's count). Then up to 4 decisions the reads cite (citation chaining) and up to 2 leading decisions with the evidence of an authority are read ("Citation chaining and authority reads" below). |
 | `writing`   | 80–95   | LLM writes the memo JSON (schema below), citing only the provided statutes (`L1`, `L2`, …) and decisions (`S1`, `S2`, …).                                                                                   |
@@ -235,10 +298,16 @@ does not say; an unknown canton becomes empty. When the planner names none, the
 engine takes the one canton the question names, if any; the seat of a federal
 court standing for the court (« Tribunal fédéral à Lausanne », « recourir à
 Lausanne », « Bundesstrafgericht in Bellinzona ») names no forum. Its legal
-bases are read as federal references: the prompt asks it to write the canton
-after a cantonal act (`art. 12 LPers/VD`), which never resolves to the federal
-act of the same abbreviation. A decision's own text is read by its court,
-federal only when its canton is `CH` (a federal court or authority): the legal
+bases are read as federal references unless they name a Geneva act: the prompt
+asks it to write the canton after a cantonal act (`art. 12 LPers/VD`), which
+never resolves to the federal act of the same abbreviation. A Geneva act
+(`art. 4 LREC/GE`, `art. 62 LPA/GE`, or the rsGE number) resolves to the
+Geneva statute index; with the forum canton `GE`, so does a bare abbreviation
+that names no federal act there (`art. 9 LaCP`, `art. 4 LREC`,
+[Geneva statute index](#geneva-statute-index-rsge_articles)). Other cantons'
+acts have no statute index yet: their references stay unresolved. A
+decision's own text is read by its court, federal only when its canton is
+`CH` (a federal court or authority), a Geneva court's in Geneva law: the legal
 basis the reader gives an amount, and a memo citation of an article that no
 search retrieved but the reader's decision cites, count only when the decision
 cites the same act. `art. 12 LPers` in a Vaud decision is the canton's staff
@@ -1028,7 +1097,13 @@ its creator can read or delete it.
 | GET    | `/api/project/decisions/<source>/<path:record_key>/history/`  | —                                                                           | history object                           |
 | GET    | `/api/project/statutes/<act>/<article>/`             | `?lang=fr`                                                                  | `StatuteArticle` as JSON                         |
 | GET    | `/api/project/statutes/<act>/<article>/cited-by/`    | `?lang=fr&page=1` (1–50), or `?lang=fr&count=1`                             | statute cited-by object                          |
-| GET    | `/api/project/statutes/coverage/`                    | —                                                                           | `{"statutes": statute coverage object \| null}` |
+| GET    | `/api/project/statutes/coverage/`                    | —                                                                           | `{"statutes": …, "geneva_statutes": …}` (statute coverage objects, or `null`) |
+
+`<act>` of the statute endpoints is an abbreviation (any language), an SR
+number, or a Geneva designation: the rsGE number (`E%205%2010`) or the
+abbreviation with the canton (`LPA/GE`, `LPA-GE`); another canton's act
+(`LPA/VD`) answers `404`. A Geneva article answers with `canton` `GE` (its
+`lang` is always `fr`).
 
 `parent` makes the new research a follow-up: the engine receives the parent's
 question and memo summary as context.
@@ -1237,6 +1312,15 @@ Decision object:
       "act": "CPP",
       "sr": "312.0",
       "article": "429"
+    },
+    {
+      "start": 1210,
+      "end": 1229,
+      "kind": "statute",
+      "act": "LPA",
+      "sr": "E 5 10",
+      "article": "62",
+      "canton": "GE"
     }
   ],
   "outcome": {
@@ -1334,8 +1418,12 @@ text. A `statute` link is a federal article of the Fedlex catalogue
 In a decision of a source that is not federal (a cantonal court or authority, a
 sports tribunal, the ECtHR), an act generated from Fedlex links only when the text also gives
 its SR number or title (`art. 12 LPers` in a Vaud decision is the canton's
-staff act); the curated acts (CPP, CO, Cst., …) link in every decision. At most
-300 citations are resolved per decision.
+staff act); the curated acts (CPP, CO, Cst., …) link in every decision. A
+Geneva article (`canton` `GE`, `sr` its rsGE number) links in a Geneva
+decision (`art. 62 LPA`, `art. 9 LaCP`) and wherever the text names the canton
+(`art. 62 LPA/GE`, `art. 4 LREC-GE`), when the act is in the Geneva catalogue
+([Geneva statute index](#geneva-statute-index-rsge_articles)). At most 300
+citations are resolved per decision.
 
 Cited-by object (`GET .../cited-by/?page=`), the decisions citing this one, the
 most recent first, 20 per page:
@@ -1462,7 +1550,8 @@ viewer (one count and one search, in one `msearch`):
 
 Statute cited-by object (`GET /api/project/statutes/<act>/<article>/cited-by/
 ?lang=fr&page=1`), « Décisions qui appliquent cet article »: the decisions
-citing a federal article, the most recent first, 20 per page. `act` and
+citing a federal article, the most recent first, 20 per page (a Geneva
+article has none yet: `404`). `act` and
 `article` are as for the article endpoint (an abbreviation in any language or
 the SR number); `lang` picks the language of `citation`:
 
@@ -1582,6 +1671,12 @@ unreachable):
     "built_on": "2026-12-01",
     "latest_version_date": "2026-11-01",
     "catalogue_in_force_on": null
+  },
+  "geneva_statutes": {
+    "acts": 30,
+    "articles": 4210,
+    "built_on": "2026-12-08",
+    "latest_version_date": "2026-11-21"
   }
 }
 ```
@@ -1591,7 +1686,10 @@ article once (the largest count across its languages and versions),
 `built_on` is the creation date of the index the alias points to,
 `latest_version_date` the newest version of a text in it, and
 `catalogue_in_force_on` the reference date of the catalogue file of acts in
-force (`null` with the packaged catalogue of curated acts). The coverage page
+force (`null` with the packaged catalogue of curated acts). `geneva_statutes`
+counts the Geneva statute index the same way (`null` when it is missing or
+unreachable; `import_silgeneve` counts it again as each import ends). The
+coverage page
 `/coverage/` shows them with `GET /api/project/search/sources/`: per source,
 `documents`, `earliest_decision_date` and `latest_decision_date` (dates from
 1848 to today only). `documents` is `null` when the search cluster did not
@@ -1642,6 +1740,9 @@ for decisions; the frontend turns them into links to the corresponding item.
     }
   ],
   "facts": {
+    "established": [
+      "La cliente a fait 4,5 mois de détention préventive à Genève."
+    ],
     "summary": "Facts as understood from the question.",
     "assumptions": ["Assumption the analysis relies on"],
     "missing_facts": [
@@ -1670,6 +1771,7 @@ for decisions; the frontend turns them into links to the corresponding item.
       "heading": "Prétentions",
       "text": "Article text as stored",
       "url": "https://www.fedlex.admin.ch/...#art_429",
+      "canton": "",
       "relevance": "Why it matters here"
     }
   ],
@@ -1816,6 +1918,7 @@ for decisions; the frontend turns them into links to the corresponding item.
   "to_complete": [
     {
       "theme": "Détention",
+      "stakes": "tort moral et imputation",
       "questions": ["Dates exactes de l'arrestation et de la libération ?"],
       "documents": ["Ordres de détention, prolongations, décision de libération"]
     }
@@ -2122,6 +2225,17 @@ and a memo stored before has none of them (see "Older memos" below).
   `assessment.next_action` is
   filled from the first step when the writer left it empty, so renderers
   that only know `next_action` still show it.
+- `amounts.items`: one row per head of claim or hypothesis the
+  calculation does not quantify (lost income, defence costs, a reduced
+  rate for several months, unlawful conditions), its `value` a figure or
+  « à déterminer » and what it depends on; never another case's award,
+  which the comparables list. The writer is told that a decision's rate is
+  either what it awarded in its own case, for which duration, or the rate
+  it states as the rule, and to say which (the lawyer's review of the G1
+  dossier: ATF 143 IV 339 awarded a sum for a few hours of detention, the
+  memo read it as the daily rate of a long one). The amounts are thus
+  hypotheses: the raw reference, its reduction, the excessive detention,
+  the unlawful conditions.
 - `amounts.calculation`: the client's figure, proposed by the model and
   checked by the engine (`content_rules.check_calculation`). It has one
   `components` entry per head of claim (at most four): a `quantity` in
@@ -2626,10 +2740,25 @@ and a memo stored before has none of them (see "Older memos" below).
   `""` when the step has none. The engine keeps it only when every number
   and duration it writes is in the step's `deadline` once that is checked,
   else sets it to `""`; a renderer then shows `deadline`.
+- `facts.established`: the facts the question itself states, at most
+  five, in its words, without computation or legal qualification (« La
+  cliente a fait 4,5 mois de détention préventive à Genève. »). A
+  lawyer's review of the G1 dossier asked to keep what is legally
+  possible, what the file establishes and what remains to be proven
+  apart. The verifier (`verifying.check_established`) keeps a fact only
+  when every number it writes is in the question (« 4,5 » and « 4.5 »
+  alike, « 4'500 » one number) and at least half its words of four
+  letters or more are, accents and case aside; it drops the others with
+  `warn.established_dropped` (« 137 jours », computed from « 4,5 mois »,
+  is an assumption). That warning is no removal: the fact may stand
+  elsewhere, only its label goes, so page 1's verification line does not
+  count it. `[]` in older memos.
 - `to_complete`: what the lawyer must still obtain, by theme, at most six:
-  `[{"theme", "questions": [...], "documents": [...]}]` (« Détention » :
-  the exact dates; the detention orders and release decisions), each
-  question asked and each document listed once. When the writer gives it,
+  `[{"theme", "stakes", "questions": [...], "documents": [...]}]`
+  (« Détention », for « tort moral et imputation » : the exact dates; the
+  detention orders and release decisions), each question asked and each
+  document listed once; `stakes` is the claim or point the theme decides
+  (`""` in older memos). When the writer gives it,
   `facts.missing_facts` is every question and `court_preparation.evidence`
   every document, in its order, so the full dossier and older renderers
   show the same lists; the figure rewrites cover its texts like those
@@ -3071,13 +3200,19 @@ way, in the note and on the page:
   jours dès la notification de l'expédition complète, sous réserve des
   règles de suspension »), `deadline` alone without a short one; page 1
   shows the short one alone (`report.step_deadline`).
-- **« À compléter »** (`toComplete`) takes the place of « À demander au
-  client » and « Pièces à réunir »: with `to_complete`, one entry per
-  theme, the theme, its questions, then `documentsLabel` and its
+- **« Faits : établi et à démontrer »** (`toComplete`), second after
+  « L'essentiel », takes the place of « À demander au client » and
+  « Pièces à réunir »: first `established` and the facts the question
+  establishes (`facts.established`), then `toProve` when there are both;
+  with `to_complete`, one entry per theme, the theme, `stakes` and the
+  claim it decides, its questions, then `documentsLabel` and its
   documents; without, `questionsLabel` and the questions of « À demander
   au client », then `documentsLabel` and the documents of « Pièces à
   réunir ». Then the assumptions, and the facts summary when it adds to
-  the question.
+  the question. It comes before the analysis (it was « À compléter »,
+  after the procedure): the lawyer's review asked to see what is
+  established and what remains to be proven before the law. In the full
+  dossier, « À demander au client » opens with the established facts.
 
 The note's appendices list the sources in one line each, their details
 left to the page and the full dossier (« sans liste interminable » : a G1
@@ -3255,9 +3390,9 @@ included (read-only, each opening logged); keep that group small.
     figures marked unverified in its text, each counted once however often it
     is repeated; then unsupported sentences). It is green only when nothing
     was removed or left to check.
-  - **Body**: to ask the client (missing facts merged with the client
-    questions, the assumptions, the facts summary only when it adds to the
-    question), quantum (one row per head of claim: each calculation component
+  - **Body**: to ask the client (the established facts, missing facts
+    merged with the client questions, the assumptions, the facts summary
+    only when it adds to the question), quantum (one row per head of claim: each calculation component
     as quantity × rate, `low_rate` giving the low end, months for `per_month`
     amounts; a calculation without components is one row, its formula when
     `determined`, else « Montant non déterminé » and its reason; then the
@@ -3355,6 +3490,9 @@ included (read-only, each opening logged); keep that group small.
   number of decisions and latest decision date from
   `GET /api/project/search/sources/`, and lists the bodies that are not courts
   apart, after the courts: « Pratique administrative » and « Arbitrage ».
+- A Geneva article (`canton` `GE`) is labelled with its rsGE number and links
+  to silgeneve (« SILGENEVE » where a federal article says « Fedlex »); it has
+  no « Décisions qui appliquent cet article » yet.
 - The memo's appendix B: each cited article carries « Décisions qui
   appliquent cet article », the label in the memo's language. A memo cites
   many articles, so nothing is asked before the reader opens it: its first page
@@ -3363,8 +3501,8 @@ included (read-only, each opening logged); keep that group small.
   the research page's footer: per court or authority, grouped like the source
   picker (federal, cantonal by canton, international, administrative practice,
   arbitration), the number of decisions and the dates of the oldest and newest
-  (`search/sources/`), and the statute index's acts, articles and build date
-  (`statutes/coverage/`). Lawyers check there whether a recent decision can
+  (`search/sources/`), and the statute indexes' acts, articles and build date,
+  federal and Geneva (`statutes/coverage/`). Lawyers check there whether a recent decision can
   be in the results yet. A count the cluster did not give shows « — » and an
   alert; a failed request shows « — » and an alert with a retry, never « … »
   once loading has ended.

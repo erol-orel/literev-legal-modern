@@ -232,6 +232,42 @@ describe("CoveragePage", () => {
     expect(screen.getByRole("button", { name: "Réessayer" })).toBeEnabled();
   });
 
+  it("lists the Geneva statute index beside the federal one", async () => {
+    mockFetch(
+      backend({
+        ...STATUTES,
+        geneva_statutes: {
+          acts: 33,
+          articles: 4210,
+          built_on: "2026-12-08",
+          latest_version_date: "2026-11-21",
+        },
+      }),
+    );
+    renderCoverage();
+    const section = (
+      await screen.findByRole("heading", {
+        name: "Lois genevoises (SILGENEVE)",
+      })
+    ).closest("div.space-y-3") as HTMLElement;
+    const facts = Object.fromEntries(
+      within(section)
+        .getAllByRole("term")
+        .map((term) => [
+          term.textContent,
+          term.nextElementSibling?.textContent,
+        ]),
+    );
+    expect(facts).toEqual({
+      Actes: "33",
+      Articles: formatNumber(4210),
+      "Index construit le": formatDate("2026-12-08"),
+      "Version la plus récente indexée": formatDate("2026-11-21"),
+    });
+    // The page's total counts the articles of both indexes.
+    expect(screen.getByText(formatNumber(7053 + 4210))).toBeInTheDocument();
+  });
+
   it("says when the statute index is not available", async () => {
     mockFetch(backend({ statutes: null }));
     renderCoverage();
@@ -274,6 +310,15 @@ describe("statute API normalizers", () => {
 
   it("reads the statute coverage, or null when the index is missing", () => {
     expect(normalizeStatuteCoverage({ statutes: null })).toBeNull();
+    expect(
+      normalizeStatuteCoverage({ statutes: null }, "geneva_statutes"),
+    ).toBeNull();
+    expect(
+      normalizeStatuteCoverage(
+        { geneva_statutes: { acts: 33, articles: 4210 } },
+        "geneva_statutes",
+      )?.articles,
+    ).toBe(4210);
     expect(normalizeStatuteCoverage("garbage")).toBeNull();
     expect(
       normalizeStatuteCoverage({

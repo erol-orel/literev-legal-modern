@@ -262,7 +262,8 @@ Django by:
   cites (the `links` of the decision object), `cited_by.py` finds the decisions
   citing one (citation forms, passages, treatment, signals) with the query
   bodies of `lr_search.citing`, `llm.py` implements `LLMPort` (OpenAI JSON mode
-  or Hactar), `statutes.py` builds the `StatutePort` over `FEDLEX_INDEX`,
+  or Hactar), `statutes.py` builds the `StatutePort` over `FEDLEX_INDEX` and
+  `RSGE_INDEX`,
   `runner.py` is the body of the `run_legal_research` Celery task (progress and
   preview writes), `service.py` validates, creates, lists (filtered,
   accent-insensitive), reruns and deletes research, `feedback.py` reads, saves
@@ -300,8 +301,8 @@ Django by:
 | GET    | `/api/project/decisions/<source>/<path:record_key>/`                | the decision object (metadata, full text, the `sections` offsets of its parts and its `links`); `404` for unregistered sources and missing decisions, `503` when ES is unreachable |
 | GET    | `/api/project/decisions/<source>/<path:record_key>/cited-by/?page=` | the decisions citing it, 20 per page (one `msearch`); `400` for a page outside 1–50, `404` as above, `503` when ES is unreachable                                                  |
 | GET    | `/api/project/decisions/<source>/<path:record_key>/history/`        | its subsequent history (appeal rulings) and how many decisions cite it (one `msearch`); `404` as above, `503` when ES is unreachable                                               |
-| GET    | `/api/project/statutes/<act>/<article>/cited-by/?lang=&page=`       | « Décisions qui appliquent cet article »: the decisions citing the article, 20 per page, with their outcome (one `msearch`); `?count=1` counts only; counts and pages cached an hour; `400` for a `lang` other than fr/de/it or a page outside 1–50, `404` for an article not in the statute index, `503` when ES is unreachable |
-| GET    | `/api/project/statutes/coverage/`                                   | the statute index's acts, articles and build date for the coverage page (`{"statutes": null}` when the index is missing), cached a day and counted again when `import_fedlex` ends |
+| GET    | `/api/project/statutes/<act>/<article>/cited-by/?lang=&page=`       | « Décisions qui appliquent cet article »: the decisions citing the article, 20 per page, with their outcome (one `msearch`); `?count=1` counts only; counts and pages cached an hour; `400` for a `lang` other than fr/de/it or a page outside 1–50, `404` for an article not in the statute index or a Geneva article, `503` when ES is unreachable |
+| GET    | `/api/project/statutes/coverage/`                                   | the statute indexes' acts, articles and build date for the coverage page, federal (`statutes`) and Geneva (`geneva_statutes`), each `null` when its index is missing, cached a day and counted again when `import_fedlex` or `import_silgeneve` ends |
 
 Rules the endpoints enforce:
 
@@ -495,6 +496,23 @@ API `GET /api/project/statutes/<act>/<article>/?lang=fr` serves one article
 from that index, `…/cited-by/?lang=fr&page=1` the decisions applying it
 (`libs/research/statute_cited_by.py`), and `GET /api/project/statutes/coverage/`
 the size of the index (`libs/coverage.py`). See [statutes.md](../statutes.md).
+
+`import_silgeneve` imports the Geneva acts in force from silgeneve.ch (one HTML
+page per act, the official rsGE: no structured format exists) into the Geneva
+statute index (the alias `settings.RSGE_INDEX`, default `rsge_articles`, same
+mapping as the federal one), one document per article: the acts of the Geneva
+catalogue (`lr_fedlex.GENEVA_ACTS`) and every act the index already holds, or
+the acts given with `--acts` (rsGE numbers or abbreviations). Pages are asked
+one at a time, `--delay` seconds apart (default 2). Articles no longer in an act
+are deleted unless the page is older than the indexed version or would remove
+more than a few percent of the act; `--recreate` fills a new index and swaps the
+alias only when every act imported; `--remove` deletes acts; `--dry-run` parses
+only. A failed act never stops the run and makes it exit non-zero; the coverage
+page's Geneva count is computed again as it ends. Run weekly
+(`makim django.import-silgeneve`). The statute API serves a Geneva article by
+its rsGE number or its abbreviation with the canton (`E 5 10`, `LPA/GE`), with
+`canton` `GE`; its `cited-by/` answers 404. See
+[statutes.md](../statutes.md#geneva-statutes-silgeneve).
 
 `export_research_feedback` writes the lawyers' feedback on research memos as
 JSON lines (question, memo provisions and decisions with the ones flagged as not

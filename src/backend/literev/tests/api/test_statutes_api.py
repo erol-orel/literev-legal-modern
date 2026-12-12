@@ -16,7 +16,7 @@ from elasticsearch import NotFoundError
 from rest_framework import status
 from rest_framework.test import APITestCase
 
-from lr_fedlex import ElasticsearchStatuteStore, article_doc_id
+from lr_fedlex import CombinedStatuteStore, article_doc_id
 
 
 def _document(
@@ -51,10 +51,37 @@ def _document(
     }
 
 
+# Art. 62 LPA (rsGE E 5 10) as the Geneva index holds it.
+GENEVA_DOCUMENT: dict[str, Any] = {
+    "sr": "E 5 10",
+    "act_abbr": "LPA",
+    "act_abbrs": ["LPA"],
+    "act_title": "Loi sur la procédure administrative",
+    "act_kind": "act",
+    "lang": "fr",
+    "article": "62",
+    "article_sort": 62,
+    "heading": "Délai de recours",
+    "heading_full": "Délai de recours",
+    "text": "1 Le délai de recours est de : a. 30 jours [...]",
+    "paragraphs": [
+        {
+            "number": "1",
+            "text": "Le délai de recours est de :",
+            "letters": [["a", "30 jours [...]"]],
+        }
+    ],
+    "section_path": ["Titre IV Procédure de recours en général"],
+    "url": "https://silgeneve.ch/legis/data/rsg_e5_10.htm",
+    "version_date": "2025-06-01",
+    "valid_until": "",
+}
+
 DOCUMENTS = [
     _document("fr", "429", "Prétentions", "1 Si le prévenu est acquitté"),
     _document("de", "429", "Ansprüche", "1 Wird die beschuldigte Person"),
     _document("fr", "55a", "Compétence", "Lorsqu'une autorité"),
+    GENEVA_DOCUMENT,
 ]
 
 
@@ -157,9 +184,11 @@ class StatuteArticleApiTests(APITestCase):
                 "valid_until",
                 "section_path",
                 "paragraphs",
+                "canton",
             },
         )
         self.assertEqual(payload["sr"], "312.0")
+        self.assertEqual(payload["canton"], "")
         self.assertEqual(payload["act_abbr"], "CPP")
         self.assertEqual(payload["lang"], "fr")
         self.assertEqual(payload["heading"], "Prétentions")
@@ -210,7 +239,8 @@ class StatuteArticleApiTests(APITestCase):
 
     def test_acts_with_a_slash_are_json_404(self) -> None:
         self.client.force_authenticate(user=self.user)
-        for act in ("LPA/GE", "Cst./GE", "CPP/GE"):
+        # Geneva acts (not this article), and a federal act with a canton.
+        for act in ("LPA/GE", "Cst./GE", "CPP/GE", "LPA/VD"):
             response = self.client.get(f"/api/project/statutes/{act}/12/")
             self.assertEqual(
                 response.status_code, status.HTTP_404_NOT_FOUND, act
@@ -262,8 +292,41 @@ class StatuteArticleApiTests(APITestCase):
         from literev.libs.statutes import get_statute_store
 
         store = get_statute_store()
-        self.assertIsInstance(store, ElasticsearchStatuteStore)
-        self.assertEqual(store.index, "fedlex_articles")
+        self.assertIsInstance(store, CombinedStatuteStore)
+        self.assertEqual(store.federal.index, "fedlex_articles")
+        assert store.geneva is not None
+        self.assertEqual(store.geneva.index, "rsge_articles")
+
+    def test_returns_a_geneva_article(self) -> None:
+        self.client.force_authenticate(user=self.user)
+        for act in ("E 5 10", "LPA-GE", "LPA GE", "rsGE E 5 10"):
+            response = self._get(act, "62", lang="de")
+            self.assertEqual(response.status_code, status.HTTP_200_OK, act)
+            payload = response.json()
+            self.assertEqual(
+                (payload["sr"], payload["canton"], payload["lang"]),
+                ("E 5 10", "GE", "fr"),
+            )
+            self.assertEqual(
+                payload["url"], "https://silgeneve.ch/legis/data/rsg_e5_10.htm"
+            )
+        response = self.client.get("/api/project/statutes/LPA/GE/62/")
+        self.assertEqual(response.json()["canton"], "GE")
+        self.assertEqual(set(self.es.indices_used), {"rsge_articles"})
+
+    def test_a_bare_geneva_abbreviation_is_not_looked_up_in_geneva(
+        self,
+    ) -> None:
+        self.client.force_authenticate(user=self.user)
+        response = self._get("LPA", "62")
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+        self.assertNotIn("rsge_articles", self.es.indices_used)
+
+    @override_settings(RSGE_INDEX="geneva_test")
+    def test_reads_the_configured_geneva_index(self) -> None:
+        self.client.force_authenticate(user=self.user)
+        self._get("E 5 10", "62")
+        self.assertEqual(self.es.indices_used, ["geneva_test"])
 
 
 def _citing_page(total: int) -> dict[str, Any]:
@@ -392,12 +455,18 @@ class StatuteCitedByApiTests(APITestCase):
 
     def test_unknown_article_is_404(self) -> None:
         self.client.force_authenticate(user=self.user)
-        for act, article in (("CPP", "999"), ("LPA/GE", "12")):
+        # A Geneva article has no cited-by yet.
+        for act, article in (
+            ("CPP", "999"),
+            ("LPA/GE", "12"),
+            ("E 5 10", "62"),
+        ):
             response = self._get(act, article)
             self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
             self.assertEqual(
                 response.json(), {"detail": "Statute article not found."}
             )
+        self.case_law.msearch.assert_not_called()
 
     def test_unavailable_indexes_are_503(self) -> None:
         self.client.force_authenticate(user=self.user)

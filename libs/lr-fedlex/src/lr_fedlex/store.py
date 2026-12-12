@@ -1,7 +1,16 @@
-"""``StatutePort`` over the ``fedlex_articles`` Elasticsearch index."""
+"""``StatutePort`` over the statute indexes.
+
+:class:`ElasticsearchStatuteStore` reads the federal index
+(``fedlex_articles``), :class:`GenevaStatuteStore` the Geneva one
+(``rsge_articles``, :mod:`lr_fedlex.geneva`), and
+:class:`CombinedStatuteStore` both: a Geneva designation (rsGE number, or an
+abbreviation with a Geneva marker) is read from the Geneva index, everything
+else from the federal one.
+"""
 
 from __future__ import annotations
 
+import dataclasses
 import logging
 import re
 
@@ -11,11 +20,22 @@ from lr_contracts import StatuteArticle
 
 from .articles import normalize_article
 from .catalogue import LANGUAGES, _written_key, default_catalogue
+from .geneva import (
+    CANTON,
+    RSGE_INDEX_NAME,
+    GenevaCatalogue,
+    geneva_catalogue,
+    is_geneva_designation,
+    normalize_rsge_number,
+    split_canton,
+)
 from .index import INDEX_NAME, article_doc_id, statute_from_source
 
 __all__ = [
     "ACT_KIND_WEIGHTS",
+    "CombinedStatuteStore",
     "ElasticsearchStatuteStore",
+    "GenevaStatuteStore",
     "StatuteIndexError",
     "language_preference",
     "search_body",
@@ -190,7 +210,12 @@ class ElasticsearchStatuteStore:
         sr = self._resolve_sr(str(act))
         if sr is None:
             return self._get_by_abbreviation(str(act), designation, preference)
-        ids = [article_doc_id(sr, code, designation) for code in preference]
+        return self._first(
+            [article_doc_id(sr, code, designation) for code in preference]
+        )
+
+    def _first(self, ids: Sequence[str]) -> StatuteArticle | None:
+        """The first of the documents ``ids`` the index holds."""
         try:
             response = self.client.mget(index=self.index, ids=ids)
         except Exception as exc:
@@ -221,12 +246,14 @@ class ElasticsearchStatuteStore:
         return None
 
     def search(
-        self, query: str, *, lang: str, size: int = 10
+        self, query: str, *, lang: str, size: int = 10, canton: str = ""
     ) -> list[StatuteArticle]:
         """BM25 search over notes, section titles and text in ``lang``.
 
         Matching uses the ``lang`` analyzers (stemming, elision, stop words,
         legal synonyms). Returns the best ``size`` articles, best first.
+        ``canton`` is ignored: this index holds federal law only
+        (:class:`CombinedStatuteStore` adds a canton's).
         """
         text = (query or "").strip()
         if not text or size <= 0:
@@ -310,3 +337,143 @@ class ElasticsearchStatuteStore:
                 if result.lang == code:
                     return result
         return results[0] if results else None
+
+
+class GenevaStatuteStore(ElasticsearchStatuteStore):
+    """Statute lookup and BM25 search over the Geneva index ``rsge_articles``.
+
+    ``get`` takes an rsGE number (``E 5 10``) or an abbreviation, with or
+    without the canton (``LPA``, ``LPA/GE``, ``Cst./GE``): this index holds
+    Geneva law only. Geneva law is French: ``lang`` is ignored. The
+    articles returned carry ``canton`` ``GE``.
+    """
+
+    def __init__(
+        self,
+        client: Any,
+        index: str = RSGE_INDEX_NAME,
+        catalogue: GenevaCatalogue | None = None,
+    ) -> None:
+        super().__init__(client, index)
+        self.catalogue = catalogue or geneva_catalogue()
+
+    def get(
+        self, act: str, article: str, *, lang: str = "fr"
+    ) -> StatuteArticle | None:
+        """Article ``article`` of the Geneva act ``act``."""
+        designation = normalize_article(article)
+        if not designation or not act or not str(act).strip():
+            return None
+        number = normalize_rsge_number(str(act))
+        base, canton = split_canton(str(act))
+        if canton not in (None, CANTON):
+            return None
+        if number is None:
+            known = self.catalogue.find(base, marked=canton == CANTON)
+            number = known.number if known else None
+        if number is not None:
+            found = self._first([article_doc_id(number, "fr", designation)])
+        else:
+            found = self._by_abbreviation(base, designation)
+        return _cantonal(found)
+
+    def search(
+        self, query: str, *, lang: str = "fr", size: int = 10, canton: str = ""
+    ) -> list[StatuteArticle]:
+        """BM25 search over the Geneva articles (French)."""
+        text = (query or "").strip()
+        if not text or size <= 0:
+            return []
+        return [
+            article
+            for article in (
+                _cantonal(found)
+                for found in self._search(search_body(text, "fr", size))
+            )
+            if article is not None
+        ]
+
+    def _by_abbreviation(
+        self, abbreviation: str, designation: str
+    ) -> StatuteArticle | None:
+        """An act the catalogue does not list, by the abbreviation its
+        documents carry; nothing when several acts carry it."""
+        body = {
+            "size": _ABBREVIATION_HITS,
+            "query": {
+                "bool": {
+                    "filter": [
+                        {"term": {"act_abbrs": abbreviation.strip()}},
+                        {"term": {"article": designation}},
+                    ]
+                }
+            },
+        }
+        results = [
+            statute_from_source(source) for source in self._sources(body)
+        ]
+        if len({result.sr for result in results}) != 1:
+            return None
+        return results[0]
+
+
+def _cantonal(article: StatuteArticle | None) -> StatuteArticle | None:
+    if article is None:
+        return None
+    return dataclasses.replace(article, canton=CANTON)
+
+
+class CombinedStatuteStore:
+    """``StatutePort`` over federal law and, when given, Geneva law.
+
+    ``get`` reads a Geneva designation (:func:`lr_fedlex.is_geneva_designation`:
+    an rsGE number, or an abbreviation followed by a Geneva marker) from the
+    Geneva store and anything else from the federal one, so a bare
+    abbreviation is always federal here. ``search`` searches federal law
+    and, with ``canton`` ``GE``, adds the best Geneva articles after the
+    federal ones (at most half of ``size``, at least one), so a forum's law
+    never displaces a federal result; a Geneva index that fails then adds
+    nothing (the failure is logged).
+    """
+
+    def __init__(
+        self,
+        federal: ElasticsearchStatuteStore,
+        geneva: GenevaStatuteStore | None = None,
+    ) -> None:
+        self.federal = federal
+        self.geneva = geneva
+
+    def get(
+        self, act: str, article: str, *, lang: str
+    ) -> StatuteArticle | None:
+        """Article ``article`` of ``act``, federal or Geneva."""
+        if act and is_geneva_designation(str(act)):
+            if self.geneva is None:
+                return None
+            return self.geneva.get(act, article, lang=lang)
+        return self.federal.get(act, article, lang=lang)
+
+    def search(
+        self, query: str, *, lang: str, size: int = 10, canton: str = ""
+    ) -> list[StatuteArticle]:
+        """The best ``size`` federal articles, then the canton's best.
+
+        With ``canton`` ``GE``, at most ``max(1, size // 2)`` Geneva
+        articles follow the federal ones: the forum's law is added, never
+        put in place of a federal article.
+        """
+        federal = self.federal.search(query, lang=lang, size=size)
+        if self.geneva is None or (canton or "").strip().upper() != CANTON:
+            return federal
+        try:
+            geneva = self.geneva.search(
+                query, lang="fr", size=max(1, size // 2)
+            )
+        except Exception:
+            logger.warning(
+                "Geneva statute search failed; federal results only.",
+                exc_info=True,
+            )
+            return federal
+        return [*federal, *geneva]

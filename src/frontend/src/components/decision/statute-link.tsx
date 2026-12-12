@@ -14,6 +14,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { decisionMessages } from "@/i18n/messages/decision";
 import { useT } from "@/i18n/use-t";
 import { ApiError } from "@/lib/api-client";
+import { statuteSite } from "@/lib/research-memo";
 import { cn, formatDate } from "@/lib/utils";
 
 function ArticlePreview({
@@ -73,17 +74,20 @@ function ArticlePreview({
             className="inline-flex items-center gap-1 text-primary-text hover:underline"
           >
             <ExternalLink className="size-3" aria-hidden />
-            Fedlex
+            {statuteSite(article.url)}
             <span className="sr-only">{t("newTab")}</span>
           </a>
         )}
       </p>
-      <StatuteCitedBy
-        act={link.sr}
-        article={link.article}
-        language={lang}
-        className="border-t pt-2"
-      />
+      {!link.canton && (
+        // No « Décisions qui appliquent cet article » for Geneva yet.
+        <StatuteCitedBy
+          act={link.sr}
+          article={link.article}
+          language={lang}
+          className="border-t pt-2"
+        />
+      )}
     </div>
   );
 }

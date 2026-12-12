@@ -56,7 +56,7 @@ export interface StatuteCitedBy {
   results: CitingDecision[];
 }
 
-/** `GET /api/project/statutes/coverage/`: the statute index's size. */
+/** The size of one statute index. */
 export interface StatuteCoverage {
   acts: number;
   articles: number;
@@ -64,8 +64,20 @@ export interface StatuteCoverage {
   built_on: string | null;
   /** Newest version date of the indexed texts. */
   latest_version_date: string | null;
-  /** Date of the catalogue of acts in force; null for the packaged one. */
+  /**
+   * Date of the catalogue of acts in force; null for the packaged one, and
+   * for the Geneva index, which has none.
+   */
   catalogue_in_force_on: string | null;
+}
+
+/**
+ * `GET /api/project/statutes/coverage/`: the federal statute index and the
+ * Geneva one, each null when it is missing or unavailable.
+ */
+export interface StatuteIndexes {
+  federal: StatuteCoverage | null;
+  geneva: StatuteCoverage | null;
 }
 
 /** Last page the endpoint serves (`cited_by.MAX_PAGE`). */
@@ -123,9 +135,15 @@ export function normalizeStatuteCitedBy(raw: unknown): StatuteCitedBy {
   };
 }
 
-/** The coverage of the statute index; null when it is unavailable. */
-export function normalizeStatuteCoverage(raw: unknown): StatuteCoverage | null {
-  const data = record(record(raw)?.statutes);
+/**
+ * The coverage of one statute index (`statutes`, the federal one, or
+ * `geneva_statutes`); null when it is unavailable.
+ */
+export function normalizeStatuteCoverage(
+  raw: unknown,
+  key: "statutes" | "geneva_statutes" = "statutes",
+): StatuteCoverage | null {
+  const data = record(record(raw)?.[key]);
   if (!data) return null;
   return {
     acts: count(data.acts) ?? 0,
@@ -171,10 +189,12 @@ export async function fetchStatuteCitedBy(
 
 export async function fetchStatuteCoverage(
   apiUrls: ApiUrls,
-): Promise<StatuteCoverage | null> {
-  return normalizeStatuteCoverage(
-    await api.get<unknown>(`${apiUrls.statutesBase}coverage/`),
-  );
+): Promise<StatuteIndexes> {
+  const raw = await api.get<unknown>(`${apiUrls.statutesBase}coverage/`);
+  return {
+    federal: normalizeStatuteCoverage(raw),
+    geneva: normalizeStatuteCoverage(raw, "geneva_statutes"),
+  };
 }
 
 /** The citing decisions change only when decisions are imported. */
@@ -236,7 +256,7 @@ export function useStatuteCitedBy(
   });
 }
 
-/** The size of the statute index, for the coverage page. */
+/** The size of the statute indexes, for the coverage page. */
 export function useStatuteCoverage() {
   const { api: apiUrls } = useAppContext();
   return useQuery({

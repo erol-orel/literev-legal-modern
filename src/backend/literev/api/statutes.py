@@ -1,5 +1,6 @@
-"""Federal statute API: one article of a federal act, from Fedlex, the
-decisions that apply it, and the statute index's coverage."""
+"""Statute API: one article of a federal act (Fedlex) or of a Geneva act
+(silgeneve), the decisions that apply a federal article, and the statute
+indexes' coverage."""
 
 from __future__ import annotations
 
@@ -10,7 +11,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from literev.libs.coverage import statute_coverage
+from literev.libs.coverage import geneva_statute_coverage, statute_coverage
 from literev.libs.research.case_law import CaseLawUnavailable
 from literev.libs.research.statute_cited_by import MAX_PAGE, statute_cited_by
 from literev.libs.statutes import get_statute_store, statute_payload
@@ -37,12 +38,14 @@ def _bad_language() -> Response:
 class StatuteArticleAPIView(APIView):
     """``GET /api/project/statutes/<act>/<article>/?lang=fr``.
 
-    ``act`` is an abbreviation in any language (``CPP``, ``StPO``) or an SR
-    number and may contain a slash (``LPA/GE`` answers 404 like any act
-    outside the federal catalogue); ``article`` is the article number
-    (``429``, ``5a``). When the article is not available in ``lang``,
-    another language is returned (see the ``lang`` field of the response).
-    503 when the statute index is missing or failing.
+    ``act`` is an abbreviation in any language (``CPP``, ``StPO``), an SR
+    number, or a Geneva designation: an rsGE number (``E 5 10``) or an
+    abbreviation with the canton (``LPA/GE``, ``LPA-GE``; ``LPA/VD``
+    answers 404 like any act outside the indexes); ``article`` is the
+    article number (``429``, ``5a``). When the article is not available in
+    ``lang``, another language is returned (see the ``lang`` field of the
+    response); a Geneva article is French, with ``canton`` ``GE``. 503 when
+    the statute index is missing or failing.
     """
 
     permission_classes = [IsAuthenticated]
@@ -74,8 +77,8 @@ class StatuteCitedByAPIView(APIView):
     docs/legal-research.md); ``count=1`` only counts them. ``act`` and
     ``article`` are as for the article endpoint. 400 for an unknown
     ``lang`` or a page outside 1..50, 404 when the article is not in the
-    statute index, 503 when the statute index or the case-law search is
-    unavailable.
+    statute index or is a Geneva article (not searched for yet), 503 when
+    the statute index or the case-law search is unavailable.
     """
 
     permission_classes = [IsAuthenticated]
@@ -117,16 +120,21 @@ class StatuteCitedByAPIView(APIView):
 
 
 class StatuteCoverageAPIView(APIView):
-    """``GET /api/project/statutes/coverage/``: the statute index's size.
+    """``GET /api/project/statutes/coverage/``: the statute indexes' size.
 
     ``{"statutes": {acts, articles, built_on, latest_version_date,
-    catalogue_in_force_on}}`` for the coverage page, ``{"statutes": null}``
-    when the index is missing or unavailable. Cached for an hour.
+    catalogue_in_force_on}, "geneva_statutes": {acts, articles, built_on,
+    latest_version_date}}`` for the coverage page, each ``null`` when its
+    index is missing or unavailable. Cached for a day.
     """
 
     permission_classes = [IsAuthenticated]
 
     def get(self, request: Request) -> Response:
         return Response(
-            {"statutes": statute_coverage()}, status=status.HTTP_200_OK
+            {
+                "statutes": statute_coverage(),
+                "geneva_statutes": geneva_statute_coverage(),
+            },
+            status=status.HTTP_200_OK,
         )

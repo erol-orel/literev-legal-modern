@@ -43,6 +43,7 @@ def legal_basis_record(entry: StatuteEntry) -> dict[str, Any]:
         "heading": article.heading,
         "text": article.text,
         "url": article.url,
+        "canton": article.canton,
         "relevance": entry.relevance,
     }
 
@@ -810,6 +811,7 @@ def assemble_memo(
         "assessment": assessment,
         "next_steps": steps,
         "facts": {
+            "established": list(facts.get("established", [])),
             "summary": facts["summary"] or plan.facts,
             "assumptions": facts["assumptions"] or list(plan.assumptions),
             "missing_facts": merged(

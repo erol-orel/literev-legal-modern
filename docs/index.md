@@ -39,7 +39,7 @@ shared algorithms in `libs/` free of Django imports.
 | [adverse-authority.md](adverse-authority.md)                 | Case-law citation graph: surfacing adverse/distinguishing authority and "is this still good law?" signals            |
 | [reranking.md](reranking.md)                                 | Cross-encoder reranking of the BM25 candidate set: where to run it (VM vs Hactar) and how to enable it               |
 | [hybrid-retrieval.md](hybrid-retrieval.md)                   | BM25 vs hybrid (BM25+dense, RRF) → rerank: speed/recall trade-offs, Hactar-vs-VM, rollout, and a benchmark           |
-| [statutes.md](statutes.md)                                   | Federal statutes from Fedlex: article-level index `fedlex_articles`, citation parser, import command and statute API |
+| [statutes.md](statutes.md)                                   | Federal statutes from Fedlex: article-level index `fedlex_articles`, citation parser, import command and statute API; Geneva statutes from silgeneve.ch (`rsge_articles`) |
 | [rag-evaluation.md](rag-evaluation.md)                       | Offline RAG quality scoring: verdict accuracy, citation precision/recall, faithfulness, and the change loop          |
 | [services/configuration.md](services/configuration.md)       | Environment variables, settings modules, and dependency-based library installation                                   |
 | [services/django.md](services/django.md)                     | Django service responsibilities, app-layer conventions, and test commands                                            |

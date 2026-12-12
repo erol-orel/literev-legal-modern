@@ -204,6 +204,48 @@ describe("DecisionPage links", () => {
     );
   });
 
+  it("previews a Geneva article from silgeneve, without « cited by »", async () => {
+    const user = userEvent.setup();
+    const url = "https://silgeneve.ch/legis/data/rsg_e5_10.htm";
+    const geneva = {
+      ...linkedDecisionFixture,
+      links: linkedDecisionFixture.links.map((link) =>
+        link.kind === "statute"
+          ? { ...link, act: "LPA", sr: "E 5 10", article: "62", canton: "GE" }
+          : link,
+      ),
+    };
+    const fetch = mockFetch(
+      decisionBackend(geneva, {
+        statutes: {
+          "/api/project/statutes/E%205%2010/62/?lang=fr": {
+            ...statuteFixture,
+            sr: "E 5 10",
+            act_abbr: "LPA",
+            act_title: "Loi sur la procédure administrative",
+            article: "62",
+            heading: "Délai de recours",
+            text: "1 Le délai de recours est de 30 jours.",
+            url,
+            canton: "GE",
+          },
+        },
+      }),
+    );
+    renderDecision();
+    await user.click(
+      await screen.findByRole("button", { name: "art. 429 CPP" }),
+    );
+    expect(await screen.findByText(/Le délai de recours est de/)).toBeVisible();
+    expect(screen.getByRole("link", { name: /SILGENEVE/ })).toHaveAttribute(
+      "href",
+      url,
+    );
+    expect(
+      fetchCalls(fetch).filter((call) => call.includes("/statutes/")),
+    ).toEqual(["GET /api/project/statutes/E%205%2010/62/?lang=fr"]);
+  });
+
   it("lists the decisions applying a statute article from its preview", async () => {
     const user = userEvent.setup();
     const base = "/api/project/statutes/312.0/429/";

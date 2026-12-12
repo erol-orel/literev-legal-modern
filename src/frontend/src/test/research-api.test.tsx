@@ -241,6 +241,7 @@ describe("research API types", () => {
     });
     expect(memo.language).toBe("fr");
     expect(memo.facts).toEqual({
+      established: [],
       summary: "",
       assumptions: [],
       missing_facts: [],

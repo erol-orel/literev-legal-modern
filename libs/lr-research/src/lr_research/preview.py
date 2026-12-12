@@ -64,6 +64,7 @@ class Preview:
     def __init__(self, publish: SnapshotCallback | None) -> None:
         self._publish = publish
         self._language = ""
+        self._canton = ""
         self._titles: dict[str, str] = {}
         self._statutes: list[StatuteEntry] = []
         self._state: dict[str, Any] = {}
@@ -74,6 +75,7 @@ class Preview:
     def plan(self, plan: Plan) -> None:
         """The research plan: the issues and the facts missing."""
         self._language = plan.language
+        self._canton = plan.forum_canton
         self._titles = {issue.id: issue.question for issue in plan.issues}
         self._state.update(
             language=plan.language,
@@ -150,6 +152,7 @@ class Preview:
                         StatuteSource(id=entry.id, article=entry.article)
                         for entry in self._statutes
                     ],
+                    self._canton,
                 ),
                 self._language,
                 self._titles,

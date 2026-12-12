@@ -865,7 +865,11 @@ ACT_ALIASES = {
 
 
 class FakeStatutes:
-    """In-memory statute index (French only) with alias lookup."""
+    """In-memory statute index (French only) with alias lookup.
+
+    A cantonal article answers its rsGE number, like the Geneva store, and
+    is searched only for its canton's forum.
+    """
 
     def __init__(
         self,
@@ -877,6 +881,7 @@ class FakeStatutes:
         self.fail = fail
         self.get_calls: list[tuple[str, str, str]] = []
         self.search_calls: list[tuple[str, str]] = []
+        self.search_cantons: list[str] = []
 
     def get(
         self, act: str, article: str, *, lang: str
@@ -884,11 +889,16 @@ class FakeStatutes:
         self.get_calls.append((act, article, lang))
         if self.fail:
             raise ConnectionError("statute index unavailable")
-        canonical = ACT_ALIASES.get(act)
+        canonical = ACT_ALIASES.get(act, act)
         matches = [
             stored
             for stored in self.articles
-            if ACT_ALIASES.get(stored.act_abbr) == canonical
+            if (
+                act == stored.sr
+                if stored.canton
+                else ACT_ALIASES.get(stored.act_abbr, stored.act_abbr)
+                == canonical
+            )
             and stored.article == article
         ]
         # Like lr_fedlex: the requested language first, then any other.
@@ -896,15 +906,16 @@ class FakeStatutes:
         return matches[0] if matches else None
 
     def search(
-        self, query: str, *, lang: str, size: int = 10
+        self, query: str, *, lang: str, size: int = 10, canton: str = ""
     ) -> list[StatuteArticle]:
         self.search_calls.append((query, lang))
+        self.search_cantons.append(canton)
         if self.fail:
             raise ConnectionError("statute index unavailable")
         words = [w for w in re.findall(r"\w+", _fold(query)) if len(w) >= 5]
         scored = []
         for stored in self.articles:
-            if stored.lang != lang:
+            if stored.lang != lang or stored.canton not in ("", canton):
                 continue
             score = sum(_fold(stored.text).count(word) for word in words)
             if score:

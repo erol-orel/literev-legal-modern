@@ -901,13 +901,18 @@ class _Evidence:
 
         The decision's text is read as federal only when its court is
         federal: in a cantonal decision, ``art. 12 LPers`` is the canton's
-        act and does not back the federal one the planner named.
+        act and does not back the federal one the planner named. A Geneva
+        decision reads a bare abbreviation of a Geneva act as that act.
         """
-        reference = parse_reference(basis)
+        canton = canton_of(self.candidate.hit)
+        federal = canton == "CH"
+        canton = "" if federal else canton
+        reference = parse_reference(basis, canton)
         if reference is None:
             return ""
-        federal = canton_of(self.candidate.hit) == "CH"
-        for found in find_references(self.text, federal=federal):
+        for found in find_references(
+            self.text, federal=federal, canton=canton
+        ):
             for cited in found.references:
                 if same_article(cited.article, reference.article) and (
                     same_reference_act(cited, reference)

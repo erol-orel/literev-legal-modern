@@ -450,6 +450,63 @@ groups:
           fi
           echo "[II] Fedlex import done."
 
+      import-silgeneve:
+        help: |
+          Import Geneva acts (the text in force) from silgeneve.ch, the
+          Recueil systématique genevois, into the Geneva statute index
+          (RSGE_INDEX alias, default rsge_articles): one document per
+          article, for the Geneva catalogue of lr_fedlex and every act the
+          index holds, or the acts given with --acts (rsGE numbers or
+          abbreviations). Pages are asked one at a time, --delay seconds
+          apart. Articles removed from an act are deleted; --recreate true
+          imports every act into a new index and swaps the alias when all
+          imported; --remove deletes acts. Weekly cron. See docs/statutes.md.
+          e.g. makim django.import-silgeneve --acts "LaCP,E 5 10" --dry-run true
+        env-files: .env
+        args:
+          acts:
+            help: Comma-separated rsGE numbers or abbreviations; empty = the catalogue and the acts indexed.
+            type: string
+            default: ""
+          recreate:
+            help: Import every act into a new index and swap the alias when all imported (true or false; not with --acts).
+            type: string
+            default: "false"
+          remove:
+            help: Comma-separated rsGE numbers or abbreviations of acts to delete from the index (nothing else is done).
+            type: string
+            default: ""
+          delay:
+            help: Seconds between two requests to silgeneve.ch.
+            type: string
+            default: "2"
+          dry-run:
+            help: Download and parse only, write nothing (true or false).
+            type: string
+            default: "false"
+        run: |
+          CMD="python manage.py import_silgeneve --delay ${{ args.delay }}"
+          if [[ -n "${{ args.acts }}" ]]; then
+            CMD="$CMD --acts '${{ args.acts }}'"
+          fi
+          if [[ -n "${{ args.remove }}" ]]; then
+            CMD="$CMD --remove '${{ args.remove }}'"
+          fi
+          if [[ "${{ args.recreate }}" == "true" ]]; then
+            CMD="$CMD --recreate"
+          fi
+          if [[ "${{ args.dry_run }}" == "true" ]]; then
+            CMD="$CMD --dry-run"
+          fi
+
+          if [[ "${{ env.USE_CONTAINER }}" == "true" ]]; then
+            sugar compose run --service literev --cmd "$CMD" -- --rm
+          else
+            cd ./src/backend/
+            eval "$CMD"
+          fi
+          echo "[II] silgeneve import done."
+
       build-fedlex-catalogue:
         help: |
           List the federal acts in force from the Fedlex SPARQL endpoint into

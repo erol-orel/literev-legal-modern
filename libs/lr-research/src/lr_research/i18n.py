@@ -919,6 +919,16 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "en": "For comparable durations, the case law read applies {rate} "
         "per day {markers}.",
     },
+    "warn.established_dropped": {
+        "fr": "Fait présenté comme établi mais absent de la question, "
+        "retiré : « {fact} ».",
+        "de": "Als feststehend dargestellte, in der Fragestellung nicht "
+        "enthaltene Tatsache entfernt: «{fact}».",
+        "it": "Fatto presentato come accertato ma assente dalla domanda, "
+        "rimosso: «{fact}».",
+        "en": "Fact given as established but not in the question, "
+        'removed: "{fact}".',
+    },
     "calculation.unreduced": {
         "fr": "{result} avant réduction",
         "de": "{result} vor Kürzung",
