@@ -442,6 +442,7 @@ export function bodyTexts(memo: ResearchMemo): string[] {
     memo.amounts.summary,
     ...memo.amounts.items.flatMap((i) => [i.label, i.value, i.basis]),
     memo.facts.summary,
+    ...memo.facts.established,
     ...memo.facts.assumptions,
     ...memo.facts.missing_facts,
     ...memo.issues.flatMap((i) => [i.question, i.analysis, i.conclusion]),
@@ -458,6 +459,7 @@ export function bodyTexts(memo: ResearchMemo): string[] {
     ]),
     ...memo.to_complete.flatMap((t) => [
       t.theme,
+      t.stakes,
       ...t.questions,
       ...t.documents,
     ]),
@@ -943,16 +945,19 @@ function words(text: string): string[] {
 }
 
 /**
- * « À compléter »: what the lawyer must still obtain. With `to_complete`,
- * one entry per theme (its questions, then its documents); without, one
- * entry without a theme: the missing facts and client questions, then the
- * evidence and the checklist, each without repeats. Then the assumptions,
- * and the facts summary only when it adds facts the question did not state.
+ * « Faits : établi et à démontrer »: first the facts the question
+ * establishes, then what the lawyer must still obtain. With `to_complete`,
+ * one entry per theme (the claim it decides, its questions, then its
+ * documents); without, one entry without a theme: the missing facts and
+ * client questions, then the evidence and the checklist, each without
+ * repeats. Then the assumptions, and the facts summary only when it adds
+ * facts the question did not state.
  */
 export function toCompleteSection(
   memo: ResearchMemo,
   question: string,
 ): {
+  established: string[];
   /** `theme` "" for the entry an older memo's lists make. */
   entries: MemoToComplete[];
   assumptions: string[];
@@ -967,6 +972,7 @@ export function toCompleteSection(
   const prep = memo.court_preparation;
   const lists = {
     theme: "",
+    stakes: "",
     questions: dedupe(
       [...memo.facts.missing_facts, ...prep.client_questions],
       (item) => item,
@@ -974,6 +980,7 @@ export function toCompleteSection(
     documents: dedupe([...prep.evidence, ...prep.checklist], (item) => item),
   };
   return {
+    established: memo.facts.established,
     entries: memo.to_complete.length
       ? memo.to_complete
       : lists.questions.length || lists.documents.length
@@ -1319,6 +1326,7 @@ export function presentSections(
     risks: issueArguments(memo).risks.length > 0,
     procedure: hasProcedureSection(memo),
     toComplete:
+      toComplete.established.length > 0 ||
       toComplete.entries.length > 0 ||
       toComplete.assumptions.length > 0 ||
       Boolean(toComplete.factsSummary),
@@ -2192,12 +2200,18 @@ export function memoToText(
 
   const toComplete = toCompleteSection(memo, question);
   const toCompleteParts = [
+    toComplete.established.length &&
+      `${labels.established}\n${bullets(toComplete.established.map(md))}`,
+    toComplete.established.length &&
+      toComplete.entries.length &&
+      labels.toProve,
     ...toComplete.entries.map((entry) =>
       [
         lines(
           entry.theme
             ? md(entry.theme)
             : entry.questions.length > 0 && labels.questionsLabel,
+          entry.stakes && `${labels.stakes}${c}${md(entry.stakes)}`,
           bullets(entry.questions.map(md)),
         ),
         entry.documents.length &&

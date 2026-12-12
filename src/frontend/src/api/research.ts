@@ -131,6 +131,8 @@ export interface Research {
 }
 
 export interface MemoFacts {
+  /** The facts the question states, as the engine kept them. */
+  established: string[];
   summary: string;
   assumptions: string[];
   missing_facts: string[];
@@ -394,6 +396,8 @@ export interface MemoProcedureStep {
  */
 export interface MemoToComplete {
   theme: string;
+  /** The claim or point the theme decides. */
+  stakes: string;
   questions: string[];
   documents: string[];
 }
@@ -1049,6 +1053,7 @@ export function normalizeMemo(raw: unknown): ResearchMemo {
     short_answer: str(memo.short_answer),
     assessment: normalizeAssessment(memo.assessment),
     facts: {
+      established: strList(facts.established),
       summary: str(facts.summary),
       assumptions: strList(facts.assumptions),
       missing_facts: strList(facts.missing_facts),
@@ -1125,6 +1130,7 @@ export function normalizeMemo(raw: unknown): ResearchMemo {
     })).filter((step) => step.action),
     to_complete: list(memo.to_complete, (entry) => ({
       theme: str(entry.theme),
+      stakes: str(entry.stakes),
       questions: strList(entry.questions),
       documents: strList(entry.documents),
     })).filter((entry) => entry.questions.length || entry.documents.length),

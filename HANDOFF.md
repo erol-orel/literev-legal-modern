@@ -1261,8 +1261,8 @@ those migrated from Chroma wherever the two cuttings differ.
     each time it is listed (never written over a whole text).
 
 58. **The note, the full dossier and the PDF export: check on the server before
-    merging #138.** The memo exports as a note (default, about 28 pages for G1
-    against 73 for the full dossier) or as the full dossier, in Word or PDF
+    merging #138.** The memo exports as a note (default, at most 10 pages,
+    item 59) or as the full dossier (at most 30), in Word or PDF
     (`report.docx/?mode=`, `report.pdf/?mode=`;
     [docs/legal-research.md](docs/legal-research.md#the-note-and-the-full-dossier)).
     The PDF is the Word file converted by LibreOffice Writer
@@ -1278,6 +1278,26 @@ those migrated from Chroma wherever the two cuttings differ.
     The engine's part (`to_complete`, `deadline_short`) changes the writing
     prompt, so it is measured like any engine change: 3 G1 runs against
     production, every quality measure at least equal, before it is deployed.
+
+59. **Shorter exports: check them on real memos.** A lawyer found the exports
+    far too long (G1 on main: a 21-page note, a 99-page full dossier). On a
+    fictitious memo of G1's size
+    (`src/backend/literev/tests/data/research/g1-reference-memo.json`) the note
+    now takes 9 pages, its answer on page 1, and the full dossier 17
+    (LibreOffice; 18 and 99 before), checked by `TestLength` in
+    `test_research_report.py`
+    ([docs/legal-research.md](docs/legal-research.md#length-of-the-exports)).
+    Neither export has the method appendix or the verifier's remarks; appendix A
+    lists the cited decisions in three groups with « Apport pour le client » and
+    « Limites de transposition », derived from the reading's fields without a
+    model call; B the cited articles, the cited paragraph only; C the comparable
+    amounts only. « Projet d'acte » reserves the calculated figure and gives the
+    interest per head. Open: the writing prompt now asks for one conclusion per
+    head with its interest and start date and the figure reserved, an engine
+    change measured like any other (3 G1 runs against production, every quality
+    measure at least equal) before it is deployed; memos written before it get
+    the interest under the calculation's single line only. Check the page counts
+    on real memos, whose texts run longer than the fixture's.
 
 ## Frontend contract (still applies)
 
