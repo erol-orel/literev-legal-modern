@@ -43,6 +43,11 @@ RESEARCH_LANGUAGES: tuple[str, ...] = ("fr", "de", "it")
 MAX_SOURCES_PER_REQUEST = 200
 MAX_LANGUAGES_PER_REQUEST = 10
 TITLE_FROM_QUESTION_CHARS = 120
+# The lawyer's answers to the key questions (« Préciser les faits »): at
+# most this many, each question and answer cut to these lengths.
+MAX_FACTS = 8
+FACT_QUESTION_MAX_CHARS = 300
+FACT_ANSWER_MAX_CHARS = 1000
 # Extra time, beyond the task's time limit, before an active job without
 # progress is considered dead.
 STALE_GRACE_S = 600
@@ -438,6 +443,54 @@ def _lock_creation(user: User) -> None:
         User.objects.select_for_update().filter(pk=user.pk).first()
 
 
+def normalize_facts(facts: Iterable[Any] | None) -> list[dict[str, str]]:
+    """The lawyer's answers to the key questions, cleaned.
+
+    Each fact is ``{"question", "answer"}``, both cleaned of control
+    characters, whitespace collapsed and cut (``FACT_QUESTION_MAX_CHARS``,
+    ``FACT_ANSWER_MAX_CHARS``); a fact without an answer is dropped, and at
+    most ``MAX_FACTS`` are kept.
+
+    Raises
+    ------
+    ValueError
+        When a fact is not an object of text values.
+    """
+    kept: list[dict[str, str]] = []
+    for fact in facts or []:
+        if not isinstance(fact, dict) or not all(
+            isinstance(fact.get(key, ""), str)
+            for key in ("question", "answer")
+        ):
+            raise ValueError(
+                'Each fact must be an object with a text "question" and '
+                '"answer".'
+            )
+        answer = _WHITESPACE.sub(" ", clean_text(fact.get("answer", "")))
+        answer = answer.strip()[:FACT_ANSWER_MAX_CHARS]
+        if not answer:
+            continue
+        asked = _WHITESPACE.sub(" ", clean_text(fact.get("question", "")))
+        kept.append(
+            {
+                "question": asked.strip()[:FACT_QUESTION_MAX_CHARS],
+                "answer": answer,
+            }
+        )
+    return kept[:MAX_FACTS]
+
+
+def research_facts(research: LegalResearch) -> list[dict[str, str]]:
+    """The stored facts of ``research`` (``[]`` for older rows)."""
+    facts = research.facts if isinstance(research.facts, list) else []
+    try:
+        return normalize_facts(
+            fact for fact in facts if isinstance(fact, dict)
+        )
+    except ValueError:
+        return []
+
+
 def create_research(
     user: User,
     *,
@@ -445,8 +498,12 @@ def create_research(
     sources: list[str],
     languages: list[str],
     parent: LegalResearch | None = None,
+    facts: list[dict[str, str]] | None = None,
 ) -> LegalResearch:
     """Create a pending research and queue its job once committed.
+
+    ``facts`` are the lawyer's answers to the key questions
+    (:func:`normalize_facts`), which the engine reads after the question.
 
     Two limits count pending and running jobs: the user's
     (``RESEARCH_MAX_RUNNING_PER_USER``) and the whole app's
@@ -477,6 +534,7 @@ def create_research(
         research = LegalResearch.objects.create(
             user=user,
             question=question,
+            facts=list(facts or []),
             title=title_from_question(question),
             parent=parent,
             options={"sources": sources, "languages": languages},
@@ -495,9 +553,9 @@ class ResearchStillRunning(Exception):
 def rerun_research(user: User, research: LegalResearch) -> LegalResearch:
     """Start a new research with the question and options of ``research``.
 
-    The new research keeps the original's sources, languages and parent (a
-    parent that was deleted, or is no longer completed, is dropped); the
-    original is left as it is.
+    The new research keeps the original's sources, languages, facts and
+    parent (a parent that was deleted, or is no longer completed, is
+    dropped); the original is left as it is.
 
     Raises
     ------
@@ -521,6 +579,7 @@ def rerun_research(user: User, research: LegalResearch) -> LegalResearch:
         sources=options["sources"],
         languages=options["languages"],
         parent=parent,
+        facts=research_facts(research),
     )
 
 

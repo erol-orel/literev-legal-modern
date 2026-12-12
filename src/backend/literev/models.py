@@ -236,7 +236,9 @@ class LegalResearch(models.Model):
     mirror the engine's progress callback so the frontend can poll them;
     ``preview`` holds the engine's latest partial results while it runs and
     is cleared once it ends. ``parent`` links a follow-up question to the
-    research it builds on.
+    research it builds on. ``facts`` holds the lawyer's answers to the key
+    questions asked before the run (``[{"question", "answer"}]``), which the
+    engine reads after the question.
     """
 
     STATUS_PENDING = "pending"
@@ -255,6 +257,7 @@ class LegalResearch(models.Model):
         User, on_delete=models.CASCADE, related_name="legal_researches"
     )
     question = models.TextField()
+    facts = models.JSONField(default=list, blank=True)
     title = models.CharField(max_length=255, blank=True, default="")
     parent = models.ForeignKey(
         "self",
