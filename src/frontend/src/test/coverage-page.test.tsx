@@ -1,7 +1,11 @@
 import { render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { normalizeStatuteCitedBy, normalizeStatuteCoverage } from "@/api/statutes";
+import {
+  normalizeCommentaryCoverage,
+  normalizeStatuteCitedBy,
+  normalizeStatuteCoverage,
+} from "@/api/statutes";
 import { __setAppContextForTests, type Source } from "@/lib/context";
 import { formatDate, formatNumber } from "@/lib/utils";
 import { CoveragePage } from "@/pages/coverage-page";
@@ -69,6 +73,14 @@ const STATUTES = {
     latest_version_date: "2026-11-01",
     catalogue_in_force_on: null,
   },
+  commentaries: {
+    commentaries: 403,
+    mapped: 390,
+    acts: 24,
+    paragraphs: 15812,
+    latest_date: "2026-12-08",
+    built_on: "2026-12-12",
+  },
 };
 
 function backend(
@@ -134,6 +146,7 @@ describe("CoveragePage", () => {
       "Pratique administrative",
       "Tribunaux arbitraux",
       "Lois fédérales (Fedlex)",
+      "Doctrine (Onlinekommentar.ch)",
     ]);
 
     expect(await screen.findByText(formatNumber(81234))).toBeInTheDocument();
@@ -193,6 +206,32 @@ describe("CoveragePage", () => {
     });
   });
 
+  it("counts the commentaries indexed", async () => {
+    mockFetch(backend());
+    renderCoverage();
+    const section = (
+      await screen.findByRole("heading", {
+        name: "Doctrine (Onlinekommentar.ch)",
+      })
+    ).closest("div.space-y-3") as HTMLElement;
+    expect(await within(section).findByText("403")).toBeInTheDocument();
+    const facts = Object.fromEntries(
+      within(section)
+        .getAllByRole("term")
+        .map((term) => [
+          term.textContent,
+          term.nextElementSibling?.textContent,
+        ]),
+    );
+    expect(facts).toEqual({
+      Commentaires: "403",
+      "Actes commentés": "24",
+      "Notes marginales": formatNumber(15812),
+      "Commentaire le plus récent": formatDate("2026-12-08"),
+      "Index construit le": formatDate("2026-12-12"),
+    });
+  });
+
   it("shows « — » and says so when the cluster gave no count", async () => {
     // The search cluster was slow: no count for the Federal Court.
     const slow = {
@@ -232,12 +271,17 @@ describe("CoveragePage", () => {
     expect(screen.getByRole("button", { name: "Réessayer" })).toBeEnabled();
   });
 
-  it("says when the statute index is not available", async () => {
-    mockFetch(backend({ statutes: null }));
+  it("says when the statute or doctrine index is not available", async () => {
+    mockFetch(backend({ statutes: null, commentaries: null }));
     renderCoverage();
     expect(
       await screen.findByText(
         "L’index des lois n’est pas disponible sur cette installation.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "L’index de la doctrine n’est pas disponible sur cette installation.",
       ),
     ).toBeInTheDocument();
   });
@@ -285,6 +329,23 @@ describe("statute API normalizers", () => {
       built_on: "2026-12-01",
       latest_version_date: null,
       catalogue_in_force_on: null,
+    });
+  });
+
+  it("reads the commentary coverage, or null when the index is missing", () => {
+    expect(normalizeCommentaryCoverage({ commentaries: null })).toBeNull();
+    expect(normalizeCommentaryCoverage({ statutes: {} })).toBeNull();
+    expect(
+      normalizeCommentaryCoverage({
+        commentaries: { commentaries: 2, acts: "3", latest_date: "2026" },
+      }),
+    ).toEqual({
+      commentaries: 2,
+      mapped: 0,
+      acts: 0,
+      paragraphs: 0,
+      latest_date: null,
+      built_on: null,
     });
   });
 });

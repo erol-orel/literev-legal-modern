@@ -2,7 +2,12 @@ import { BookOpen, Gavel, Landmark } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { useSourceStatusQuery, type SourceStatus } from "@/api/search";
-import { useStatuteCoverage, type StatuteCoverage } from "@/api/statutes";
+import {
+  useCommentaryCoverage,
+  useStatuteCoverage,
+  type CommentaryCoverage,
+  type StatuteCoverage,
+} from "@/api/statutes";
 import { PageHeader } from "@/components/common/page-header";
 import { Stat } from "@/components/common/stat";
 import { PageTransition } from "@/components/layout/page-transition";
@@ -254,10 +259,67 @@ function StatuteSection() {
   );
 }
 
+function CommentaryFacts({ coverage }: { coverage: CommentaryCoverage }) {
+  const t = useT(coverageMessages);
+  return (
+    <dl className="grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-4">
+      <Fact
+        label={t("commentaries")}
+        value={formatNumber(coverage.commentaries)}
+      />
+      <Fact label={t("commentedActs")} value={formatNumber(coverage.acts)} />
+      <Fact
+        label={t("marginParagraphs")}
+        value={formatNumber(coverage.paragraphs)}
+      />
+      <Fact
+        label={t("latestCommentary")}
+        value={formatDate(coverage.latest_date)}
+      />
+      <Fact label={t("builtOn")} value={formatDate(coverage.built_on)} />
+    </dl>
+  );
+}
+
+function CommentarySection() {
+  const t = useT(coverageMessages);
+  const coverage = useCommentaryCoverage();
+  return (
+    <Card>
+      <CardContent className="space-y-3 p-4 sm:p-5">
+        <div className="space-y-1">
+          <h2 className="text-base font-semibold text-foreground">
+            {t("commentariesTitle")}
+          </h2>
+          <p className="text-xs text-muted-foreground">
+            {t("commentariesDescription")}
+          </p>
+        </div>
+        {coverage.isLoading ? (
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4" aria-busy>
+            {Array.from({ length: 4 }, (_, index) => (
+              <Skeleton key={index} className="h-9" />
+            ))}
+          </div>
+        ) : coverage.data ? (
+          <CommentaryFacts coverage={coverage.data} />
+        ) : (
+          <p className="text-sm text-muted-foreground" role="status">
+            {coverage.isError
+              ? t("commentariesFailed")
+              : t("commentariesMissing")}
+          </p>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
 /**
  * `/coverage/` — what the search covers: per court or authority (grouped
  * like the source picker) the number of decisions indexed and the dates of
- * the oldest and newest, and the size of the statute index. Lawyers check
+ * the oldest and newest, and the size of the statute and doctrine indexes.
+ * Lawyers check
  * here whether a recent decision can be in the results yet.
  */
 export function CoveragePage() {
@@ -367,6 +429,7 @@ export function CoveragePage() {
           />
         ))}
         <StatuteSection />
+        <CommentarySection />
         <p className="text-xs text-muted-foreground">{t("refreshed")}</p>
       </div>
     </PageTransition>

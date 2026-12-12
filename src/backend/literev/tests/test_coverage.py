@@ -17,7 +17,12 @@ from rest_framework import status
 from rest_framework.test import APITestCase
 
 from literev.libs import coverage
-from literev.libs.coverage import refresh_statute_coverage, statute_coverage
+from literev.libs.coverage import (
+    commentary_coverage,
+    refresh_commentary_coverage,
+    refresh_statute_coverage,
+    statute_coverage,
+)
 from lr_fedlex import IndexedVersion
 from lr_search import AliasState
 
@@ -36,9 +41,13 @@ VERSIONS = [
 
 @pytest.fixture(autouse=True)
 def _clear_cache() -> Iterator[None]:
-    cache.delete(coverage.STATUTE_COVERAGE_CACHE_KEY)
+    keys = (
+        coverage.STATUTE_COVERAGE_CACHE_KEY,
+        coverage.COMMENTARY_COVERAGE_CACHE_KEY,
+    )
+    cache.delete_many(keys)
     yield
-    cache.delete(coverage.STATUTE_COVERAGE_CACHE_KEY)
+    cache.delete_many(keys)
 
 
 def _client() -> mock.MagicMock:
@@ -132,6 +141,75 @@ def test_a_failed_refresh_keeps_the_cached_coverage() -> None:
     assert statute_coverage(_client()) == found
 
 
+COMMENTARY_ALIAS = AliasState(
+    alias="commentary_paragraphs",
+    indices=("commentary_paragraphs-20261212150000000000",),
+    concrete=False,
+)
+COMMENTARY_AGGREGATIONS = {
+    "aggregations": {
+        "works": {"value": 403},
+        "originals": {"doc_count": 15800},
+        "mapped": {
+            "doc_count": 60000,
+            "works": {"value": 390},
+            "acts": {"value": 24},
+        },
+        "latest": {"value": 1.8e12, "value_as_string": "2026-12-08"},
+    }
+}
+
+
+def test_commentaries_counted_and_cached() -> None:
+    client = _client()
+    client.search.return_value = COMMENTARY_AGGREGATIONS
+    with mock.patch.object(
+        coverage, "alias_state", return_value=COMMENTARY_ALIAS
+    ) as state:
+        found = commentary_coverage(client)
+        assert commentary_coverage(client) == found
+
+    assert state.call_args.args[1] == "commentary_paragraphs"
+    client.search.assert_called_once()
+    assert client.search.call_args.kwargs["index"] == "commentary_paragraphs"
+    assert found == {
+        "commentaries": 403,
+        "mapped": 390,
+        "acts": 24,
+        "paragraphs": 15800,
+        "latest_date": "2026-12-08",
+        "built_on": "2026-12-01",
+    }
+
+
+def test_missing_or_unavailable_commentary_index_is_none() -> None:
+    missing = AliasState(
+        alias="commentary_paragraphs", indices=(), concrete=False
+    )
+    client = _client()
+    with mock.patch.object(coverage, "alias_state", return_value=missing):
+        assert commentary_coverage(client) is None
+    client.search.assert_not_called()
+    cache.delete(coverage.COMMENTARY_COVERAGE_CACHE_KEY)
+    with mock.patch.object(
+        coverage, "alias_state", side_effect=ESConnectionError("down")
+    ) as state:
+        assert commentary_coverage(_client()) is None
+        assert commentary_coverage(_client()) is None
+    state.assert_called_once()
+
+
+def test_import_refreshes_the_commentary_coverage() -> None:
+    client = _client()
+    client.search.return_value = COMMENTARY_AGGREGATIONS
+    with mock.patch.object(
+        coverage, "alias_state", return_value=COMMENTARY_ALIAS
+    ):
+        refresh_commentary_coverage(client)
+    found = commentary_coverage(mock.MagicMock())
+    assert found is not None and found["commentaries"] == 403
+
+
 class StatuteCoverageApiTests(APITestCase):
     def test_sign_in_is_required(self) -> None:
         response = self.client.get(reverse("api-statute-coverage"))
@@ -152,10 +230,28 @@ class StatuteCoverageApiTests(APITestCase):
         self.assertEqual(
             reverse("api-statute-coverage"), "/api/project/statutes/coverage/"
         )
-        for found in (figures, None):
-            with mock.patch(
-                "literev.api.statutes.statute_coverage", return_value=found
+        doctrine: dict[str, Any] = {
+            "commentaries": 403,
+            "mapped": 390,
+            "acts": 24,
+            "paragraphs": 15800,
+            "latest_date": "2026-12-08",
+            "built_on": "2026-12-12",
+        }
+        for found, commentaries in ((figures, doctrine), (None, None)):
+            with (
+                mock.patch(
+                    "literev.api.statutes.statute_coverage",
+                    return_value=found,
+                ),
+                mock.patch(
+                    "literev.api.statutes.commentary_coverage",
+                    return_value=commentaries,
+                ),
             ):
                 response = self.client.get(reverse("api-statute-coverage"))
             self.assertEqual(response.status_code, status.HTTP_200_OK)
-            self.assertEqual(response.json(), {"statutes": found})
+            self.assertEqual(
+                response.json(),
+                {"statutes": found, "commentaries": commentaries},
+            )

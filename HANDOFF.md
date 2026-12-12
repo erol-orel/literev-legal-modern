@@ -35,6 +35,14 @@ A research tool for **Swiss law**:
   `FEDLEX_CATALOGUE_PATH` (the cache volume, not Git; see "Deploying this
   branch"); until it is built the catalogue is the 30 curated acts (the packaged
   placeholder).
+- **Doctrine**: the article-by-article commentaries of Onlinekommentar.ch (CC BY
+  4.0: 403 commentaries, mostly on the DSG, BPR, BV, GwG, OR and IRSG, each in
+  its original and three machine translations, 15,027 margin paragraphs in the
+  originals), one document per margin paragraph and language in
+  `commentary_paragraphs` (`manage.py import_commentaries`, weekly). The statute
+  article views list the commentaries on the article with their authors,
+  suggested citation, link and licence; [docs/doctrine.md](docs/doctrine.md),
+  ADR 0005. The research engine does not read them yet (open item 59).
 
 Two ways to work:
 
@@ -348,6 +356,13 @@ On the server, after the normal deploy:
     they can set up two-factor authentication; users who already have it keep
     it. Users created with `createsuperuser` or the admin get their address
     recorded, unconfirmed, at their next sign-in.
+11. Doctrine (Onlinekommentar.ch), after step 3 (the SR numbers come from the
+    catalogue of acts in force):
+    `makim django.import-commentaries --dry-run --limit 3`, then
+    `makim django.import-commentaries` (about 1,650 requests, 45 minutes the
+    first time). Read the unmapped acts its log lists, then add the two cron
+    lines of [docs/doctrine.md](docs/doctrine.md#cadence) (weekly, and monthly
+    without reuse).
 
 ## Confidentiality hardening
 
@@ -1278,6 +1293,24 @@ those migrated from Chroma wherever the two cuttings differ.
     The engine's part (`to_complete`, `deadline_short`) changes the writing
     prompt, so it is measured like any engine change: 3 G1 runs against
     production, every quality measure at least equal, before it is deployed.
+59. **Doctrine in the research memo: designed, not built.** The commentaries are
+    imported and shown with the statute articles, but the engine does not read
+    them. The design is in
+    [docs/legal-research.md](docs/legal-research.md#doctrine-d): a
+    `DoctrinePort` (already in `lr_contracts`, implemented by
+    `lr_commentary.ElasticsearchCommentaryStore`) gives the margin paragraphs on
+    the articles the statutes stage kept (BM25, no LLM call), the writing brief
+    carries them as `[D#]`, the verifier checks quotes and N. numbers against
+    the indexed text, and the memo, the Word/PDF exports and the React memo list
+    them with the suggested citation and the licence (labels in
+    `memo-labels.json`). What remains: the marker in `lr_research` (markers,
+    prompts, verifying, report) and in the frontend (`research-memo.ts`,
+    `markdown.ts`), the brief, the renderers and the labels, then 3 G1 runs
+    against production like any engine change. Also: the acts the import log
+    lists as unmapped (treaties such as the Lugano and Cybercrime conventions
+    are not in the statute index), and a margin paragraph's link lands on the
+    commentary page, not on the paragraph, where the platform's paragraph has no
+    id.
 
 ## Frontend contract (still applies)
 

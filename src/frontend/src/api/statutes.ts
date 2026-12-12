@@ -68,6 +68,29 @@ export interface StatuteCoverage {
   catalogue_in_force_on: string | null;
 }
 
+/**
+ * The commentaries of onlinekommentar.ch indexed (legal doctrine), from the
+ * same endpoint: works counted once whatever their languages.
+ */
+export interface CommentaryCoverage {
+  commentaries: number;
+  /** Commentaries on an act of the statute index. */
+  mapped: number;
+  /** Acts of the statute index commented. */
+  acts: number;
+  /** Margin paragraphs of the originals. */
+  paragraphs: number;
+  /** The most recent commentary (`YYYY-MM-DD`). */
+  latest_date: string | null;
+  built_on: string | null;
+}
+
+/** Both indexes of `GET /api/project/statutes/coverage/`. */
+export interface IndexCoverage {
+  statutes: StatuteCoverage | null;
+  commentaries: CommentaryCoverage | null;
+}
+
 /** Last page the endpoint serves (`cited_by.MAX_PAGE`). */
 export const STATUTE_CITED_BY_MAX_PAGE = 50;
 
@@ -136,6 +159,21 @@ export function normalizeStatuteCoverage(raw: unknown): StatuteCoverage | null {
   };
 }
 
+export function normalizeCommentaryCoverage(
+  raw: unknown,
+): CommentaryCoverage | null {
+  const data = record(record(raw)?.commentaries);
+  if (!data) return null;
+  return {
+    commentaries: count(data.commentaries) ?? 0,
+    mapped: count(data.mapped) ?? 0,
+    acts: count(data.acts) ?? 0,
+    paragraphs: count(data.paragraphs) ?? 0,
+    latest_date: isoDate(data.latest_date),
+    built_on: isoDate(data.built_on),
+  };
+}
+
 /**
  * `<statutesBase><act>/<article>/cited-by/?lang=&page=`, or `count=1` for
  * the count alone.
@@ -169,12 +207,14 @@ export async function fetchStatuteCitedBy(
   );
 }
 
-export async function fetchStatuteCoverage(
+export async function fetchIndexCoverage(
   apiUrls: ApiUrls,
-): Promise<StatuteCoverage | null> {
-  return normalizeStatuteCoverage(
-    await api.get<unknown>(`${apiUrls.statutesBase}coverage/`),
-  );
+): Promise<IndexCoverage> {
+  const raw = await api.get<unknown>(`${apiUrls.statutesBase}coverage/`);
+  return {
+    statutes: normalizeStatuteCoverage(raw),
+    commentaries: normalizeCommentaryCoverage(raw),
+  };
 }
 
 /** The citing decisions change only when decisions are imported. */
@@ -236,13 +276,27 @@ export function useStatuteCitedBy(
   });
 }
 
-/** The size of the statute index, for the coverage page. */
-export function useStatuteCoverage() {
+function useIndexCoverage<T>(select: (coverage: IndexCoverage) => T) {
   const { api: apiUrls } = useAppContext();
   return useQuery({
     queryKey: ["statute", "coverage"] as const,
-    queryFn: () => fetchStatuteCoverage(apiUrls),
+    queryFn: () => fetchIndexCoverage(apiUrls),
+    select,
     staleTime: COVERAGE_STALE_MS,
     retry: false,
   });
+}
+
+const selectStatutes = (coverage: IndexCoverage) => coverage.statutes;
+const selectCommentaries = (coverage: IndexCoverage) => coverage.commentaries;
+
+/** The size of the statute index, for the coverage page. */
+export function useStatuteCoverage() {
+  return useIndexCoverage(selectStatutes);
+}
+
+/** The commentaries indexed, for the coverage page (one request with the
+ * statute index's size). */
+export function useCommentaryCoverage() {
+  return useIndexCoverage(selectCommentaries);
 }

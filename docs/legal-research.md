@@ -26,14 +26,17 @@ endpoint paths and JSON keys below are binding; change them here first.
 | Courts, authorities | `literev/libs/entscheidsuche.py`, `import_entscheidsuche`           | Federal and cantonal courts, authorities and sports tribunals on entscheidsuche.ch, registered as sources |
 | ECHR               | `libs/lr-echr/`, `manage.py import_echr`                             | HUDOC judgments and decisions into the `echr` case-law index       |
 | Statutes           | `libs/lr-fedlex/`, `manage.py import_fedlex`, `api/statutes.py`      | Federal acts from Fedlex, one ES document per article and language |
+| Doctrine           | `libs/lr-commentary/`, `manage.py import_commentaries`, `literev/libs/commentaries.py` | Onlinekommentar.ch commentaries (CC BY 4.0), one ES document per margin paragraph and language ([doctrine.md](doctrine.md)) |
 | Research engine    | `libs/lr-research/`                                                  | Framework-free pipeline: plan, retrieve, read, write, verify       |
 | Django integration | `literev/libs/research/`, `literev/api/research.py`, `LegalResearch` | Adapters for the ports, model, Celery task, REST API, Word export  |
 | Frontend           | `src/frontend/src/pages/research-*.tsx`, `components/research/`      | Question composer, progress, memo, sources, history                |
 
 Shared types and ports live in `lr_contracts.research`: `CaseLawHit`,
 `StatuteArticle`, `StatuteParagraph`, `CaseLawSearchPort`, `StatutePort`,
-`LLMPort`, and the optional `SimilarCaseLawPort` (the dense leg of the
-case-law searches, below). The engine depends only on those ports.
+`LLMPort`, the optional `SimilarCaseLawPort` (the dense leg of the
+case-law searches, below) and the optional `DoctrinePort` with its
+`DoctrinePassage` (the commentaries' margin paragraphs, [Doctrine](#doctrine-d)).
+The engine depends only on those ports.
 
 ## Data
 
@@ -1026,9 +1029,9 @@ its creator can read or delete it.
 | GET    | `/api/project/decisions/<source>/<path:record_key>/` | —                                                                           | decision object                                  |
 | GET    | `/api/project/decisions/<source>/<path:record_key>/cited-by/` | `?page=1` (1–50)                                                            | cited-by object                          |
 | GET    | `/api/project/decisions/<source>/<path:record_key>/history/`  | —                                                                           | history object                           |
-| GET    | `/api/project/statutes/<act>/<article>/`             | `?lang=fr`                                                                  | `StatuteArticle` as JSON                         |
+| GET    | `/api/project/statutes/<act>/<article>/`             | `?lang=fr`                                                                  | `StatuteArticle` as JSON, with `commentaries`    |
 | GET    | `/api/project/statutes/<act>/<article>/cited-by/`    | `?lang=fr&page=1` (1–50), or `?lang=fr&count=1`                             | statute cited-by object                          |
-| GET    | `/api/project/statutes/coverage/`                    | —                                                                           | `{"statutes": statute coverage object \| null}` |
+| GET    | `/api/project/statutes/coverage/`                    | —                                                                           | `{"statutes": statute coverage object \| null, "commentaries": commentary coverage object \| null}` |
 
 `parent` makes the new research a follow-up: the engine receives the parent's
 question and memo summary as context.
@@ -1460,6 +1463,40 @@ viewer (one count and one search, in one `msearch`):
   guessed. Empty for ECHR judgments and leading decisions (no appeal lies).
 - `cited_by_total` is the cited-by object's `total`, from a count query.
 
+The statute article (`GET /api/project/statutes/<act>/<article>/`) carries
+`commentaries`: the commentaries of Onlinekommentar.ch on the article, one
+entry per commentary, in `lang` when the platform translated it (else the
+original), empty when there is none or the commentary index is unavailable:
+
+```json
+{
+  "source": "onlinekommentar",
+  "title": "Art. 14 LIFD",
+  "kind": "article",
+  "subdivision": "",
+  "language": "fr",
+  "original_language": "de",
+  "translated": true,
+  "authors": ["Jeremias Bentele", "Peter Hongler"],
+  "editors": ["Peter Hongler", "Fabian Sutter"],
+  "citation": "OK-Bentele/Hongler, Art. 14 LIFD",
+  "citation_long": "Jeremias Bentele/Peter Hongler, Commentaire de l’art. Art. 14 LIFD, in: …",
+  "date": "2026-12-08",
+  "paragraphs": 48,
+  "url": "https://onlinekommentar.ch/fr/kommentare/dbg14",
+  "pdf_url": "https://onlinekommentar.ch/fr/kommentare/dbg14/print",
+  "licence": "CC BY 4.0",
+  "licence_url": "https://creativecommons.org/licenses/by/4.0/"
+}
+```
+
+`kind` is `article`, `preliminary` (remarks on a group of articles),
+`introduction` or `other`; `citation` is the suggested short citation without
+a margin number. Whatever shows an entry shows its authors, title or citation,
+the link, the licence linked and, when `translated`, that it is the
+platform's machine translation (CC BY 4.0 attribution, see
+[doctrine.md](doctrine.md#licence-and-attribution)).
+
 Statute cited-by object (`GET /api/project/statutes/<act>/<article>/cited-by/
 ?lang=fr&page=1`), « Décisions qui appliquent cet article »: the decisions
 citing a federal article, the most recent first, 20 per page. `act` and
@@ -1572,7 +1609,8 @@ the SR number); `lang` picks the language of `citation`:
 Statute coverage object (`GET /api/project/statutes/coverage/`, cached a day
 and counted again by `import_fedlex` as each import ends, so no visitor waits
 the seconds the count takes; `{"statutes": null}` when the index is missing or
-unreachable):
+unreachable), with the commentary coverage object (cached a day, counted again
+by `import_commentaries`, `null` likewise):
 
 ```json
 {
@@ -1582,9 +1620,22 @@ unreachable):
     "built_on": "2026-12-01",
     "latest_version_date": "2026-11-01",
     "catalogue_in_force_on": null
+  },
+  "commentaries": {
+    "commentaries": 403,
+    "mapped": 380,
+    "acts": 21,
+    "paragraphs": 15027,
+    "latest_date": "2026-12-08",
+    "built_on": "2026-12-12"
   }
 }
 ```
+
+`commentaries` counts each commentary once whatever its languages, `mapped`
+those on an act of the statute index, `acts` those acts, `paragraphs` the
+margin paragraphs of the originals and `latest_date` the most recent
+commentary (see [doctrine.md](doctrine.md)).
 
 `acts` counts the acts of the index in use (the alias), `articles` each
 article once (the largest count across its languages and versions),
@@ -2942,6 +2993,128 @@ of amounts, `amounts.comparables`, `draft`, `gaps`, the per-decision
 assessment (`relevance_level`, `stance`, `issues`, `leading`, `former_law`)
 and every v2 field above are optional: consumers must render a memo without
 them.
+
+### Doctrine (`[D#]`)
+
+**Status: designed, not implemented.** The index, the `DoctrinePort`
+(`lr_contracts.research`) and its Elasticsearch adapter
+(`lr_commentary.ElasticsearchCommentaryStore`, wired as
+`literev.libs.commentaries.commentary_store`) exist; the engine, the memo
+view and the exports do not use them yet. What follows is the contract for
+that work.
+
+The commentaries of Onlinekommentar.ch ([doctrine.md](doctrine.md)) are a
+third kind of source beside statutes (`[L#]`) and decisions (`[S#]`): margin
+paragraphs (« N. 12 ») the memo cites with the commentary's suggested short
+citation and the margin number, as `[D#]`.
+
+**Port.** `ResearchPorts` gains an optional `doctrine: DoctrinePort | None`
+(default `None`: no doctrine, and no `doctrine` key in the memo).
+`DoctrinePort.passages(sr, article, query, *, lang, size=3)` returns
+`DoctrinePassage`s: the margin paragraphs of the commentaries on that article
+that match `query` best (BM25 on the version in `lang`, preliminary remarks
+weighed down), each as the original's paragraph of the same number with its
+citation (`OK-Bentele/Hongler, Art. 14 DBG N. 10`), authors, editors, link,
+licence and `translated` (true only when no original is indexed).
+
+**Retrieval, no LLM call.** At the end of the `statutes` stage (progress
+28–29): for the first 8 statute entries the writer is given (the order the
+stage keeps: the claim's articles first), `passages(entry.sr,
+entry.article, query, lang=memo language, size=2)` with `query` the question
+of the entry's issue and that issue's keyword queries in the memo language.
+At most 2 passages per article and 6 in all, best score first within an
+article, articles in entry order; a passage already taken (same `key`) is
+skipped. They are numbered `D1`…`Dn`. A failing port adds the warning
+`warn.doctrine_unavailable` and the research goes on without doctrine. Cost:
+at most 8 searches and 8 `mget`s, and about 1,500 tokens more in the writing
+brief (each passage cut at 1,200 characters at a sentence end); when the brief
+must shrink to fit the context, doctrine is cut before the decisions'
+excerpts.
+
+**Writing brief.** A `DOCTRINE` section after the statutes, one block per
+passage: `[D1] OK-Bentele/Hongler, Art. 14 DBG N. 10 (on [L3])`, the
+headings above the paragraph, its text. The system prompt adds: doctrine is
+an authority of the second rank, cited for the reading of a provision, never
+for what a court decided; a statement citing it names the citation with its
+margin number before the marker (« OK-Bentele/Hongler, Art. 14 DBG N. 10
+[D1] »); a quotation from it uses only the passage's words.
+
+**Memo.** A top-level list `doctrine`, after `case_law`, one entry per passage
+the body cites (the others are dropped, like uncited statutes):
+
+```json
+"doctrine": [
+  {
+    "id": "D1",
+    "citation": "OK-Bentele/Hongler, Art. 14 DBG N. 10",
+    "citation_long": "Jeremias Bentele/Peter Hongler, Kommentierung zu Art. 14 DBG, in: Peter Hongler/Fabian Sutter (Hrsg.), Onlinekommentar zum Bundesgesetz über die direkte Bundessteuer",
+    "number": "10",
+    "text": "Nach Art. 14 Abs. 1 lit. a DBG steht die Aufwandbesteuerung nur Personen offen, die nicht das Schweizer Bürgerrecht besitzen. …",
+    "headings": ["IV. Subjektive Tatbestandselemente (Abs. 1 und 2)"],
+    "language": "de",
+    "translated": false,
+    "authors": ["Jeremias Bentele", "Peter Hongler"],
+    "editors": ["Peter Hongler", "Fabian Sutter"],
+    "title": "Art. 14 DBG",
+    "act": "DBG",
+    "sr": "642.11",
+    "article": "14",
+    "statute_id": "L3",
+    "issues": ["I1"],
+    "url": "https://onlinekommentar.ch/de/kommentare/dbg14#p10",
+    "date": "2026-12-08",
+    "source": "onlinekommentar",
+    "licence": "CC BY 4.0",
+    "licence_url": "https://creativecommons.org/licenses/by/4.0/",
+    "cited_in_body": true
+  }
+]
+```
+
+`statute_id` is the legal basis the passage comments (`legal_bases[].id`),
+`issues` the issues of that basis.
+
+**Markers.** `[D#]` is accepted wherever `[L#]` and `[S#]` are: the engine's
+marker parsing (`markers.MARKER_RE`, `_ID_RE`, `_RANGE_RE`), the verifier
+(`verifying._VALID_ID_RE`, `_ADJACENT_MARKER_RE`), the brief's marker filter
+(`prompts._MARKERS_RE`), the exports (`report._MARKER`, `_MARKER_ID`), the
+runner's citation scrubbing (`runner._CITATION_ID`, `_CITATION_BRACKET`) and
+the frontend (`research-memo.ts`, `markdown.ts`): `[LS]` becomes `[LSD]`.
+A `[D#]` chip opens the doctrine entry.
+
+**Verification** (deterministic, as for decisions):
+
+- a `D#` the brief did not give is removed (`verification.removed`);
+- a quotation in a sentence that carries `[D#]` must be found in that
+  passage's `text` (`quotation_found`, the decisions' threshold), else it is
+  handled as an unverified decision quote;
+- the margin number: in a sentence carrying `[D#]`, a « N. x » (also « n. »,
+  « Rz. », « nota ») that differs from the passage's `number` is corrected to
+  it (warning `warn.doctrine_number_corrected`); a missing one is added after
+  the citation;
+- doctrine never stands for the statute a time limit must cite.
+
+`SourceIndex` gains the doctrine sources (`id`, `text`, `number`) so that
+`known` and `text(id)` cover `D#`.
+
+**Renderers.** The memo page, the Word and the PDF exports (note and full
+dossier) show a « Doctrine » section after the case law: per entry the
+citation, authors (and editors), the paragraph as an extract, the link, and
+the attribution « Onlinekommentar.ch · CC BY 4.0 · extract, footnotes
+omitted », with « machine translation by Onlinekommentar.ch » when
+`translated`. Their labels go in `memo-labels.json` (fr, de, it, en):
+`doctrine` (« Doctrine », « Lehre », « Dottrina », « Doctrine »),
+`doctrineExtract` (« Extrait, notes de bas de page omises », « Auszug, ohne
+Fussnoten », « Estratto, senza note a piè di pagina », « Extract, footnotes
+omitted »), `doctrineTranslated` (« Traduction automatique
+d’Onlinekommentar.ch », « Maschinelle Übersetzung von Onlinekommentar.ch »,
+« Traduzione automatica di Onlinekommentar.ch », « Machine translation by
+Onlinekommentar.ch ») and `doctrineOn` (« sur {statute} », « zu {statute} »,
+« su {statute} », « on {statute} »). Older memos have no `doctrine`: nothing
+is shown.
+
+**Preview.** `on_snapshot` adds the number of doctrine passages found after
+the statutes stage.
 
 ### What the renderers must show
 
