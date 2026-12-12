@@ -51,6 +51,7 @@ from literev.libs.research.llm import (
     LLMServiceError,
     build_research_llm,
 )
+from literev.libs.research.service import research_facts
 from literev.libs.research.similar import build_similar_port
 from literev.libs.research.statutes import build_statute_port
 from literev.libs.search import available_index_names
@@ -458,7 +459,12 @@ def run_engine(research: LegalResearch, recorder: ProgressRecorder) -> Any:
     similar-decision port (the dense leg) is passed only when
     ``RESEARCH_DENSE_ENABLED`` is on.
     """
-    from lr_research import ResearchOptions, ResearchPorts, run_research
+    from lr_research import (
+        ResearchOptions,
+        ResearchPorts,
+        question_with_facts,
+        run_research,
+    )
 
     client = elasticsearch_client()
     case_law = ElasticsearchCaseLawSearch(client)
@@ -470,7 +476,7 @@ def run_engine(research: LegalResearch, recorder: ProgressRecorder) -> Any:
     )
     options = ResearchOptions(**engine_options(research))
     memo = run_research(
-        research.question,
+        question_with_facts(research.question, research_facts(research)),
         ports,
         options=options,
         on_progress=recorder,

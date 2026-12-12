@@ -1013,7 +1013,8 @@ its creator can read or delete it.
 
 | Method | Path                                                 | Body / query                                                                | Response                                         |
 | ------ | ---------------------------------------------------- | --------------------------------------------------------------------------- | ------------------------------------------------ |
-| POST   | `/api/project/research/`                             | `{"question": str, "sources"?: [str], "languages"?: [str], "parent"?: int}` | `201` research object (status `pending`)         |
+| POST   | `/api/project/research/`                             | `{"question": str, "sources"?: [str], "languages"?: [str], "parent"?: int, "facts"?: [fact]}` | `201` research object (status `pending`)         |
+| POST   | `/api/project/research/intake/`                      | `{"question": str}`                                                         | `200` `{"questions": [{"question": str, "why": str}]}` |
 | GET    | `/api/project/research/`                             | `?before=<id>&page_size=20&q=text`                                          | page of research summaries, newest first         |
 | GET    | `/api/project/research/<id>/`                        | —                                                                           | research object                                  |
 | DELETE | `/api/project/research/<id>/`                        | —                                                                           | `204`                                            |
@@ -1032,9 +1033,47 @@ its creator can read or delete it.
 `parent` makes the new research a follow-up: the engine receives the parent's
 question and memo summary as context.
 
-`rerun` starts a new research with the same question, sources, languages and
-parent as a completed or failed one (to update a memo with the latest case
-law, or to retry a failure); the original stays as it is.
+`rerun` starts a new research with the same question, sources, languages,
+parent and facts as a completed or failed one (to update a memo with the
+latest case law, or to retry a failure); the original stays as it is.
+
+### Key questions before the research (`intake`)
+
+One sentence is enough to start a research. A lawyer who wants a sharper memo
+first asks for the key facts (« Préciser les faits »): `intake` sends the
+question to the research model once (`lr_research.key_questions`) and returns
+three to five questions, in the question's language, whose answers change the
+analysis (the outcome of a procedure, dates, amounts, status, steps already
+taken), each with `why` it matters. Nothing is stored. The call is synchronous
+with tight limits (`INTAKE_LIMITS` in `libs/research/intake.py`: 60 s per
+output, 90 s in all, one retry) and each user may ask `INTAKE_PER_HOUR` (30)
+times an hour.
+
+The lawyer answers the questions they can and leaves the others blank; the
+create request then carries `facts`, the answered ones only:
+
+```json
+{
+  "question": "Indemnisation après 4,5 mois de détention provisoire à Genève ?",
+  "facts": [
+    {
+      "question": "La procédure pénale a-t-elle abouti à un classement ?",
+      "answer": "Oui, classement en mars 2026"
+    }
+  ]
+}
+```
+
+A fact is an object with a text `answer` and the text `question` it answers;
+each is cleaned of control characters, its whitespace collapsed and cut (300
+characters for the question, 1,000 for the answer), a fact without an answer
+is dropped and at most eight are kept. The research stores them
+(`LegalResearch.facts`) and the engine reads them after the question, under a
+heading in the question's language (`lr_research.question_with_facts`: « Faits
+précisés par l'avocat : » then one `- question — answer` line each), so the
+planner, the established facts and the number checks treat them as stated
+facts. The Word and PDF exports list them under the question (« Faits
+précisés »), and the research page under the question in its disclosure.
 
 The list comes in pages, newest first (by id, which grows with creation):
 `page_size` (default 20, at most 100) summaries with an id below `before`
@@ -1063,7 +1102,9 @@ Validation and status codes:
 
 - `400` for invalid input: the question must be 10–2,000 characters; `sources`
   must be registered source keys; `languages` must be among `fr`, `de`, `it`;
-  `parent` must be one of the user's own completed research. For the list,
+  `parent` must be one of the user's own completed research; `facts` must be a
+  list of at most eight objects whose `question` and `answer` are text. For
+  `intake`, the question must be 10–2,000 characters. For the list,
   `before` and `page_size` must be positive integers (`page_size` at most 100)
   and `q` must not contain a NUL character. The cited-by `page` (of a
   decision or of an article) must be an integer from 1 to 50, the statute
@@ -1077,7 +1118,10 @@ Validation and status codes:
   completed, and for `rerun` while it is still pending or running.
 - `429` when the user already has `RESEARCH_MAX_RUNNING_PER_USER` research
   pending or running, or the app `RESEARCH_MAX_RUNNING_GLOBAL` (also for
-  `rerun`).
+  `rerun`); for `intake`, after `INTAKE_PER_HOUR` requests in the hour.
+- `502` from `intake` when the model gives no usable questions (unreachable,
+  too slow, fewer than three): the lawyer can still start the research from
+  the question alone.
 - `503` from the decisions, cited-by and history endpoints when
   Elasticsearch is unreachable, from the statute endpoints when the
   statute index or the case-law search is, and from `report.pdf` when the
@@ -1123,6 +1167,7 @@ Research object:
   "error": "",
   "parent": null,
   "options": { "sources": [], "languages": [] },
+  "facts": [],
   "created_at": "...",
   "updated_at": "...",
   "preview": null,
@@ -3111,7 +3156,9 @@ secrecy (art. 321 CP). What leaves the server, and what stays in it:
 
 - **The LLM provider gets the question.** Every stage sends the model the
   question, the plan derived from it, and the retrieved statute and decision
-  texts; a follow-up also sends the earlier question and its short answer. The
+  texts; a follow-up also sends the earlier question and its short answer, and
+  the key facts the lawyer answered go with the question (so does `intake`,
+  which sends the question alone). The
   provider is OpenAI (`RESEARCH_LLM_MODEL`) or, with `USE_HACTAR_LLM`, the
   UNIGE-hosted Hactar gateway. Whether OpenAI keeps API data (retention, zero
   data retention, region) depends on the firm's agreement with it; check that
@@ -3173,7 +3220,12 @@ included (read-only, each opening logged); keep that group small.
 - `/research` — composer with example questions, source and language filters,
   and the list of previous research (paginated, filtered on the server, polled
   only while one is pending or running; a pending or running row shows a thin
-  progress bar, its percentage and, once running, its stage).
+  progress bar, its percentage and, once running, its stage). « Lancer la
+  recherche » starts from
+  the question alone; « Préciser les faits » first shows the key questions
+  (`intake`) with an answer field each (Enter goes to the next answer,
+  Ctrl/⌘ + Enter starts) and « Lancer la recherche avec ces faits » sends the
+  answered ones; « Retirer les questions » goes back to the one sentence.
 - `/research/:id` — while running: the stages above with the elapsed time and
   the percentage in the browser tab title, and under them the preview as it
   grows: the research plan (issues and facts to establish, marked as not

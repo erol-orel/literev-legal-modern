@@ -1,11 +1,23 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { QuestionComposer } from "@/components/research/question-composer";
 import { ApiError } from "@/lib/api-client";
 import { __setAppContextForTests, type Source } from "@/lib/context";
 import { formatNumber } from "@/lib/utils";
+import {
+  fetchBody,
+  fetchCalls,
+  mockFetch,
+  type MockReply,
+} from "@/test/mock-fetch";
 import { TestProviders } from "@/test/research-test-utils";
 
 const SOURCES: Source[] = [
@@ -75,6 +87,35 @@ beforeEach(() => {
   });
 });
 
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+const KEY_QUESTIONS = [
+  {
+    question: "La procédure pénale a-t-elle abouti à un classement ?",
+    why: "L’indemnité suppose un classement ou un acquittement.",
+  },
+  {
+    question: "Quel était votre revenu mensuel ?",
+    why: "Il chiffre le dommage économique.",
+  },
+  { question: "Avez-vous déjà demandé une indemnité ?", why: "" },
+];
+
+const INTAKE = "POST /api/project/research/intake/";
+
+/** Answers the intake endpoint; the filters' source counts get nothing. */
+function intakeBackend(reply: MockReply) {
+  return mockFetch((url) =>
+    url === "/api/project/research/intake/" ? reply : { body: [] },
+  );
+}
+
+/** The calls to the intake endpoint, as `METHOD url` strings. */
+const intakeCalls = (fetch: ReturnType<typeof mockFetch>) =>
+  fetchCalls(fetch).filter((call) => call === INTAKE);
+
 describe("QuestionComposer", () => {
   it("offers clickable example questions, including the indemnisation one", async () => {
     const user = userEvent.setup();
@@ -121,6 +162,7 @@ describe("QuestionComposer", () => {
       question: "Le bailleur peut-il résilier le bail ?",
       sources: [],
       languages: [],
+      facts: [],
     });
   });
 
@@ -168,6 +210,7 @@ describe("QuestionComposer", () => {
       question: "Quelle indemnité pour une détention injustifiée ?",
       sources: ["chambre_penale", "vd_tc", "echr"],
       languages: ["fr", "it"],
+      facts: [],
     });
   });
 
@@ -204,6 +247,7 @@ describe("QuestionComposer", () => {
       question: "Quelle indemnité pour une détention injustifiée ?",
       sources: ["vd_tc", "echr"],
       languages: [],
+      facts: [],
     });
   });
 
@@ -281,11 +325,13 @@ describe("QuestionComposer", () => {
 
     fireEvent.change(textbox, { target: { value: "x".repeat(2001) } });
     expect(
-      screen.getByText(`${formatNumber(2001)} / ${formatNumber(2000)} caractères`),
-    ).toHaveClass(
-      "text-destructive-text",
+      screen.getByText(
+        `${formatNumber(2001)} / ${formatNumber(2000)} caractères`,
+      ),
+    ).toHaveClass("text-destructive-text");
+    await user.click(
+      screen.getByRole("button", { name: "Lancer la recherche" }),
     );
-    await user.click(screen.getByRole("button", { name: "Lancer la recherche" }));
     expect(screen.getByRole("alert")).toHaveTextContent(
       `Limitez la question à ${formatNumber(2000)} caractères (actuellement ${formatNumber(2001)}).`,
     );
@@ -302,5 +348,120 @@ describe("QuestionComposer", () => {
   it("disables the submit button while starting", () => {
     renderComposer({ submitting: true });
     expect(screen.getByRole("button", { name: /Lancement…/ })).toBeDisabled();
+  });
+
+  it("asks the key facts first and sends only the answers given", async () => {
+    const user = userEvent.setup();
+    const fetch = intakeBackend({ body: { questions: KEY_QUESTIONS } });
+    const { onSubmit, textbox } = renderComposer();
+    await user.type(textbox, "Indemnisation après 4,5 mois de détention ?");
+    await user.click(
+      screen.getByRole("button", { name: "Préciser les faits" }),
+    );
+
+    const first = await screen.findByLabelText(
+      "1. La procédure pénale a-t-elle abouti à un classement ?",
+    );
+    expect(intakeCalls(fetch)).toEqual([INTAKE]);
+    expect(fetchBody(fetch, fetchCalls(fetch).indexOf(INTAKE))).toEqual({
+      question: "Indemnisation après 4,5 mois de détention ?",
+    });
+    await waitFor(() => expect(first).toHaveFocus());
+    expect(first).toHaveAccessibleDescription(
+      "L’indemnité suppose un classement ou un acquittement.",
+    );
+    expect(
+      screen.getByRole("heading", { name: "Questions clés" }),
+    ).toBeInTheDocument();
+
+    // Enter moves on to the next answer; it never starts a paid research.
+    await user.type(first, "Oui, classement en mars 2026{Enter}");
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(
+      screen.getByLabelText("2. Quel était votre revenu mensuel ?"),
+    ).toHaveFocus();
+    await user.type(
+      screen.getByLabelText("3. Avez-vous déjà demandé une indemnité ?"),
+      "  Non  ",
+    );
+    await user.click(
+      screen.getByRole("button", {
+        name: "Lancer la recherche avec ces faits",
+      }),
+    );
+    expect(onSubmit).toHaveBeenCalledWith({
+      question: "Indemnisation après 4,5 mois de détention ?",
+      sources: [],
+      languages: [],
+      facts: [
+        {
+          question: "La procédure pénale a-t-elle abouti à un classement ?",
+          answer: "Oui, classement en mars 2026",
+        },
+        {
+          question: "Avez-vous déjà demandé une indemnité ?",
+          answer: "Non",
+        },
+      ],
+    });
+  });
+
+  it("still runs on the one sentence when the questions are removed", async () => {
+    const user = userEvent.setup();
+    intakeBackend({ body: { questions: KEY_QUESTIONS } });
+    const { onSubmit, textbox } = renderComposer();
+    await user.type(textbox, "Indemnisation après 4,5 mois de détention ?");
+    await user.click(
+      screen.getByRole("button", { name: "Préciser les faits" }),
+    );
+    await user.type(
+      await screen.findByLabelText(
+        "1. La procédure pénale a-t-elle abouti à un classement ?",
+      ),
+      "Oui",
+    );
+    await user.click(
+      screen.getByRole("button", { name: "Retirer les questions" }),
+    );
+    expect(screen.queryByText("Questions clés")).not.toBeInTheDocument();
+    expect(textbox).toHaveFocus();
+    await user.click(
+      screen.getByRole("button", { name: "Lancer la recherche" }),
+    );
+    expect(onSubmit).toHaveBeenCalledWith(
+      expect.objectContaining({ facts: [] }),
+    );
+  });
+
+  it("checks the question before asking for key facts", async () => {
+    const user = userEvent.setup();
+    const fetch = intakeBackend({ body: { questions: KEY_QUESTIONS } });
+    renderComposer();
+    await user.click(
+      screen.getByRole("button", { name: "Préciser les faits" }),
+    );
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Saisissez d’abord votre question juridique.",
+    );
+    expect(intakeCalls(fetch)).toEqual([]);
+  });
+
+  it("says when the key questions could not be prepared", async () => {
+    const user = userEvent.setup();
+    intakeBackend({ status: 502, body: { detail: "upstream" } });
+    const { onSubmit, textbox } = renderComposer();
+    await user.type(textbox, "Indemnisation après 4,5 mois de détention ?");
+    await user.click(
+      screen.getByRole("button", { name: "Préciser les faits" }),
+    );
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Les questions clés n’ont pas pu être préparées.",
+    );
+    await user.type(textbox, " Genève");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    await user.click(
+      screen.getByRole("button", { name: "Lancer la recherche" }),
+    );
+    expect(onSubmit).toHaveBeenCalledTimes(1);
   });
 });

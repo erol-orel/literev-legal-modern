@@ -336,7 +336,7 @@ Memo JSON (docs/legal-research.md) → /research/<id>/ page, Word export, follow
 | `ProjectRAG`          | A RAG query execution with status (`in_progress` / `completed` / `failed`)                                            |
 | `ProjectDocumentRAG`  | LLM answer for one document — includes citations and confidence score                                                 |
 | `ProjectRAGStats`     | Classification statistics for closed-ended questions                                                                  |
-| `LegalResearch`       | One research-assistant question: owner, status/stage/progress, options, preview, memo JSON, parent (follow-up)        |
+| `LegalResearch`       | One research question: owner, answered key facts, status/stage/progress, options, preview, memo JSON, parent          |
 | `ResearchAccessLog`   | Who listed, viewed, exported, rated, re-ran or deleted whose research, and when (no question text); admin only        |
 | `ResearchFeedback`    | Feedback on a memo: rating, comment, decisions marked not relevant (one per research and user)                        |
 
@@ -396,13 +396,14 @@ All models live in
   (`project-rag-<id>`); see
   [libs/rag_runs.py](src/backend/literev/libs/rag_runs.py)
 - Research assistant endpoints live under `/api/project/research/` (paginated
-  list with `?q=` / create, `<id>/` detail/delete, `<id>/rerun/`,
-  `<id>/feedback/`, `<id>/report.docx/` and `<id>/report.pdf/`, each with
-  `?mode=note` (the default) or `?mode=full`: the note or the full dossier;
-  `report.pdf` answers 503 when LibreOffice cannot convert, with `Retry-After`
-  when a conversion already runs), plus
-  `/api/project/decisions/<source>/<record_key>/` (any case-law document, with
-  the sections and links of its text),
+  list with `?q=` / create, with the lawyer's answered key `facts`; `intake/`:
+  the three to five key questions to ask first, one synchronous model call, 30
+  an hour per user; `<id>/` detail/delete, `<id>/rerun/`, `<id>/feedback/`,
+  `<id>/report.docx/` and `<id>/report.pdf/`, each with `?mode=note` (the
+  default) or `?mode=full`: the note or the full dossier; `report.pdf` answers
+  503 when LibreOffice cannot convert, with `Retry-After` when a conversion
+  already runs), plus `/api/project/decisions/<source>/<record_key>/` (any
+  case-law document, with the sections and links of its text),
   `/api/project/decisions/<source>/<record_key>/cited-by/` (« Cited by »: the
   decisions citing it, paginated),
   `/api/project/decisions/<source>/<record_key>/history/` (its appeal rulings

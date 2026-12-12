@@ -34,6 +34,7 @@ from literev.libs.research.similar import ElasticsearchSimilarCaseLaw
 from literev.libs.sources import SOURCES
 from literev.models import LegalResearch
 from literev.tasks import run_legal_research
+from lr_research.intake import question_with_facts
 
 ALL_SOURCES = tuple(source.key for source in SOURCES)
 HAS_INTERNATIONAL = any(source.level == "international" for source in SOURCES)
@@ -90,6 +91,7 @@ class FakeEngine:
         module.ResearchOptions = FakeResearchOptions  # type: ignore[attr-defined]
         module.ResearchPorts = FakeResearchPorts  # type: ignore[attr-defined]
         module.run_research = self.run_research  # type: ignore[attr-defined]
+        module.question_with_facts = question_with_facts  # type: ignore[attr-defined]
         return module
 
     def run_research(
@@ -180,6 +182,27 @@ class ResearchTaskTests(TestCase):
         self.assertEqual(options.include_international, HAS_INTERNATIONAL)
         self.assertEqual(options.parent_context, "")
         self.assertEqual(options.context_tokens, 128000)
+
+    def test_the_engine_reads_the_lawyer_s_answers_after_the_question(
+        self,
+    ) -> None:
+        self.research.facts = [
+            {
+                "question": "Comment la procédure s'est-elle terminée ?",
+                "answer": "Acquittement définitif",
+            },
+            {"question": "Revenus ?", "answer": ""},
+        ]
+        self.research.save()
+
+        engine = self._run(lambda on_progress: MEMO)
+
+        self.assertEqual(
+            engine.calls[0]["question"],
+            self.research.question
+            + "\n\nFaits précisés par l'avocat :\n- Comment la procédure "
+            "s'est-elle terminée ? — Acquittement définitif",
+        )
 
     def test_progress_is_persisted_while_running(self) -> None:
         seen: list[tuple[str, str, int, str]] = []

@@ -19,6 +19,7 @@ from typing import Any
 from unittest.mock import MagicMock, patch
 
 from django.contrib.auth import get_user_model
+from django.core.cache import cache
 from django.core.management import call_command
 from django.db import connection
 from django.test import override_settings
@@ -55,6 +56,7 @@ SUMMARY_KEYS = {
 OBJECT_KEYS = {
     "id",
     "question",
+    "facts",
     "title",
     "status",
     "stage",
@@ -541,6 +543,15 @@ class ResearchRerunTests(ResearchApiTestCase):
         self.assertEqual(research.status, LegalResearch.STATUS_COMPLETED)
         self.assertEqual(research.result, MEMO)
 
+    def test_rerun_keeps_the_lawyer_s_answers(self) -> None:
+        facts = [{"question": "Issue de la procédure ?", "answer": "Acquitté"}]
+        research = self._research(
+            status=LegalResearch.STATUS_COMPLETED, result=MEMO, facts=facts
+        )
+        with patch(DELAY):
+            response = self._rerun(research)
+        self.assertEqual(response.json()["facts"], facts)
+
     def test_failed_research_can_be_run_again(self) -> None:
         research = self._research(status=LegalResearch.STATUS_FAILED)
         with patch(DELAY):
@@ -741,6 +752,48 @@ class ResearchCreateTests(ResearchApiTestCase):
         delay.assert_called_once_with(payload["id"])
         research = LegalResearch.objects.get(pk=payload["id"])
         self.assertEqual(research.user, self.user)
+
+    def test_the_lawyer_s_answers_are_stored_with_the_question(self) -> None:
+        with patch(DELAY):
+            response = self._post(
+                {
+                    "question": QUESTION,
+                    "facts": [
+                        {
+                            "question": " Issue de la procédure ? ",
+                            "answer": "Acquittement\n définitif",
+                        },
+                        {"question": "Revenus ?", "answer": "  "},
+                        {"answer": "Détenue à Champ-Dollon"},
+                    ],
+                }
+            )
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        expected = [
+            {
+                "question": "Issue de la procédure ?",
+                "answer": "Acquittement définitif",
+            },
+            {"question": "", "answer": "Détenue à Champ-Dollon"},
+        ]
+        self.assertEqual(response.json()["facts"], expected)
+        research = LegalResearch.objects.get(pk=response.json()["id"])
+        self.assertEqual(research.facts, expected)
+
+    def test_malformed_facts_are_rejected(self) -> None:
+        cases: list[Any] = [
+            "Acquitté",
+            [{"question": "Issue ?", "answer": 3}],
+            [{"question": "Q ?", "answer": "R"}] * 9,
+        ]
+        with patch(DELAY) as delay:
+            for facts in cases:
+                response = self._post({"question": QUESTION, "facts": facts})
+                self.assertEqual(
+                    response.status_code, status.HTTP_400_BAD_REQUEST, facts
+                )
+                self.assertIn("facts", response.json())
+        delay.assert_not_called()
 
     def test_sources_and_languages_are_optional(self) -> None:
         with patch(DELAY):
@@ -1272,3 +1325,82 @@ class DecisionApiTests(ResearchApiTestCase):
         self.assertEqual(
             response.status_code, status.HTTP_503_SERVICE_UNAVAILABLE
         )
+
+
+INTAKE_LLM = "literev.libs.research.intake.build_research_llm"
+
+
+class ResearchIntakeTests(ResearchApiTestCase):
+    """« Préciser les faits »: the key questions asked before a research."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        cache.delete(f"research-intake:{self.user.pk}")
+
+    def _intake(self, question: str = QUESTION) -> Any:
+        return self.client.post(
+            reverse("api-research-intake"),
+            {"question": question},
+            format="json",
+        )
+
+    def _llm(self, reply: Any) -> MagicMock:
+        llm = MagicMock(name="llm")
+        if isinstance(reply, Exception):
+            llm.complete_json.side_effect = reply
+        else:
+            llm.complete_json.return_value = reply
+        return llm
+
+    def test_the_model_gives_the_key_questions(self) -> None:
+        reply = {
+            "questions": [
+                {"question": f"Question {n} ?", "why": f"Enjeu {n}"}
+                for n in range(4)
+            ]
+        }
+        with patch(INTAKE_LLM, return_value=self._llm(reply)) as build:
+            response = self._intake()
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.json(), reply)
+        # Tighter limits than a research job: the call holds a web worker.
+        limits = build.call_args.args[0]
+        self.assertLessEqual(limits.deadline_s, 90)
+        self.assertFalse(LegalResearch.objects.exists())
+
+    def test_without_questions_the_lawyer_starts_from_the_question(
+        self,
+    ) -> None:
+        with patch(INTAKE_LLM, return_value=self._llm(RuntimeError("down"))):
+            response = self._intake()
+        self.assertEqual(response.status_code, status.HTTP_502_BAD_GATEWAY)
+        self.assertIn("Start the research", response.json()["detail"])
+
+    def test_each_user_has_an_hourly_limit(self) -> None:
+        reply = {"questions": [{"question": f"Q{n} ?"} for n in range(3)]}
+        with (
+            patch("literev.libs.research.intake.INTAKE_PER_HOUR", 1),
+            patch(INTAKE_LLM, return_value=self._llm(reply)),
+        ):
+            self.assertEqual(self._intake().status_code, status.HTTP_200_OK)
+            response = self._intake()
+        self.assertEqual(
+            response.status_code, status.HTTP_429_TOO_MANY_REQUESTS
+        )
+
+    def test_the_question_is_validated(self) -> None:
+        with patch(INTAKE_LLM) as build:
+            response = self._intake("Bail ?")
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("question", response.json())
+        build.assert_not_called()
+
+    def test_anonymous_users_are_refused(self) -> None:
+        self.client.force_authenticate(user=None)
+        with patch(INTAKE_LLM) as build:
+            response = self._intake()
+        self.assertIn(
+            response.status_code,
+            (status.HTTP_401_UNAUTHORIZED, status.HTTP_403_FORBIDDEN),
+        )
+        build.assert_not_called()

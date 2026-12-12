@@ -575,6 +575,7 @@ export function researchFixture(overrides: Partial<Research> = {}): Research {
   return {
     id: 12,
     question: FIXTURE_QUESTION,
+    facts: [],
     title: researchMemoFixture.title,
     status: "completed",
     stage: "done",

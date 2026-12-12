@@ -28,6 +28,11 @@ from literev.libs.research.feedback import (
     normalize_not_relevant,
     save_feedback,
 )
+from literev.libs.research.intake import (
+    IntakeLimitExceeded,
+    IntakeUnavailable,
+    suggest_key_questions,
+)
 from literev.libs.research.report import (
     MODES,
     build_research_docx,
@@ -42,6 +47,7 @@ from literev.libs.research.report_pdf import (
 from literev.libs.research.service import (
     LIST_MAX_PAGE_SIZE,
     LIST_PAGE_SIZE,
+    MAX_FACTS,
     MAX_LANGUAGES_PER_REQUEST,
     MAX_SOURCES_PER_REQUEST,
     QUESTION_MAX_LENGTH,
@@ -52,10 +58,12 @@ from literev.libs.research.service import (
     delete_user_research,
     find_parent,
     get_user_research,
+    normalize_facts,
     normalize_languages,
     normalize_question,
     normalize_sources,
     rerun_research,
+    research_facts,
     research_options_payload,
     research_page,
 )
@@ -120,6 +128,15 @@ class ResearchCreateSerializer(serializers.Serializer):
     parent = serializers.IntegerField(  # type: ignore[assignment]
         required=False, allow_null=True, min_value=1, default=None
     )
+    # The lawyer's answers to the key questions: ``{"question", "answer"}``.
+    facts = BoundedListField(
+        child=serializers.DictField(),
+        max_length=MAX_FACTS,
+        required=False,
+        allow_null=True,
+        allow_empty=True,
+        default=list,
+    )
 
     def validate_question(self, value: str) -> str:
         try:
@@ -139,11 +156,33 @@ class ResearchCreateSerializer(serializers.Serializer):
         except ValueError as exc:
             raise serializers.ValidationError(str(exc)) from exc
 
+    def validate_facts(
+        self, value: list[dict[str, Any]] | None
+    ) -> list[dict[str, str]]:
+        try:
+            return normalize_facts(value)
+        except ValueError as exc:
+            raise serializers.ValidationError(str(exc)) from exc
+
     def validate_parent(self, value: int | None) -> LegalResearch | None:
         if value is None:
             return None
         try:
             return find_parent(cast(User, self.context["user"]), value)
+        except ValueError as exc:
+            raise serializers.ValidationError(str(exc)) from exc
+
+
+class ResearchIntakeSerializer(serializers.Serializer):
+    """Validate ``POST /api/project/research/intake/``."""
+
+    question = serializers.CharField(
+        min_length=QUESTION_MIN_LENGTH, max_length=QUESTION_MAX_LENGTH
+    )
+
+    def validate_question(self, value: str) -> str:
+        try:
+            return normalize_question(value)
         except ValueError as exc:
             raise serializers.ValidationError(str(exc)) from exc
 
@@ -170,6 +209,7 @@ class ResearchSerializer(serializers.ModelSerializer):
     """The full research object of the contract."""
 
     options = serializers.SerializerMethodField()
+    facts = serializers.SerializerMethodField()
     preview = serializers.SerializerMethodField()
 
     class Meta:
@@ -177,6 +217,7 @@ class ResearchSerializer(serializers.ModelSerializer):
         fields = [
             "id",
             "question",
+            "facts",
             "title",
             "status",
             "stage",
@@ -194,6 +235,9 @@ class ResearchSerializer(serializers.ModelSerializer):
 
     def get_options(self, obj: LegalResearch) -> dict[str, Any]:
         return research_options_payload(obj)
+
+    def get_facts(self, obj: LegalResearch) -> list[dict[str, str]]:
+        return research_facts(obj)
 
     def get_preview(self, obj: LegalResearch) -> Any:
         """The partial results, only while the research runs."""
@@ -293,6 +337,7 @@ class ResearchListCreateAPIView(APIView):
                 sources=data["sources"],
                 languages=data["languages"],
                 parent=data["parent"],
+                facts=data["facts"],
             )
         except ResearchBusy as exc:
             return Response(
@@ -302,6 +347,35 @@ class ResearchListCreateAPIView(APIView):
         return Response(
             ResearchSerializer(research).data, status=status.HTTP_201_CREATED
         )
+
+
+class ResearchIntakeAPIView(APIView):
+    """The key facts to ask before a research (« Préciser les faits »).
+
+    Answers ``{"questions": [{"question", "why"}]}``: three to five, in the
+    question's language. ``429`` past the user's hourly limit, ``502`` when
+    the model gives none; the lawyer can always start from the question.
+    """
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request: Request) -> Response:
+        user = cast(User, request.user)
+        serializer = ResearchIntakeSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            questions = suggest_key_questions(
+                user, serializer.validated_data["question"]
+            )
+        except IntakeLimitExceeded as exc:
+            return Response(
+                {"detail": str(exc)}, status=status.HTTP_429_TOO_MANY_REQUESTS
+            )
+        except IntakeUnavailable as exc:
+            return Response(
+                {"detail": str(exc)}, status=status.HTTP_502_BAD_GATEWAY
+            )
+        return Response({"questions": questions})
 
 
 class ResearchDetailAPIView(APIView):
@@ -430,6 +504,7 @@ class ResearchReportDocxAPIView(APIView):
         return build_research_docx(
             memo,
             question=research.question,
+            facts=research_facts(research),
             created_at=research.created_at,
             mode=mode,
             app_url=app_url,
@@ -495,6 +570,7 @@ class ResearchReportPdfAPIView(ResearchReportDocxAPIView):
         return build_research_pdf(
             memo,
             question=research.question,
+            facts=research_facts(research),
             created_at=research.created_at,
             mode=mode,
             app_url=app_url,
