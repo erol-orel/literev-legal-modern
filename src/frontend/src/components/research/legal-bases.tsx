@@ -24,11 +24,9 @@ import {
   statuteExcerpt,
   statuteLabel,
   statutesAnnex,
+  statuteSite,
 } from "@/lib/research-memo";
 import { cn } from "@/lib/utils";
-
-/** Fedlex is a name: the same in every language. */
-const FEDLEX = "Fedlex";
 
 /** Structured article text from the statute API (paragraphs and letters). */
 function StatuteParagraphs({ article }: { article: StatuteArticle }) {
@@ -80,8 +78,11 @@ function FetchedArticle({
 }) {
   const [open, setOpen] = useState(false);
   const regionId = useId();
-  const statute = useStatute(basis.act, basis.article, language, open);
-  if (!basis.act || !basis.article) return null;
+  // A Geneva act is asked for by its rsGE number: its bare abbreviation
+  // would name a federal act.
+  const act = basis.canton ? basis.sr : basis.act;
+  const statute = useStatute(act, basis.article, language, open);
+  if (!act || !basis.article) return null;
   return (
     <div className="print:hidden">
       <button
@@ -148,6 +149,7 @@ function StatuteCard({
   const target = useCitationTarget(basis.id);
   const { cited, partial } = statuteExcerpt(basis);
   const label = statuteLabel(basis);
+  const site = statuteSite(basis.url);
   return (
     <article
       {...target}
@@ -160,7 +162,12 @@ function StatuteCard({
             {basis.sr && (
               <span className="font-normal text-muted-foreground">
                 {" · "}
-                {fill(labels.classifiedNumber, { sr: basis.sr })}
+                {fill(
+                  basis.canton === "GE"
+                    ? labels.genevaNumber
+                    : labels.classifiedNumber,
+                  { sr: basis.sr },
+                )}
               </span>
             )}
           </h3>
@@ -176,9 +183,9 @@ function StatuteCard({
             target="_blank"
             rel="noopener noreferrer"
             className="inline-flex items-center gap-1 rounded-md border px-2 py-1 text-xs font-medium text-foreground transition-colors hover:bg-accent print:hidden"
-            aria-label={`${FEDLEX}: ${label}${labels.newTab}`}
+            aria-label={`${site}: ${label}${labels.newTab}`}
           >
-            {FEDLEX}
+            {site}
             <ExternalLink className="size-3" aria-hidden />
           </a>
         )}
@@ -207,8 +214,9 @@ function StatuteCard({
           />
         </div>
       )}
-      {basis.act && basis.article && (
-        // « Décisions qui appliquent cet article »: counted once opened.
+      {basis.act && basis.article && !basis.canton && (
+        // « Décisions qui appliquent cet article »: counted once opened
+        // (not yet for a Geneva article).
         <StatuteCitedBy
           act={basis.act}
           article={basis.article}

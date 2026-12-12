@@ -773,6 +773,7 @@ def normalize_memo(raw: Any) -> Memo:
                 "text": _article_text(basis.get("text")),
                 "url": _url(basis.get("url")),
                 "sr": text_of(basis.get("sr")),
+                "canton": text_of(basis.get("canton")),
                 "relevance": text_of(basis.get("relevance")),
             }
             for basis in _records(memo.get("legal_bases"))
@@ -903,6 +904,12 @@ def statute_label(basis: dict[str, Any]) -> str:
         basis["act"],
     ]
     return " ".join(part for part in parts if part)
+
+
+def classified_number(basis: dict[str, Any], labels: dict[str, Any]) -> str:
+    """``RS 312.0``, or ``rsGE E 5 10`` for a Geneva article."""
+    label = "genevaNumber" if basis["canton"] == "GE" else "classifiedNumber"
+    return fill(labels[label], sr=basis["sr"])
 
 
 def decision_label(decision: dict[str, Any]) -> str:
@@ -3926,11 +3933,11 @@ class _Writer:
 
     def statute_line(self, paragraph: Any, basis: dict[str, Any]) -> None:
         """« **Art. 429 al. 1 let. c CPP** — RS 312.0 · Prétentions », the
-        article linked to Fedlex."""
+        article linked to Fedlex (or silgeneve, « rsGE E 5 10 »)."""
         self.link(paragraph, statute_label(basis), basis["url"], bold=True)
         rest = []
         if basis["sr"]:
-            rest.append(fill(self.labels["classifiedNumber"], sr=basis["sr"]))
+            rest.append(classified_number(basis, self.labels))
         if basis["heading"]:
             rest.append(basis["heading"])
         if rest:

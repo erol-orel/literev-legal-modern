@@ -40,6 +40,16 @@ act of the same name: ``art. 36 Cst./GE``, ``Cst-GE``, ``Cst. GE``,
 written with ``sr=None`` when they look like an abbreviation
 (``art. 20 LPAC``); an article without any act has ``act=None``. Malformed
 input never raises and long inputs are scanned in linear time.
+
+Geneva acts (:mod:`lr_fedlex.geneva`) resolve to their rsGE number in
+``cantonal_sr``, with ``canton`` ``GE`` (``sr`` stays ``None``): an
+abbreviation of the Geneva catalogue followed by a Geneva marker in any text
+(``art. 62 LPA/GE``, ``art. 4 LREC-GE``, ``art. 36 Cst./GE``, ``LaCP
+genevoise``; a generic ``cant.`` means the text's canton), and a bare one
+where the text's canton is Geneva (``canton="GE"``: a Geneva decision, a
+question for a Geneva court) and it names no federal act there: a curated
+federal act always wins (``CPP`` is the federal code in Geneva too), a
+generated one only when the text gives its SR number or title.
 """
 
 from __future__ import annotations
@@ -60,6 +70,7 @@ from .catalogue import (
     default_catalogue,
     normalize_act_key,
 )
+from .geneva import CANTON, GenevaAct, geneva_catalogue, split_canton
 
 __all__ = [
     "StatuteReference",
@@ -401,12 +412,15 @@ class _Context:
     Curated acts resolve in any text, generated acts in a federal one; in
     another, a generated act resolves only when the text also gives its SR
     number after ``RS`` / ``SR`` or one of its titles, since its
-    abbreviation may be a cantonal act's (``LPers``, ``LMP``).
+    abbreviation may be a cantonal act's (``LPers``, ``LMP``). ``canton`` is
+    the canton of the text (``GE``), whose acts a bare abbreviation may
+    name.
     """
 
-    def __init__(self, text: str, federal: bool) -> None:
+    def __init__(self, text: str, federal: bool, canton: str = "") -> None:
         self.text = text
         self.federal = federal
+        self.canton = (canton or "").strip().upper()
         self._folded: str | None = None
         self._designated: dict[str, bool] = {}
 
@@ -414,9 +428,37 @@ class _Context:
         """``act`` when it may resolve in this text, else ``None``."""
         if act is None or self.federal or act.kind == "core":
             return act
+        return act if self.designated(act) else None
+
+    def designated(self, act: FedlexAct) -> bool:
+        """Whether the text gives the act's SR number or one of its titles."""
         if act.sr not in self._designated:
             self._designated[act.sr] = self._designates(act)
-        return act if self._designated[act.sr] else None
+        return self._designated[act.sr]
+
+    def resolve(
+        self, written: str | None, cantonal: bool, catalogue: ActCatalogue
+    ) -> tuple[FedlexAct | None, GenevaAct | None]:
+        """The federal or the Geneva act ``written`` names in this text."""
+        if not written:
+            return None, None
+        if cantonal:
+            base, canton = split_canton(written)
+            if canton == "":
+                canton = self.canton
+            if canton != CANTON:
+                return None, None
+            return None, geneva_catalogue().find(base, marked=True)
+        federal = catalogue.find(written)
+        if federal is not None and federal.kind == "core":
+            return federal, None
+        if self.canton == CANTON:
+            local = geneva_catalogue().find(written)
+            if local is not None:
+                if federal is not None and self.designated(federal):
+                    return federal, None
+                return None, local
+        return self.allows(federal), None
 
     def _designates(self, act: FedlexAct) -> bool:
         marker = re.compile(
@@ -438,7 +480,9 @@ class StatuteReference:
     """One statute citation found in a text.
 
     ``act`` is the abbreviation as written (``StPO``, ``Cst./GE``) and ``sr``
-    its SR number when it is a federal act of the catalogue. ``article`` is
+    its SR number when it is a federal act of the catalogue; a Geneva act
+    sets ``canton`` (``GE``) and its rsGE number in ``cantonal_sr``
+    instead (see the module documentation). ``article`` is
     the canonical article designation (``429``, ``5a``, ``269bis``,
     ``1 Tit. fin.``); a range sets ``article_end`` and ``ss`` / ``ff.`` sets
     ``following``. ``paragraph``, ``letter`` and ``number`` are the first
@@ -463,6 +507,8 @@ class StatuteReference:
     letters: tuple[str, ...] = ()
     numbers: tuple[str, ...] = ()
     number_first: bool = False
+    canton: str | None = None
+    cantonal_sr: str | None = None
 
 
 @dataclass
@@ -693,15 +739,21 @@ class _Scanner:
             uppercase = sum(1 for char in bare if char.isupper())
             if uppercase >= 2 and bare not in NOT_ACTS:
                 end = unknown.start() + len(bare)
-                canton = self.match(_CANTON_CODE_RE, end)
+                canton = self._cantonal(end)
                 if canton is not None:
-                    # "Art. 9 KV ZH": keep the canton with the act.
+                    # "Art. 9 KV ZH", "art. 62 LPA genevoise": keep the
+                    # canton with the act.
                     bare = _SPACE_RE.sub(
                         " ", self.text[unknown.start() : canton.end()]
-                    )
+                    ).strip()
                     end = canton.end()
                 item.act = bare
-                item.cantonal = "/" in bare or canton is not None
+                # "LPA/GE", "LPA-GE", "KV ZH": a canton's act.
+                item.cantonal = (
+                    "/" in bare
+                    or canton is not None
+                    or split_canton(bare)[1] is not None
+                )
                 return end
         return pos
 
@@ -747,11 +799,7 @@ class _Scanner:
 def _resolve(
     item: _Item, text: str, catalogue: ActCatalogue, context: _Context
 ) -> StatuteReference:
-    act = (
-        None
-        if item.cantonal or not item.act
-        else context.allows(catalogue.find(item.act))
-    )
+    act, local = context.resolve(item.act, item.cantonal, catalogue)
     paragraphs, numbers = list(item.paragraphs), list(item.numbers)
     number_first = (
         "number" in item.order
@@ -782,6 +830,8 @@ def _resolve(
         letters=tuple(item.letters),
         numbers=tuple(numbers),
         number_first=number_first,
+        canton=CANTON if local else None,
+        cantonal_sr=local.number if local else None,
     )
 
 
@@ -797,7 +847,7 @@ def _propagate_acts(items: list[_Item]) -> None:
 
 
 def extract_references(
-    text: str | None, *, federal: bool = True
+    text: str | None, *, federal: bool = True, canton: str = ""
 ) -> list[StatuteReference]:
     """All statute citations in ``text``, in order of appearance.
 
@@ -809,16 +859,21 @@ def extract_references(
         Whether ``text`` is federal (a federal decision, a federal act).
         When it is not, a generated act resolves only when the text also
         gives its SR number or title (see the module documentation).
+    canton
+        The canton of the text (``GE``), or ``""``: with ``GE``, a bare
+        abbreviation of a Geneva act that names no federal act here is the
+        Geneva act.
 
     Returns
     -------
     list[StatuteReference]
-        The citations, ``sr`` set for the acts resolved.
+        The citations, ``sr`` set for the federal acts resolved,
+        ``cantonal_sr`` for the Geneva ones.
     """
     if not text or not isinstance(text, str):
         return []
     grammar = _grammar()
-    context = _Context(text, federal)
+    context = _Context(text, federal, canton)
     scanner = _Scanner(text, grammar)
     references: list[StatuteReference] = []
     pos = 0
@@ -840,19 +895,19 @@ def extract_references(
 
 
 def parse_reference(
-    text: str | None, *, federal: bool = True
+    text: str | None, *, federal: bool = True, canton: str = ""
 ) -> StatuteReference | None:
     """The first statute citation in ``text``, or ``None``.
 
     Besides the forms of :func:`extract_references`, a bare citation without
-    ``art.`` is accepted (``429 al. 1 CPP``, ``CPP 429``). ``federal`` is as
-    for :func:`extract_references`.
+    ``art.`` is accepted (``429 al. 1 CPP``, ``CPP 429``). ``federal`` and
+    ``canton`` are as for :func:`extract_references`.
     """
     if not text or not isinstance(text, str):
         return None
     grammar = _grammar()
-    context = _Context(text, federal)
-    references = extract_references(text, federal=federal)
+    context = _Context(text, federal, canton)
+    references = extract_references(text, federal=federal, canton=canton)
     if references:
         first = references[0]
         if first.act is None:
@@ -860,23 +915,29 @@ def parse_reference(
             before = text[: first.start].strip().rstrip(",").strip()
             if before and grammar.is_known_act(before):
                 act_text = _SPACE_RE.sub(" ", before)
-                act = context.allows(grammar.catalogue.find(act_text))
+                act, local = context.resolve(
+                    act_text, False, grammar.catalogue
+                )
                 return replace(
                     first,
                     act=act_text,
                     sr=act.sr if act else None,
                     text=text[len(text) - len(text.lstrip()) : first.end],
                     start=len(text) - len(text.lstrip()),
+                    canton=CANTON if local else None,
+                    cantonal_sr=local.number if local else None,
                 )
         return first
     stripped = text.strip()
     leading = grammar.leading.match(stripped)
     if leading is not None:
         rest = leading.group("rest")
-        reference = parse_reference(f"art. {rest}", federal=federal)
+        reference = parse_reference(
+            f"art. {rest}", federal=federal, canton=canton
+        )
         if reference is not None and reference.act is None:
             act_text = _SPACE_RE.sub(" ", leading.group("act")).strip()
-            act = context.allows(grammar.catalogue.find(act_text))
+            act, local = context.resolve(act_text, False, grammar.catalogue)
             return replace(
                 reference,
                 act=act_text,
@@ -884,11 +945,15 @@ def parse_reference(
                 text=stripped,
                 start=0,
                 end=len(text),
+                canton=CANTON if local else None,
+                cantonal_sr=local.number if local else None,
             )
         return reference
     if stripped[:1].isdigit():
         prefix = "art. "
-        references = extract_references(prefix + stripped, federal=federal)
+        references = extract_references(
+            prefix + stripped, federal=federal, canton=canton
+        )
         if references:
             leading_space = len(text) - len(text.lstrip())
             first = references[0]

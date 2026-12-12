@@ -57,11 +57,17 @@ def statute_languages(memo_language: str, languages: list[str]) -> list[str]:
 
 
 class _Lookup:
-    """Statute port calls with a per-run cache and failure tracking."""
+    """Statute port calls with a per-run cache and failure tracking.
 
-    def __init__(self, port: StatutePort, languages: list[str]) -> None:
+    ``canton`` is the forum's: its law is searched with federal law.
+    """
+
+    def __init__(
+        self, port: StatutePort, languages: list[str], canton: str = ""
+    ) -> None:
         self.port = port
         self.languages = languages
+        self.canton = canton
         self.cache: dict[tuple[str, str, str], StatuteArticle | None] = {}
         self.failures = 0
 
@@ -86,9 +92,14 @@ class _Lookup:
         return None
 
     def search(self, query: str, lang: str) -> list[StatuteArticle]:
+        # Only a forum asks for the canton's law: a port knowing none keeps
+        # its federal signature.
+        options = {"canton": self.canton} if self.canton else {}
         try:
             return list(
-                self.port.search(query, lang=lang, size=STATUTE_SEARCH_SIZE)
+                self.port.search(
+                    query, lang=lang, size=STATUTE_SEARCH_SIZE, **options
+                )
             )
         except Exception:
             # The query is built from the user's facts: log its size only.
@@ -209,6 +220,9 @@ def resolve_statutes(
     searched), whoever listed them, are kept first and on top of
     ``MAX_STATUTES``; the issues then take turns for the ``MAX_STATUTES``
     places left (:func:`_within_cap`), so each keeps its first references.
+    With a Geneva forum (``plan.forum_canton`` ``GE``), the references are
+    read in Geneva (« art. 4 LREC » is the Geneva act) and the searches
+    take in Geneva law.
 
     Parameters
     ----------
@@ -228,7 +242,8 @@ def resolve_statutes(
         warnings in the memo language.
     """
     language = plan.language
-    lookup = _Lookup(port, statute_languages(language, languages))
+    forum = plan.forum_canton
+    lookup = _Lookup(port, statute_languages(language, languages), forum)
     entries: dict[tuple[str, str], StatuteEntry] = {}
     # Each issue's provisions in the order the planner gave them, and those
     # its own queries name.
@@ -249,7 +264,8 @@ def resolve_statutes(
     for issue in plan.issues:
         searched = named_articles(issue_queries(issue))
         for basis in issue.bases:
-            references = parse_references(basis.reference)
+            # With a Geneva forum, « art. 4 LREC » is the Geneva act.
+            references = parse_references(basis.reference, forum)
             if not references:
                 warn(
                     t(

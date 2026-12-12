@@ -23,7 +23,12 @@ per article, paragraph and letter; the articles inside a range are marked
 federal (a cantonal decision): an act generated from Fedlex then keeps
 ``sr=""`` unless the text gives its SR number or title, since its
 abbreviation may be a cantonal act's (see :mod:`lr_fedlex.references`). The
-planner's legal bases are Fedlex references, read as federal.
+planner's legal bases are read as federal references, unless they name a
+Geneva act. ``canton`` is the canton of the text (the forum of the
+research, a cantonal decision's court): with ``GE``, a bare abbreviation of
+a Geneva act that names no federal act there is the Geneva act. A Geneva
+reference has ``canton`` ``GE``, its rsGE number in ``sr`` and the Geneva
+abbreviation in ``act``.
 """
 
 from __future__ import annotations
@@ -34,7 +39,8 @@ from dataclasses import dataclass, replace
 
 from lr_contracts.research import StatuteArticle
 from lr_fedlex.articles import expand_article_range, normalize_article
-from lr_fedlex.catalogue import find_act
+from lr_fedlex.catalogue import find_act, normalize_act_key
+from lr_fedlex.geneva import geneva_act_designation, geneva_catalogue
 from lr_fedlex.references import StatuteReference, extract_references
 from lr_fedlex.references import parse_reference as parse_statute
 
@@ -50,6 +56,7 @@ __all__ = [
     "parse_references",
     "same_act",
     "same_article",
+    "same_cantonal_act",
     "same_reference_act",
 ]
 
@@ -74,7 +81,8 @@ class ArticleReference:
     written_act
         The act exactly as written in the reference.
     sr
-        SR number of the act when it is in the catalogue, else ``""``.
+        SR number of the act when it is in the catalogue, the rsGE number of
+        a Geneva act, else ``""``.
     implied
         For an article inside a cited range (``art. 429 à 431``: 430), which
         the text does not name itself.
@@ -84,6 +92,10 @@ class ArticleReference:
         or ``""``. It is no paragraph, although some articles store their
         numbered points as paragraphs (``art. 197 ch. 2 Cst.``); see
         :func:`lr_research.statutes.check_subdivision`.
+    canton
+        ``GE`` for a Geneva act (``act`` is then its abbreviation and
+        ``sr`` its rsGE number), ``""`` for federal law and acts that did
+        not resolve.
     """
 
     act: str
@@ -94,6 +106,7 @@ class ArticleReference:
     sr: str = ""
     implied: bool = False
     item: str = ""
+    canton: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -321,20 +334,26 @@ def _with_act_name(text: str, reference: StatuteReference) -> StatuteReference:
 
 
 def _statute_references(
-    text: str, federal: bool = True
+    text: str, federal: bool = True, canton: str = ""
 ) -> list[StatuteReference]:
     """lr_fedlex's references in ``text`` (prepared), acts completed."""
     return [
         _with_act_name(text, reference)
-        for reference in extract_references(text, federal=federal)
+        for reference in extract_references(
+            text, federal=federal, canton=canton
+        )
     ]
 
 
 def canonical_act(abbreviation: str) -> str:
-    """The catalogue's French abbreviation (``StPO`` -> ``CPP``), or the act
-    as written when it is not in the catalogue."""
+    """The catalogue's French abbreviation (``StPO`` -> ``CPP``), the Geneva
+    abbreviation of a Geneva designation (``LPA/GE``, ``E 5 10`` ->
+    ``LPA``), or the act as written when no catalogue knows it."""
     act = find_act(abbreviation)
-    return act.abbreviation("fr") if act else (abbreviation or "").strip()
+    if act is not None:
+        return act.abbreviation("fr")
+    local = geneva_act_designation(abbreviation or "")
+    return local.abbreviation if local else (abbreviation or "").strip()
 
 
 def same_act(first: str, second: str) -> bool:
@@ -355,7 +374,17 @@ def same_reference_act(
     generated abbreviation in a text that is not federal (``art. 12 LPers``
     in a Vaud decision is the canton's staff act). It is not the federal act
     of the same name, so it never matches a reference with an SR number.
+    A Geneva reference matches the same Geneva act, and a reference left
+    unresolved written with its abbreviation (``art. 62 LPA`` in a text
+    whose canton was not known); never a federal one.
     """
+    if first.canton or second.canton:
+        if first.canton and second.canton:
+            return first.canton == second.canton and first.sr == second.sr
+        local, other = (first, second) if first.canton else (second, first)
+        return not other.sr and same_cantonal_act(
+            other.written_act or other.act, local.act
+        )
     if first.sr and second.sr:
         return first.sr == second.sr
     for withheld, other in ((first, second), (second, first)):
@@ -364,6 +393,19 @@ def same_reference_act(
             if find_act(written) is not None:
                 return False
     return same_act(first.act, second.act)
+
+
+def same_cantonal_act(written: str, abbreviation: str) -> bool:
+    """Whether an act written without its canton (``LPA``, ``LPA/GE``)
+    names the cantonal act of ``abbreviation``."""
+    local = geneva_act_designation(written or "")
+    if local is not None:
+        return normalize_act_key(local.abbreviation) == normalize_act_key(
+            abbreviation
+        )
+    return bool(written) and normalize_act_key(written) == normalize_act_key(
+        abbreviation
+    )
 
 
 def same_article(first: str, second: str) -> bool:
@@ -416,6 +458,14 @@ def _article_references(reference: StatuteReference) -> list[ArticleReference]:
     act = find_act(reference.sr) if reference.sr else None
     canonical = act.abbreviation("fr") if act else written
     sr = act.sr if act else ""
+    canton = ""
+    local = (
+        geneva_catalogue().by_number(reference.cantonal_sr)
+        if reference.cantonal_sr
+        else None
+    )
+    if local is not None:
+        canonical, sr, canton = local.abbreviation, local.number, "GE"
     if reference.article_end:
         articles = expand_article_range(
             reference.article, reference.article_end
@@ -423,7 +473,14 @@ def _article_references(reference: StatuteReference) -> list[ArticleReference]:
         ends = {reference.article, reference.article_end}
         return [
             ArticleReference(
-                canonical, article, "", "", written, sr, article not in ends
+                canonical,
+                article,
+                "",
+                "",
+                written,
+                sr,
+                article not in ends,
+                canton=canton,
             )
             for article in articles
         ]
@@ -436,12 +493,13 @@ def _article_references(reference: StatuteReference) -> list[ArticleReference]:
             written,
             sr,
             item=item,
+            canton=canton,
         )
         for paragraph, letter, item in _subdivisions(reference)
     ]
 
 
-def parse_references(text: str) -> list[ArticleReference]:
+def parse_references(text: str, canton: str = "") -> list[ArticleReference]:
     """Parse every article named in one reference string.
 
     Parameters
@@ -449,7 +507,11 @@ def parse_references(text: str) -> list[ArticleReference]:
     text
         A reference such as ``"art. 429 al. 1 let. c CPP"``,
         ``"Art. 429 bis 431 StPO"``, ``"art. 8 CEDH et 13 Cst."``,
-        ``"CPP 429 al. 1"`` or ``"Article 5(5) ECHR"``.
+        ``"CPP 429 al. 1"``, ``"Article 5(5) ECHR"`` or
+        ``"art. 62 LPA/GE"``.
+    canton
+        The canton the reference is read in (the forum of the research):
+        with ``GE``, ``"art. 4 LREC"`` is the Geneva act.
 
     Returns
     -------
@@ -459,11 +521,11 @@ def parse_references(text: str) -> list[ArticleReference]:
     """
     prepared = _prepare(text or "").text
     references: list[ArticleReference] = []
-    for reference in _statute_references(prepared):
+    for reference in _statute_references(prepared, canton=canton):
         references += _article_references(reference)
     if not references:
         # "CPP 429 al. 1", "429 al. 1 CPP": no "art." before the number.
-        single = parse_statute(prepared)
+        single = parse_statute(prepared, canton=canton)
         if single is not None:
             references = _article_references(_with_act_name(prepared, single))
     return references
@@ -491,8 +553,9 @@ def is_fully_parsed(text: str) -> bool:
     return not re.search(r"\d", _COMMENT_RE.sub(" ", "".join(rest)))
 
 
-def parse_reference(text: str) -> ArticleReference | None:
-    """Parse the first article named in ``text``.
+def parse_reference(text: str, canton: str = "") -> ArticleReference | None:
+    """Parse the first article named in ``text`` (``canton`` as for
+    :func:`parse_references`).
 
     Returns
     -------
@@ -500,7 +563,7 @@ def parse_reference(text: str) -> ArticleReference | None:
         The parsed reference, or ``None`` when ``text`` names no article of
         an identifiable act.
     """
-    references = parse_references(text)
+    references = parse_references(text, canton)
     return references[0] if references else None
 
 
@@ -511,7 +574,7 @@ _KEYWORD_RE = re.compile(r"art", re.IGNORECASE)
 
 
 def find_references(
-    text: str, *, federal: bool = True
+    text: str, *, federal: bool = True, canton: str = ""
 ) -> list[FoundReference]:
     """Find the article references made in running text.
 
@@ -526,6 +589,8 @@ def find_references(
         Markdown prose.
     federal
         Whether ``text`` is federal; see the module documentation.
+    canton
+        The canton of the text, or ``""``; see the module documentation.
 
     Returns
     -------
@@ -534,7 +599,7 @@ def find_references(
     """
     prepared = _prepare(text or "")
     groups: list[tuple[list[ArticleReference], int, int]] = []
-    for reference in _statute_references(prepared.text, federal):
+    for reference in _statute_references(prepared.text, federal, canton):
         articles = _article_references(reference)
         if not articles:
             continue
@@ -554,8 +619,12 @@ def act_variants(reference: ArticleReference) -> list[str]:
     """Return the act spellings to try against the statute port, best first.
 
     The canonical abbreviation first, then the spelling as written when it
-    differs. The statute port itself falls back across languages.
+    differs; a Geneva act by its rsGE number only, since the port reads a
+    bare abbreviation as federal. The statute port itself falls back across
+    languages.
     """
+    if reference.canton:
+        return [reference.sr] if reference.sr else []
     variants: list[str] = []
     for value in (reference.act, reference.written_act):
         if value and value not in variants:
@@ -589,7 +658,9 @@ def format_label(
     -------
     str
         For example ``"Art. 429 al. 1 let. c CPP"``,
-        ``"Art. 431 Abs. 2 StPO"`` or ``"Art. 5 par. 5 CEDH"``.
+        ``"Art. 431 Abs. 2 StPO"`` or ``"Art. 5 par. 5 CEDH"``; a cantonal
+        act carries its canton, ``"Art. 62 al. 1 LPA/GE"`` (``Cst-GE``
+        already does).
     """
     lang = article.lang if article.lang in _PARAGRAPH_LABELS else "fr"
     treaty = article.sr.startswith("0.")
@@ -600,5 +671,12 @@ def format_label(
     if letter:
         parts.append(f"{_LETTER_LABELS[lang]} {letter}")
     if article.act_abbr:
-        parts.append(article.act_abbr)
+        parts.append(_with_canton(article.act_abbr, article.canton))
     return " ".join(parts)
+
+
+def _with_canton(abbreviation: str, canton: str) -> str:
+    """``LPA`` of Geneva -> ``LPA/GE``; ``Cst-GE`` stays as it is."""
+    if not canton or abbreviation.upper().endswith(canton.upper()):
+        return abbreviation
+    return f"{abbreviation}/{canton}"
