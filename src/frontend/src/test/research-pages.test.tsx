@@ -449,6 +449,34 @@ describe("research routes", () => {
     expect(question).toBeVisible();
   });
 
+  it("lists the facts the lawyer gave under the question", async () => {
+    const user = userEvent.setup();
+    mockFetch(
+      researchBackend({
+        details: [
+          researchFixture({
+            facts: [
+              {
+                question: "La procédure a-t-elle été classée ?",
+                answer: "Oui, en mars 2026",
+              },
+            ],
+          }),
+        ],
+      }),
+    );
+    renderApp("/research/12/");
+    await user.click(
+      await screen.findByRole("button", { name: "Afficher la question" }),
+    );
+    expect(screen.getByText("Faits précisés")).toBeVisible();
+    expect(
+      screen.getByText("Oui, en mars 2026", { exact: false }),
+    ).toHaveTextContent(
+      "La procédure a-t-elle été classée ? — Oui, en mars 2026",
+    );
+  });
+
   it("records the lawyer's feedback and decisions marked not relevant", async () => {
     const user = userEvent.setup();
     const fetch = mockFetch(researchBackend({ details: [researchFixture()] }));

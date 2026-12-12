@@ -19,6 +19,7 @@ import {
   useRerunResearch,
   useResearch,
   type Research,
+  type ResearchFact,
   type ResearchMemo,
 } from "@/api/research";
 import { ConfirmDialog } from "@/components/common/confirm-dialog";
@@ -124,10 +125,37 @@ function RerunButton({ research }: { research: Research }) {
   );
 }
 
+/** The key questions the lawyer answered before the research, with the answers. */
+function FactsGiven({
+  label,
+  facts,
+}: {
+  label: string;
+  facts: ResearchFact[];
+}) {
+  return (
+    <div className="max-w-3xl border-l-2 border-primary/60 pl-3.5">
+      <p className="text-[0.7rem] font-semibold uppercase tracking-wide text-muted-foreground">
+        {label}
+      </p>
+      <ul className="mt-1 space-y-1 text-sm leading-relaxed text-foreground/90">
+        {facts.map((fact, index) => (
+          <li key={index}>
+            {fact.question && (
+              <span className="text-muted-foreground">{fact.question} — </span>
+            )}
+            {fact.answer}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 /**
  * Under the memo's title, in its language: forum canton, date of the
- * research and the law in force, then the question (collapsed on screen,
- * printed in full).
+ * research and the law in force, then the question and the facts the
+ * lawyer gave (collapsed on screen, printed in full).
  */
 function MemoHeaderFacts({
   research,
@@ -143,15 +171,21 @@ function MemoHeaderFacts({
       {facts.length > 0 && (
         <p className="text-sm text-muted-foreground">{facts.join(" · ")}</p>
       )}
-      {(memo.title || research.title) !== research.question && (
+      {((memo.title || research.title) !== research.question ||
+        research.facts.length > 0) && (
         <Disclosure label={labels.showQuestion}>
-          <div className="mt-1.5 border-l-2 border-primary/60 pl-3.5">
-            <p className="text-[0.7rem] font-semibold uppercase tracking-wide text-muted-foreground">
-              {labels.question}
-            </p>
-            <p className="mt-0.5 whitespace-pre-line text-sm leading-relaxed text-foreground/90">
-              {research.question}
-            </p>
+          <div className="mt-1.5 space-y-3">
+            <div className="border-l-2 border-primary/60 pl-3.5">
+              <p className="text-[0.7rem] font-semibold uppercase tracking-wide text-muted-foreground">
+                {labels.question}
+              </p>
+              <p className="mt-0.5 whitespace-pre-line text-sm leading-relaxed text-foreground/90">
+                {research.question}
+              </p>
+            </div>
+            {research.facts.length > 0 && (
+              <FactsGiven label={labels.factsGiven} facts={research.facts} />
+            )}
           </div>
         </Disclosure>
       )}
@@ -209,17 +243,22 @@ function QuestionHeader({ research }: { research: Research }) {
         {memo ? (
           <MemoHeaderFacts research={research} memo={memo} />
         ) : (
-          // Until the engine has written a title, the question is the h1.
-          title !== research.question && (
-            <div className="max-w-3xl border-l-2 border-primary/60 pl-3.5">
-              <p className="text-[0.7rem] font-semibold uppercase tracking-wide text-muted-foreground">
-                {t("question")}
-              </p>
-              <p className="mt-0.5 whitespace-pre-line text-sm leading-relaxed text-foreground/90">
-                {research.question}
-              </p>
-            </div>
-          )
+          <>
+            {/* Until the engine has written a title, the question is the h1. */}
+            {title !== research.question && (
+              <div className="max-w-3xl border-l-2 border-primary/60 pl-3.5">
+                <p className="text-[0.7rem] font-semibold uppercase tracking-wide text-muted-foreground">
+                  {t("question")}
+                </p>
+                <p className="mt-0.5 whitespace-pre-line text-sm leading-relaxed text-foreground/90">
+                  {research.question}
+                </p>
+              </div>
+            )}
+            {research.facts.length > 0 && (
+              <FactsGiven label={t("factsGiven")} facts={research.facts} />
+            )}
+          </>
         )}
       </div>
       {memo && (

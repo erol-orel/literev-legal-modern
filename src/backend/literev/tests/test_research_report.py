@@ -2113,3 +2113,23 @@ class TestPdf:
         assert len(reader.pages) >= 1
         first = reader.pages[0].extract_text()
         assert "Note de recherche" in first
+
+
+def test_the_lawyer_s_answers_are_listed_under_the_question() -> None:
+    """« Préciser les faits »: the answers given before the run."""
+    document = _note(
+        _v2(),
+        question="Indemnisation après une détention provisoire ?",
+        facts=[
+            {"question": "Issue de la procédure ?", "answer": "Acquittement"},
+            {"question": "Revenus ?", "answer": ""},
+            {"question": "", "answer": "Détenue à Champ-Dollon"},
+        ],
+    )
+    lines = [p.text for p in document.paragraphs]
+    start = lines.index("Faits précisés")
+    assert lines[start + 1 : start + 3] == [
+        "Issue de la procédure ? — Acquittement",
+        "Détenue à Champ-Dollon",
+    ]
+    assert "Revenus ?" not in lines

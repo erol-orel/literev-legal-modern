@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   createResearch,
+  fetchKeyQuestions,
   decisionCredit,
   decisionPath,
   deleteResearch,
@@ -435,8 +436,18 @@ describe("research API types", () => {
       progress: 42,
       parent: null,
       options: { sources: [], languages: [] },
+      facts: [],
       result: null,
     });
+    expect(
+      normalizeResearch({
+        facts: [
+          { question: "Classement ?", answer: "Oui" },
+          { question: "Revenu ?", answer: "" },
+          "bruit",
+        ],
+      }).facts,
+    ).toEqual([{ question: "Classement ?", answer: "Oui" }]);
     expect(
       normalizeResearch({ status: "running", stage: "indexing" }).stage,
     ).toBeNull();
@@ -516,6 +527,51 @@ describe("research API requests", () => {
     });
     const headers = fetch.mock.calls[0][1]?.headers as Record<string, string>;
     expect(headers).toHaveProperty("X-CSRFToken");
+  });
+
+  it("sends only the key facts the lawyer answered", async () => {
+    const fetch = mockFetch(() => ({
+      status: 201,
+      body: researchFixture({ status: "pending" }),
+    }));
+    await createResearch(apiUrls(), {
+      question: "Indemnité pour détention ?",
+      facts: [
+        { question: "Classement ?", answer: "  Oui  " },
+        { question: "Revenu ?", answer: "   " },
+      ],
+    });
+    expect(fetchBody(fetch, 0)).toEqual({
+      question: "Indemnité pour détention ?",
+      facts: [{ question: "Classement ?", answer: "Oui" }],
+    });
+
+    await createResearch(apiUrls(), {
+      question: "Indemnité pour détention ?",
+      facts: [{ question: "Revenu ?", answer: "" }],
+    });
+    expect(fetchBody(fetch, 1)).toEqual({
+      question: "Indemnité pour détention ?",
+    });
+  });
+
+  it("asks the server for the key questions of a question", async () => {
+    const fetch = mockFetch(() => ({
+      body: {
+        questions: [
+          { question: "Classement ?", why: "Condition de l’indemnité." },
+          { question: "", why: "vide" },
+          "pas un objet",
+        ],
+      },
+    }));
+    expect(
+      await fetchKeyQuestions(apiUrls(), "  Indemnité   pour détention ? "),
+    ).toEqual([{ question: "Classement ?", why: "Condition de l’indemnité." }]);
+    expect(fetchCalls(fetch)).toEqual(["POST /api/project/research/intake/"]);
+    expect(fetchBody(fetch, 0)).toEqual({
+      question: "Indemnité pour détention ?",
+    });
   });
 
   it("lists research one server page at a time, filtered on the server", async () => {
