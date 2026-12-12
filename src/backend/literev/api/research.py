@@ -153,7 +153,16 @@ class ResearchSummarySerializer(serializers.ModelSerializer):
 
     class Meta:
         model = LegalResearch
-        fields = ["id", "question", "title", "status", "created_at", "parent"]
+        fields = [
+            "id",
+            "question",
+            "title",
+            "status",
+            "stage",
+            "progress",
+            "created_at",
+            "parent",
+        ]
         read_only_fields = fields
 
 
