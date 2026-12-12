@@ -231,7 +231,8 @@ def statute_cited_by(
     -------
     dict | None
         The "Statute cited-by object" of docs/legal-research.md, or
-        ``None`` when the article is not in the statute index.
+        ``None`` when the article is not in the statute index or is a
+        Geneva article (not searched for yet).
 
     Raises
     ------
@@ -246,7 +247,8 @@ def statute_cited_by(
     if isinstance(cached, dict):
         return cached
     statute = get_statute_store(statute_client).get(act, article, lang=lang)
-    if statute is None:
+    if statute is None or statute.canton:
+        # The forms a Geneva article is cited in are not built yet.
         return None
     forms = article_forms(statute)
     offset = (page - 1) * PAGE_SIZE

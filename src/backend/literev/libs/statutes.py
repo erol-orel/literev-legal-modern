@@ -1,10 +1,12 @@
-"""Django adapters for the federal statute index (``lr_fedlex``).
+"""Django adapters for the statute indexes (``lr_fedlex``).
 
-The framework-free work (Fedlex download, parsing, documents, lookups) lives
-in ``libs/lr-fedlex``; this module wires it to the app's Elasticsearch
-settings for the statute API, the ``import_fedlex`` and ``fedlex_status``
-commands and the legal research engine (``get_statute_store`` is the app's
-``StatutePort``).
+The framework-free work (Fedlex and silgeneve downloads, parsing, documents,
+lookups) lives in ``libs/lr-fedlex``; this module wires it to the app's
+Elasticsearch settings for the statute API, the ``import_fedlex``,
+``fedlex_status`` and ``import_silgeneve`` commands and the legal research
+engine (``get_statute_store`` is the app's ``StatutePort``: federal law
+from ``settings.FEDLEX_INDEX`` and Geneva law from ``settings.RSGE_INDEX``,
+see ``lr_fedlex.CombinedStatuteStore``).
 
 The catalogue of acts (``lr_fedlex.default_catalogue``) reads the acts in
 force from ``settings.FEDLEX_CATALOGUE_PATH`` (written by ``manage.py
@@ -41,7 +43,7 @@ import dataclasses
 import datetime as dt
 import functools
 
-from typing import Any, Mapping
+from typing import Any, Mapping, Sequence
 
 from django.conf import settings
 from elasticsearch.helpers import bulk
@@ -51,7 +53,9 @@ from lr_fedlex import (
     MAPPING_VERSION,
     ActImport,
     CatalogueSource,
+    CombinedStatuteStore,
     ElasticsearchStatuteStore,
+    GenevaStatuteStore,
     article_doc_id,
     index_mapping,
     iter_bulk_actions,
@@ -71,6 +75,7 @@ __all__ = [
     "elasticsearch_client",
     "get_statute_store",
     "index_act_import",
+    "index_documents",
     "prune_acts",
     "rebuild_lock",
     "release_rebuild_lock",
@@ -142,15 +147,17 @@ def elasticsearch_client() -> Any:
     )
 
 
-def get_statute_store(client: Any | None = None) -> ElasticsearchStatuteStore:
-    """``StatutePort`` over the configured statute index (alias).
+def get_statute_store(client: Any | None = None) -> CombinedStatuteStore:
+    """``StatutePort`` over the configured statute indexes (aliases):
+    federal law (``FEDLEX_INDEX``) and Geneva law (``RSGE_INDEX``).
 
     ``client`` defaults to :func:`elasticsearch_client`; the research runner
     passes the client it shares with the case-law search.
     """
-    return ElasticsearchStatuteStore(
-        client if client is not None else elasticsearch_client(),
-        index=settings.FEDLEX_INDEX,
+    es = client if client is not None else elasticsearch_client()
+    return CombinedStatuteStore(
+        ElasticsearchStatuteStore(es, index=settings.FEDLEX_INDEX),
+        GenevaStatuteStore(es, index=settings.RSGE_INDEX),
     )
 
 
@@ -334,24 +341,49 @@ def _indexed(client: Any, index: str, sr: str, lang: str) -> tuple[int, str]:
 def index_act_import(
     client: Any, index: str, result: ActImport, *, fresh: bool = False
 ) -> IndexWrite:
-    """Write one act/language import to ``index``.
+    """Write one act/language import to ``index`` (see
+    :func:`index_documents`)."""
+    return index_documents(
+        client,
+        index,
+        sr=result.act.sr,
+        lang=result.lang,
+        documents=result.documents,
+        version_date=result.version_date,
+        fresh=fresh,
+    )
 
-    On an index that already holds the act (``fresh=False``) the import is
-    refused when Fedlex returned an older version than the indexed one, and
-    the stale articles are not deleted when they are more than a few
-    percent of the act (see :func:`lr_fedlex.stale_delete_refusal`).
+
+def index_documents(
+    client: Any,
+    index: str,
+    *,
+    sr: str,
+    lang: str,
+    documents: Sequence[Mapping[str, Any]],
+    version_date: str,
+    fresh: bool = False,
+) -> IndexWrite:
+    """Write the ``documents`` of act ``sr`` in ``lang`` to ``index``.
+
+    On an index that already holds the act (``fresh=False``) the write is
+    refused when the source returned an older version than the indexed
+    one, and the stale articles are not deleted when they are more than a
+    few percent of the act (see :func:`lr_fedlex.stale_delete_refusal`).
     Otherwise documents are upserted by their stable id and the act's
     documents in that language that are no longer part of the current
     version are deleted (only when every document was written, so a partial
-    failure never removes the previous text).
+    failure never removes the previous text). Federal acts
+    (:func:`index_act_import`) and Geneva acts (``import_silgeneve``) are
+    written alike.
     """
     keep = [
         article_doc_id(doc["sr"], doc["lang"], doc["article"])
-        for doc in result.documents
+        for doc in documents
     ]
-    stale_query = stale_documents_query(result.act.sr, result.lang, keep)
+    stale_query = stale_documents_query(sr, lang, keep)
     if not fresh:
-        count, newest = _indexed(client, index, result.act.sr, result.lang)
+        count, newest = _indexed(client, index, sr, lang)
         stale = int(
             _body(client.count(index=index, query=stale_query)).get("count", 0)
         )
@@ -359,13 +391,13 @@ def index_act_import(
             indexed=count,
             stale=stale,
             indexed_version=newest,
-            new_version=result.version_date,
+            new_version=version_date,
         )
         if refusal:
             return IndexWrite(refused=refusal)
     indexed, errors = bulk(
         client,
-        iter_bulk_actions(index, result.documents),
+        iter_bulk_actions(index, documents),
         chunk_size=500,
         raise_on_error=False,
         max_retries=3,

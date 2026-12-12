@@ -145,7 +145,7 @@ class StatuteParagraph:
 
 @dataclass(frozen=True, slots=True)
 class StatuteArticle:
-    """One article of a Swiss federal act, in one language.
+    """One article of a Swiss act, federal or cantonal, in one language.
 
     ``sr`` is the Classified Compilation number (``312.0`` for the CPP) and
     ``act_abbr`` the abbreviation in ``lang`` (``CPP`` / ``StPO`` / ``CPP``).
@@ -153,7 +153,9 @@ class StatuteArticle:
     ``section_path`` holds the titles and marginal notes above the article,
     outermost first. ``version_date`` and ``valid_until`` bound the
     consolidated version the text comes from; ``valid_until`` is empty when
-    no end date is known.
+    no end date is known. ``canton`` is the two-letter code of a cantonal
+    act's canton (``GE``), whose ``sr`` is then the canton's systematic
+    number (``E 4 10``); it is empty for federal law.
     """
 
     sr: str
@@ -168,6 +170,7 @@ class StatuteArticle:
     paragraphs: tuple[StatuteParagraph, ...] = ()
     section_path: tuple[str, ...] = ()
     valid_until: str = ""
+    canton: str = ""
 
 
 @runtime_checkable
@@ -239,14 +242,22 @@ class SimilarCaseLawPort(Protocol):
 
 @runtime_checkable
 class StatutePort(Protocol):
-    """Lookup and search over the statute index."""
+    """Lookup and search over the statute indexes.
+
+    ``get`` takes an act's abbreviation or systematic number; a cantonal
+    act is designated by its canton's number (``E 4 10``) or by its
+    abbreviation followed by the canton (``LPA/GE``, ``LPA-GE``), a bare
+    abbreviation always meaning federal law. ``search`` searches federal
+    law, and with ``canton`` (a two-letter code) that canton's law too, one
+    article of each in turn; a canton without a statute index adds nothing.
+    """
 
     def get(
         self, act: str, article: str, *, lang: str
     ) -> StatuteArticle | None: ...
 
     def search(
-        self, query: str, *, lang: str, size: int = 10
+        self, query: str, *, lang: str, size: int = 10, canton: str = ""
     ) -> list[StatuteArticle]: ...
 
 

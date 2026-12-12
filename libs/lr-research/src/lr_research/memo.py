@@ -43,6 +43,7 @@ def legal_basis_record(entry: StatuteEntry) -> dict[str, Any]:
         "heading": article.heading,
         "text": article.text,
         "url": article.url,
+        "canton": article.canton,
         "relevance": entry.relevance,
     }
 

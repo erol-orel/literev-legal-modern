@@ -193,3 +193,50 @@ def test_a_generated_act_links_in_federal_decisions_only(
     assert linked(
         "chambre_administrative", "Vu l'art. 12 LPers (RS 172.220.1)."
     ) == ["172.220.1"]
+
+
+# As the Geneva administrative chamber writes it.
+GENEVA_TEXT = (
+    "Interjeté en temps utile devant la juridiction compétente, le recours "
+    "est recevable (art. 62 al. 1 let. a LPA). Selon l'art. 4 LREC, l'État "
+    "répond du dommage. Art. 429 CPP."
+)
+
+
+def _statute_links(text: str, source: str) -> list[tuple[str, str, str, str]]:
+    return [
+        (
+            text[link["start"] : link["end"]],
+            link["sr"],
+            link["article"],
+            link.get("canton", ""),
+        )
+        for link in decision_links(
+            text, source=source, record_key="X", client=_client()
+        )
+        if link["kind"] == "statute"
+    ]
+
+
+def test_a_geneva_decision_links_the_geneva_acts() -> None:
+    assert _statute_links(GENEVA_TEXT, "chambre_administrative") == [
+        ("art. 62 al. 1 let. a LPA", "E 5 10", "62", "GE"),
+        ("art. 4 LREC", "A 2 40", "4", "GE"),
+        ("Art. 429 CPP", "312.0", "429", ""),
+    ]
+
+
+def test_elsewhere_only_a_named_geneva_act_links() -> None:
+    text = GENEVA_TEXT + " Voir aussi l'art. 9 LaCP/GE."
+    # A Vaud decision: the bare abbreviations are not Geneva's.
+    assert _statute_links(text, "vd_tc") == [
+        ("Art. 429 CPP", "312.0", "429", ""),
+        ("art. 9 LaCP/GE", "E 4 10", "9", "GE"),
+    ]
+    # The Federal Supreme Court too.
+    assert _statute_links(text, "bundesgericht")[-1] == (
+        "art. 9 LaCP/GE",
+        "E 4 10",
+        "9",
+        "GE",
+    )

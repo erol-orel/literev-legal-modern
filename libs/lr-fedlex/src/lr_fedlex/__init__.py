@@ -14,7 +14,12 @@
   through the Fedlex SPARQL endpoint and download its Akoma Ntoso XML.
 * :mod:`lr_fedlex.parser` - split an act into articles and paragraphs.
 * :mod:`lr_fedlex.index` / :mod:`lr_fedlex.store` - the ``fedlex_articles``
-  Elasticsearch index and the ``StatutePort`` implementation over it.
+  Elasticsearch index and the ``StatutePort`` implementations over it and
+  the Geneva index.
+* :mod:`lr_fedlex.geneva` - Geneva acts (rsGE): numbers, the acts the import
+  covers, designations (``E 4 10``, ``LPA/GE``) and index documents.
+* :mod:`lr_fedlex.silgeneve` - download and parse Geneva acts from
+  silgeneve.ch.
 * :mod:`lr_fedlex.htmlcheck` - repair words the XML glued together using
   the HTML manifestation of the same version.
 * :mod:`lr_fedlex.importer` - download, parse and build index documents.
@@ -58,6 +63,25 @@ from .client import (
     build_versions_query,
     published_formats,
     select_current,
+)
+from .geneva import (
+    CANTON,
+    GENEVA_ACTS,
+    RSGE_INDEX_NAME,
+    SILGENEVE_DATA_URL,
+    SILGENEVE_HOST,
+    GenevaAct,
+    GenevaCatalogue,
+    geneva_act_designation,
+    geneva_act_entry,
+    geneva_article_document,
+    geneva_catalogue,
+    geneva_kind,
+    is_geneva_designation,
+    normalize_rsge_number,
+    rsge_slug,
+    rsge_url,
+    split_canton,
 )
 from .htmlcheck import html_article_words, repair_articles
 from .importer import ActImport, import_act, rebuild_refusal, resolve_acts
@@ -104,6 +128,15 @@ from .references import (
     format_reference,
     parse_reference,
 )
+from .silgeneve import (
+    GenevaActImport,
+    SilgeneveClient,
+    SilgeneveError,
+    SilgeneveNotFound,
+    SilgeneveParseError,
+    import_geneva_act,
+    parse_silgeneve_act,
+)
 from .status import (
     MAX_PRUNED_ACTS,
     MIN_KEPT,
@@ -121,7 +154,9 @@ from .status import (
 )
 from .store import (
     ACT_KIND_WEIGHTS,
+    CombinedStatuteStore,
     ElasticsearchStatuteStore,
+    GenevaStatuteStore,
     StatuteIndexError,
     language_preference,
     search_body,
@@ -130,10 +165,12 @@ from .store import (
 __all__ = [
     "ACT_KINDS",
     "ACT_KIND_WEIGHTS",
+    "CANTON",
     "CANTONAL_SUFFIXES",
     "CATALOGUE",
     "CATALOGUE_RECHECK_S",
     "FINAL_TITLE",
+    "GENEVA_ACTS",
     "INDEX_NAME",
     "INVENTORY_PAGE",
     "LANGUAGES",
@@ -141,6 +178,9 @@ __all__ = [
     "MAX_DROP_SHARE",
     "MAX_PRUNED_ACTS",
     "MIN_KEPT",
+    "RSGE_INDEX_NAME",
+    "SILGENEVE_DATA_URL",
+    "SILGENEVE_HOST",
     "SPARQL_URL",
     "SYNONYMS",
     "VERSION_PREFIXES",
@@ -150,17 +190,26 @@ __all__ = [
     "CatalogueBuild",
     "CatalogueRefusal",
     "CatalogueSource",
+    "CombinedStatuteStore",
     "ElasticsearchStatuteStore",
     "FedlexAct",
     "FedlexClient",
     "FedlexError",
     "FedlexManifestation",
     "FedlexParseError",
+    "GenevaAct",
+    "GenevaActImport",
+    "GenevaCatalogue",
+    "GenevaStatuteStore",
     "IndexSize",
     "IndexedVersion",
     "ParsedAct",
     "ParsedArticle",
     "PublishedFormats",
+    "SilgeneveClient",
+    "SilgeneveError",
+    "SilgeneveNotFound",
+    "SilgeneveParseError",
     "StatuteIndexError",
     "StatuteReference",
     "act_entry",
@@ -186,11 +235,18 @@ __all__ = [
     "extract_references",
     "find_act",
     "format_reference",
+    "geneva_act_designation",
+    "geneva_act_entry",
+    "geneva_article_document",
+    "geneva_catalogue",
+    "geneva_kind",
     "html_article_words",
     "import_act",
+    "import_geneva_act",
     "index_mapping",
     "index_size",
     "indexed_versions",
+    "is_geneva_designation",
     "iter_bulk_actions",
     "language_preference",
     "latest_versions",
@@ -198,18 +254,23 @@ __all__ = [
     "load_catalogue",
     "mapping_version",
     "normalize_article",
+    "normalize_rsge_number",
     "obsolete_srs",
     "parse_act",
     "parse_reference",
+    "parse_silgeneve_act",
     "prune_refusal",
     "published_formats",
     "rebuild_refusal",
     "repair_articles",
     "resolve_acts",
+    "rsge_slug",
+    "rsge_url",
     "search_body",
     "select_current",
     "settled_version",
     "shrink_refusal",
+    "split_canton",
     "stale_delete_refusal",
     "stale_documents_query",
     "statute_from_source",

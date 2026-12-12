@@ -4,10 +4,13 @@ The page lists every court and authority with its number of decisions and
 the dates of its oldest and newest ones (``libs.search.get_source_status``,
 ``GET /api/project/search/sources/``) and, here, the federal statute index:
 its acts and articles, when it was built and the date of the catalogue of
-acts in force it was built from (what ``manage.py fedlex_status`` reports).
-The sources are cached for an hour. Counting the statute index reads every
-act version (several seconds), so it is cached for a day and computed again
-by ``import_fedlex`` when an import ends (:func:`refresh_statute_coverage`).
+acts in force it was built from (what ``manage.py fedlex_status`` reports),
+and the Geneva statute index (``settings.RSGE_INDEX``) the same way, without
+a catalogue date. The sources are cached for an hour. Counting a statute
+index reads every act version (several seconds), so it is cached for a day
+and computed again by ``import_fedlex`` and ``import_silgeneve`` when an
+import ends (:func:`refresh_statute_coverage`,
+:func:`refresh_geneva_statute_coverage`).
 
 The commentaries of onlinekommentar.ch (legal doctrine) are counted the same
 way: works, those on an act of the statute index, the acts they comment,
@@ -20,7 +23,7 @@ from __future__ import annotations
 import datetime as dt
 import logging
 
-from typing import Any, TypedDict
+from typing import Any, NotRequired, TypedDict
 
 from django.conf import settings
 from django.core.cache import cache
@@ -36,7 +39,9 @@ __all__ = [
     "CommentaryCoverage",
     "StatuteCoverage",
     "commentary_coverage",
+    "geneva_statute_coverage",
     "refresh_commentary_coverage",
+    "refresh_geneva_statute_coverage",
     "refresh_statute_coverage",
     "statute_coverage",
 ]
@@ -44,6 +49,7 @@ __all__ = [
 logger = logging.getLogger(__name__)
 
 STATUTE_COVERAGE_CACHE_KEY = "literev:coverage:statutes"
+GENEVA_COVERAGE_CACHE_KEY = "literev:coverage:geneva_statutes"
 COMMENTARY_COVERAGE_CACHE_KEY = "literev:coverage:commentaries"
 # The index changes only when an import runs, and the import computes the
 # coverage again as it ends: a day is the longest it can be out of date.
@@ -53,13 +59,14 @@ STATUTE_COVERAGE_FAILURE_TTL = 60
 
 
 class StatuteCoverage(TypedDict):
-    """The statute index as the coverage page shows it."""
+    """A statute index as the coverage page shows it; only the federal
+    one has the date of a catalogue of acts in force."""
 
     acts: int
     articles: int
     built_on: str | None
     latest_version_date: str | None
-    catalogue_in_force_on: str | None
+    catalogue_in_force_on: NotRequired[str | None]
 
 
 class CommentaryCoverage(TypedDict):
@@ -109,7 +116,19 @@ def statute_coverage(client: Any | None = None) -> StatuteCoverage | None:
     cached = cache.get(STATUTE_COVERAGE_CACHE_KEY)
     if isinstance(cached, dict):
         return cached.get("statutes")
-    return _compute(client)
+    return _compute(client, settings.FEDLEX_INDEX)
+
+
+def geneva_statute_coverage(
+    client: Any | None = None,
+) -> StatuteCoverage | None:
+    """The acts and articles of the Geneva statute index
+    (``settings.RSGE_INDEX``) and when it was built, cached like
+    :func:`statute_coverage`; ``None`` when it is missing or unavailable."""
+    cached = cache.get(GENEVA_COVERAGE_CACHE_KEY)
+    if isinstance(cached, dict):
+        return cached.get("statutes")
+    return _compute(client, settings.RSGE_INDEX, GENEVA_COVERAGE_CACHE_KEY)
 
 
 def refresh_statute_coverage(client: Any | None = None) -> None:
@@ -117,32 +136,43 @@ def refresh_statute_coverage(client: Any | None = None) -> None:
     ``import_fedlex`` calls it when an import ends, so no visitor of the
     coverage page waits for the count. A count that fails keeps what is
     cached."""
-    _compute(client, refresh=True)
+    _compute(client, settings.FEDLEX_INDEX, refresh=True)
+
+
+def refresh_geneva_statute_coverage(client: Any | None = None) -> None:
+    """:func:`refresh_statute_coverage` for the Geneva statute index
+    (``import_silgeneve``)."""
+    _compute(
+        client, settings.RSGE_INDEX, GENEVA_COVERAGE_CACHE_KEY, refresh=True
+    )
 
 
 def _compute(
-    client: Any | None, *, refresh: bool = False
+    client: Any | None,
+    alias: str,
+    key: str = STATUTE_COVERAGE_CACHE_KEY,
+    *,
+    refresh: bool = False,
 ) -> StatuteCoverage | None:
+    """Count the index behind ``alias`` and cache it under ``key``; the
+    federal index (``key`` :data:`STATUTE_COVERAGE_CACHE_KEY`) also gives
+    the date of its catalogue."""
     es = client if client is not None else elasticsearch_client()
-    alias = settings.FEDLEX_INDEX
     try:
         state = alias_state(es, alias)
         versions = list(indexed_versions(es, alias)) if state.exists else []
         built_on = _built_on(es, state.indices) if state.exists else None
     except (ApiError, TransportError) as error:
-        logger.warning("Statute coverage unknown: %s", type(error).__name__)
-        if refresh and isinstance(cache.get(STATUTE_COVERAGE_CACHE_KEY), dict):
-            return None
-        cache.set(
-            STATUTE_COVERAGE_CACHE_KEY,
-            {"statutes": None},
-            STATUTE_COVERAGE_FAILURE_TTL,
+        logger.warning(
+            "Statute coverage of %s unknown: %s", alias, type(error).__name__
         )
+        if refresh and isinstance(cache.get(key), dict):
+            return None
+        cache.set(key, {"statutes": None}, STATUTE_COVERAGE_FAILURE_TTL)
         return None
     coverage: StatuteCoverage | None = None
     if versions:
         size = article_count(versions)
-        source = catalogue_source()
         coverage = {
             "acts": size.acts,
             "articles": size.articles,
@@ -151,15 +181,13 @@ def _compute(
                 version.version_date for version in versions
             )
             or None,
-            "catalogue_in_force_on": (
-                None if source.packaged else source.in_force_on or None
-            ),
         }
-    cache.set(
-        STATUTE_COVERAGE_CACHE_KEY,
-        {"statutes": coverage},
-        STATUTE_COVERAGE_TTL,
-    )
+        if key == STATUTE_COVERAGE_CACHE_KEY:
+            source = catalogue_source()
+            coverage["catalogue_in_force_on"] = (
+                None if source.packaged else source.in_force_on or None
+            )
+    cache.set(key, {"statutes": coverage}, STATUTE_COVERAGE_TTL)
     return coverage
 
 

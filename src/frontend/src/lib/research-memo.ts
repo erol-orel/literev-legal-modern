@@ -85,7 +85,7 @@ export interface CitationTarget {
   pinpoint: string;
   /** In-app viewer of the decision at that passage; "" for a statute. */
   passagePath: string;
-  /** The Fedlex article, or the decision's original. */
+  /** The Fedlex or silgeneve article, or the decision's original. */
   url: string;
   stance: DecisionStance | null;
   /** Article number and act of a statute ("" for a decision). */
@@ -119,6 +119,14 @@ export function verifiedPassage(
   return point
     ? { quote: point.quote, pinpoint: point.pinpoint || decision.pinpoint }
     : null;
+}
+
+/**
+ * The official site an article's link opens, by its URL: silgeneve for a
+ * Geneva act, else Fedlex. Names, the same in every language.
+ */
+export function statuteSite(url: string): string {
+  return url.startsWith("https://silgeneve.ch/") ? "SILGENEVE" : "Fedlex";
 }
 
 /** The readable reference of a statute: its label, else `article act`. */

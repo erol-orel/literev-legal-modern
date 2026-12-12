@@ -51,7 +51,7 @@ For the current state of the work and open items, read [HANDOFF.md](HANDOFF.md).
 | Search           | Elasticsearch 8.x (Python client ≥8.12.1,<9; server version from `ES_STACK_VERSION`), basic license — no RRF                              |
 | Vector store     | ChromaDB 1.3.4 for section embeddings, being replaced by Elasticsearch `<source>_sections` dense-vector indexes                           |
 | Research engine  | `lr-research` (framework-free): plan → statutes → case law → read → write → verify, over ports in `lr_contracts.research`                 |
-| Statutes         | `lr-fedlex`: federal acts in force (Fedlex SPARQL + Akoma Ntoso), article index `fedlex_articles` (alias), citation parser                |
+| Statutes         | `lr-fedlex`: federal acts in force (Fedlex SPARQL + Akoma Ntoso) in `fedlex_articles`, Geneva acts (silgeneve) in `rsge_articles`         |
 | ECtHR case law   | `lr-echr`: HUDOC client and mapper into the `echr` index (judgments and decisions, fr/en)                                                 |
 | Doctrine         | `lr-commentary`: Onlinekommentar.ch commentaries (CC BY 4.0), one ES document per margin paragraph and language (`commentary_paragraphs`) |
 | PDF text         | pypdf ≥5 (full text of long entscheidsuche originals, OCR layer of scanned HUDOC decisions)                                               |
@@ -118,10 +118,11 @@ src/
         entscheidsuche_update.py Incremental updates by scrape date: high-water mark, listing, writing
         geneva_update.py   Geneva chambers kept current from entscheidsuche: feeds, chamber shape, presence check
         sources.py         Source registry: one SourceInfo (label, level, canton) per case-law index
-        statutes.py        Fedlex statute store wiring (one ES client, statute store, versioned index)
+        statutes.py        Statute store wiring: federal (Fedlex) and Geneva (silgeneve) indexes, one ES
+                           client, versioned index, document writes
         commentaries.py    Commentary index wiring: the commentaries on an article, the import (reuse, alias swap)
         coverage.py        Statute and commentary index sizes and build dates for the coverage page (cached a
-                           day, counted again when import_fedlex / import_commentaries ends)
+                           day, counted again when import_fedlex, import_silgeneve or import_commentaries ends)
         text_cleaning.py   Sanitising text for Postgres JSON and Word (control characters, NaN)
         account_emails.py  Records User.email as an allauth address at sign-in (users made outside allauth)
         research/          Legal research assistant: ES case-law port, similar-decision (dense) port,
@@ -209,7 +210,8 @@ libs/                      Framework-free packages (no Django imports), installe
   lr-research/             Legal research engine (framework-free, testable with fake ports)
   lr-fedlex/               Fedlex act catalogue (curated acts + every act in force, read from a catalogue
                            file), SPARQL client and act inventory, parser, citation parser (and the forms an
-                           article is cited in), statute store
+                           article is cited in), statute store; Geneva acts (rsGE catalogue, silgeneve.ch
+                           client and parser, Geneva store)
   lr-echr/                 HUDOC (ECtHR) client, text extraction, citations, mapping
   lr-commentary/           Onlinekommentar.ch doctrine: polite API client, title and margin-paragraph parsers,
                            language versions and original, SR mapping (lr_fedlex catalogue), index, store
@@ -308,7 +310,8 @@ Question (fr/de/it/en) ── POST /api/project/research/ ──► LegalResearc
     ▼
 lr_research.run_research(question, ports, options, on_progress, on_snapshot)
     ├── planning   LLM: facts, missing facts, scenarios, issues, legal bases, queries per language
-    ├── statutes   StatutePort.get/search  → fedlex_articles (lr_fedlex store)
+    ├── statutes   StatutePort.get/search  → fedlex_articles, and rsge_articles for a Geneva forum
+    │              (lr_fedlex CombinedStatuteStore)
     ├── case_law   CaseLawSearchPort.search → every case-law index, per court level (+ echr in fr/en);
     │              searches budgeted per language (MAX_SEARCHES), the forum's never cut;
     │              practice (authorities, sports tribunals) after the courts, at most a quarter;
@@ -415,15 +418,16 @@ All models live in
   decisions citing it, paginated),
   `/api/project/decisions/<source>/<record_key>/history/` (its appeal rulings
   and cited-by count), `/api/project/statutes/<act>/<article>/?lang=` (one
-  Fedlex article, with the Onlinekommentar.ch `commentaries` on it),
+  Fedlex article, or a Geneva one by its rsGE number or `LPA/GE`, with the
+  Onlinekommentar.ch `commentaries` on a federal article),
   `/api/project/statutes/<act>/<article>/cited-by/?lang=&page=` (« Décisions qui
-  appliquent cet article »: the decisions citing it, paginated, `count=1` for
-  the count) and `/api/project/statutes/coverage/` (acts, articles and build
-  date of the statute index; commentaries, acts and paragraphs of the commentary
-  index). Decisions, citing decisions and the decisions applying an article
-  carry their `outcome` (admitted … moot), read at request time from the
-  operative part (`lr_legal.decision_outcome`). Research is owner-only (another
-  user's id answers 404) and capped per user (429); see
+  appliquent cet article »: the decisions citing a federal article, paginated,
+  `count=1` for the count) and `/api/project/statutes/coverage/` (acts, articles
+  and build date of the federal and Geneva statute indexes; commentaries, acts
+  and paragraphs of the commentary index). Decisions, citing decisions and the
+  decisions applying an article carry their `outcome` (admitted … moot), read at
+  request time from the operative part (`lr_legal.decision_outcome`). Research
+  is owner-only (another user's id answers 404) and capped per user (429); see
   [docs/legal-research.md](docs/legal-research.md) for shapes and status codes.
   Each create, list, view, export, feedback and re-run is written to
   `ResearchAccessLog` by a `record_access(user, research_id, action)` call, and
@@ -565,6 +569,7 @@ Select via `DJANGO_SETTINGS_MODULE`:
 | `EMAIL_BACKEND` / `EMAIL_TIMEOUT` / `DEFAULT_FROM_EMAIL`                      | Production e-mail backend (SMTP default; console logs instead of sending), timeout 10 s     |
 | `SESSION_COOKIE_AGE`                                                          | Session lifetime in seconds after its last save (default 28800, 8 hours)                    |
 | `FEDLEX_INDEX`                                                                | Statute index **alias** over versioned indexes (default `fedlex_articles`)                  |
+| `RSGE_INDEX`                                                                  | Geneva statute index **alias** (silgeneve.ch, default `rsge_articles`)                      |
 | `FEDLEX_CATALOGUE_PATH`                                                       | Catalogue of acts in force (default `$LITEREV_CACHE_DIR/fedlex/catalogue_acts.json`)        |
 | `ENTSCHEIDSUCHE_CONTACT_URL`                                                  | Contact URL in the entscheidsuche importer's User-Agent (default empty)                     |
 | `COMMENTARY_INDEX`                                                            | Commentary (doctrine) index **alias** (default `commentary_paragraphs`)                     |
@@ -612,6 +617,7 @@ makim django.reindex-sections   # compact them: vector out of _source, then merg
 makim federal.import            # import court decisions (federal and cantonal) from entscheidsuche
 makim federal.update --all      # add what entscheidsuche scraped since the last update (weekly; never creates an index)
 makim django.import-fedlex      # import the federal statutes (Fedlex) into FEDLEX_INDEX (resumable; --stale true daily)
+makim django.import-silgeneve   # import the Geneva statutes (silgeneve.ch) into RSGE_INDEX (weekly)
 makim django.build-fedlex-catalogue  # list the acts in force from Fedlex into FEDLEX_CATALOGUE_PATH (app container)
 makim django.fedlex-status      # list statute versions that expired, expire soon, are incomplete or missing
 makim django.purge-research    # delete research and access logs past retention (cron-safe)

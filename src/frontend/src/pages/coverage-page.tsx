@@ -230,6 +230,7 @@ function StatuteFacts({ coverage }: { coverage: StatuteCoverage }) {
 function StatuteSection() {
   const t = useT(coverageMessages);
   const coverage = useStatuteCoverage();
+  const federal = coverage.data?.federal;
   return (
     <Card>
       <CardContent className="space-y-3 p-4 sm:p-5">
@@ -247,13 +248,35 @@ function StatuteSection() {
               <Skeleton key={index} className="h-9" />
             ))}
           </div>
-        ) : coverage.data ? (
-          <StatuteFacts coverage={coverage.data} />
+        ) : federal ? (
+          <StatuteFacts coverage={federal} />
         ) : (
           <p className="text-sm text-muted-foreground" role="status">
             {coverage.isError ? t("statutesFailed") : t("statutesMissing")}
           </p>
         )}
+      </CardContent>
+    </Card>
+  );
+}
+
+/** The Geneva statute index, shown once it is imported. */
+function GenevaStatuteSection() {
+  const t = useT(coverageMessages);
+  const geneva = useStatuteCoverage().data?.geneva;
+  if (!geneva) return null;
+  return (
+    <Card>
+      <CardContent className="space-y-3 p-4 sm:p-5">
+        <div className="space-y-1">
+          <h2 className="text-base font-semibold text-foreground">
+            {t("genevaStatutesTitle")}
+          </h2>
+          <p className="text-xs text-muted-foreground">
+            {t("genevaStatutesDescription")}
+          </p>
+        </div>
+        <StatuteFacts coverage={geneva} />
       </CardContent>
     </Card>
   );
@@ -328,6 +351,14 @@ export function CoveragePage() {
   const status = useSourceStatusQuery();
   const statutes = useStatuteCoverage();
   useDocumentTitle(t("title"));
+  // The articles of both statute indexes, federal and Geneva.
+  const indexes = [statutes.data?.federal, statutes.data?.geneva].filter(
+    (coverage) => coverage != null,
+  );
+  const articles =
+    indexes.length > 0
+      ? indexes.reduce((total, coverage) => total + coverage.articles, 0)
+      : null;
 
   const groups = groupSources(search.sources);
   const tables: [GroupKey, Rows[]][] = (
@@ -356,8 +387,8 @@ export function CoveragePage() {
         ? PENDING
         : UNKNOWN
       : counts.counted === 0 && counts.unknown > 0
-      ? UNKNOWN
-      : `${counts.unknown > 0 ? "≥ " : ""}${formatNumber(counts.total)}`;
+        ? UNKNOWN
+        : `${counts.unknown > 0 ? "≥ " : ""}${formatNumber(counts.total)}`;
 
   return (
     <PageTransition>
@@ -368,11 +399,7 @@ export function CoveragePage() {
           className="mb-0"
         />
         <div className="grid gap-3 sm:grid-cols-3">
-          <Stat
-            label={t("decisions")}
-            value={decisions}
-            icon={Gavel}
-          />
+          <Stat label={t("decisions")} value={decisions} icon={Gavel} />
           <Stat
             label={t("sources")}
             value={formatNumber(available.length)}
@@ -381,11 +408,11 @@ export function CoveragePage() {
           <Stat
             label={t("articles")}
             value={
-              statutes.data
-                ? formatNumber(statutes.data.articles)
+              articles !== null
+                ? formatNumber(articles)
                 : statutes.isLoading
-                ? PENDING
-                : UNKNOWN
+                  ? PENDING
+                  : UNKNOWN
             }
             icon={BookOpen}
           />
@@ -429,6 +456,7 @@ export function CoveragePage() {
           />
         ))}
         <StatuteSection />
+        <GenevaStatuteSection />
         <CommentarySection />
         <p className="text-xs text-muted-foreground">{t("refreshed")}</p>
       </div>

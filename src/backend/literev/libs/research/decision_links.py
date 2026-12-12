@@ -15,7 +15,12 @@ The decision viewer turns the references in a decision's text into links
   than ``CH``), an act generated from Fedlex links only when the
   text also gives its SR number or title: ``art. 12 LPers`` in a cantonal
   decision is the canton's staff act, not the federal one. The curated acts
-  (CPP, CO, Cst., …) link in every decision.
+  (CPP, CO, Cst., …) link in every decision;
+- a Geneva article links to its text by its rsGE number, with ``canton``
+  ``GE``: in a Geneva decision by its bare abbreviation (``art. 62 LPA``,
+  ``art. 9 LaCP``), anywhere when the text names the canton
+  (``art. 62 LPA/GE``), for the acts of the Geneva catalogue
+  (``lr_fedlex.geneva``).
 
 Offsets are code points into the decision's ``text`` (Python string
 indices); the frontend converts them to UTF-16.
@@ -165,7 +170,8 @@ def decision_links(
     list[dict]
         ``{"start", "end", "kind": "decision", "source", "record_key"}``
         and ``{"start", "end", "kind": "statute", "act", "sr",
-        "article"}`` items.
+        "article"}`` items; a Geneva article's adds ``"canton": "GE"``
+        and its ``sr`` is the rsGE number.
     """
     if not text:
         return []
@@ -187,19 +193,25 @@ def decision_links(
         )
     info = source_info(source)
     federal = info is not None and info.canton == "CH"
-    for reference in extract_references(text, federal=federal):
-        if reference.sr is None or reference.end <= reference.start:
+    canton = info.canton if info is not None and not federal else ""
+    for reference in extract_references(text, federal=federal, canton=canton):
+        if reference.end <= reference.start:
             continue
-        links.append(
-            {
-                "start": reference.start,
-                "end": reference.end,
-                "kind": "statute",
-                "act": reference.act or "",
-                "sr": reference.sr,
-                "article": reference.article,
-            }
-        )
+        link: dict[str, Any] = {
+            "start": reference.start,
+            "end": reference.end,
+            "kind": "statute",
+            "act": reference.act or "",
+            "article": reference.article,
+        }
+        if reference.sr is not None:
+            link["sr"] = reference.sr
+        elif reference.cantonal_sr is not None and reference.canton:
+            link["sr"] = reference.cantonal_sr
+            link["canton"] = reference.canton
+        else:
+            continue
+        links.append(link)
     return _without_overlaps(links)
 
 

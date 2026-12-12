@@ -149,7 +149,7 @@ def test_format_label_per_language() -> None:
         ),
         ("art. 5 de la Convention de La Haye", "Convention de La Haye"),
         ("Article 5 § 5 of the Convention", "Convention"),
-        ("art. 10 Cst./GE", "Cst./GE"),
+        ("art. 10 Cst./GE", "Cst-GE"),
         ("art. 10 Cst.-VD", "Cst.-VD"),
         ("Art. 11 KV/ZH", "KV/ZH"),
         ("art. 12 de la loi sur la police", "loi sur la police"),
