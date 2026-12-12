@@ -177,6 +177,13 @@ describe("research routes", () => {
     expect(within(list).getByText("Terminée")).toBeInTheDocument();
     expect(within(list).getByText("En cours")).toBeInTheDocument();
     expect(within(list).getAllByRole("listitem")).toHaveLength(2);
+    // A running research shows how far it is without being opened.
+    const bars = within(list).getAllByRole("progressbar", {
+      name: "Avancement de la recherche",
+    });
+    expect(bars).toHaveLength(1);
+    expect(bars[0]).toHaveAttribute("aria-valuenow", "62");
+    expect(within(list).getByText("62% · Lecture")).toBeInTheDocument();
     // The page's footer says what the research covers (as does the sidebar).
     const coverage = screen
       .getAllByRole("link", { name: "Couverture des sources" })
@@ -634,6 +641,8 @@ describe("research routes", () => {
         question: `Question numéro ${index + 1} sur la détention`,
         title: index === 3 ? "Délai de congé" : "",
         status: "completed",
+        stage: "done",
+        progress: 100,
         created_at: "2026-11-30T10:00:00Z",
         parent: null,
       }),
@@ -681,6 +690,8 @@ describe("research routes", () => {
         question: `Question numéro ${index + 1}`,
         title: "",
         status: "completed",
+        stage: "done",
+        progress: 100,
         created_at: "2026-11-30T10:00:00Z",
         parent: null,
       }),

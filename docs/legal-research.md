@@ -1142,10 +1142,16 @@ Research summary (list items):
   "question": "...",
   "title": "Indemnisation pour 4,5 mois de détention provisoire",
   "status": "completed",
+  "stage": "done",
+  "progress": 100,
   "created_at": "2026-11-30T10:00:00Z",
   "parent": null
 }
 ```
+
+`stage` and `progress` are the research object's: the list shows a pending or
+running research's progress without opening it, and is polled while `active`
+is not zero.
 
 Research object:
 
@@ -3213,7 +3219,9 @@ included (read-only, each opening logged); keep that group small.
 
 - `/research` — composer with example questions, source and language filters,
   and the list of previous research (paginated, filtered on the server, polled
-  only while one is pending or running). « Lancer la recherche » starts from
+  only while one is pending or running; a pending or running row shows a thin
+  progress bar, its percentage and, once running, its stage). « Lancer la
+  recherche » starts from
   the question alone; « Préciser les faits » first shows the key questions
   (`intake`) with an answer field each (Enter goes to the next answer,
   Ctrl/⌘ + Enter starts) and « Lancer la recherche avec ces faits » sends the
