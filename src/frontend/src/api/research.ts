@@ -93,9 +93,23 @@ export interface ResearchListPage {
 }
 
 /** Full research object (`GET /api/project/research/<id>/`). */
+/** The lawyer's answer to a key question asked before the run. */
+export interface ResearchFact {
+  question: string;
+  answer: string;
+}
+
+/** A fact to ask the lawyer before the run, and what its answer decides. */
+export interface KeyQuestion {
+  question: string;
+  why: string;
+}
+
 export interface Research {
   id: number;
   question: string;
+  /** The lawyer's answers to the key questions (« Préciser les faits »). */
+  facts: ResearchFact[];
   title: string;
   status: ResearchStatus;
   /** Null when the server reports a stage this client does not know. */
@@ -619,6 +633,8 @@ export interface CreateResearchPayload {
   sources?: string[];
   languages?: string[];
   parent?: number;
+  /** Only the answered key questions are sent. */
+  facts?: ResearchFact[];
 }
 
 /** A research is still working until it reaches a terminal status. */
@@ -1179,6 +1195,10 @@ export function normalizeResearch(raw: unknown): Research {
   return {
     id: num(research.id),
     question: str(research.question),
+    facts: list(research.facts, (fact) => ({
+      question: str(fact.question),
+      answer: str(fact.answer),
+    })).filter((fact) => fact.answer),
     title: str(research.title),
     status: oneOf(research.status, STATUSES, "pending"),
     stage: STAGES.includes(research.stage as ResearchStage)
@@ -1402,11 +1422,36 @@ export async function createResearch(
   if (payload.sources?.length) body.sources = payload.sources;
   if (payload.languages?.length) body.languages = payload.languages;
   if (payload.parent != null) body.parent = payload.parent;
+  const facts = (payload.facts ?? [])
+    .map((fact) => ({ question: fact.question, answer: fact.answer.trim() }))
+    .filter((fact) => fact.answer);
+  if (facts.length) body.facts = facts;
   // After logging in again, come back to the composer with the question.
   const next = `/research/?${new URLSearchParams({ q: question }).toString()}`;
   return normalizeResearch(
     await withSession(api.post<unknown>(apiUrls.researchBase, body), next),
   );
+}
+
+/**
+ * The three to five facts to ask before researching `question`
+ * (« Préciser les faits »), in the question's language.
+ */
+export async function fetchKeyQuestions(
+  apiUrls: ApiUrls,
+  question: string,
+): Promise<KeyQuestion[]> {
+  const raw = asRecord(
+    await withSession(
+      api.post<unknown>(`${apiUrls.researchBase}intake/`, {
+        question: normalizeQuestion(question),
+      }),
+    ),
+  );
+  return list(raw.questions, (item) => ({
+    question: str(item.question),
+    why: str(item.why),
+  })).filter((item) => item.question);
 }
 
 export function deleteResearch(apiUrls: ApiUrls, id: number): Promise<null> {
@@ -1668,6 +1713,14 @@ export function useCreateResearch() {
   return useStartResearch((payload: CreateResearchPayload) =>
     createResearch(apiUrls, payload),
   );
+}
+
+/** Ask for the key questions of a question (no research is started). */
+export function useKeyQuestions() {
+  const { api: apiUrls } = useAppContext();
+  return useMutation({
+    mutationFn: (question: string) => fetchKeyQuestions(apiUrls, question),
+  });
 }
 
 /** Run a research again with its question and options (`start(id)`). */

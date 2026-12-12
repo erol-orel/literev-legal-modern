@@ -212,7 +212,8 @@ Question + selected corpus
 ### 6. Legal Research Assistant
 
 ```text
-Lawyer's question
+Lawyer's question (one sentence, or with the answers to the key questions
+  lr_research.key_questions asked first: POST research/intake/)
   -> lr_research plans issues, legal bases and searches (LLM port)
   -> lr_research resolves statutes and searches case law (statute / case-law ports)
   -> lr_research reads the best decisions, writes the memo, verifies every citation

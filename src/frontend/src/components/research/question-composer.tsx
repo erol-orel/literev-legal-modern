@@ -3,6 +3,7 @@ import {
   ChevronDown,
   CornerDownLeft,
   Lightbulb,
+  ListChecks,
   SlidersHorizontal,
 } from "lucide-react";
 import {
@@ -13,10 +14,16 @@ import {
   type KeyboardEvent,
 } from "react";
 
+import {
+  useKeyQuestions,
+  type KeyQuestion,
+  type ResearchFact,
+} from "@/api/research";
 import { ResearchFilters } from "@/components/research/research-filters";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
@@ -63,12 +70,19 @@ export interface ComposerSubmission {
   sources: string[];
   /** Empty when every language is selected (no restriction). */
   languages: string[];
+  /** The answered key questions; empty when the lawyer asked in one go. */
+  facts: ResearchFact[];
 }
 
 /**
  * The research composer: one large question box (Ctrl/⌘ + Enter submits),
  * example questions to start from, and optional language and source
  * filters. Validation matches the backend's and stays next to the field.
+ *
+ * One sentence is enough; « Préciser les faits » first asks the model for
+ * the three to five facts whose answers change the analysis, and the
+ * research starts with the answers the lawyer gave (blank ones are left
+ * out).
  */
 export function QuestionComposer({
   initialQuestion = "",
@@ -91,6 +105,10 @@ export function QuestionComposer({
   const offered = sources.filter(isAvailable);
   const ids = useId();
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const answerRefs = useRef<(HTMLInputElement | null)[]>([]);
+  const keyQuestions = useKeyQuestions();
+  const [questions, setQuestions] = useState<KeyQuestion[]>([]);
+  const [answers, setAnswers] = useState<string[]>([]);
 
   const [question, setQuestion] = useState(initialQuestion);
   const [questionError, setQuestionError] = useState<string | null>(null);
@@ -136,7 +154,38 @@ export function QuestionComposer({
     setQuestion(value);
     if (questionError && !validateQuestion(value)) setQuestionError(null);
     if (error) onEdit?.();
+    if (keyQuestions.isError) keyQuestions.reset();
   };
+
+  const clarify = () => {
+    if (keyQuestions.isPending || submitting) return;
+    const questionProblem = validateQuestion(question);
+    setQuestionError(questionProblem);
+    if (questionProblem) {
+      textareaRef.current?.focus();
+      return;
+    }
+    keyQuestions.mutate(normalizeQuestion(question), {
+      onSuccess: (items) => {
+        setQuestions(items);
+        setAnswers(items.map(() => ""));
+        requestAnimationFrame(() => answerRefs.current[0]?.focus());
+      },
+    });
+  };
+
+  const dismissQuestions = () => {
+    setQuestions([]);
+    setAnswers([]);
+    textareaRef.current?.focus();
+  };
+
+  const facts: ResearchFact[] = questions
+    .map((item, index) => ({
+      question: item.question,
+      answer: (answers[index] ?? "").trim(),
+    }))
+    .filter((fact) => fact.answer);
 
   const submit = () => {
     if (submitting) return;
@@ -158,6 +207,7 @@ export function QuestionComposer({
       languages: allLanguages
         ? []
         : QUERY_LANGUAGES.filter((l) => selectedLanguages.includes(l)),
+      facts,
     });
   };
 
@@ -171,6 +221,18 @@ export function QuestionComposer({
       event.preventDefault();
       submit();
     }
+  };
+
+  // Enter in an answer goes to the next one rather than starting a paid
+  // research; Ctrl/⌘ + Enter starts it, as in the question box.
+  const onAnswerKeyDown = (
+    event: KeyboardEvent<HTMLInputElement>,
+    index: number,
+  ) => {
+    if (event.key !== "Enter") return;
+    event.preventDefault();
+    if (event.metaKey || event.ctrlKey) submit();
+    else answerRefs.current[index + 1]?.focus();
   };
 
   const pickExample = (example: string) => {
@@ -284,6 +346,24 @@ export function QuestionComposer({
                   <CornerDownLeft className="ml-0.5 size-3" aria-hidden />
                 </kbd>
               </p>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={clarify}
+                disabled={keyQuestions.isPending || submitting}
+                className="h-10"
+              >
+                {keyQuestions.isPending ? (
+                  <Spinner className="size-4" />
+                ) : (
+                  <ListChecks className="size-4" aria-hidden />
+                )}
+                {t(
+                  keyQuestions.isPending
+                    ? "preparingQuestions"
+                    : "clarifyFacts",
+                )}
+              </Button>
               <Button type="submit" disabled={submitting} className="h-10 px-5">
                 {submitting ? (
                   <Spinner className="size-4 text-primary-foreground" />
@@ -327,7 +407,7 @@ export function QuestionComposer({
         </div>
 
         <p id={hintId} className="px-1 text-xs text-muted-foreground">
-          {t("questionLanguages")}
+          {t("questionLanguages")} {t("clarifyHint")}
         </p>
         {questionError && (
           <p
@@ -339,6 +419,84 @@ export function QuestionComposer({
           </p>
         )}
       </div>
+
+      {keyQuestions.isError && (
+        <Alert variant="destructive">
+          <AlertDescription>{t("keyQuestionsFailed")}</AlertDescription>
+        </Alert>
+      )}
+
+      {questions.length > 0 && (
+        <section
+          aria-labelledby={`${ids}-key-questions`}
+          className="space-y-4 rounded-2xl border bg-card p-4 shadow-soft sm:p-5"
+        >
+          <div className="space-y-1">
+            <h2
+              id={`${ids}-key-questions`}
+              className="text-sm font-semibold text-foreground"
+            >
+              {t("keyQuestionsTitle")}
+            </h2>
+            <p className="text-xs text-muted-foreground">
+              {t("keyQuestionsLead")}
+            </p>
+          </div>
+          <ol className="space-y-4">
+            {questions.map((item, index) => (
+              <li key={`${index}-${item.question}`} className="space-y-1.5">
+                <Label
+                  htmlFor={`${ids}-answer-${index}`}
+                  className="text-sm font-medium leading-snug text-foreground"
+                >
+                  {index + 1}. {item.question}
+                </Label>
+                {item.why && (
+                  <p
+                    id={`${ids}-why-${index}`}
+                    className="text-xs text-muted-foreground"
+                  >
+                    {item.why}
+                  </p>
+                )}
+                <Input
+                  id={`${ids}-answer-${index}`}
+                  ref={(element) => {
+                    answerRefs.current[index] = element;
+                  }}
+                  value={answers[index] ?? ""}
+                  onChange={(event) =>
+                    setAnswers((current) =>
+                      current.map((answer, at) =>
+                        at === index ? event.target.value : answer,
+                      ),
+                    )
+                  }
+                  onKeyDown={(event) => onAnswerKeyDown(event, index)}
+                  maxLength={1000}
+                  placeholder={t("answerPlaceholder")}
+                  aria-describedby={
+                    item.why ? `${ids}-why-${index}` : undefined
+                  }
+                />
+              </li>
+            ))}
+          </ol>
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <Button type="button" variant="ghost" onClick={dismissQuestions}>
+              {t("removeQuestions")}
+            </Button>
+            <Button type="submit" disabled={submitting}>
+              {submitting ? (
+                <Spinner className="size-4 text-primary-foreground" />
+              ) : (
+                <ArrowUp className="size-4" aria-hidden />
+              )}
+              {t(submitting ? "starting" : "startWithFacts")}
+            </Button>
+          </div>
+        </section>
+      )}
 
       {error != null && (
         <Alert variant="destructive">

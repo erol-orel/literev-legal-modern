@@ -3728,6 +3728,7 @@ def build_research_docx(
     memo: dict[str, Any],
     *,
     question: str = "",
+    facts: Iterable[dict[str, str]] = (),
     created_at: datetime | None = None,
     mode: str = "note",
     app_url: str = "",
@@ -3740,6 +3741,10 @@ def build_research_docx(
         The memo JSON (``LegalResearch.result``).
     question
         The lawyer's question, shown under the title.
+    facts
+        The lawyer's answers to the key questions (``LegalResearch.facts``),
+        listed under the question; the sections that compare the memo's
+        facts with the question read them too.
     created_at
         When the research was run, shown under the title.
     mode
@@ -3767,6 +3772,11 @@ def build_research_docx(
     # once so no control character can reach python-docx.
     raw = clean_json(memo) if isinstance(memo, dict) else {}
     question = clean_text(question or "").strip()
+    given = [
+        (clean_text(str(fact.get("question") or "")).strip(), answer)
+        for fact in facts
+        if (answer := clean_text(str(fact.get("answer") or "")).strip())
+    ]
     normalized = normalize_memo(raw)
     labels = memo_labels(normalized["language"])
     title = normalized["title"] or question or str(labels["app"])
@@ -3784,19 +3794,27 @@ def build_research_docx(
     subtitle = labels["exportNote" if compact else "exportFull"]
     document.add_paragraph(str(subtitle), style="Subtitle")
     document.add_paragraph().add_run(str(labels["app"])).italic = True
-    facts = header_facts(normalized, created_at)
-    if facts:
-        document.add_paragraph(" · ".join(facts))
+    header = header_facts(normalized, created_at)
+    if header:
+        document.add_paragraph(" · ".join(header))
     if question and question != title:
         writer.labelled(str(labels["question"]), question)
+    if given:
+        writer.field_label(str(labels["factsGiven"]))
+        writer.bullets(
+            f"{asked} — {answer}" if asked else answer
+            for asked, answer in given
+        )
+    # What the lawyer said: the question and the answers.
+    known = " ".join([question, *(f"{a} {b}" for a, b in given)]).strip()
 
     sections = (
-        note_sections(normalized, question)
+        note_sections(normalized, known)
         if compact
-        else present_sections(normalized, question)
+        else present_sections(normalized, known)
     )
     for name in sections:
-        writer.section(name, question)
+        writer.section(name, known)
         if name == "essentials" and len(sections) > 1:
             writer.page_break()
 

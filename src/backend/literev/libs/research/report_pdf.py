@@ -33,7 +33,7 @@ import subprocess  # nosec B404 - runs LibreOffice, no shell, fixed arguments
 import tempfile
 import time
 
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
@@ -191,6 +191,7 @@ def build_research_pdf(
     memo: dict[str, Any],
     *,
     question: str = "",
+    facts: Iterable[dict[str, str]] = (),
     created_at: datetime | None = None,
     mode: str = "note",
     app_url: str = "",
@@ -203,6 +204,8 @@ def build_research_pdf(
         The memo JSON (``LegalResearch.result``).
     question
         The lawyer's question, shown under the title.
+    facts
+        The lawyer's answers to the key questions, under the question.
     created_at
         When the research was run, shown under the title.
     mode
@@ -225,6 +228,7 @@ def build_research_pdf(
     content = build_research_docx(
         memo,
         question=question,
+        facts=facts,
         created_at=created_at,
         mode=mode,
         app_url=app_url,

@@ -758,18 +758,21 @@ def _limits_from_settings() -> LLMLimits:
     )
 
 
-def build_research_llm() -> OpenAIResearchLLM | HactarResearchLLM:
+def build_research_llm(
+    limits: LLMLimits | None = None,
+) -> OpenAIResearchLLM | HactarResearchLLM:
     """Return the configured ``LLMPort`` for the research engine.
 
     Hactar when ``USE_HACTAR_LLM`` is set, OpenAI otherwise. All settings are
-    read here, in the calling thread.
+    read here, in the calling thread. ``limits`` replaces the job's call
+    limits (a call made inside a web request has tighter ones).
 
     Raises
     ------
     LLMConfigurationError
         When the selected backend has no API key.
     """
-    limits = _limits_from_settings()
+    limits = limits or _limits_from_settings()
     if getattr(settings, "USE_HACTAR_LLM", False):
         api_key = str(getattr(settings, "HACTAR_API_KEY", "") or "")
         if not api_key:

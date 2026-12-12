@@ -8,6 +8,7 @@ outside world only through the ports of ``lr_contracts.research``.
 See ``docs/legal-research.md`` and this library's README.
 """
 
+from .intake import key_questions, question_with_facts
 from .options import STAGES, ResearchError, ResearchOptions, ResearchPorts
 from .pipeline import run_research
 from .references import ArticleReference, parse_reference, parse_references
@@ -18,7 +19,9 @@ __all__ = [
     "ResearchError",
     "ResearchOptions",
     "ResearchPorts",
+    "key_questions",
     "parse_reference",
     "parse_references",
+    "question_with_facts",
     "run_research",
 ]
