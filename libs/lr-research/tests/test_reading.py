@@ -776,3 +776,66 @@ def test_the_reader_is_asked_for_the_months_of_wages() -> None:
     assert '"months"' in prompts[0] and "vier Monatslöhne" in prompts[0]
     [amount] = decision.amounts
     assert (amount.amount, amount.months) == (20000, 4)
+
+
+# Modelled on AARP/167/2024 (CPAR, 17.5.2024): the court lowers its base
+# rate twice and awards the total of the last rate.
+STEPS_TEXT = """\
+AARP/9002/2099 — décision fictive établie pour les tests.
+
+En droit :
+4.2. La détention excessive à indemniser correspond à 425 jours. Dès lors
+que la détention s'est étendue sur une longue durée, il se justifie d'adapter
+à la baisse le montant de base de l'indemnité, fixé à CHF 200.- le jour. La
+Cour considère qu'une indemnité journalière de CHF 120.- apparaît
+proportionnée. L'écart de pouvoir d'achat justifie une réduction de 50% du
+montant de l'indemnité journalière, qui sera dès lors ramenée à CHF 60.-.
+L'indemnité due à l'appelant sera fixée à CHF 25'500.- (425 x CHF 60.-).
+
+PAR CES MOTIFS, LA COUR : alloue à A______ une indemnité de CHF 25'500.-, à
+titre de réparation du tort moral pour la détention injustifiée (art. 429
+al. 1 let. c et 431 al. 2 CPP).
+"""
+
+
+def test_the_rates_a_court_lowered_before_its_award_are_no_awards() -> None:
+    stored = next(
+        d for d in french_corpus() if d.hit.citation == "ACPR/9001/2099"
+    )
+    hit = replace(stored.hit, citation="AARP/9002/2099")
+    [candidate] = merge_hits(
+        [Search("fr", "tort moral détention", None, ("I1",), False)], [[hit]]
+    )
+    basis = "art. 429 al. 1 let. c et 431 al. 2 CPP"
+    step = {"currency": "CHF", "unit": "per_day", "kind": "awarded"}
+    reply = {
+        **GOOD,
+        "issues": ["I1"],
+        "amounts": [
+            {**step, "amount": 200, "context": "montant de base"},
+            {**step, "amount": 120, "context": "longue détention"},
+            {**step, "amount": 60, "basis": "art. 431 al. 2 CPP"},
+            {
+                "amount": "25'500",
+                "currency": "CHF",
+                "unit": "total",
+                "days": 425,
+                "basis": basis,
+                "kind": "awarded",
+                "context": "tort moral",
+            },
+        ],
+    }
+    decision = read_one(
+        candidate,
+        question="Q",
+        plan=_plan(),
+        case_law=FakeCaseLaw([StoredDecision(hit, STEPS_TEXT)]),
+        llm=_reader(reply),
+    )
+    assert [(a.amount, a.kind) for a in decision.amounts] == [
+        (200.0, "other"),
+        (120.0, "other"),
+        (60.0, "awarded"),
+        (25500.0, "awarded"),
+    ]

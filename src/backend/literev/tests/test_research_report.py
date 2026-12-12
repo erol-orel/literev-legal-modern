@@ -866,8 +866,10 @@ class TestComparables:
     def test_appendix_c_is_capped_and_ranked_like_the_body(self) -> None:
         memo = normalize_memo(json.loads(G1_FIXTURE.read_text("utf-8")))
         rows = annex_comparables(memo)
-        # 23 of the 179 amounts.
-        assert len(rows) == 23
+        # 20 of the 179 amounts: three « reduced » daily rates of S2, S3 and
+        # S14 contradict the totals they award (CHF 30'000 for 150 days is
+        # 200 a day, not 100) and are no awards (calculation steps).
+        assert len(rows) == 20
         assert all(
             row["kind"] == "awarded"
             and row["unit"] != "percent"
@@ -905,6 +907,27 @@ class TestComparables:
         assert amounts.count("ACPR/604/2022") == 1
         for other in ("29'409", "8'100", "1'931"):
             assert other not in amounts
+
+    def test_a_rate_the_court_lowered_before_its_award_is_no_comparable(
+        self,
+    ) -> None:
+        # A G1 dossier showed AARP/167/2024 at CHF 120 a day in its table
+        # where the text said CHF 60: the court lowered 200 to 120, halved
+        # it to 60 and awarded 425 x 60 = CHF 25'500. A memo stored before
+        # the engine classified such steps is shown right too.
+        memo = _v2()
+        comparables = memo["amounts"]["comparables"]
+        award = comparables[1]
+        assert award["source_id"] == "S2" and award["amount"] == 15000
+        step = {**award, "amount": 180, "unit": "per_day", "daily_rate": 180}
+        comparables.insert(1, step)
+        normalized = normalize_memo(memo)
+        rows, _, _ = body_comparables(normalized)
+        assert [r["amount"] for r in rows if r["source_id"] == "S2"] == [15000]
+        assert 180 not in [r["amount"] for r in annex_comparables(normalized)]
+        amounts = _between(_document(memo), "Chiffrage", "Analyse")
+        assert "CHF 15'000 au total" in amounts
+        assert "CHF 180" not in amounts
 
     def test_a_basis_is_its_article_paragraph_and_letter(self) -> None:
         assert basis_parts("Art. 429 Abs. 1 lit. c StPO") == ("429", "1", "c")

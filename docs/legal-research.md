@@ -2852,7 +2852,20 @@ and a memo stored before has none of them (see "Older memos" below).
   does not write is dropped; a reader that split a number grouped with a
   space (`795` out of « 69 795 fr. ») gets the whole number back only when
   the text writes that number with that last group, never for a daily rate.
-  Only
+  A court often reaches its award in steps, and a daily rate it lowered
+  before awarding a total is no award (`quantum.calculation_steps`):
+  AARP/167/2024 lowers CHF 200 a day to 120 for a long detention, halves it
+  to 60 and awards « CHF 25'500.- (425 x CHF 60.-) ». When a decision
+  awards a total for a number of days, the rate that total implies is the
+  award; a daily rate the reader gave as `awarded` that no such total
+  implies (within CHF 0.50) becomes `other` when a total stating a basis
+  covers it: its articles are among the total's (or it states none) and
+  its days are the total's (or it states none). Rates for parts of the
+  period (200 fr. for 30 days, 100 fr. for 60 days, 12'000 fr. for the 90)
+  keep their kind. The reading stage classifies so, and memos stored
+  before are served so by the detail endpoint
+  (`quantum.memo_without_calculation_steps`) and exported so by the Word
+  and PDF files, without changing what is stored. Only
   `awarded` rows feed the daily-rate statistics of the writing brief and the
   calculation's rates; the others stay in the table with their kind.
   Comparables also carry the decision's `canton` and are ordered awarded
