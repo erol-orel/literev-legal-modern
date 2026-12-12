@@ -2548,8 +2548,10 @@ and a memo stored before has none of them (see "Older memos" below).
   for a long duration (above), set only when the calculation has one line;
   the note saying so is in its `text`. The engine's own `ceiling` on a
   component is never kept, in an undetermined calculation either.
-  `interest` states the rate, its start date and that it must be
-  requested. When the question is not about money there is no
+  `interest` states, head of claim by head of claim (« ; » between them:
+  moral damages, economic loss, default interest), the rate and the date
+  it runs from, and that it must be requested: the lawyer's review of the
+  G1 draft found one interest for every head. When the question is not about money there is no
   `calculation`.
 - `amounts.comparables[].kind` and `case_law[].amounts[].kind`: what the sum
   is, as the reading stage classified it — `awarded` (allowed, fixed or
@@ -2659,8 +2661,10 @@ and a memo stored before has none of them (see "Older memos" below).
   show the same lists; the figure rewrites cover its texts like those
   lists'. `[]` in older memos: renderers then show `facts.missing_facts`
   and `court_preparation.evidence`.
-- `conclusions`: the prayers for relief to file, drafted and quantified, at
-  most five, without list numbers. They replace `draft` (title and outline),
+- `conclusions`: the prayers for relief to file, at most five, without list
+  numbers: one per head of claim, its figure reserved (« chiffrage
+  réservé », the calculation being a working basis and never the main
+  prayer), each with its interest and the date it runs from. They replace `draft` (title and outline),
   which v2 memos no longer have; a stored `draft` stays readable.
 
 The writer's optional v2 fields are read tolerantly: one next step given as an
@@ -2991,12 +2995,28 @@ figure (« [montant à chiffrer] ») is shown as written.
 
 The memo is exported in two forms, in Word and in PDF (`report.docx` and
 `report.pdf`, `?mode=`): the **note** (`note`, the default), which says
-each thing once, and the **full dossier** (`full`), the export as it was
-before the note: every section in the order of `fullSections` of
-`memo-labels.json`, nothing left out, each provision's text quoted once,
-in its appendix B (its issues name the provisions, they no longer quote
-them: the G1 dossier gave the same thirteen articles twice, some 1,300
-words in its issue on procedure alone). The PDF is the Word file of the same
+each thing once, and the **full dossier** (`full`), the file the lawyer
+keeps: every body section in the order of `fullSections` of
+`memo-labels.json`, then appendix **A** the decisions the body cites,
+**B** the articles it cites and **C** the comparable amounts, each
+provision's text quoted once, in appendix B (its issues name the
+provisions, they no longer quote them: the G1 dossier gave the same
+thirteen articles twice, some 1,300 words in its issue on procedure
+alone). What the lawyer only consults stays in the app, on the page: the
+method and verification (coverage, searches, the verifier's remarks and
+the sentences without a source), the decisions and articles found and not
+cited, and the table of every amount. A lawyer found the G1 exports
+« beaucoup, beaucoup, beaucoup trop longs »: the full dossier had 99 pages
+(16 of body; appendix A 24 pages, B 12, C 39 for 147 amounts, D « Méthode
+et vérification » 7) and the note 21 (« Procédure et délais » 4, the
+analysis 4, « L'essentiel » 3). And the method appendix misled the review:
+it listed a reference the verifier had removed (a wrong chamber prefix),
+which read as a contradiction of the same reference rightly cited in the
+body. Neither export prints a sentence or a reference the verifier
+removed, nor `verification.warnings` and `unsupported_statements`: page
+1's verification line counts them and ends with `verificationElsewhere`
+(« détails dans l'application »). « Length of the exports » below gives
+the caps. The PDF is the Word file of the same
 mode converted by LibreOffice (`soffice --headless --convert-to pdf`, a
 fresh profile per conversion, 60 seconds at most). The conversion runs in
 the request, in a gunicorn sync worker: one at a time per app container
@@ -3009,14 +3029,13 @@ waits (keep `GUNICORN_WORKERS` above it). The image installs
 decision's citation links to its page in the app,
 `/decision/<source>/<record_key>/` (`report.decision_path`, encoded as the
 page's `decisionPath`), absolute at the host of the export request: the
-appendix A row or card, the table of the other decisions, the comparables
-and the amounts appendix; a decision without a record key has no link. The
-note's file name is
+appendix A line or card, the comparables and appendix C; a decision
+without a record key has no link. The note's file name is
 the memo's; the full dossier's adds the slug of `exportFull` in the memo's
 language (`…-dossier-complet.docx`); the document's subtitle is
-`exportNote` or `exportFull`. The web page follows the note's order
-(`sections`) and shows everything: what the note leaves out is collapsed,
-printed and copied in full.
+`exportNote` or `exportFull`, beside the app's name. The web page follows
+the note's order (`sections`) and shows everything: what the exports leave
+out is collapsed, printed and copied in full.
 
 Rules both renderers (`report.py` and `research-memo.ts`) apply the same
 way, in the note and on the page:
@@ -3036,8 +3055,11 @@ way, in the note and on the page:
   on the next line with its sources, then the interest. The scenarios
   table and « À faire » on page 1 show no sources (no markers, no
   « Base » column, `bareText`): the answer above them and the body below
-  cite them, and page 1 stays a summary. The full dossier's page 1 keeps
-  its full « À faire » table.
+  cite them, and page 1 stays a summary. In the note they are lists, one
+  paragraph per scenario (« **A. condition** — outcome (range) ») and per
+  action: narrow table columns wrapped every cell, and the G1 note's
+  « L'essentiel » took three pages. The full dossier's page 1 keeps its
+  scenarios table and its full « À faire » table.
 - **The verification line** opens with `verificationLead` (« Contrôle
   automatique, non une validation juridique : »): a quote found verbatim
   and a reference that names a source retrieved say nothing of how the
@@ -3049,6 +3071,9 @@ way, in the note and on the page:
 - **An issue opens with its conclusion** (the note, the full dossier and
   the page): « Conclusion » first, then the analysis, the cited provisions
   and the sources, so each issue reads as its answer and then its reasons.
+  The exports give the issue's confidence beside its conclusion
+  (« Conclusion (degré de confiance : moyen) : … », `conclusionWithConfidence`),
+  not on a line of its own.
 
 - **Sources** of an item: its `citations` and the `[L…]`/`[S…]` markers of
   its text, without repeats; of an issue: its `citations` and the markers
@@ -3076,7 +3101,8 @@ way, in the note and on the page:
 - **Page 1 « À faire »**: the first three rows of today's list (forfeiture
   first), each with its action, its deadline (`deadline_short`, else
   `deadline`) and whether missing it forfeits a right, without sources;
-  then `allDeadlinesIn` when « Procédure et délais » exists.
+  then `allDeadlinesIn` when « Procédure et délais » exists. In the note
+  each row is one line of a list.
 - **« Procédure et délais »** exists when the memo has procedure steps or
   next steps: the steps, then under `otherActions` every next step (page
   1's included, with trigger and authority) but those whose action is a
@@ -3090,11 +3116,18 @@ way, in the note and on the page:
   stade et les notifications », both on art. 396 and 399 CPP), so every
   time limit, authority and starting point is in it once.
   Each step shows its deadline, trigger, authority and basis: on the page
-  and in the note `deadline_short` in bold, the `deadline` in full on the
-  line under it when it differs (its starting point and caveats: « 30
-  jours dès la notification de l'expédition complète, sous réserve des
-  règles de suspension »), `deadline` alone without a short one; page 1
-  shows the short one alone (`report.step_deadline`).
+  `deadline_short` in bold, the `deadline` in full on the line under it
+  when it differs (its starting point and caveats: « 30 jours dès la
+  notification de l'expédition complète, sous réserve des règles de
+  suspension »), `deadline` alone without a short one; page 1 shows the
+  short one alone (`report.step_deadline`). The note gives the section as
+  a numbered list on one page, not a table (the G1 note's eleven steps
+  took four pages in five narrow columns): one paragraph per step, the
+  step in bold, `deadline_short` in bold followed by the `deadline` in
+  full when it differs, `columnTrigger`, the authority and the basis; the
+  step's `details` are left to the page and the full dossier, whose table
+  keeps them. « Autres actions » is a list in the same form, with the
+  forfeiture flag.
 - **« Faits : établi et à démontrer »** (`toComplete`), second after
   « L'essentiel », takes the place of « À demander au client » and
   « Pièces à réunir »: first `established` and the facts the question
@@ -3109,23 +3142,122 @@ way, in the note and on the page:
   established and what remains to be proven before the law. In the full
   dossier, « À demander au client » opens with the established facts.
 
+- **« Projet d'acte » is a working basis** (the note and the full
+  dossier): it opens with `draftWorkingBasis` (« Base de travail, à
+  adapter : chaque poste est conclu séparément et son chiffrage est
+  réservé jusqu'à réception des pièces ; le calcul de « Chiffrage » n'en
+  donne qu'un ordre de grandeur »); in each conclusion a figure of the determined calculation
+  (its total or a line's low or high end, « CHF 27'400 », « 27'400 fr. »,
+  a range of them) becomes `figureReserved` with the range of its line as
+  working basis (« [chiffrage réservé ; base de travail : CHF 13'700 –
+  27'400] », `report.reserve_figures`), so the calculated amount is never
+  the main prayer; then `interestByHead` (« Intérêts par poste »), one
+  line per clause of `amounts.calculation.interest` (split at « ; »), a
+  clause that names no head of claim under the label of the calculation's
+  line when it has one. The lawyer's review of the G1 draft: it concluded
+  to CHF 27'400 as if the figure were settled, with one interest for every
+  head of claim.
+- **Economic damage** (the note and the full dossier): when a head of the
+  calculation or of `amounts.items` is economic (its basis art. 429 al. 1
+  let. b CPP, or its label naming a lost income or an economic loss:
+  « perte de gain », « dommage économique », « Erwerbsausfall »,
+  « perdita di guadagno », « lost income »…), or the question names one,
+  « Chiffrage » adds `economicInfo` (« Dommage économique : informations à
+  réunir »): a table of what to gather — prior income, expenses, net
+  income, period (with the calculation's days when it counts days),
+  causation, documents — under the heads it concerns
+  (`report.economic_heads`). Its rows are labels, not model output: the
+  memo's heads decide whether it shows.
+
 The note's appendices list the sources in one line each, their details
-left to the page and the full dossier (« sans liste interminable » : a G1
-note gave 5,800 words to its decisions and 2,300 to its statutes, out of
-14,100). **A** the decisions the body cites, as a table, a row per
-decision: the decision (citation linked to its page, court, date,
-outcome), what it brings (its holding, some fifty words) and the issues it
-addresses as « question N »; no facts, quotes nor other passages; practice
-under its own heading as in the full dossier; the decisions consulted and
-not cited are counted in one line (`otherDecisionsCount`), never listed.
-**B** the cited articles, one line each: the article (linked to Fedlex)
-and its SR number, no text; the provisions found and not cited are counted
-in one line (`uncitedStatutesCount`). The note has no method appendix:
-page 1's verification line ends with `verificationElsewhere` (« détails
-dans l'application et le dossier complet ») in place of
-`verificationDetails`. The table of all amounts is left out of the note;
-« Chiffrage » ends with `amountsInFull` in its place. The note's letters
-follow its own appendices (A, B).
+left to the page (« sans liste interminable » : a G1 note gave 5,800
+words to its decisions and 2,300 to its statutes, out of 14,100). **A**
+the decisions the body cites, one line each, grouped as in the full
+dossier: the decision (citation linked to its page, court, date,
+outcome) and the issues it addresses as « question N »; no holding,
+facts, quotes nor other passages; the decisions consulted and not cited
+are counted in one line (`otherDecisionsCount`, « détail dans
+l'application »), never listed. **B** the cited articles, one line each:
+the article (linked to Fedlex) and its SR number, no text; the provisions
+found and not cited are counted in one line (`uncitedStatutesCount`).
+Neither export has a method appendix, and neither has the table of every
+amount: « Chiffrage » ends with `amountsInApp` (« 179 montants relevés
+dans les décisions : tableau complet dans l'application »). The letters
+follow the appendices present (A, B in the note).
+
+The full dossier's appendices give the cited sources in full, each at
+most a third of a page:
+
+- **A** the decisions the body cites (`cited_in_body`, else the markers),
+  in three groups (`caseLawGroups`, `report.case_law_groups`):
+  « Directement comparables » (the reader found the same question on
+  comparable facts, `relevance_level` `high`, or an amount it awarded is
+  comparable as in C), « Utiles pour un principe » (the others) and
+  « Défavorables ou limites » (`stance` `adverse`, comparable or not, and
+  `mixed` when not comparable); courts only, practice after them under its
+  own headings. Each card: the citation linked to its page, with the
+  court, date, outcome and issues; « Ce qui a été jugé » (`holding`); the
+  verified quote with its considérant; « Montant » (at most two amounts it
+  awarded, with their days); « Apport pour le client » (`relevance`, the
+  reader's sentence on how the decision bears on the matter; for an
+  adverse decision it opens the limits instead); « Limites de
+  transposition », derived from what the reading recorded, without a model
+  call: the former-law note, a duration outside half to twice the
+  client's (« durée différente : 30 jours contre 137 dans le dossier »),
+  another canton than the forum, another legal basis than the
+  calculation's, a low relevance, a decision known from its summary only
+  (`report.transposition_limits`). These two lines replace the stance
+  labels (« favorable », « défavorable », « mitigée »), which read as an
+  opinion rather than as what the decision brings and where it stops. No
+  facts, other passages, cited decisions or source URL: the page has them.
+  The decisions consulted and not cited are counted in one line.
+- **B** the articles the body cites: the label linked to Fedlex, the SR
+  number and heading, the cited paragraph (and letter) only when the
+  citation names one (`report.statute_excerpt`), else the article, and its
+  relevance; never the whole article a second time. The provisions found
+  and not cited are counted in one line.
+- **C** the comparable amounts only (`report.annex_comparables`): awarded,
+  not a percentage, on the legal basis of a line of the calculation
+  (`basis_match` below 2: the same provision, a less precise form of it,
+  or none stated) and for a duration within `COMPARABLE_FACTOR` of that
+  line's (half its low quantity to twice its high one), ranked like the
+  body's comparables, at most `ANNEX_COMPARABLES` rows, on two pages;
+  under the table `comparableAmountsRule` says the rule and `amountsInApp`
+  counts every amount. There is no appendix C without such amounts (no
+  calculation, or an older memo whose amounts have no `kind`).
+
+### Length of the exports
+
+On a memo the size of G1's (`src/backend/literev/tests/data/research/
+g1-reference-memo.json`, fictitious decisions: 30 decisions read and 20
+cited, 22 articles, 179 amounts, 11 procedure steps, four issues), the
+note has at most 10 pages, its answer on page 1, and the full dossier at
+most 30. The pages are A4 with 2 cm side margins and 1.5 cm at the top and
+the bottom, Calibri 11 single-spaced with 3 pt after a paragraph, a 16 pt
+title, page 1's figure in 14 pt and the remarks (pointers, counts, the
+verification line) in 10 pt italics (the Word template's letter format,
+its 3.2 cm side margins, its 1.15 line spacing and its 10 pt after a
+paragraph gave the G1 dossier a fifth more pages). A label over its
+content (« Réponse », « Scénarios ») keeps no space after it, a table
+cell none either, and each part opens its page with its own heading
+(`page_break_before`): an empty paragraph holding the break made an empty
+page whenever the page before it was full. In the note, « L'essentiel »
+fits page 1 (the lawyer's answers, « Faits précisés », are listed after
+what is established in « Faits : établi et à démontrer » rather than in
+the header, which keeps them in the full dossier), « Procédure et délais »
+one page and the analysis three; in the full dossier appendix C takes at
+most two. LibreOffice counts on that memo, before → after: the note
+18 → 9 pages, the full dossier 99 → 17.
+
+`test_research_report.py` checks the caps twice. An estimate from the
+Word file always runs: each paragraph's lines from its characters (0.45
+em a glyph, 1.2 em a line, at its font size, less a list item's indent),
+each table row's from its tallest cell at its column's width, the spacing
+before and after, laid out on the page's height with its page breaks; it
+counts as many pages as LibreOffice for the note and one more for the
+full dossier. When `soffice` is installed, the PDF's pages are counted
+too, with the whole of « L'essentiel » on the note's page 1; CI has no
+LibreOffice and runs the estimate.
 
 On the page the appendices are collapsed (`Disclosure`, labelled
 `showAll` with their count, or `showSection` for the method appendix,
@@ -3148,9 +3280,9 @@ Memos stored before v2 keep their shape and must still render: `draft`
 into `evidence` and `facts.missing_facts`; up to six scenarios and eight
 issues; gaps that may name source keys and issue ids; statutes found by
 search with « pertinence à confirmer »; comparables without `kind`, `canton` or
-`months` (a comparable without `kind` is shown only in appendix C, the table of
-comparables, labelled « non précisé », never as an award: nobody checked what
-the sum is); amounts and durations marked in the text « (montant non vérifié) »,
+`months` (a comparable without `kind` is shown only in the page's appendix C,
+the table of every amount, labelled « non précisé », never as an award: nobody
+checked what the sum is; the exports leave it out); amounts and durations marked in the text « (montant non vérifié) »,
 « (durée non vérifiée) »; a calculation with a single line (`days`, `rate`,
 `low_rate`) and no `components`; no `next_steps`, `confidence`, `outcome`,
 `facts` or `former_law_note` of a decision, `cited_in_body` (a renderer computes
@@ -3332,9 +3464,9 @@ included (read-only, each opening logged); keep that group small.
     other searches; the decisions they found are in A like any other.
   - Then the follow-up questions and the disclaimer.
 
-  The page, its print, the full dossier and the copied text carry the same
-  content: what the screen collapses is printed and copied in full. The
-  note leaves out what « The note and the full dossier » says.
+  The page, its print and the copied text carry the same content: what the
+  screen collapses is printed and copied in full. The note and the full
+  dossier leave out what « The note and the full dossier » says.
 
   The order and every label (fr/de/it/en) come from one table,
   `src/frontend/src/lib/memo-labels.json`, which the page imports and

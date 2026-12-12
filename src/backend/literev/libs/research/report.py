@@ -8,22 +8,25 @@ written before the newer keys still renders. The memo and the question are
 cleaned once (``text_cleaning``) before anything is written, so no control
 character can reach python-docx.
 
-The memo is exported in two forms (« The note and the full dossier » in
-docs/legal-research.md). The **note** (``mode="note"``, the default) follows
-the web page's order (``sections``) and says each thing once: page 1
-« L'essentiel » (answer, scenarios, amount, the first three things to do,
-main risk, chances, reliability, one line on verification), the analysis by
-issue with its arguments for and against, the body sections that have
-content, « À compléter », then appendices A (the cited decisions as a
-table), B (the cited paragraphs) and C (method and verification). The
-**full dossier** (``mode="full"``) is the export as it was before the note,
-in the order of ``fullSections``: every section and appendix (case law,
-statutes, every amount, method and verification), nothing left out. Both end
-with the follow-up questions and the disclaimer. The headings, the section
-orders and the rules for each section come from ``memo-labels.json``, the
-table the web page reads too (``src/frontend/src/lib/memo-labels.json``), so
-the two cannot drift apart; the selection rules below mirror
-``src/frontend/src/lib/research-memo.ts``: change one, change the other.
+The memo is exported in two forms (« The note and the full dossier » and
+« Length of the exports » in docs/legal-research.md). The **note**
+(``mode="note"``, the default) follows the web page's order (``sections``)
+and says each thing once: page 1 « L'essentiel » (answer, amount, scenarios,
+the first three things to do, main risk, chances, reliability, one line on
+verification), the facts established and to prove, the analysis by issue
+with its arguments for and against, the body sections that have content,
+then appendices A (one line per cited decision) and B (one line per cited
+article). The **full dossier** (``mode="full"``) follows ``fullSections``:
+every body section, then appendices A (a card per cited decision, grouped),
+B (the cited paragraph of each cited article) and C (the comparable
+amounts). What a lawyer only consults (the method and verification, the
+sources not cited, every amount) stays in the app. Both end with the
+follow-up questions and the disclaimer, on A4 pages (``compact_layout``).
+The headings, the section orders and the rules for each section come from
+``memo-labels.json``, the table the web page reads too
+(``src/frontend/src/lib/memo-labels.json``), so the two cannot drift apart;
+the selection rules below mirror ``src/frontend/src/lib/research-memo.ts``:
+change one, change the other.
 
 Inline ``[L1]`` / ``[S1]`` markers become the references they cite
 (``(Art. 429 CPP)``, ``(6B_1234/2020)``) unless the sentence already names
@@ -86,6 +89,44 @@ ESSENTIAL_AMOUNT_ITEMS = 3
 SUMMARY_OVERLAP = 0.5
 # How far back a sentence is searched for the reference a marker repeats.
 REDUNDANT_WINDOW = 120
+# Rows of the full dossier's appendix C (two pages) and amounts on a card of
+# its appendix A.
+ANNEX_COMPARABLES = 25
+CARD_AMOUNTS = 2
+# The groups of the cited decisions in appendix A, in order.
+CASE_LAW_GROUPS: tuple[str, ...] = ("comparable", "principle", "adverse")
+# A head of claim, or a question, on an economic loss (« Economic damage »
+# in docs/legal-research.md), beside art. 429 al. 1 let. b CPP.
+_ECONOMIC = re.compile(
+    r"perte de (?:gain|revenu)|gain manqué|manque à gagner|"
+    r"dommage économique|perte économique|préjudice économique|"
+    r"erwerbsausfall|verdienstausfall|einkommensverlust|"
+    r"wirtschaftliche[nrs]? (?:schaden|einbusse)|"
+    r"perdita di guadagno|lucro cessante|danno economico|"
+    r"lost (?:income|earnings)|loss of (?:income|earnings)|"
+    r"economic (?:loss|damage)",
+    re.IGNORECASE,
+)
+_ECONOMIC_BASIS = ("429", "1", "b")
+# A clause of the interest that names its head of claim.
+_INTEREST_HEAD = re.compile(
+    r"^[^:\d\[]{2,60}?\s?:|tort moral|dommage|perte de|frais|moratoire|"
+    r"genugtuung|schaden|verzugszins|erwerbsausfall|kosten|"
+    r"torto morale|danno|perdita|spese|interessi moratori|"
+    r"moral damages|economic|default interest|lost income|costs",
+    re.IGNORECASE,
+)
+# A sum of money in a conclusion: « CHF 27'400 », « 27'400 fr. », a range
+# (« CHF 13'700 - 27'400 » with an en dash, « de CHF 13'700 à CHF 27'400 »).
+_SUM = r"\d{1,3}(?:['\u2019\u00a0\u202f ]\d{3})+|\d{4,}"
+_MONEY = re.compile(
+    r"(?:(?:CHF|SFr\.|Fr\.|fr\.)\s*)?"
+    rf"(?P<first>{_SUM})(?:\.[-\u2013]{{1,2}}|[.,]\d{{2}}(?!\d))?"
+    r"(?:(?:\s*[\u2013-]\s*|\s+(?:à|bis|a|to)\s+)"
+    r"(?:(?:CHF|Fr\.)\s*)?"
+    rf"(?P<second>{_SUM})(?:\.[-\u2013]{{1,2}}|[.,]\d{{2}}(?!\d))?)?"
+    r"(?:\s*(?:CHF|francs|fr\.|Fr\.))?"
+)
 
 _UNITS = ("per_day", "per_month", "total", "percent")
 _RATE_UNITS = ("per_day", "per_month")
@@ -194,6 +235,24 @@ _NUMBER_FORMATS: dict[str, tuple[str, str, int]] = {
 MODES: tuple[str, ...] = ("note", "full")
 
 _TABLE_STYLE = "Light Grid Accent 1"
+# The page (« Length of the exports » in docs/legal-research.md): A4, 2 cm
+# side and 1.5 cm top and bottom margins, single-spaced 11 pt text with 3 pt
+# after a paragraph, a 16 pt title; the gap after a table, in points.
+PAGE_CM = (21.0, 29.7)
+MARGIN_CM = 2.0
+MARGIN_TOP_CM = 1.5
+SPACE_AFTER_PT = 3
+TITLE_PT = 16
+TABLE_GAP = 6
+# Page 1's figure, and the remarks (pointers, counts, the verification).
+HEADLINE_PT = 14
+NOTE_PT = 10
+# Space before and after each heading level, in points.
+_HEADING_SPACES: dict[str, tuple[int, int]] = {
+    "Heading 1": (12, 3),
+    "Heading 2": (8, 2),
+    "Heading 3": (6, 2),
+}
 _EN_DASH = " \u2013 "
 _TIMES = " \u00d7 "
 _EM_DASH = " \u2014 "
@@ -958,12 +1017,6 @@ def source_list_note(text: str) -> tuple[str, list[str]] | None:
     return match.group(1), keys
 
 
-def source_name(key: str) -> str:
-    """A source key's court name (``chambre_penale`` → its label)."""
-    info = SOURCES_BY_KEY.get(key)
-    return info.label if info else key
-
-
 def issue_number_map(memo: Memo) -> dict[str, int]:
     """Issue id (``I2``) → its number in the memo, as the analysis heads it."""
     numbers: dict[str, int] = {}
@@ -1388,6 +1441,7 @@ def annex_amounts(memo: Memo) -> list[dict[str, Any]]:
                 {
                     "source_id": decision["id"],
                     "court": decision["court"],
+                    "canton": decision["canton"],
                     "year": float(year) if year.isdigit() else None,
                     "amount": amount["amount"],
                     "currency": amount["currency"],
@@ -1556,6 +1610,373 @@ def body_comparables(memo: Memo) -> tuple[list[dict[str, Any]], int, int]:
     return rows, 0, total - len(rows)
 
 
+def annex_comparables(memo: Memo) -> list[dict[str, Any]]:
+    """Appendix C of the full dossier: the comparable amounts only.
+
+    An amount is comparable when it was awarded, is not a percentage, and
+    fits one line of the calculation on both counts: its basis is that
+    line's provision, a less precise form of it or not stated
+    (``basis_match`` below 2), and its duration is within
+    ``COMPARABLE_FACTOR`` of the line's. Ranked as the body's comparables
+    (basis, duration, forum canton, closest duration, the engine's order),
+    at most ``ANNEX_COMPARABLES``; every amount stays in the app.
+
+    Parameters
+    ----------
+    memo
+        The normalized memo.
+
+    Returns
+    -------
+    list[dict[str, Any]]
+        Rows of ``annex_amounts``; none without a calculation.
+    """
+    lines = calculation_lines(memo)
+    forum = memo["search_trace"]["forum_canton"].upper()
+    cantons = {d["id"]: d["canton"].upper() for d in memo["case_law"]}
+    ranked: list[tuple[tuple[Any, ...], dict[str, Any]]] = []
+    for position, row in enumerate(annex_amounts(memo)):
+        if row["kind"] != "awarded" or row["unit"] == "percent":
+            continue
+        fits = [
+            fit
+            for fit in (comparable_fit(row, line) for line in lines)
+            if fit[0] < 2 and fit[1] == 0
+        ]
+        if not fits:
+            continue
+        basis, duration, distance = min(fits)
+        canton = (row["canton"] or cantons.get(row["source_id"], "")).upper()
+        local = 0 if forum and canton == forum else 1
+        ranked.append(((basis, duration, local, distance, position), row))
+    ranked.sort(key=lambda item: item[0])
+    return [row for _, row in ranked[:ANNEX_COMPARABLES]]
+
+
+def case_law_groups(
+    memo: Memo, decisions: list[dict[str, Any]]
+) -> list[tuple[str, list[dict[str, Any]]]]:
+    """The cited decisions of appendix A in their groups, memo order kept.
+
+    Courts first: ``comparable`` (the reader found the same question on
+    comparable facts, ``relevance_level`` high, or an amount it awarded is
+    in appendix C), ``principle`` (the others) and ``adverse`` (``stance``
+    adverse, comparable or not, and mixed when not comparable); then the
+    practice, under its level (``administrative``, ``arbitration``).
+
+    Parameters
+    ----------
+    memo
+        The normalized memo.
+    decisions
+        The decisions to group (the cited ones, ``case_law_annex``).
+
+    Returns
+    -------
+    list[tuple[str, list[dict[str, Any]]]]
+        ``(key, decisions)`` for each group that has some: a key of
+        ``CASE_LAW_GROUPS`` (``caseLawGroups`` labels) or a practice level
+        (``levels`` labels).
+    """
+    comparable_ids = {row["source_id"] for row in annex_comparables(memo)}
+    groups: dict[str, list[dict[str, Any]]] = {
+        key: [] for key in (*CASE_LAW_GROUPS, *PRACTICE_LEVELS)
+    }
+    for decision in decisions:
+        if decision["level"] in PRACTICE_LEVELS:
+            groups[decision["level"]].append(decision)
+            continue
+        comparable = (
+            decision["relevance_level"] == "high"
+            or decision["id"] in comparable_ids
+        )
+        stance = decision["stance"]
+        if stance == "adverse" or (stance == "mixed" and not comparable):
+            groups["adverse"].append(decision)
+        elif comparable:
+            groups["comparable"].append(decision)
+        else:
+            groups["principle"].append(decision)
+    return [
+        (key, groups[key])
+        for key in (*CASE_LAW_GROUPS, *PRACTICE_LEVELS)
+        if groups[key]
+    ]
+
+
+def _duration_limit(
+    decision: dict[str, Any], memo: Memo, labels: dict[str, Any], language: str
+) -> str:
+    """« durée différente : 30 jours contre 137 dans le dossier », or ``""``
+    when a duration of the decision fits a line of the calculation."""
+    closest: tuple[float, float, dict[str, Any]] | None = None
+    for line in calculation_lines(memo):
+        if not line["low"] or line["high"] is None:
+            continue
+        field = "months" if line["unit"] == "month" else "days"
+        for amount in decision["amounts"]:
+            value = amount[field]
+            if value is None:
+                continue
+            if comparable_fit(amount, line)[1] == 0:
+                return ""
+            distance = min(abs(value - line["low"]), abs(value - line["high"]))
+            if closest is None or distance < closest[0]:
+                closest = (distance, value, line)
+    if closest is None:
+        return ""
+    _, value, line = closest
+    unit = labels["monthsUnit" if line["unit"] == "month" else "daysUnit"]
+    client = _EN_DASH.join(
+        dict.fromkeys(
+            format_number(bound, language)
+            for bound in (line["low"], line["high"])
+        )
+    )
+    return fill(
+        labels["limitKinds"]["duration"],
+        duration=f"{format_number(value, language)} {unit}",
+        client=client,
+    )
+
+
+def transposition_limits(decision: dict[str, Any], memo: Memo) -> list[str]:
+    """« Limites de transposition » of a cited decision, without a model call.
+
+    What the reading recorded and the calculation say: the former-law
+    note; a duration outside half to twice the client's; another canton
+    than the forum; another legal basis than every line of the calculation;
+    a low relevance; a decision known from its summary only (no stance nor
+    relevance: the model could not read it).
+
+    Parameters
+    ----------
+    decision
+        A normalized decision.
+    memo
+        The normalized memo.
+
+    Returns
+    -------
+    list[str]
+        The limits in the memo's language, in that order.
+    """
+    language = memo_language(memo["language"])
+    labels = memo_labels(language)
+    kinds = labels["limitKinds"]
+    limits = [
+        former_law_label(decision, labels),
+        _duration_limit(decision, memo, labels, language),
+    ]
+    forum = memo["search_trace"]["forum_canton"].upper()
+    canton = decision["canton"].upper()
+    if (
+        forum
+        and decision["level"] == "cantonal"
+        and canton
+        and canton not in (forum, "CH")
+    ):
+        limits.append(
+            fill(kinds["canton"], canton=canton_name(canton, language))
+        )
+    bases = [
+        line["basis"] for line in calculation_lines(memo) if line["basis"]
+    ]
+    named = [
+        amount["basis"] for amount in decision["amounts"] if amount["basis"]
+    ]
+    if (
+        bases
+        and named
+        and all(basis_match(own, line) == 2 for own in named for line in bases)
+    ):
+        limits.append(fill(kinds["basis"], basis=named[0]))
+    if decision["relevance_level"] == "low":
+        limits.append(labels["relevanceLevels"]["low"])
+    if decision["stance"] is None and decision["relevance_level"] is None:
+        limits.append(kinds["summaryOnly"])
+    return [limit for limit in limits if limit]
+
+
+def card_amounts(
+    decision: dict[str, Any], labels: dict[str, Any], language: str
+) -> list[str]:
+    """« Montant » of a card: at most ``CARD_AMOUNTS`` amounts the decision
+    awarded, each once, with their duration (« CHF 24'000 au total, 120
+    jours »)."""
+    shown: list[str] = []
+    for amount in decision["amounts"]:
+        if amount["kind"] != "awarded":
+            continue
+        text = format_amount(amount, labels, language)
+        if amount["days"] is not None:
+            days = format_number(amount["days"], language)
+            text = f"{text} ({days} {labels['daysUnit']})"
+        elif amount["months"] is not None:
+            months = format_number(amount["months"], language)
+            text = f"{text} ({months} {labels['monthsUnit']})"
+        if text not in shown:
+            shown.append(text)
+        if len(shown) == CARD_AMOUNTS:
+            break
+    return shown
+
+
+def economic_heads(
+    memo: Memo, question: str = ""
+) -> tuple[list[str], float | None] | None:
+    """The heads of claim on an economic loss, and the days the calculation
+    counts for them, when the memo or the question raises one.
+
+    A head is economic when its basis is art. 429 al. 1 let. b CPP or its
+    label names a lost income or an economic loss (``_ECONOMIC``): a line
+    of the calculation or an item of « Chiffrage ».
+
+    Parameters
+    ----------
+    memo
+        The normalized memo.
+    question
+        What the lawyer said (the question and the answers).
+
+    Returns
+    -------
+    tuple[list[str], float | None] | None
+        The heads' labels and their days (``None`` when unknown); ``None``
+        when neither the memo's heads nor the question raise an economic
+        loss.
+    """
+    calc = memo["amounts"]["calculation"] or {}
+    heads: list[str] = []
+    days: float | None = None
+
+    def economic(label: str, basis: str) -> bool:
+        return (
+            basis_parts(basis) == _ECONOMIC_BASIS
+            or _ECONOMIC.search(label) is not None
+        )
+
+    for line in calc.get("components", []):
+        if economic(line["label"], line["basis"]):
+            heads.append(line["label"])
+            if days is None and line["unit"] == "day":
+                days = line["quantity"]
+    for item in memo["amounts"]["items"]:
+        if economic(item["label"], item["basis"]):
+            heads.append(item["label"])
+            if days is None:
+                days = item["days"]
+    heads = dedupe(head for head in heads if head)
+    if heads or _ECONOMIC.search(question):
+        return heads, days
+    return None
+
+
+def _sum_value(text: str | None) -> int | None:
+    if not text:
+        return None
+    return int(re.sub(r"[^\d]", "", text))
+
+
+def reserve_figures(text: str, memo: Memo) -> str:
+    """A conclusion with the calculated figures reserved.
+
+    Each sum that is a figure of the determined calculation (its total, or
+    a line's low or high end) becomes ``figureReserved`` with the range of
+    its line as the working basis: « [chiffrage réservé ; base de travail :
+    CHF 13'700 - 27'400] » (en dash). The calculated amount is never the
+    main prayer.
+
+    Parameters
+    ----------
+    text
+        A conclusion, or a part of an older memo's draft.
+    memo
+        The normalized memo.
+
+    Returns
+    -------
+    str
+        ``text``, unchanged without a determined calculation.
+    """
+    calc = memo["amounts"]["calculation"]
+    if not calc or not calc["determined"]:
+        return text
+    language = memo_language(memo["language"])
+    ranges: dict[int, tuple[float | None, float | None, str]] = {}
+    for line in calc["components"]:
+        currency = (line["rate"] or {}).get("currency") or calc["currency"]
+        for value in (line["low"], line["high"]):
+            if value is not None:
+                ranges.setdefault(
+                    round(value), (line["low"], line["high"], currency)
+                )
+    for value in (calc["low"], calc["high"]):
+        if value is not None:
+            ranges.setdefault(
+                round(value), (calc["low"], calc["high"], calc["currency"])
+            )
+    template = memo_labels(language)["figureReserved"]
+
+    def reserved(match: re.Match[str]) -> str:
+        values = (
+            _sum_value(match.group("first")),
+            _sum_value(match.group("second")),
+        )
+        found = next((ranges[v] for v in values if v in ranges), None)
+        if found is None:
+            return match.group(0)
+        low, high, currency = found
+        return fill(
+            template, amount=format_range(low, high, currency, language)
+        )
+
+    return _MONEY.sub(reserved, text)
+
+
+def interest_by_head(memo: Memo) -> list[str]:
+    """« Intérêts par poste »: one line per clause of the calculation's
+    interest (split at « ; », outside markers).
+
+    A clause that names no head of claim (``_INTEREST_HEAD``, nor the label
+    of a line or an item) goes under the label of the calculation's line
+    when it has one: « Tort moral : 5 % l'an dès … ».
+
+    Parameters
+    ----------
+    memo
+        The normalized memo.
+
+    Returns
+    -------
+    list[str]
+        The lines, markers kept; none without interest.
+    """
+    calc = memo["amounts"]["calculation"]
+    if not calc or not calc["interest"]:
+        return []
+    labels = memo_labels(memo["language"])
+    heads = [line["label"] for line in calc["components"] if line["label"]]
+    heads += [
+        item["label"] for item in memo["amounts"]["items"] if item["label"]
+    ]
+    single = heads[0] if len(calc["components"]) == 1 and heads else ""
+    lines = []
+    for clause in re.split(r";(?![^\[]*\])", calc["interest"]):
+        clause = clause.strip().rstrip(".").strip()
+        if not clause:
+            continue
+        named = _INTEREST_HEAD.search(clause) is not None or any(
+            head.lower() in clause.lower() for head in heads
+        )
+        lines.append(
+            clause
+            if named or not single
+            else f"{single}{labels['colon']}{clause}"
+        )
+    return lines
+
+
 def risks_section(memo: Memo) -> list[dict[str, Any]]:
     """The other risks, then the adverse arguments, without repeats."""
     items = [{"text": text, "citations": []} for text in memo["risks"][1:]]
@@ -1571,7 +1992,7 @@ def evidence_section(memo: Memo) -> list[str]:
 
 
 def limits_section(memo: Memo) -> list[str]:
-    """The gaps a lawyer acts on; lists of sources go to the method appendix."""
+    """The gaps a lawyer acts on; lists of sources stay in the app's method."""
     return [gap for gap in memo["gaps"] if source_list_note(gap) is None]
 
 
@@ -1709,45 +2130,20 @@ def statute_excerpt(basis: dict[str, Any]) -> tuple[str, bool]:
     return cited, cited != text
 
 
-def method_sources(memo: Memo) -> tuple[list[str], list[str]]:
-    """Sources searched and those without results, as court names."""
-    trace = memo["search_trace"]
-    from_gaps = [
-        key
-        for gap in memo["gaps"]
-        if (note := source_list_note(gap))
-        for key in note[1]
-    ]
-    without = list(dict.fromkeys(trace["sources_without_results"] + from_gaps))
-    return (
-        [source_name(key) for key in trace["sources_searched"]],
-        [source_name(key) for key in without],
-    )
-
-
 def present_annexes(memo: Memo, mode: str) -> list[tuple[str, str]]:
     """Appendix sections that have something to show, with their letter.
 
-    The note has no table of all amounts (« Chiffrage » counts them) and
-    no method (page 1's verification line points to the page and the full
-    dossier), so its letters follow its own appendices.
+    The note has A (the cited decisions) and B (the cited articles); the
+    full dossier adds C, the comparable amounts (``annex_comparables``).
+    Neither has the method appendix, nor the table of every amount: the app
+    keeps them. The letters follow the appendices present.
     """
-    trace = memo["search_trace"]
     has = {
         "caseLaw": bool(memo["case_law"]),
         "statutes": bool(memo["legal_bases"]),
-        "amounts": mode == "full" and bool(annex_amounts(memo)),
-        "method": mode == "full"
-        and (
-            memo["verification"] is not None
-            or bool(trace["queries"])
-            or bool(trace["similar"])
-            or bool(trace["dropped"])
-            or bool(trace["sources_searched"])
-            or any(source_list_note(gap) for gap in memo["gaps"])
-        ),
+        "amounts": mode == "full" and bool(annex_comparables(memo)),
     }
-    keys = [key for key in annex_sections() if has[key]]
+    keys = [key for key in annex_sections() if has.get(key)]
     return [(key, chr(65 + position)) for position, key in enumerate(keys)]
 
 
@@ -1762,11 +2158,13 @@ def annex_title(
     key: str, letter: str, memo: Memo, labels: dict[str, Any]
 ) -> str:
     """``A. Jurisprudence``: an appendix heading with its letter."""
-    title = (
-        case_law_title(memo, labels)
-        if key == "caseLaw"
-        else labels["annexSections"][key]
-    )
+    if key == "caseLaw":
+        title = case_law_title(memo, labels)
+    else:
+        # Appendix C holds the comparable amounts only.
+        title = labels["annexSections"][
+            "comparables" if key == "amounts" else key
+        ]
     return f"{letter}. {title}"
 
 
@@ -1784,17 +2182,6 @@ def former_law_label(decision: dict[str, Any], labels: dict[str, Any]) -> str:
     return str(labels["formerLaw"])
 
 
-def other_decision_assessment(
-    decision: dict[str, Any], labels: dict[str, Any]
-) -> str:
-    """The assessment column of the other decisions: stance, former law."""
-    parts = [
-        labels["stances"][decision["stance"]] if decision["stance"] else "",
-        former_law_label(decision, labels),
-    ]
-    return " · ".join(part for part in parts if part)
-
-
 def issue_numbers_label(
     ids: Iterable[str], numbers: dict[str, int], labels: dict[str, Any]
 ) -> str:
@@ -1804,33 +2191,6 @@ def issue_numbers_label(
         return ""
     word = labels["issueRef"]["one" if len(found) == 1 else "other"]
     return f"{word} {', '.join(str(n) for n in found)}"
-
-
-def assessment_labels(
-    decision: dict[str, Any], labels: dict[str, Any], numbers: dict[str, int]
-) -> list[str]:
-    """The reader's assessment of a decision as short labels."""
-    parts = [
-        labels["stances"][decision["stance"]] if decision["stance"] else "",
-        labels["relevanceLevels"][decision["relevance_level"]]
-        if decision["relevance_level"]
-        else "",
-        issue_numbers_label(decision["issues"], numbers, labels),
-        labels["leading"] if decision["leading"] else "",
-        former_law_label(decision, labels),
-    ]
-    return [part for part in parts if part]
-
-
-def group_case_law(
-    decisions: list[dict[str, Any]],
-) -> list[tuple[str, list[dict[str, Any]]]]:
-    """Decisions by level: the courts, then practice; memo order kept."""
-    groups = [
-        (level, [d for d in decisions if d["level"] == level])
-        for level in LEVELS
-    ]
-    return [(level, group) for level, group in groups if group]
 
 
 def decision_date_label(decision: dict[str, Any], language: str) -> str:
@@ -1844,19 +2204,6 @@ def decision_date_label(decision: dict[str, Any], language: str) -> str:
         in decision["citation"]
     )
     return "" if dated else format_date(decision["decision_date"], language)
-
-
-def decision_reference(
-    decision: dict[str, Any], language: str, pinpoint: str = ""
-) -> str:
-    """``Tribunal fédéral, 6B_1234/2020, 1 mars 2021, consid. 2.3``."""
-    parts = [
-        decision["court"],
-        decision["citation"],
-        decision_date_label(decision, language),
-        pinpoint,
-    ]
-    return ", ".join(part for part in parts if part)
 
 
 # What ``encodeURIComponent`` leaves as it is, besides letters, digits and
@@ -1886,26 +2233,6 @@ def verified_passage(decision: dict[str, Any]) -> tuple[str, str] | None:
         if point["quote"] and point["quote_verified"]:
             return point["quote"], point["pinpoint"] or decision["pinpoint"]
     return None
-
-
-def other_points(decision: dict[str, Any]) -> list[dict[str, Any]]:
-    """Every point beyond the main passage; its rule stays when it quotes it."""
-    passage = verified_passage(decision)
-    points = []
-    for point in decision["points"]:
-        quote = (
-            "" if passage and point["quote"] == passage[0] else point["quote"]
-        )
-        if not point["rule"] and not quote:
-            continue
-        points.append(
-            {
-                **point,
-                "quote": quote,
-                "quote_verified": bool(quote) and point["quote_verified"],
-            }
-        )
-    return points
 
 
 def format_amount(
@@ -2122,36 +2449,6 @@ def undetermined_reason(calc: dict[str, Any]) -> str:
     stands in for the reason.
     """
     return "" if calc["determined"] else str(calc["reason"])
-
-
-def search_query_groups(
-    memo: Memo, labels: dict[str, Any]
-) -> list[tuple[str, list[dict[str, Any]]]]:
-    """Appendix D's searches: run, semantic, left out by the cap."""
-    trace = memo["search_trace"]
-    groups = [
-        (labels["queries"], trace["queries"]),
-        (labels["similarSearches"], trace["similar"]),
-        (labels["droppedQueries"], trace["dropped"]),
-    ]
-    return [(label, queries) for label, queries in groups if queries]
-
-
-def search_query_line(
-    query: dict[str, Any], labels: dict[str, Any], numbers: dict[str, int]
-) -> str:
-    """``FR · Règle · indemnité détention · question 1``: one search."""
-    parts = [
-        query["language"].upper(),
-        labels["searchKinds"][query["kind"]] if query["kind"] else "",
-        query["query"],
-        issue_numbers_label(query["issues"], numbers, labels),
-    ]
-    return " · ".join(part for part in parts if part)
-
-
-def _show_count(value: float | None, language: str) -> str:
-    return "—" if value is None else format_number(value, language)
 
 
 def _months(value: float | None, language: str) -> str:
@@ -2407,12 +2704,15 @@ def to_complete_section(memo: Memo, question: str) -> dict[str, Any]:
     }
 
 
-def note_sections(memo: Memo, question: str) -> list[str]:
+def note_sections(
+    memo: Memo, question: str, *, given: bool = False
+) -> list[str]:
     """The note's sections that have something to show, in order.
 
     « Chiffrage » is there for the count of the amounts the decisions give
     even without a calculation; « Procédure et délais » for the next steps
-    even without procedure steps.
+    even without procedure steps; « Faits : établi et à démontrer » for the
+    lawyer's answers (``given``), which open it.
     """
     complete = to_complete_section(memo, question)
     has = {
@@ -2421,19 +2721,11 @@ def note_sections(memo: Memo, question: str) -> list[str]:
         "amounts": _has_amounts(memo) or bool(annex_amounts(memo)),
         "risks": bool(issue_arguments(memo)["risks"]),
         "procedure": has_procedure_section(memo),
-        "toComplete": any(bool(value) for value in complete.values()),
+        "toComplete": given or any(bool(value) for value in complete.values()),
         "limits": bool(limits_section(memo)),
         "conclusions": conclusions_section(memo) is not None,
     }
     return [key for key in memo_sections() if has[key]]
-
-
-def search_count(memo: Memo) -> int:
-    """How many searches the full dossier lists: run, semantic, left out."""
-    trace = memo["search_trace"]
-    return (
-        len(trace["queries"]) + len(trace["similar"]) + len(trace["dropped"])
-    )
 
 
 # ---------------------------------------------------------------------------
@@ -2483,6 +2775,7 @@ class _Writer:
         compact: bool,
         annex_letters: dict[str, str],
         app_url: str = "",
+        given: Iterable[tuple[str, str]] = (),
     ) -> None:
         self.memo = memo
         self.document = document
@@ -2498,6 +2791,10 @@ class _Writer:
         self.labels = memo_labels(self.language)
         self.index = citation_index(memo)
         self.issue_numbers = issue_number_map(memo)
+        # Whether the next heading opens a new page (``page_break``).
+        self.new_page = False
+        # The lawyer's answers to the key questions: ``(question, answer)``.
+        self.given = list(given)
 
     # -- text ---------------------------------------------------------------
 
@@ -2623,7 +2920,19 @@ class _Writer:
         return paragraph
 
     def field_label(self, label: str) -> None:
-        self.document.add_paragraph().add_run(label).bold = True
+        """A bold label on its own line, kept with what it introduces."""
+        paragraph = self.document.add_paragraph()
+        paragraph.add_run(label).bold = True
+        paragraph.paragraph_format.space_after = 0
+        paragraph.paragraph_format.keep_with_next = True
+
+    def facts_given(self) -> None:
+        """« Faits précisés »: the lawyer's answers, « question — answer »."""
+        self.field_label(self.labels["factsGiven"])
+        self.bullets(
+            f"{asked} — {answer}" if asked else answer
+            for asked, answer in self.given
+        )
 
     def bullets(self, items: Iterable[str]) -> None:
         for item in items:
@@ -2633,10 +2942,21 @@ class _Writer:
         heading = self.document.add_heading(text, level=level)
         for run in heading.runs:
             run.font.color.rgb = self.color
+        if self.new_page:
+            # The part opens its page with its own heading: an empty
+            # paragraph holding the break made an empty page whenever the
+            # page before it was full.
+            heading.paragraph_format.page_break_before = True
+            self.new_page = False
 
     def note(self, text: str) -> Any:
+        """A remark in smaller italics: a pointer, a count, the verification."""
+        from docx.shared import Pt
+
         paragraph = self.document.add_paragraph()
-        paragraph.add_run(text).italic = True
+        run = paragraph.add_run(text)
+        run.italic = True
+        run.font.size = Pt(NOTE_PT)
         return paragraph
 
     def table(
@@ -2655,6 +2975,8 @@ class _Writer:
         shown = [i for i in range(len(columns)) if any(r[i] for r in cells)]
         if not rows or not shown:
             return
+        from docx.shared import Pt
+
         table = self.document.add_table(rows=1, cols=len(shown))
         table.style = _TABLE_STYLE
         for position, column in enumerate(shown):
@@ -2663,9 +2985,16 @@ class _Writer:
             out = table.add_row().cells
             for position, column in enumerate(shown):
                 self.cell(out[position].paragraphs[0], row[column])
+        for row in table.rows:
+            for cell in row.cells:
+                for paragraph in cell.paragraphs:
+                    paragraph.paragraph_format.space_after = Pt(0)
         if shares:
             _set_widths(table, [shares[column] for column in shown])
-        self.document.add_paragraph()
+        # A thin gap: two tables in a row would merge into one.
+        self.document.add_paragraph().paragraph_format.line_spacing = Pt(
+            TABLE_GAP
+        )
 
     def cell(self, paragraph: Any, value: str | Linked) -> None:
         """A table cell's content: text, or a ``Linked`` cell."""
@@ -2724,9 +3053,8 @@ class _Writer:
         )
 
     def page_break(self) -> None:
-        from docx.enum.text import WD_BREAK
-
-        self.document.add_paragraph().add_run().add_break(WD_BREAK.PAGE)
+        """Open the next heading on a new page."""
+        self.new_page = True
 
     # -- page 1 -------------------------------------------------------------
 
@@ -2762,7 +3090,10 @@ class _Writer:
                     self.resolve(item["value"])
                     + (f" ({support})" if support else ""),
                 )
-        if a["scenarios"]:
+        if a["scenarios"] and self.compact:
+            self.field_label(labels["scenarios"])
+            self.scenario_list(a["scenarios"])
+        elif a["scenarios"]:
             self.field_label(labels["scenarios"])
             self.table(
                 [
@@ -2812,24 +3143,61 @@ class _Writer:
         state, parts = verification_line(memo)
         line = " · ".join(parts)
         if state != "unavailable":
-            # The note has no method appendix: the page and the full
-            # dossier give the details.
-            details = (
-                "verificationElsewhere"
-                if self.compact
-                else "verificationDetails"
+            # Neither export has the method appendix: the app gives the
+            # details. A quote found verbatim is not a legal review of its
+            # reading.
+            line = (
+                f"{labels['verificationLead']} {line} · "
+                f"{labels['verificationElsewhere']}"
             )
-            # A quote found verbatim is not a legal review of its reading.
-            line = f"{labels['verificationLead']} {line} · {labels[details]}"
         self.note(line)
 
+    def scenario_list(self, scenarios: list[dict[str, Any]]) -> None:
+        """The note's scenarios: one paragraph each, « **A. condition** —
+        outcome (range) », without sources."""
+        for scenario in scenarios:
+            lead = " ".join(
+                part
+                for part in (
+                    f"{scenario['id']}." if scenario["id"] else "",
+                    self.plain(strip_markers(scenario["condition"])),
+                )
+                if part
+            )
+            text = " — ".join(
+                part
+                for part in (
+                    f"**{lead}**" if lead else "",
+                    self.bare(scenario["outcome"]),
+                )
+                if part
+            )
+            amount = self.bare(scenario["amount_range"])
+            self.paragraph(
+                f"{text} ({amount})" if amount else text, "List Bullet"
+            )
+
     def essential_todo(self) -> None:
-        """Page 1's « À faire » in the note: three rows, then the pointer."""
+        """Page 1's « À faire » in the note: three lines, then the pointer.
+
+        Each line gives the action, its deadline (``deadline_short``, else
+        ``deadline``) and whether missing it forfeits a right, without
+        sources.
+        """
         labels = self.labels
         rows = note_todo(self.memo)[0]
         if rows:
             self.field_label(labels["todo"])
-            self.todo_table(rows, short=True, brief=True, sourced=False)
+        for row in rows:
+            lead = step_deadline(row)[0]
+            parts = [
+                f"**{self.plain(strip_markers(strip_numbering(row['action'])))}**",
+                self.bare(lead) if lead else "",
+                f"**{labels['forfeiture']}**" if row["forfeiture"] else "",
+            ]
+            self.paragraph(
+                " — ".join(part for part in parts if part), "List Bullet"
+            )
         if has_procedure_section(self.memo):
             self.note(
                 fill(
@@ -2864,7 +3232,7 @@ class _Writer:
             if headline:
                 run = self.document.add_paragraph().add_run(headline)
                 run.bold = True
-                run.font.size = Pt(16)
+                run.font.size = Pt(HEADLINE_PT)
             if calc["text"] or sources:
                 self.paragraph(
                     self.resolve(calc["text"])
@@ -2873,93 +3241,33 @@ class _Writer:
         if calc["interest"]:
             self.labelled(labels["interest"], calc["interest"])
 
-    def deadline_texts(
-        self, row: dict[str, Any], short: bool, brief: bool
-    ) -> list[str]:
-        """The deadline texts a cell shows (``deadline_cell``)."""
-        if not short:
-            return [str(row["deadline"])]
-        lead, full = step_deadline(row)
-        return [lead] if brief or not full else [lead, full]
-
     def deadline_cell(
-        self,
-        row: dict[str, Any],
-        *,
-        short: bool,
-        brief: bool = False,
-        forfeiture: bool = False,
+        self, row: dict[str, Any], *, forfeiture: bool = False
     ) -> str:
-        """A step's time limit as a cell, ``forfeiture`` flagged after it.
-
-        The full dossier shows the deadline as written. The note leads with
-        ``deadline_short``: alone on page 1 (``brief``); elsewhere in bold,
-        the deadline in full on the line under it, so no starting point or
-        caveat is lost (``step_deadline``).
-        """
-        texts = [
-            self.resolve(text)
-            for text in self.deadline_texts(row, short, brief)
-        ]
-        lead = texts[0]
-        if len(texts) > 1 and lead and "*" not in lead:
-            lead = f"**{lead}**"
+        """A step's time limit as written, ``forfeiture`` flagged after it."""
         flag = f"**{self.labels['forfeiture']}**" if forfeiture else ""
-        first = " — ".join(part for part in (lead, flag) if part)
-        return "\n".join(part for part in (first, *texts[1:]) if part)
+        return " — ".join(
+            part for part in (self.resolve(row["deadline"]), flag) if part
+        )
 
-    def todo_table(
-        self,
-        rows: list[dict[str, Any]],
-        *,
-        short: bool = False,
-        brief: bool = False,
-        sourced: bool = True,
-    ) -> None:
-        """What to do: action, deadline, trigger, authority and basis.
-
-        ``short`` (the note) leads with ``deadline_short`` when there is
-        one, the deadline in full under it (``step_deadline``); ``brief``
-        (the note's page 1) shows the lead alone and leaves out the trigger
-        and the authority; without ``sourced`` (page 1), no basis column
-        and no markers.
-        """
+    def todo_table(self, rows: list[dict[str, Any]]) -> None:
+        """The full dossier's « À faire »: action, deadline, trigger,
+        authority and basis."""
         labels = self.labels
-
-        def shown(row: dict[str, Any]) -> list[str]:
-            texts = [row["action"], *self.deadline_texts(row, short, brief)]
-            return (
-                texts if brief else [*texts, row["trigger"], row["authority"]]
-            )
-
-        def action(row: dict[str, Any]) -> str:
-            text = strip_numbering(row["action"])
-            return (
-                f"**{self.plain(text if sourced else strip_markers(text))}**"
-            )
-
-        def deadline(row: dict[str, Any]) -> str:
-            texts = (
-                row
-                if sourced
-                else {
-                    **row,
-                    "deadline": strip_markers(str(row["deadline"])),
-                    "deadline_short": strip_markers(
-                        str(row["deadline_short"] or "")
+        self.table(
+            [
+                (
+                    labels["columnAction"],
+                    lambda r: (
+                        f"**{self.plain(strip_numbering(r['action']))}**"
                     ),
-                }
-            )
-            return self.deadline_cell(
-                texts, short=short, brief=brief, forfeiture=row["forfeiture"]
-            )
-
-        columns: list[tuple[str, Any]] = [
-            (labels["columnAction"], action),
-            (labels["columnDeadline"], deadline),
-        ]
-        if not brief:
-            columns += [
+                ),
+                (
+                    labels["columnDeadline"],
+                    lambda r: self.deadline_cell(
+                        r, forfeiture=r["forfeiture"]
+                    ),
+                ),
                 (
                     labels["columnTrigger"],
                     lambda r: self.resolve(r["trigger"]),
@@ -2968,17 +3276,19 @@ class _Writer:
                     labels["columnAuthority"],
                     lambda r: self.resolve(r["authority"]),
                 ),
-            ]
-        if sourced:
-            columns.append(
                 (
                     labels["columnBasis"],
-                    lambda r: self.refs(r["citations"], *shown(r)).strip()[
-                        1:-1
-                    ],
-                )
-            )
-        self.table(columns, rows)
+                    lambda r: self.refs(
+                        r["citations"],
+                        r["action"],
+                        r["deadline"],
+                        r["trigger"],
+                        r["authority"],
+                    ).strip()[1:-1],
+                ),
+            ],
+            rows,
+        )
 
     # -- body ---------------------------------------------------------------
 
@@ -2999,7 +3309,9 @@ class _Writer:
                 self.labels["factsSummary"], section["facts_summary"]
             )
 
-    def amounts(self) -> None:
+    def amounts(self, question: str) -> None:
+        """« Chiffrage »: the heads of claim, what to gather for an economic
+        loss, the comparables, then where the other amounts are."""
         memo, labels, language = self.memo, self.labels, self.language
         self.heading(labels["sections"]["amounts"], 1)
         if memo["amounts"]["summary"]:
@@ -3039,7 +3351,8 @@ class _Writer:
             ],
             quantum_rows(memo, labels, language),
         )
-        rows, unclassified, more = body_comparables(memo)
+        self.economic_info(question)
+        rows = body_comparables(memo)[0]
         cantons = {d["id"]: d["canton"] for d in memo["case_law"]}
         if rows:
             self.field_label(labels["comparables"])
@@ -3083,19 +3396,61 @@ class _Writer:
                     (labels["columnBasis"], lambda r: r["basis"]),
                 ],
                 rows,
+                shares=(2.4, 3.2, 1.1, 2.2, 1.1, 1.1, 2.2, 2.4),
             )
-        if self.compact:
-            # The table of every amount is in the full dossier only.
-            count = len(annex_amounts(memo))
-            if count:
-                self.note(plural(labels["amountsInFull"], count, language))
-            return
-        if more:
-            self.note(plural(labels["moreAmountsInAnnex"], more, language))
-        if unclassified:
+        letter = self.annex_letters.get("amounts")
+        if letter:
             self.note(
-                plural(labels["comparablesInAnnex"], unclassified, language)
+                fill(
+                    plural(
+                        labels["comparableAmountsIn"],
+                        len(annex_comparables(memo)),
+                        language,
+                    ),
+                    letter=letter,
+                )
             )
+        # The table of every amount stays in the app.
+        count = len(annex_amounts(memo))
+        if count:
+            self.note(plural(labels["amountsInApp"], count, language))
+
+    def economic_info(self, question: str) -> None:
+        """« Dommage économique : informations à réunir »: what to gather
+        for a head of claim on an economic loss (``economic_heads``)."""
+        found = economic_heads(self.memo, question)
+        if found is None:
+            return
+        heads, days = found
+        info = self.labels["economicInfo"]
+        self.field_label(info["title"])
+        if heads:
+            names = ", ".join(self.plain(head) for head in heads)
+            self.paragraph(fill(info["heads"], heads=names))
+        rows = []
+        for key in (
+            "income",
+            "expenses",
+            "net",
+            "period",
+            "causation",
+            "evidence",
+        ):
+            gather = info["rows"][key]["gather"]
+            if key == "period" and days is not None:
+                count = fill(
+                    info["periodDays"], days=format_number(days, self.language)
+                )
+                gather = f"{gather} ({count})"
+            rows.append((info["rows"][key]["item"], gather))
+        self.table(
+            [
+                (info["columnElement"], lambda row: f"**{row[0]}**"),
+                (info["columnToGather"], lambda row: row[1]),
+            ],
+            rows,
+            shares=(1, 3),
+        )
 
     def analysis(self) -> None:
         if self.compact:
@@ -3143,15 +3498,17 @@ class _Writer:
     def issue_body(
         self, issue: dict[str, Any], provisions: list[dict[str, Any]]
     ) -> None:
-        """An issue's conclusion first, then its confidence, analysis and
-        cited provisions: the answer, then its reasons."""
+        """An issue's conclusion first, its confidence beside it, then its
+        analysis and cited provisions: the answer, then its reasons."""
         labels = self.labels
+        level = labels["confidenceLevels"][issue["confidence"]]
         if issue["conclusion"]:
-            self.labelled(labels["conclusion"], issue["conclusion"])
-        self.labelled(
-            labels["confidence"],
-            labels["confidenceLevels"][issue["confidence"]],
-        )
+            self.labelled(
+                fill(labels["conclusionWithConfidence"], level=level),
+                issue["conclusion"],
+            )
+        else:
+            self.labelled(labels["confidence"], level)
         if issue["analysis"]:
             self.markdown(issue["analysis"])
         if provisions:
@@ -3197,6 +3554,9 @@ class _Writer:
             )
 
     def procedure(self) -> None:
+        if self.compact:
+            self.procedure_list()
+            return
         labels = self.labels
         self.heading(labels["sections"]["procedure"], 1)
 
@@ -3211,10 +3571,7 @@ class _Writer:
         self.table(
             [
                 (labels["columnStep"], step),
-                (
-                    labels["columnDeadline"],
-                    lambda r: self.deadline_cell(r, short=self.compact),
-                ),
+                (labels["columnDeadline"], self.deadline_cell),
                 (
                     labels["columnTrigger"],
                     lambda r: self.resolve(r["trigger"]),
@@ -3229,7 +3586,7 @@ class _Writer:
                         r["citations"],
                         r["step"],
                         r["details"],
-                        *self.deadline_texts(r, self.compact, False),
+                        r["deadline"],
                         r["trigger"],
                         r["authority"],
                     ).strip()[1:-1],
@@ -3237,10 +3594,67 @@ class _Writer:
             ],
             self.memo["procedure"],
         )
-        others = note_todo(self.memo)[1] if self.compact else []
+
+    def procedure_list(self) -> None:
+        """« Procédure et délais » in the note: a numbered list on one page.
+
+        One paragraph per step (``step_line``), its details left to the
+        page and the full dossier; then « Autres actions » in the same
+        form, with the forfeiture flag.
+        """
+        labels = self.labels
+        self.heading(labels["sections"]["procedure"], 1)
+        for number, row in enumerate(self.memo["procedure"], start=1):
+            self.numbered(number, self.step_line(row, row["step"]))
+        others = note_todo(self.memo)[1]
         if others:
             self.field_label(labels["otherActions"])
-            self.todo_table(others, short=True)
+            for row in others:
+                self.paragraph(
+                    self.step_line(
+                        row, row["action"], forfeiture=row["forfeiture"]
+                    ),
+                    "List Bullet",
+                )
+
+    def step_line(
+        self, row: dict[str, Any], title: str, *, forfeiture: bool = False
+    ) -> str:
+        """« **step** — **10 jours** : deadline in full — forfeiture ·
+        Point de départ : … · Autorité : … (basis) »."""
+        labels = self.labels
+        colon = labels["colon"]
+        lead, full = step_deadline(row)
+        deadline = f"**{self.plain(lead)}**" if lead else ""
+        if deadline and full:
+            deadline = f"{deadline}{colon}{self.resolve(full)}"
+        flag = f"**{labels['forfeiture']}**" if forfeiture else ""
+        head = " — ".join(
+            part
+            for part in (
+                f"**{self.plain(strip_numbering(title))}**",
+                deadline,
+                flag,
+            )
+            if part
+        )
+        details = [
+            f"{labels[label]}{colon}{self.resolve(row[key])}"
+            for key, label in (
+                ("trigger", "columnTrigger"),
+                ("authority", "columnAuthority"),
+            )
+            if row[key]
+        ]
+        refs = self.refs(
+            row["citations"],
+            title,
+            row["deadline"],
+            row["deadline_short"],
+            row["trigger"],
+            row["authority"],
+        )
+        return " · ".join([head, *details]) + refs
 
     def to_complete(self, question: str) -> None:
         """« Faits : établi et à démontrer »: the established facts, then
@@ -3248,9 +3662,12 @@ class _Writer:
         labels = self.labels
         section = to_complete_section(self.memo, question)
         self.heading(labels["sections"]["toComplete"], 1)
-        if section["established"]:
+        if section["established"] or self.given:
             self.heading(labels["established"], 2)
             self.bullets(section["established"])
+            if self.given:
+                # The lawyer's answers: page 1 is the answer alone.
+                self.facts_given()
             if section["themes"] or section["questions"]:
                 self.heading(labels["toProve"], 2)
         for theme in section["themes"]:
@@ -3293,17 +3710,33 @@ class _Writer:
         if section is None:
             return
         kind, content, pleading = section
-        self.heading(conclusions_title(self.memo, labels), 1)
+        memo = self.memo
+        self.heading(conclusions_title(memo, labels), 1)
+        if memo["amounts"]["calculation"]:
+            # A working basis: each head of claim apart, its figure reserved.
+            self.note(
+                fill(
+                    labels["draftWorkingBasis"],
+                    section=labels["sections"]["amounts"],
+                )
+            )
         if kind == "conclusions":
             if pleading:
                 self.field_label(labels["sections"]["conclusions"])
             for number, item in enumerate(content, start=1):
-                self.numbered(number, self.resolve(item))
+                self.numbered(
+                    number, self.resolve(reserve_figures(item, memo))
+                )
         elif content:
             if content["title"]:
                 self.field_label(self.plain(content["title"]))
             for number, part in enumerate(content["outline"], start=1):
-                self.numbered(number, self.resolve(strip_numbering(part)))
+                text = reserve_figures(strip_numbering(part), memo)
+                self.numbered(number, self.resolve(text))
+        interest = interest_by_head(memo)
+        if interest:
+            self.field_label(labels["interestByHead"])
+            self.bullets(interest)
         if pleading:
             self.field_label(labels["pleadingOutline"])
             self.bullets(pleading)
@@ -3315,7 +3748,7 @@ class _Writer:
         writers: dict[str, Any] = {
             "essentials": self.essentials,
             "client": lambda: self.client(question),
-            "amounts": self.amounts,
+            "amounts": lambda: self.amounts(question),
             "analysis": self.analysis,
             "risks": self.risks,
             "procedure": self.procedure,
@@ -3331,81 +3764,33 @@ class _Writer:
         writers: dict[str, Any] = {
             "caseLaw": self.case_law_note if self.compact else self.case_law,
             "statutes": self.statutes_note if self.compact else self.statutes,
-            "amounts": self.amounts_annex,
-            "method": self.method,
+            "amounts": self.comparables_annex,
         }
         writers[key](title)
 
     # -- appendix -----------------------------------------------------------
 
+    def group_heading(self, key: str) -> None:
+        """A group of appendix A: « Directement comparables » …, or a
+        practice level."""
+        labels = self.labels
+        title = (
+            labels["caseLawGroups"][key]
+            if key in CASE_LAW_GROUPS
+            else labels["levels"][key]
+        )
+        self.heading(title, 3)
+
     def case_law(self, title: str) -> None:
+        """Appendix A of the full dossier: a card per cited decision, in
+        its group (``case_law_groups``); the others are counted."""
         labels, language = self.labels, self.language
         cited, others = case_law_annex(self.memo)
         self.heading(title, 1)
-        if cited:
-            self.field_label(labels["citedDecisions"])
-            for level, decisions in group_case_law(cited):
-                self.heading(labels["levels"][level], 3)
-                for decision in decisions:
-                    self.decision_card(decision)
-        if others:
-            self.field_label(labels["otherDecisions"])
-            ordered = [d for _, group in group_case_law(others) for d in group]
-            self.table(
-                [
-                    (
-                        labels["columnDecision"],
-                        lambda d: Linked(
-                            decision_label(d), self.decision_url(d), bold=True
-                        ),
-                    ),
-                    (
-                        labels["columnCourt"],
-                        lambda d: court_with_canton(
-                            d["court"], d["canton"], language
-                        ),
-                    ),
-                    (
-                        labels["columnDate"],
-                        lambda d: format_date(d["decision_date"], language),
-                    ),
-                    (labels["outcome"], lambda d: self.plain(d["outcome"])),
-                    (labels["columnHolding"], self.other_holding),
-                    (
-                        labels["columnAssessment"],
-                        lambda d: other_decision_assessment(d, labels),
-                    ),
-                ],
-                ordered,
-            )
-            if any(d["source"] == ECHR_SOURCE for d in others):
-                self.note(ECHR_CREDIT)
-
-    def case_law_note(self, title: str) -> None:
-        """Appendix A of the note: a table row per decision the body cites.
-
-        The decision (citation, court, date, outcome, the issues it
-        addresses) and what it brings (its holding); grouped by level,
-        practice under its own heading. No facts, quotes nor other
-        passages, and the others are counted in one line: the page and the
-        full dossier give them.
-        """
-        labels, language = self.labels, self.language
-        cited, others = case_law_annex(self.memo)
-        self.heading(title, 1)
-        for level, decisions in group_case_law(cited):
-            self.heading(labels["levels"][level], 3)
-            self.table(
-                [
-                    (labels["columnDecision"], self.decision_cell),
-                    (
-                        labels["columnHolding"],
-                        lambda d: self.plain(d["holding"]),
-                    ),
-                ],
-                decisions,
-                shares=(1, 2),
-            )
+        for key, decisions in case_law_groups(self.memo, cited):
+            self.group_heading(key)
+            for decision in decisions:
+                self.decision_card(decision)
         if any(d["source"] == ECHR_SOURCE for d in cited):
             self.note(ECHR_CREDIT)
         if others:
@@ -3413,9 +3798,34 @@ class _Writer:
                 plural(labels["otherDecisionsCount"], len(others), language)
             )
 
-    def decision_cell(self, decision: dict[str, Any]) -> Linked:
-        """Citation (linked to its page), court and date, outcome,
-        « questions 1, 3 »."""
+    def case_law_note(self, title: str) -> None:
+        """Appendix A of the note: one line per decision the body cites,
+        grouped as in the full dossier; the others are counted."""
+        labels, language = self.labels, self.language
+        cited, others = case_law_annex(self.memo)
+        self.heading(title, 1)
+        for key, decisions in case_law_groups(self.memo, cited):
+            self.group_heading(key)
+            for decision in decisions:
+                self.decision_line(
+                    self.document.add_paragraph(style="List Bullet"), decision
+                )
+        if any(d["source"] == ECHR_SOURCE for d in cited):
+            self.note(ECHR_CREDIT)
+        if others:
+            self.note(
+                plural(labels["otherDecisionsCount"], len(others), language)
+            )
+
+    def decision_line(self, paragraph: Any, decision: dict[str, Any]) -> None:
+        """« **6B_1234/2020** — Tribunal fédéral, 1 mars 2021 · admis ·
+        question 1 »: the citation linked to its page."""
+        self.link(
+            paragraph,
+            decision_label(decision),
+            self.decision_url(decision),
+            bold=True,
+        )
         court = court_with_canton(
             decision["court"], decision["canton"], self.language
         )
@@ -3424,154 +3834,58 @@ class _Writer:
             for part in (court, decision_date_label(decision, self.language))
             if part
         )
-        lines = [
+        rest = [
             when,
             self.plain(decision["outcome"]),
             issue_numbers_label(
                 decision["issues"], self.issue_numbers, self.labels
             ),
         ]
-        return Linked(
-            decision_label(decision),
-            self.decision_url(decision),
-            "\n".join(line for line in lines if line),
-            bold=True,
-        )
-
-    def quoted(self, quote: str, pinpoint: str = "") -> str:
-        """``« quote » (pinpoint) — Extrait vérifié``, the quote in italics."""
-        # In italics, unless an asterisk of its own would break them.
-        text = f"« {quote} »" if "*" in quote else f"*« {quote} »*"
-        where = f" ({pinpoint})" if pinpoint else ""
-        return f"{text}{where} — {self.labels['quoteVerified']}"
-
-    def other_holding(self, decision: dict[str, Any]) -> str:
-        """The holding, whole, and the facts of a decision in the table."""
-        holding = self.plain(decision["holding"])
-        facts = self.plain(decision["facts"])
-        if not facts:
-            return holding
-        line = f"*{self.labels['decisionFacts']}{self.labels['colon']}{facts}*"
-        return f"{holding}\n{line}" if holding else line
+        line = " · ".join(part for part in rest if part)
+        if line:
+            paragraph.add_run(f" — {line}")
 
     def decision_card(self, decision: dict[str, Any]) -> None:
+        """A cited decision in at most a third of a page: what was decided,
+        the verified quote with its considérant, the amounts it awarded,
+        what it brings the client and where it stops."""
         labels = self.labels
-        passage = verified_passage(decision)
-        self.link(
-            self.document.add_paragraph(),
-            decision_reference(decision, self.language, decision["pinpoint"]),
-            self.decision_url(decision),
-            bold=True,
-        )
-        if decision["outcome"]:
-            self.labelled(labels["outcome"], decision["outcome"])
-        if decision["facts"]:
-            self.labelled(labels["decisionFacts"], decision["facts"])
+        self.decision_line(self.document.add_paragraph(), decision)
         if decision["holding"]:
             self.labelled(labels["holding"], decision["holding"])
+        passage = verified_passage(decision)
         if passage:
             quote, pinpoint = passage
-            para = self.document.add_paragraph()
-            para.add_run(f"« {quote} »").italic = True
+            paragraph = self.document.add_paragraph()
+            paragraph.add_run(f"« {quote} »").italic = True
             if pinpoint:
-                para.add_run(f" ({pinpoint})")
-        points = other_points(decision)
-        if points:
-            # Every point the reader recorded, as the page shows it.
-            self.field_label(labels["otherPassages"])
-            for point in points:
-                para = self.document.add_paragraph(style="List Bullet")
-                if point["rule"]:
-                    self.inline(para, self.resolve(point["rule"]))
-                if point["pinpoint"]:
-                    para.add_run(
-                        f" ({point['pinpoint']})"
-                        if point["rule"]
-                        else f"({point['pinpoint']})"
-                    )
-                if point["quote"]:
-                    status = labels[
-                        "quoteVerified"
-                        if point["quote_verified"]
-                        else "quoteUnverified"
-                    ]
-                    para.add_run().add_break()
-                    para.add_run(f"« {point['quote']} »").italic = True
-                    para.add_run(f" — {status}")
-        flags = assessment_labels(decision, labels, self.issue_numbers)
-        if flags:
-            self.labelled(labels["assessment"], " · ".join(flags))
-        if decision["relevance"]:
-            self.labelled(labels["relevance"], decision["relevance"])
-        if decision["cited"]:
-            self.labelled(labels["cited"], " ; ".join(decision["cited"]))
-        if decision["url"]:
-            self.document.add_paragraph(decision["url"])
-        if decision["source"] == ECHR_SOURCE:
-            self.note(ECHR_CREDIT)
+                paragraph.add_run(f" ({pinpoint})")
+        amounts = card_amounts(decision, labels, self.language)
+        if amounts:
+            self.labelled(labels["amount"], " ; ".join(amounts))
+        limits = transposition_limits(decision, self.memo)
+        if decision["stance"] == "adverse":
+            # What the other side will draw from it opens its limits.
+            limits = [self.plain(decision["relevance"]), *limits]
+        elif decision["relevance"]:
+            self.labelled(labels["clientContribution"], decision["relevance"])
+        limits = [limit for limit in limits if limit]
+        if limits:
+            self.labelled(labels["transpositionLimits"], " ; ".join(limits))
 
     def statutes(self, title: str) -> None:
+        """Appendix B of the full dossier: the cited paragraph of each
+        cited article, once; the others are counted."""
         labels = self.labels
         self.heading(title, 1)
         cited_bases, uncited = statutes_annex(self.memo)
         for basis in cited_bases:
-            paragraph = self.document.add_paragraph()
-            heading = statute_label(basis)
-            if basis["sr"]:
-                number = fill(labels["classifiedNumber"], sr=basis["sr"])
-                heading = f"{heading} · {number}"
-            if basis["heading"]:
-                heading = f"{heading} — {basis['heading']}"
-            paragraph.add_run(heading).bold = True
-            cited, partial = statute_excerpt(basis)
-            for line in cited.split("\n"):
+            self.statute_line(self.document.add_paragraph(), basis)
+            for line in statute_excerpt(basis)[0].split("\n"):
                 if line.strip():
                     self.document.add_paragraph(line.strip())
-            if partial:
-                # The whole article, as the printed page has it.
-                self.field_label(labels["fullArticle"])
-                for line in basis["text"].split("\n"):
-                    if line.strip():
-                        self.document.add_paragraph(line.strip())
             if basis["relevance"]:
                 self.labelled(labels["relevance"], basis["relevance"])
-            if basis["url"]:
-                self.document.add_paragraph(basis["url"])
-        if uncited:
-            self.field_label(labels["uncitedStatutes"])
-            self.bullets(
-                _EM_DASH.join(
-                    part
-                    for part in (
-                        statute_label(basis),
-                        basis["heading"],
-                        basis["relevance"],
-                    )
-                    if part
-                )
-                for basis in uncited
-            )
-
-    def statutes_note(self, title: str) -> None:
-        """Appendix B of the note: one line per cited article.
-
-        The article (linked to Fedlex), its SR number and its heading, no
-        text; the provisions found and not cited are counted in one line:
-        the page and the full dossier give their text.
-        """
-        labels = self.labels
-        self.heading(title, 1)
-        cited_bases, uncited = statutes_annex(self.memo)
-        for basis in cited_bases:
-            paragraph = self.document.add_paragraph(style="List Bullet")
-            self.link(paragraph, statute_label(basis), basis["url"], bold=True)
-            rest = []
-            if basis["sr"]:
-                rest.append(fill(labels["classifiedNumber"], sr=basis["sr"]))
-            if basis["heading"]:
-                rest.append(basis["heading"])
-            if rest:
-                paragraph.add_run(" — " + " · ".join(rest))
         if uncited:
             self.note(
                 plural(
@@ -3579,20 +3893,56 @@ class _Writer:
                 )
             )
 
-    def amounts_annex(self, title: str) -> None:
+    def statutes_note(self, title: str) -> None:
+        """Appendix B of the note: one line per cited article, no text; the
+        others are counted."""
+        labels = self.labels
+        self.heading(title, 1)
+        cited_bases, uncited = statutes_annex(self.memo)
+        for basis in cited_bases:
+            self.statute_line(
+                self.document.add_paragraph(style="List Bullet"), basis
+            )
+        if uncited:
+            self.note(
+                plural(
+                    labels["uncitedStatutesCount"], len(uncited), self.language
+                )
+            )
+
+    def statute_line(self, paragraph: Any, basis: dict[str, Any]) -> None:
+        """« **Art. 429 al. 1 let. c CPP** — RS 312.0 · Prétentions », the
+        article linked to Fedlex."""
+        self.link(paragraph, statute_label(basis), basis["url"], bold=True)
+        rest = []
+        if basis["sr"]:
+            rest.append(fill(self.labels["classifiedNumber"], sr=basis["sr"]))
+        if basis["heading"]:
+            rest.append(basis["heading"])
+        if rest:
+            paragraph.add_run(" — " + " · ".join(rest))
+
+    def comparables_annex(self, title: str) -> None:
+        """Appendix C of the full dossier: the comparable amounts
+        (``annex_comparables``), the rule, then where the others are."""
         labels, language = self.labels, self.language
+        cantons = {d["id"]: d["canton"] for d in self.memo["case_law"]}
         self.heading(title, 1)
         self.table(
             [
                 (labels["columnDecision"], self.source_cell),
+                (
+                    labels["columnCourt"],
+                    lambda r: court_with_canton(
+                        r["court"],
+                        r["canton"] or cantons.get(r["source_id"], ""),
+                        language,
+                    ),
+                ),
                 (labels["columnYear"], lambda r: _year(r["year"])),
                 (
-                    labels["amount"],
+                    labels["columnAwarded"],
                     lambda r: format_amount(r, labels, language),
-                ),
-                (
-                    labels["columnKind"],
-                    lambda r: labels["amountKinds"][r["kind"] or "unknown"],
                 ),
                 (labels["columnDays"], lambda r: _year(r["days"])),
                 (
@@ -3600,121 +3950,47 @@ class _Writer:
                     lambda r: _months(r["months"], language),
                 ),
                 (labels["columnBasis"], lambda r: r["basis"]),
-                (labels["columnContext"], lambda r: self.plain(r["context"])),
             ],
-            annex_amounts(self.memo),
+            annex_comparables(self.memo),
+            shares=(3, 4, 1.4, 3, 1.4, 1.4, 3),
+        )
+        self.note(labels["comparableAmountsRule"])
+        self.note(
+            plural(
+                labels["amountsInApp"], len(annex_amounts(self.memo)), language
+            )
         )
 
-    def method(self, title: str) -> None:
-        memo, labels, language = self.memo, self.labels, self.language
-        trace = memo["search_trace"]
-        colon = labels["colon"]
-        self.heading(title, 1)
-        facts = [
-            f"{labels['decisionsConsidered']}{colon}{_show_count(trace['decisions_considered'], language)}"
-            if trace["decisions_considered"] is not None
-            else "",
-            f"{labels['statutesConsidered']}{colon}{_show_count(trace['statutes_considered'], language)}"
-            if trace["statutes_considered"] is not None
-            else "",
-            f"{labels['forumCanton']}{colon}{canton_name(trace['forum_canton'], language)}"
-            if trace["forum_canton"]
-            else "",
-            *(
-                f"{labels['regimeChanges']} {format_date(change['since'], language)}{colon}{change['act']}"
-                for change in trace["regime_changes"]
-            ),
-        ]
-        facts = [fact for fact in facts if fact]
-        if facts:
-            self.document.add_paragraph(" · ".join(facts))
-        levels = [level for level in LEVELS if level in trace["levels"]]
-        if levels:
-            self.table(
-                [
-                    (
-                        labels["coverage"],
-                        lambda level: labels["levels"][level],
-                    ),
-                    (
-                        labels["coverageFound"],
-                        lambda level: _show_count(
-                            trace["levels"][level]["found"], language
-                        ),
-                    ),
-                    (
-                        labels["coverageRead"],
-                        lambda level: _show_count(
-                            trace["levels"][level]["read"], language
-                        ),
-                    ),
-                    (
-                        labels["coverageRetained"],
-                        lambda level: _show_count(
-                            trace["levels"][level]["retained"], language
-                        ),
-                    ),
-                ],
-                levels,
-            )
-        searched, without = method_sources(memo)
-        if self.compact and searched:
-            # The full dossier names them: over a hundred courts.
-            self.note(
-                fill(
-                    plural(labels["sourcesInFull"], len(searched), language),
-                    empty=len(without),
-                )
-            )
-        else:
-            if searched:
-                self.labelled(labels["sourcesSearched"], ", ".join(searched))
-            if without:
-                self.labelled(labels["noResultsFrom"], ", ".join(without))
-        v = memo["verification"]
-        if v is None:
-            self.note(labels["verificationUnavailable"])
-        else:
-            self.verification(v)
-        if self.compact:
-            # The full dossier lists the searches.
-            count = search_count(memo)
-            if count:
-                self.note(plural(labels["searchesInFull"], count, language))
-            return
-        # The searches, one line each: the printed page lists them too.
-        for label, queries in search_query_groups(memo, labels):
-            self.field_label(f"{label} ({len(queries)})")
-            for query in queries:
-                self.paragraph(
-                    search_query_line(query, labels, self.issue_numbers),
-                    "List Bullet",
-                ).paragraph_format.space_after = 0
 
-    def verification(self, v: dict[str, Any]) -> None:
-        labels = self.labels
-        self.document.add_paragraph(
-            fill(
-                labels["citationsChecked"],
-                verified=v["citations_verified"],
-                total=v["citations_total"],
-            )
-        )
-        self.document.add_paragraph(
-            fill(
-                labels["quotesChecked"],
-                verified=v["quotes_verified"],
-                total=v["quotes_total"],
-            )
-        )
-        self.note(labels["verificationExplain"])
-        if v["unsupported_statements"]:
-            self.field_label(labels["unsupportedStatements"])
-            self.bullets(v["unsupported_statements"])
-        if v["warnings"]:
-            self.field_label(labels["warnings"])
-            for warning in v["warnings"]:
-                self.paragraph(self.clean(warning), "List Bullet")
+def compact_layout(document: Any) -> None:
+    """Lay the memo out on A4 pages, single-spaced.
+
+    The Word template's letter format, its 3.2 cm side margins, its 1.15
+    line spacing and its 10 pt after a paragraph gave the G1 dossier a
+    fifth more pages (« Length of the exports » in docs/legal-research.md).
+
+    Parameters
+    ----------
+    document
+        The python-docx document (``new_memo_document``).
+    """
+    from docx.shared import Cm, Pt
+
+    for section in document.sections:
+        section.page_width, section.page_height = (Cm(v) for v in PAGE_CM)
+        section.left_margin = section.right_margin = Cm(MARGIN_CM)
+        section.top_margin = section.bottom_margin = Cm(MARGIN_TOP_CM)
+    styles = document.styles
+    normal = styles["Normal"].paragraph_format
+    normal.space_after = Pt(SPACE_AFTER_PT)
+    normal.line_spacing = 1.0
+    styles["Title"].font.size = Pt(TITLE_PT)
+    styles["Title"].paragraph_format.space_after = Pt(6)
+    styles["Subtitle"].font.size = Pt(11)
+    styles["Subtitle"].paragraph_format.space_after = Pt(SPACE_AFTER_PT)
+    for name, (before, after) in _HEADING_SPACES.items():
+        styles[name].paragraph_format.space_before = Pt(before)
+        styles[name].paragraph_format.space_after = Pt(after)
 
 
 def _join_sentences(items: list[str]) -> str:
@@ -3781,6 +4057,7 @@ def build_research_docx(
     labels = memo_labels(normalized["language"])
     title = normalized["title"] or question or str(labels["app"])
     document, color = new_memo_document(title)
+    compact_layout(document)
     annexes = present_annexes(normalized, mode)
     writer = _Writer(
         normalized,
@@ -3789,27 +4066,24 @@ def build_research_docx(
         compact=compact,
         annex_letters={key: letter for key, letter in annexes},
         app_url=app_url,
+        given=given,
     )
 
     subtitle = labels["exportNote" if compact else "exportFull"]
-    document.add_paragraph(str(subtitle), style="Subtitle")
-    document.add_paragraph().add_run(str(labels["app"])).italic = True
+    document.add_paragraph(f"{subtitle} · {labels['app']}", style="Subtitle")
     header = header_facts(normalized, created_at)
     if header:
         document.add_paragraph(" · ".join(header))
     if question and question != title:
         writer.labelled(str(labels["question"]), question)
-    if given:
-        writer.field_label(str(labels["factsGiven"]))
-        writer.bullets(
-            f"{asked} — {answer}" if asked else answer
-            for asked, answer in given
-        )
+    if given and not compact:
+        # The note gives them in « Faits : établi et à démontrer ».
+        writer.facts_given()
     # What the lawyer said: the question and the answers.
     known = " ".join([question, *(f"{a} {b}" for a, b in given)]).strip()
 
     sections = (
-        note_sections(normalized, known)
+        note_sections(normalized, known, given=bool(given))
         if compact
         else present_sections(normalized, known)
     )

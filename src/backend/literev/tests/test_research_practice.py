@@ -238,16 +238,18 @@ def test_the_word_memo_lists_practice_apart_from_case_law() -> None:
     arbitration = paragraphs.index(
         "Arbitrage (tribunaux privés, pas des tribunaux étatiques)"
     )
-    federal = paragraphs.index("Jurisprudence fédérale")
-    assert federal < practice < arbitration
-    card = paragraphs.index("x, Conseil fédéral, 8 octobre 2025")
+    # The courts in their groups (a decision not read: for a principle),
+    # then the practice under its own headings.
+    courts = paragraphs.index("Utiles pour un principe")
+    assert courts < practice < arbitration
+    card = paragraphs.index("Conseil fédéral, 8 octobre 2025 — x")
     assert practice < card < arbitration
 
-    # The note lists them in tables, under the same headings.
+    # The note lists them one per line, under the same headings.
     note = _report_text(memo, mode="note")
     assert "A. Jurisprudence et pratique" in note
     assert (
-        note.index("Jurisprudence fédérale")
+        note.index("Utiles pour un principe")
         < note.index(
             "Pratique administrative (autorités qui ne sont pas des tribunaux)"
         )
@@ -255,7 +257,7 @@ def test_the_word_memo_lists_practice_apart_from_case_law() -> None:
             "Arbitrage (tribunaux privés, pas des tribunaux étatiques)"
         )
     )
-    assert "Conseil fédéral, 8 octobre 2025\nx" in note
+    assert "Conseil fédéral, 8 octobre 2025 — x" in note
 
 
 def test_the_word_memo_without_practice_keeps_its_heading() -> None:

@@ -310,7 +310,8 @@
         "caseLawAndPractice": "Jurisprudence et pratique",
         "statutes": "Textes légaux",
         "amounts": "Tableau complet des montants",
-        "method": "Méthode et vérification"
+        "method": "Méthode et vérification",
+        "comparables": "Montants comparables"
       },
       "answer": "Réponse",
       "scenarios": "Scénarios",
@@ -321,14 +322,14 @@
       "amountUndetermined": "Montant non déterminé",
       "amountUnreduced": "{amount} avant réduction",
       "otherDecisionsCount": {
-        "one": "{count} autre décision consultée, non citée : détail dans l'application et le dossier complet.",
-        "other": "{count} autres décisions consultées, non citées : détail dans l'application et le dossier complet."
+        "one": "{count} autre décision consultée, non citée : détail dans l’application.",
+        "other": "{count} autres décisions consultées, non citées : détail dans l’application."
       },
       "uncitedStatutesCount": {
-        "one": "{count} autre disposition trouvée, non citée : texte dans l'application et le dossier complet.",
-        "other": "{count} autres dispositions trouvées, non citées : texte dans l'application et le dossier complet."
+        "one": "{count} autre disposition trouvée, non citée : texte dans l’application.",
+        "other": "{count} autres dispositions trouvées, non citées : texte dans l’application."
       },
-      "verificationElsewhere": "détails dans l'application et le dossier complet",
+      "verificationElsewhere": "détails dans l’application",
       "interest": "Intérêts",
       "todo": "À faire",
       "columnAction": "Action",
@@ -592,28 +593,67 @@
       "otherActions": "Autres actions",
       "questionsLabel": "Questions au client",
       "documentsLabel": "Pièces",
-      "otherDecisionsInFull": {
-        "one": "{count} autre décision consultée, non citée : {list} (détail dans le dossier complet).",
-        "other": "{count} autres décisions consultées, non citées : {list} (détail dans le dossier complet)."
-      },
-      "uncitedStatutesInFull": {
-        "one": "{count} autre disposition trouvée, non citée : {list} (texte dans le dossier complet).",
-        "other": "{count} autres dispositions trouvées, non citées : {list} (texte dans le dossier complet)."
-      },
-      "amountsInFull": {
-        "one": "{count} montant relevé dans les décisions : voir le dossier complet.",
-        "other": "{count} montants relevés dans les décisions : voir le dossier complet."
-      },
-      "searchesInFull": {
-        "one": "{count} recherche : voir le dossier complet.",
-        "other": "{count} recherches : voir le dossier complet."
-      },
-      "sourcesInFull": {
-        "one": "{count} source consultée ({empty} sans résultat) : voir le dossier complet.",
-        "other": "{count} sources consultées ({empty} sans résultat) : voir le dossier complet."
-      },
       "exportNote": "Note de recherche",
-      "exportFull": "Dossier complet"
+      "exportFull": "Dossier complet",
+      "amountsInApp": {
+        "one": "{count} montant relevé dans les décisions : tableau complet dans l’application.",
+        "other": "{count} montants relevés dans les décisions : tableau complet dans l’application."
+      },
+      "comparableAmountsIn": {
+        "one": "{count} montant comparable : annexe {letter}.",
+        "other": "{count} montants comparables : annexe {letter}."
+      },
+      "comparableAmountsRule": "Montants alloués sur la base légale d’une ligne du calcul, pour une durée de la moitié au double de la sienne.",
+      "caseLawGroups": {
+        "comparable": "Directement comparables",
+        "principle": "Utiles pour un principe",
+        "adverse": "Défavorables ou limites"
+      },
+      "clientContribution": "Apport pour le client",
+      "transpositionLimits": "Limites de transposition",
+      "limitKinds": {
+        "duration": "durée différente : {duration} contre {client} dans le dossier",
+        "canton": "autre canton : {canton}",
+        "basis": "autre base légale : {basis}",
+        "summaryOnly": "connue par son résumé seulement, non lue en détail"
+      },
+      "conclusionWithConfidence": "Conclusion (degré de confiance : {level})",
+      "draftWorkingBasis": "Base de travail, à adapter : chaque poste est conclu séparément et son chiffrage est réservé jusqu’à réception des pièces ; le calcul de « {section} » n’en donne qu’un ordre de grandeur.",
+      "figureReserved": "[chiffrage réservé ; base de travail : {amount}]",
+      "interestByHead": "Intérêts par poste",
+      "economicInfo": {
+        "title": "Dommage économique : informations à réunir",
+        "heads": "Postes concernés : {heads}",
+        "columnElement": "Élément",
+        "columnToGather": "À réunir",
+        "periodDays": "{days} jours selon le calcul",
+        "rows": {
+          "income": {
+            "item": "Revenus antérieurs",
+            "gather": "Revenus des douze à vingt-quatre mois précédant l’événement, mois par mois"
+          },
+          "expenses": {
+            "item": "Charges",
+            "gather": "Frais liés à l’activité, à déduire : loyer, frais professionnels, cotisations sociales"
+          },
+          "net": {
+            "item": "Revenu net",
+            "gather": "Revenus moins charges : la base du gain manqué"
+          },
+          "period": {
+            "item": "Période",
+            "gather": "Du début de l’empêchement à la reprise effective de l’activité"
+          },
+          "causation": {
+            "item": "Causalité",
+            "gather": "Lien entre l’événement et la perte : activité interrompue, clientèle ou contrats perdus"
+          },
+          "evidence": {
+            "item": "Justificatifs",
+            "gather": "Déclarations fiscales, relevés bancaires, comptabilité, contrats, attestations de tiers"
+          }
+        }
+      }
     },
     "de": {
       "locale": "de-CH",
@@ -645,7 +685,8 @@
         "caseLawAndPractice": "Rechtsprechung und Praxis",
         "statutes": "Gesetzestexte",
         "amounts": "Alle Beträge",
-        "method": "Methode und Überprüfung"
+        "method": "Methode und Überprüfung",
+        "comparables": "Vergleichbare Beträge"
       },
       "answer": "Antwort",
       "scenarios": "Szenarien",
@@ -656,14 +697,14 @@
       "amountUndetermined": "Betrag nicht bestimmt",
       "amountUnreduced": "{amount} vor Kürzung",
       "otherDecisionsCount": {
-        "one": "{count} weiterer geprüfter, nicht zitierter Entscheid: Einzelheiten in der App und im vollständigen Dossier.",
-        "other": "{count} weitere geprüfte, nicht zitierte Entscheide: Einzelheiten in der App und im vollständigen Dossier."
+        "one": "{count} weiterer geprüfter, nicht zitierter Entscheid: Einzelheiten in der App.",
+        "other": "{count} weitere geprüfte, nicht zitierte Entscheide: Einzelheiten in der App."
       },
       "uncitedStatutesCount": {
-        "one": "{count} weitere gefundene, nicht zitierte Bestimmung: Wortlaut in der App und im vollständigen Dossier.",
-        "other": "{count} weitere gefundene, nicht zitierte Bestimmungen: Wortlaut in der App und im vollständigen Dossier."
+        "one": "{count} weitere gefundene, nicht zitierte Bestimmung: Wortlaut in der App.",
+        "other": "{count} weitere gefundene, nicht zitierte Bestimmungen: Wortlaut in der App."
       },
-      "verificationElsewhere": "Einzelheiten in der App und im vollständigen Dossier",
+      "verificationElsewhere": "Einzelheiten in der App",
       "interest": "Zins",
       "todo": "Zu tun",
       "columnAction": "Handlung",
@@ -927,28 +968,67 @@
       "otherActions": "Weitere Schritte",
       "questionsLabel": "Fragen an die Mandantschaft",
       "documentsLabel": "Unterlagen",
-      "otherDecisionsInFull": {
-        "one": "{count} weiterer geprüfter, nicht zitierter Entscheid: {list} (Einzelheiten im vollständigen Dossier).",
-        "other": "{count} weitere geprüfte, nicht zitierte Entscheide: {list} (Einzelheiten im vollständigen Dossier)."
-      },
-      "uncitedStatutesInFull": {
-        "one": "{count} weitere gefundene, nicht zitierte Bestimmung: {list} (Text im vollständigen Dossier).",
-        "other": "{count} weitere gefundene, nicht zitierte Bestimmungen: {list} (Text im vollständigen Dossier)."
-      },
-      "amountsInFull": {
-        "one": "{count} in den Entscheiden erfasster Betrag: siehe vollständiges Dossier.",
-        "other": "{count} in den Entscheiden erfasste Beträge: siehe vollständiges Dossier."
-      },
-      "searchesInFull": {
-        "one": "{count} Suche: siehe vollständiges Dossier.",
-        "other": "{count} Suchen: siehe vollständiges Dossier."
-      },
-      "sourcesInFull": {
-        "one": "{count} durchsuchte Quelle ({empty} ohne Ergebnis): siehe vollständiges Dossier.",
-        "other": "{count} durchsuchte Quellen ({empty} ohne Ergebnis): siehe vollständiges Dossier."
-      },
       "exportNote": "Recherchenotiz",
-      "exportFull": "Vollständiges Dossier"
+      "exportFull": "Vollständiges Dossier",
+      "amountsInApp": {
+        "one": "{count} in den Entscheiden erfasster Betrag: vollständige Tabelle in der App.",
+        "other": "{count} in den Entscheiden erfasste Beträge: vollständige Tabelle in der App."
+      },
+      "comparableAmountsIn": {
+        "one": "{count} vergleichbarer Betrag: Anhang {letter}.",
+        "other": "{count} vergleichbare Beträge: Anhang {letter}."
+      },
+      "comparableAmountsRule": "Zugesprochene Beträge auf der Rechtsgrundlage einer Zeile der Berechnung, für eine Dauer zwischen der Hälfte und dem Doppelten der ihren.",
+      "caseLawGroups": {
+        "comparable": "Direkt vergleichbar",
+        "principle": "Für einen Grundsatz nützlich",
+        "adverse": "Ungünstig oder einschränkend"
+      },
+      "clientContribution": "Nutzen für die Mandantschaft",
+      "transpositionLimits": "Grenzen der Übertragbarkeit",
+      "limitKinds": {
+        "duration": "andere Dauer: {duration} gegenüber {client} im vorliegenden Fall",
+        "canton": "anderer Kanton: {canton}",
+        "basis": "andere Rechtsgrundlage: {basis}",
+        "summaryOnly": "nur aus der Zusammenfassung bekannt, nicht im Detail gelesen"
+      },
+      "conclusionWithConfidence": "Ergebnis (Verlässlichkeit: {level})",
+      "draftWorkingBasis": "Arbeitsgrundlage, anzupassen: Jede Position wird gesondert beantragt und ihre Bezifferung bis zum Eingang der Belege vorbehalten; die Berechnung unter «{section}» gibt nur eine Grössenordnung.",
+      "figureReserved": "[Bezifferung vorbehalten; Arbeitsgrundlage: {amount}]",
+      "interestByHead": "Zins je Position",
+      "economicInfo": {
+        "title": "Wirtschaftlicher Schaden: zu beschaffende Angaben",
+        "heads": "Betroffene Positionen: {heads}",
+        "columnElement": "Angabe",
+        "columnToGather": "Zu beschaffen",
+        "periodDays": "{days} Tage gemäss Berechnung",
+        "rows": {
+          "income": {
+            "item": "Frühere Einkünfte",
+            "gather": "Einkünfte der zwölf bis vierundzwanzig Monate vor dem Ereignis, Monat für Monat"
+          },
+          "expenses": {
+            "item": "Aufwand",
+            "gather": "Mit der Tätigkeit verbundene Kosten, abzuziehen: Miete, Berufsauslagen, Sozialbeiträge"
+          },
+          "net": {
+            "item": "Nettoeinkommen",
+            "gather": "Einkünfte abzüglich Aufwand: die Grundlage des Erwerbsausfalls"
+          },
+          "period": {
+            "item": "Zeitraum",
+            "gather": "Vom Beginn der Verhinderung bis zur tatsächlichen Wiederaufnahme der Tätigkeit"
+          },
+          "causation": {
+            "item": "Kausalität",
+            "gather": "Zusammenhang zwischen Ereignis und Ausfall: unterbrochene Tätigkeit, verlorene Kundschaft oder Aufträge"
+          },
+          "evidence": {
+            "item": "Belege",
+            "gather": "Steuererklärungen, Kontoauszüge, Buchhaltung, Verträge, Bestätigungen Dritter"
+          }
+        }
+      }
     },
     "it": {
       "locale": "it-CH",
@@ -980,7 +1060,8 @@
         "caseLawAndPractice": "Giurisprudenza e prassi",
         "statutes": "Testi di legge",
         "amounts": "Tabella completa degli importi",
-        "method": "Metodo e verifica"
+        "method": "Metodo e verifica",
+        "comparables": "Importi comparabili"
       },
       "answer": "Risposta",
       "scenarios": "Scenari",
@@ -991,14 +1072,14 @@
       "amountUndetermined": "Importo non determinato",
       "amountUnreduced": "{amount} prima della riduzione",
       "otherDecisionsCount": {
-        "one": "{count} altra decisione consultata, non citata: dettagli nell'app e nel dossier completo.",
-        "other": "{count} altre decisioni consultate, non citate: dettagli nell'app e nel dossier completo."
+        "one": "{count} altra decisione consultata, non citata: dettagli nell'app.",
+        "other": "{count} altre decisioni consultate, non citate: dettagli nell'app."
       },
       "uncitedStatutesCount": {
-        "one": "{count} altra disposizione trovata, non citata: testo nell'app e nel dossier completo.",
-        "other": "{count} altre disposizioni trovate, non citate: testo nell'app e nel dossier completo."
+        "one": "{count} altra disposizione trovata, non citata: testo nell'app.",
+        "other": "{count} altre disposizioni trovate, non citate: testo nell'app."
       },
-      "verificationElsewhere": "dettagli nell'app e nel dossier completo",
+      "verificationElsewhere": "dettagli nell'app",
       "interest": "Interessi",
       "todo": "Da fare",
       "columnAction": "Azione",
@@ -1262,28 +1343,67 @@
       "otherActions": "Altre azioni",
       "questionsLabel": "Domande al cliente",
       "documentsLabel": "Documenti",
-      "otherDecisionsInFull": {
-        "one": "{count} altra decisione consultata, non citata: {list} (dettagli nel dossier completo).",
-        "other": "{count} altre decisioni consultate, non citate: {list} (dettagli nel dossier completo)."
-      },
-      "uncitedStatutesInFull": {
-        "one": "{count} altra norma trovata, non citata: {list} (testo nel dossier completo).",
-        "other": "{count} altre norme trovate, non citate: {list} (testo nel dossier completo)."
-      },
-      "amountsInFull": {
-        "one": "{count} importo rilevato nelle decisioni: vedi il dossier completo.",
-        "other": "{count} importi rilevati nelle decisioni: vedi il dossier completo."
-      },
-      "searchesInFull": {
-        "one": "{count} ricerca: vedi il dossier completo.",
-        "other": "{count} ricerche: vedi il dossier completo."
-      },
-      "sourcesInFull": {
-        "one": "{count} fonte consultata ({empty} senza risultati): vedi il dossier completo.",
-        "other": "{count} fonti consultate ({empty} senza risultati): vedi il dossier completo."
-      },
       "exportNote": "Nota di ricerca",
-      "exportFull": "Dossier completo"
+      "exportFull": "Dossier completo",
+      "amountsInApp": {
+        "one": "{count} importo rilevato nelle decisioni: tabella completa nell'app.",
+        "other": "{count} importi rilevati nelle decisioni: tabella completa nell'app."
+      },
+      "comparableAmountsIn": {
+        "one": "{count} importo comparabile: allegato {letter}.",
+        "other": "{count} importi comparabili: allegato {letter}."
+      },
+      "comparableAmountsRule": "Importi accordati sulla base legale di una riga del calcolo, per una durata tra la metà e il doppio della sua.",
+      "caseLawGroups": {
+        "comparable": "Direttamente comparabili",
+        "principle": "Utili per un principio",
+        "adverse": "Sfavorevoli o limitative"
+      },
+      "clientContribution": "Apporto per il cliente",
+      "transpositionLimits": "Limiti di trasposizione",
+      "limitKinds": {
+        "duration": "durata diversa: {duration} contro {client} nel caso in esame",
+        "canton": "altro Cantone: {canton}",
+        "basis": "altra base legale: {basis}",
+        "summaryOnly": "nota solo dalla sintesi, non letta nel dettaglio"
+      },
+      "conclusionWithConfidence": "Conclusione (grado di affidabilità: {level})",
+      "draftWorkingBasis": "Base di lavoro, da adattare: ogni voce è chiesta separatamente e la sua quantificazione è riservata fino alla ricezione dei documenti; il calcolo in «{section}» ne dà solo un ordine di grandezza.",
+      "figureReserved": "[quantificazione riservata; base di lavoro: {amount}]",
+      "interestByHead": "Interessi per voce",
+      "economicInfo": {
+        "title": "Danno economico: informazioni da raccogliere",
+        "heads": "Voci interessate: {heads}",
+        "columnElement": "Elemento",
+        "columnToGather": "Da raccogliere",
+        "periodDays": "{days} giorni secondo il calcolo",
+        "rows": {
+          "income": {
+            "item": "Redditi precedenti",
+            "gather": "Redditi dei dodici-ventiquattro mesi precedenti l'evento, mese per mese"
+          },
+          "expenses": {
+            "item": "Oneri",
+            "gather": "Spese legate all'attività, da dedurre: affitto, spese professionali, contributi sociali"
+          },
+          "net": {
+            "item": "Reddito netto",
+            "gather": "Redditi meno oneri: la base del guadagno perso"
+          },
+          "period": {
+            "item": "Periodo",
+            "gather": "Dall'inizio dell'impedimento alla ripresa effettiva dell'attività"
+          },
+          "causation": {
+            "item": "Causalità",
+            "gather": "Nesso tra l'evento e la perdita: attività interrotta, clientela o contratti persi"
+          },
+          "evidence": {
+            "item": "Giustificativi",
+            "gather": "Dichiarazioni fiscali, estratti bancari, contabilità, contratti, attestazioni di terzi"
+          }
+        }
+      }
     },
     "en": {
       "locale": "en-GB",
@@ -1315,7 +1435,8 @@
         "caseLawAndPractice": "Case law and practice",
         "statutes": "Statutory texts",
         "amounts": "All amounts",
-        "method": "Method and verification"
+        "method": "Method and verification",
+        "comparables": "Comparable amounts"
       },
       "answer": "Answer",
       "scenarios": "Scenarios",
@@ -1326,14 +1447,14 @@
       "amountUndetermined": "Amount not determined",
       "amountUnreduced": "{amount} before reduction",
       "otherDecisionsCount": {
-        "one": "{count} other decision consulted, not cited: details in the app and the full dossier.",
-        "other": "{count} other decisions consulted, not cited: details in the app and the full dossier."
+        "one": "{count} other decision consulted, not cited: details in the app.",
+        "other": "{count} other decisions consulted, not cited: details in the app."
       },
       "uncitedStatutesCount": {
-        "one": "{count} other provision found, not cited: text in the app and the full dossier.",
-        "other": "{count} other provisions found, not cited: text in the app and the full dossier."
+        "one": "{count} other provision found, not cited: text in the app.",
+        "other": "{count} other provisions found, not cited: text in the app."
       },
-      "verificationElsewhere": "details in the app and the full dossier",
+      "verificationElsewhere": "details in the app",
       "interest": "Interest",
       "todo": "To do",
       "columnAction": "Action",
@@ -1597,28 +1718,67 @@
       "otherActions": "Other actions",
       "questionsLabel": "Questions for the client",
       "documentsLabel": "Documents",
-      "otherDecisionsInFull": {
-        "one": "{count} other decision consulted, not cited: {list} (details in the full dossier).",
-        "other": "{count} other decisions consulted, not cited: {list} (details in the full dossier)."
-      },
-      "uncitedStatutesInFull": {
-        "one": "{count} other provision found, not cited: {list} (text in the full dossier).",
-        "other": "{count} other provisions found, not cited: {list} (text in the full dossier)."
-      },
-      "amountsInFull": {
-        "one": "{count} amount taken from the decisions: see the full dossier.",
-        "other": "{count} amounts taken from the decisions: see the full dossier."
-      },
-      "searchesInFull": {
-        "one": "{count} search: see the full dossier.",
-        "other": "{count} searches: see the full dossier."
-      },
-      "sourcesInFull": {
-        "one": "{count} source searched ({empty} without results): see the full dossier.",
-        "other": "{count} sources searched ({empty} without results): see the full dossier."
-      },
       "exportNote": "Research note",
-      "exportFull": "Full dossier"
+      "exportFull": "Full dossier",
+      "amountsInApp": {
+        "one": "{count} amount taken from the decisions: full table in the app.",
+        "other": "{count} amounts taken from the decisions: full table in the app."
+      },
+      "comparableAmountsIn": {
+        "one": "{count} comparable amount: appendix {letter}.",
+        "other": "{count} comparable amounts: appendix {letter}."
+      },
+      "comparableAmountsRule": "Amounts awarded on the legal basis of a line of the calculation, for a duration between half and twice its own.",
+      "caseLawGroups": {
+        "comparable": "Directly comparable",
+        "principle": "Useful for a principle",
+        "adverse": "Unfavourable or limiting"
+      },
+      "clientContribution": "What it brings the client",
+      "transpositionLimits": "Limits to transposition",
+      "limitKinds": {
+        "duration": "different duration: {duration} against {client} in this matter",
+        "canton": "another canton: {canton}",
+        "basis": "another legal basis: {basis}",
+        "summaryOnly": "known from its summary only, not read in full"
+      },
+      "conclusionWithConfidence": "Conclusion (confidence: {level})",
+      "draftWorkingBasis": "Working basis, to be adapted: each head of claim is pleaded separately and its figure reserved until the documents are in; the calculation in “{section}” gives only an order of magnitude.",
+      "figureReserved": "[figure reserved; working basis: {amount}]",
+      "interestByHead": "Interest by head of claim",
+      "economicInfo": {
+        "title": "Economic loss: information to gather",
+        "heads": "Heads of claim concerned: {heads}",
+        "columnElement": "Item",
+        "columnToGather": "To gather",
+        "periodDays": "{days} days per the calculation",
+        "rows": {
+          "income": {
+            "item": "Prior income",
+            "gather": "Income for the twelve to twenty-four months before the event, month by month"
+          },
+          "expenses": {
+            "item": "Expenses",
+            "gather": "Costs of the activity, to deduct: rent, business expenses, social contributions"
+          },
+          "net": {
+            "item": "Net income",
+            "gather": "Income less expenses: the basis of the lost earnings"
+          },
+          "period": {
+            "item": "Period",
+            "gather": "From the start of the incapacity to the actual resumption of work"
+          },
+          "causation": {
+            "item": "Causation",
+            "gather": "Link between the event and the loss: activity interrupted, clients or contracts lost"
+          },
+          "evidence": {
+            "item": "Supporting documents",
+            "gather": "Tax returns, bank statements, accounts, contracts, third-party statements"
+          }
+        }
+      }
     }
   }
 }
