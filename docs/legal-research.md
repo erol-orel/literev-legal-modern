@@ -1591,6 +1591,9 @@ for decisions; the frontend turns them into links to the corresponding item.
     }
   ],
   "facts": {
+    "established": [
+      "La cliente a fait 4,5 mois de détention préventive à Genève."
+    ],
     "summary": "Facts as understood from the question.",
     "assumptions": ["Assumption the analysis relies on"],
     "missing_facts": [
@@ -1765,6 +1768,7 @@ for decisions; the frontend turns them into links to the corresponding item.
   "to_complete": [
     {
       "theme": "Détention",
+      "stakes": "tort moral et imputation",
       "questions": ["Dates exactes de l'arrestation et de la libération ?"],
       "documents": ["Ordres de détention, prolongations, décision de libération"]
     }
@@ -2071,6 +2075,17 @@ and a memo stored before has none of them (see "Older memos" below).
   `assessment.next_action` is
   filled from the first step when the writer left it empty, so renderers
   that only know `next_action` still show it.
+- `amounts.items`: one row per head of claim or hypothesis the
+  calculation does not quantify (lost income, defence costs, a reduced
+  rate for several months, unlawful conditions), its `value` a figure or
+  « à déterminer » and what it depends on; never another case's award,
+  which the comparables list. The writer is told that a decision's rate is
+  either what it awarded in its own case, for which duration, or the rate
+  it states as the rule, and to say which (the lawyer's review of the G1
+  dossier: ATF 143 IV 339 awarded a sum for a few hours of detention, the
+  memo read it as the daily rate of a long one). The amounts are thus
+  hypotheses: the raw reference, its reduction, the excessive detention,
+  the unlawful conditions.
 - `amounts.calculation`: the client's figure, proposed by the model and
   checked by the engine (`content_rules.check_calculation`). It has one
   `components` entry per head of claim (at most four): a `quantity` in
@@ -2575,10 +2590,25 @@ and a memo stored before has none of them (see "Older memos" below).
   `""` when the step has none. The engine keeps it only when every number
   and duration it writes is in the step's `deadline` once that is checked,
   else sets it to `""`; a renderer then shows `deadline`.
+- `facts.established`: the facts the question itself states, at most
+  five, in its words, without computation or legal qualification (« La
+  cliente a fait 4,5 mois de détention préventive à Genève. »). A
+  lawyer's review of the G1 dossier asked to keep what is legally
+  possible, what the file establishes and what remains to be proven
+  apart. The verifier (`verifying.check_established`) keeps a fact only
+  when every number it writes is in the question (« 4,5 » and « 4.5 »
+  alike, « 4'500 » one number) and at least half its words of four
+  letters or more are, accents and case aside; it drops the others with
+  `warn.established_dropped` (« 137 jours », computed from « 4,5 mois »,
+  is an assumption). That warning is no removal: the fact may stand
+  elsewhere, only its label goes, so page 1's verification line does not
+  count it. `[]` in older memos.
 - `to_complete`: what the lawyer must still obtain, by theme, at most six:
-  `[{"theme", "questions": [...], "documents": [...]}]` (« Détention » :
-  the exact dates; the detention orders and release decisions), each
-  question asked and each document listed once. When the writer gives it,
+  `[{"theme", "stakes", "questions": [...], "documents": [...]}]`
+  (« Détention », for « tort moral et imputation » : the exact dates; the
+  detention orders and release decisions), each question asked and each
+  document listed once; `stakes` is the claim or point the theme decides
+  (`""` in older memos). When the writer gives it,
   `facts.missing_facts` is every question and `court_preparation.evidence`
   every document, in its order, so the full dossier and older renderers
   show the same lists; the figure rewrites cover its texts like those
@@ -3020,13 +3050,19 @@ way, in the note and on the page:
   jours dès la notification de l'expédition complète, sous réserve des
   règles de suspension »), `deadline` alone without a short one; page 1
   shows the short one alone (`report.step_deadline`).
-- **« À compléter »** (`toComplete`) takes the place of « À demander au
-  client » and « Pièces à réunir »: with `to_complete`, one entry per
-  theme, the theme, its questions, then `documentsLabel` and its
+- **« Faits : établi et à démontrer »** (`toComplete`), second after
+  « L'essentiel », takes the place of « À demander au client » and
+  « Pièces à réunir »: first `established` and the facts the question
+  establishes (`facts.established`), then `toProve` when there are both;
+  with `to_complete`, one entry per theme, the theme, `stakes` and the
+  claim it decides, its questions, then `documentsLabel` and its
   documents; without, `questionsLabel` and the questions of « À demander
   au client », then `documentsLabel` and the documents of « Pièces à
   réunir ». Then the assumptions, and the facts summary when it adds to
-  the question.
+  the question. It comes before the analysis (it was « À compléter »,
+  after the procedure): the lawyer's review asked to see what is
+  established and what remains to be proven before the law. In the full
+  dossier, « À demander au client » opens with the established facts.
 
 The note's appendices list the sources in one line each, their details
 left to the page and the full dossier (« sans liste interminable » : a G1
@@ -3196,9 +3232,9 @@ included (read-only, each opening logged); keep that group small.
     figures marked unverified in its text, each counted once however often it
     is repeated; then unsupported sentences). It is green only when nothing
     was removed or left to check.
-  - **Body**: to ask the client (missing facts merged with the client
-    questions, the assumptions, the facts summary only when it adds to the
-    question), quantum (one row per head of claim: each calculation component
+  - **Body**: to ask the client (the established facts, missing facts
+    merged with the client questions, the assumptions, the facts summary
+    only when it adds to the question), quantum (one row per head of claim: each calculation component
     as quantity × rate, `low_rate` giving the low end, months for `per_month`
     amounts; a calculation without components is one row, its formula when
     `determined`, else « Montant non déterminé » and its reason; then the

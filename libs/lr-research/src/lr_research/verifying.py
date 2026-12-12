@@ -35,7 +35,7 @@ from __future__ import annotations
 
 import re
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field, replace
 from typing import Any
 
@@ -2189,6 +2189,7 @@ def verify_memo(memo: dict[str, Any], data: VerificationInput) -> None:
             )
     statements = _state_gaps(memo, data, log, normalized)
     _scrub_ids(memo, data)
+    check_established(memo, data.question, log.add)
 
     _drop_empty_entries(memo)
     _sync_citations(memo, index.known)
@@ -2226,6 +2227,63 @@ def verify_memo(memo: dict[str, Any], data: VerificationInput) -> None:
         "unsupported_statements": unsupported_statements(memo, statements),
         "warnings": log.warnings,
     }
+
+
+# A fact is established when at least this share of its words, and every
+# number it writes, are in the question.
+ESTABLISHED_SHARE = 0.5
+_FACT_WORD_RE = re.compile(r"[^\W\d_]{4,}")
+_GROUPED_DIGITS_RE = re.compile(
+    r"(?<=\d)['\N{RIGHT SINGLE QUOTATION MARK}\s](?=\d{3}\b)"
+)
+
+
+def _fact_numbers(text: str) -> set[str]:
+    """The numbers ``text`` writes, « 4,5 » and « 4.5 » alike, « 4'500 »
+    one number."""
+    text = _GROUPED_DIGITS_RE.sub("", text)
+    numbers = set()
+    for number in _DIGITS_RE.findall(text):
+        value = number.replace(",", ".")
+        if "." in value:
+            value = value.rstrip("0").rstrip(".")
+        numbers.add(value)
+    return numbers
+
+
+def check_established(
+    memo: dict[str, Any], question: str, warn: Callable[..., None]
+) -> None:
+    """Keep a fact the writer gives as established (``facts.established``)
+    only when the question states it: every number it writes is in the
+    question, and at least :data:`ESTABLISHED_SHARE` of its words of four
+    letters or more, accents and case aside. A lawyer's review of the G1
+    dossier asked to tell what is established from what remains to be
+    proven; « 137 jours », computed from « 4,5 mois », is an assumption,
+    not a fact the question establishes. The warning is no removal: the
+    fact may stand elsewhere in the memo, only its label goes. Without a
+    question nothing is checked."""
+    facts = memo.get("facts")
+    if not isinstance(facts, dict) or not question.strip():
+        return
+    established = facts.get("established")
+    if not established:
+        return
+    numbers = _fact_numbers(question)
+    words = set(_FACT_WORD_RE.findall(fold(question)))
+    kept = []
+    for fact in established:
+        text = re.sub(r"\s+([.,;:])", r"\1", MARKER_RE.sub("", fact))
+        own = set(_FACT_WORD_RE.findall(fold(text)))
+        if (
+            own
+            and _fact_numbers(text) <= numbers
+            and len(own & words) >= ESTABLISHED_SHARE * len(own)
+        ):
+            kept.append(text.strip())
+        else:
+            warn("warn.established_dropped", fact=text.strip())
+    facts["established"] = kept
 
 
 # Words a short deadline may have (« 30 jours dès la notification »).

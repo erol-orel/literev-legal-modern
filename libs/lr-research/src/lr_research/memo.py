@@ -810,6 +810,7 @@ def assemble_memo(
         "assessment": assessment,
         "next_steps": steps,
         "facts": {
+            "established": list(facts.get("established", [])),
             "summary": facts["summary"] or plan.facts,
             "assumptions": facts["assumptions"] or list(plan.assumptions),
             "missing_facts": merged(

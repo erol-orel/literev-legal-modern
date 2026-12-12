@@ -677,7 +677,9 @@ table (amounts awarded only, by legal basis, in the same unit: per day, or \
 months of salary), with the markers of the decisions behind them; never \
 combine amounts awarded on different bases, and never use court costs, \
 penalty units, restitutions or a rate cut for reasons that do not apply to \
-the client.
+the client. A decision's rate is what it awarded in its own case (then \
+say for which duration) or the rate it states as the rule: say which, never \
+one for the other.
 - Time limits: state a time limit only together with the article that sets \
 it; the marker after it must be that statute, and the figure must appear in \
 its text as given in the brief. Say from which event it runs and before \
@@ -762,13 +764,15 @@ decision; never "" beside a time limit), \
 missing it loses the right), "citations" (the statute or decision the step \
 rests on: the article that sets its time limit, governs the filing or grants \
 the right it exercises)}].
-- "facts": {"summary": only facts the question does not state, \
-"assumptions": [...]}.
+- "facts": {"established": [at most five facts the question states, in \
+its words, without computation or legal qualification], "summary": only \
+facts the question does not state, "assumptions": [...]}.
 - "to_complete": [what the lawyer must still obtain, by theme, at most six \
 themes in the order the lawyer works them (e.g. the proceedings, the \
 detention, the income, the defence): {"theme" (two or three words), \
-"questions": [each fact to establish or question for the client, with why \
-it matters], "documents": [the documents and testimony to gather for that \
+"stakes" (the claim it decides, a few words), "questions": [each fact to \
+establish or question for the client, with why it matters], "documents": \
+[the documents and testimony to gather for that \
 theme, specific to this matter]}]. Ask each question and list each \
 document once, under one theme.
 - "issues": one entry per issue of the brief, same id, same order: {"id", \
@@ -791,10 +795,12 @@ is 0, never null), "unit": \
 whose verified quote or point states the rate, or the statute; for a salary, \
 the question)}, "low_rate" (a reduced rate, same shape, or null), "low", \
 "high", "citations"}], "low", "high", "currency", "interest" (rate, start \
-date and that it must be requested), "citations"}, "items": [{"label", \
-"value" (e.g. "CHF 200 par jour"), "days" (or null), "basis", \
-"citations"}]}. The app recomputes every figure and rejects a rate or \
-quantity no source gives.
+date and that it must be requested), "citations"}, "items": [one per head \
+of claim or hypothesis the calculation does not quantify (lost income, \
+defence costs, a reduced rate, unlawful conditions): {"label", "value" (a \
+figure, or « à déterminer » and what it depends on), "days" (or null), \
+"basis", "citations"}; never another case's award]}. The app recomputes \
+every figure and rejects a rate or quantity no source gives.
 - "arguments": {"for": [{"text", "citations"}], "against": [{"text", \
 "citations"}]}: the client's best arguments, and the other side's (the \
 State, the prosecution, the opposing party), including every adverse \
@@ -850,8 +856,9 @@ WRITING_SCHEMA = """\
   "next_steps": [{"action": "", "deadline": "", "deadline_short": "",
                   "trigger": "", "authority": "", "forfeiture": false,
                   "citations": ["L2"]}],
-  "facts": {"summary": "", "assumptions": [""]},
-  "to_complete": [{"theme": "", "questions": [""], "documents": [""]}],
+  "facts": {"established": [""], "summary": "", "assumptions": [""]},
+  "to_complete": [{"theme": "", "stakes": "", "questions": [""],
+                   "documents": [""]}],
   "issues": [
     {"id": "I1", "question": "", "analysis": "", "conclusion": "",
      "confidence": "high | medium | low", "citations": ["L1", "S1"]}
