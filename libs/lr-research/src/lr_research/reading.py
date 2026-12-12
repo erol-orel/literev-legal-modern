@@ -23,6 +23,7 @@ found only in the judgment is pinpointed in it (``6B_478/2016 consid. 4``).
 
 from __future__ import annotations
 
+import dataclasses
 import logging
 import re
 import threading
@@ -56,6 +57,7 @@ from .model import (
     RegimeChange,
 )
 from .prompts import reading_messages
+from .quantum import calculation_steps
 from .references import (
     ArticleReference,
     find_references,
@@ -1078,6 +1080,16 @@ def _read(
                 else None,
             )
         )
+    # A rate the court reduced before awarding a total is no award.
+    steps = calculation_steps(
+        [dataclasses.asdict(amount) for amount in amounts]
+    )
+    amounts = [
+        dataclasses.replace(amount, kind="other")
+        if position in steps
+        else amount
+        for position, amount in enumerate(amounts)
+    ]
     note = former_law_note(data["former_law"], plan.regime_changes, language)
     return ReadDecision(
         candidate=candidate,

@@ -288,6 +288,49 @@ class ResearchReadTests(ResearchApiTestCase):
         self.assertIsNone(payload["parent"])
         self.assertTrue(payload["created_at"].endswith("Z"))
 
+    def test_detail_serves_a_lowered_rate_as_no_award(self) -> None:
+        # A memo stored before the reader classified a court's calculation
+        # steps: 120 fr. a day lowered to 60 fr., 25'500 fr. for 425 days
+        # (AARP/167/2024). The page shows what the export shows.
+        step = {
+            "source_id": "S1",
+            "amount": 120,
+            "currency": "CHF",
+            "unit": "per_day",
+            "days": None,
+            "basis": "",
+            "kind": "awarded",
+        }
+        award = {
+            **step,
+            "amount": 25500,
+            "unit": "total",
+            "days": 425,
+            "basis": "art. 429 al. 1 let. c et 431 al. 2 CPP",
+        }
+        memo = {
+            **MEMO,
+            "amounts": {"comparables": [step, award]},
+            "case_law": [{"id": "S1", "amounts": [step, award]}],
+        }
+        research = self._research(
+            status=LegalResearch.STATUS_COMPLETED, result=memo
+        )
+
+        result = self.client.get(
+            reverse("api-research-detail", args=[research.pk])
+        ).json()["result"]
+
+        for amounts in (
+            result["amounts"]["comparables"],
+            result["case_law"][0]["amounts"],
+        ):
+            self.assertEqual(
+                [row["kind"] for row in amounts], ["other", "awarded"]
+            )
+        research.refresh_from_db()
+        self.assertEqual(research.result, memo)
+
     def test_list_returns_summaries_newest_first(self) -> None:
         older = self._completed()
         newer = self._research(question="Une autre question juridique ?")

@@ -53,6 +53,7 @@ from literev.libs.report_docx import (
 )
 from literev.libs.sources import SOURCES_BY_KEY
 from literev.libs.text_cleaning import clean_json, clean_text
+from lr_research.quantum import without_calculation_steps
 
 # The label and order table shared with the web page.
 LABELS_FILE = (
@@ -483,20 +484,24 @@ def _decision(raw: dict[str, Any]) -> dict[str, Any]:
             for point in _records(raw.get("points"))
         ],
         "cited": _strings(raw.get("cited")),
-        "amounts": [
-            {
-                "amount": _finite(amount.get("amount")),
-                "currency": text_of(amount.get("currency")),
-                "unit": _one_of(amount.get("unit"), _UNITS, "total"),
-                "kind": _one_of(amount.get("kind"), _KINDS, None),
-                "context": text_of(amount.get("context")),
-                "days": _count(amount.get("days")),
-                "months": _count(amount.get("months")),
-                "basis": text_of(amount.get("basis")),
-            }
-            for amount in _records(raw.get("amounts"))
-            if _finite(amount.get("amount")) is not None
-        ],
+        # A rate the court lowered before its award is no award, in memos
+        # read before the engine said so (``without_calculation_steps``).
+        "amounts": without_calculation_steps(
+            [
+                {
+                    "amount": _finite(amount.get("amount")),
+                    "currency": text_of(amount.get("currency")),
+                    "unit": _one_of(amount.get("unit"), _UNITS, "total"),
+                    "kind": _one_of(amount.get("kind"), _KINDS, None),
+                    "context": text_of(amount.get("context")),
+                    "days": _count(amount.get("days")),
+                    "months": _count(amount.get("months")),
+                    "basis": text_of(amount.get("basis")),
+                }
+                for amount in _records(raw.get("amounts"))
+                if _finite(amount.get("amount")) is not None
+            ]
+        ),
         "stance": _one_of(raw.get("stance"), _STANCES, None),
         "relevance_level": _one_of(
             raw.get("relevance_level"), _CONFIDENCES, None
@@ -729,6 +734,7 @@ def normalize_memo(raw: Any) -> Memo:
                 "context": text_of(row.get("context")),
             }
         )
+    comparables = without_calculation_steps(comparables)
     levels = _record(trace.get("levels"))
     return {
         "language": text_of(memo.get("language")) or "fr",

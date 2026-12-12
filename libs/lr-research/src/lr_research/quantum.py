@@ -10,12 +10,15 @@ for unlawful conditions are different things and are never averaged together.
 
 from __future__ import annotations
 
+import math
+
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
 from .case_law import canton_of
 from .model import ReadDecision
-from .references import parse_reference
+from .references import canonical_act, parse_reference, parse_references
 
 
 def _number(value: float) -> int | float:
@@ -40,6 +43,162 @@ def basis_key(basis: str) -> str:
         )
         if part
     )
+
+
+#: Two daily rates closer than this are one rate (a total over its days
+#: rarely divides into exactly the rate the court wrote).
+RATE_TOLERANCE = 0.5
+
+
+def _articles(basis: str) -> set[tuple[str, str]]:
+    """The acts and articles a basis cites (``art. 429 al. 1 let. c et 431
+    al. 2 CPP``: 429 and 431 CPP)."""
+    return {
+        (canonical_act(reference.act).lower(), reference.article.lower())
+        for reference in parse_references(basis or "")
+    }
+
+
+def _positive(value: Any) -> float | None:
+    """``value`` as a positive number, else ``None`` (a stored memo may
+    hold anything)."""
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        return None
+    number = float(value)
+    return number if math.isfinite(number) and number > 0 else None
+
+
+def calculation_steps(amounts: Sequence[Mapping[str, Any]]) -> set[int]:
+    """The daily rates one decision gives as awarded that it did not award.
+
+    A court often reaches its award in steps: a base rate of 200 fr.,
+    lowered to 120 fr. for a long detention, then halved to 60 fr. for the
+    cost of living abroad, and awards « 25'500 fr. (425 x 60 fr.) »
+    (AARP/167/2024). The reader may return each step as awarded, and a
+    table then shows 120 fr. where the court awarded 60 fr. When the
+    decision awards a total for a number of days, the rate it implies is the
+    award: a daily rate given as awarded that no such total implies (within
+    :data:`RATE_TOLERANCE`) is a step when a total with a stated basis
+    covers it, i.e. its articles are among the total's (or it states none)
+    and its days are the total's (or it states none). A decision awarding
+    200 fr. for 30 days and 100 fr. for 60 days, 12'000 fr. for the 90 days,
+    keeps both rates: their days are not the total's.
+
+    Parameters
+    ----------
+    amounts
+        One decision's amounts, each with ``amount``, ``unit``, ``days``,
+        ``basis`` and ``kind``.
+
+    Returns
+    -------
+    set[int]
+        The positions in ``amounts`` of the steps.
+    """
+    totals: list[tuple[set[tuple[str, str]], float, float]] = []
+    for amount in amounts:
+        total, days = (
+            _positive(amount.get("amount")),
+            _positive(amount.get("days")),
+        )
+        if (
+            amount.get("kind") == "awarded"
+            and amount.get("unit") == "total"
+            and total is not None
+            and days is not None
+        ):
+            totals.append(
+                (_articles(str(amount.get("basis") or "")), days, total / days)
+            )
+    implied = [rate for _, _, rate in totals]
+    steps: set[int] = set()
+    for position, amount in enumerate(amounts):
+        rate = _positive(amount.get("amount"))
+        if (
+            amount.get("kind") != "awarded"
+            or amount.get("unit") != "per_day"
+            or rate is None
+        ):
+            continue
+        if any(abs(rate - other) <= RATE_TOLERANCE for other in implied):
+            continue
+        articles = _articles(str(amount.get("basis") or ""))
+        days = _positive(amount.get("days"))
+        if any(
+            covered
+            and articles <= covered
+            and (days is None or days == total_days)
+            for covered, total_days, _ in totals
+        ):
+            steps.add(position)
+    return steps
+
+
+def without_calculation_steps(
+    rows: Sequence[Mapping[str, Any]],
+) -> list[dict[str, Any]]:
+    """``rows`` with each decision's calculation steps as ``other`` sums.
+
+    ``rows`` are comparables rows (one ``source_id`` per decision, see
+    :func:`build_comparables`) or one decision's amounts (rows without a
+    ``source_id`` are taken as one decision's); the steps
+    (:func:`calculation_steps`) are no awards, so neither a comparables
+    table nor the rate statistics take them. The reading stage classifies
+    new reads so; this does the same for memos stored before.
+    """
+    by_decision: dict[str, list[int]] = {}
+    for position, row in enumerate(rows):
+        by_decision.setdefault(str(row.get("source_id") or ""), []).append(
+            position
+        )
+    steps: set[int] = set()
+    for positions in by_decision.values():
+        steps |= {
+            positions[index]
+            for index in calculation_steps([rows[p] for p in positions])
+        }
+    return [
+        {**row, "kind": "other"} if position in steps else dict(row)
+        for position, row in enumerate(rows)
+    ]
+
+
+def memo_without_calculation_steps(memo: Mapping[str, Any]) -> dict[str, Any]:
+    """A stored memo with its calculation steps as ``other`` sums.
+
+    Memos written before the reading stage classified the steps
+    (:func:`calculation_steps`) list them as awarded; the API serves them
+    with the steps reclassified, in ``amounts.comparables`` and in each
+    decision's ``amounts``, so the page shows what the export shows. A memo
+    is returned as it is when it has neither.
+    """
+    result = dict(memo)
+    amounts = memo.get("amounts")
+    if isinstance(amounts, Mapping) and isinstance(
+        amounts.get("comparables"), list
+    ):
+        rows = [
+            row for row in amounts["comparables"] if isinstance(row, Mapping)
+        ]
+        result["amounts"] = {
+            **amounts,
+            "comparables": without_calculation_steps(rows),
+        }
+    case_law = memo.get("case_law")
+    if isinstance(case_law, list):
+        result["case_law"] = [
+            {
+                **decision,
+                "amounts": without_calculation_steps(
+                    [a for a in decision["amounts"] if isinstance(a, Mapping)]
+                ),
+            }
+            if isinstance(decision, Mapping)
+            and isinstance(decision.get("amounts"), list)
+            else decision
+            for decision in case_law
+        ]
+    return result
 
 
 def build_comparables(
