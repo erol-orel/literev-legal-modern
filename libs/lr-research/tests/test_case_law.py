@@ -816,9 +816,13 @@ def test_the_swiss_searches_leave_the_ecthr_to_its_own_searches(
     forum = Search(
         "fr", "tort moral", None, ("I1",), False, "forum", cantons=("GE",)
     )
+    after_reading = Search(
+        "fr", "perte de gain", None, ("I2",), False, "after_reading"
+    )
 
     assert search_arguments(rule)["levels"] == SWISS_SEARCH_LEVELS
     assert search_arguments(adverse)["levels"] == SWISS_SEARCH_LEVELS
+    assert search_arguments(after_reading)["levels"] == SWISS_SEARCH_LEVELS
     assert "international" not in SWISS_SEARCH_LEVELS
     assert {"federal", "cantonal", "administrative"} <= set(
         SWISS_SEARCH_LEVELS
@@ -839,7 +843,7 @@ def test_the_swiss_searches_leave_the_ecthr_to_its_own_searches(
     swiss = Search("fr", "compensation détention", None, ("I1",), False)
 
     def levels_found(search: Search) -> set[str]:
-        return {hit.level for hit in case_law._run(port, search)}
+        return {hit.level for hit in case_law.run_search(port, search)}
 
     assert levels_found(swiss) == {"federal", "cantonal"}
     assert levels_found(dataclasses.replace(swiss, sources=("echr",))) == {

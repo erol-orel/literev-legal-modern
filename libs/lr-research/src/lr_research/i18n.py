@@ -143,6 +143,22 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "it": "Lettura delle decisioni ({done}/{total})…",
         "en": "Reading the decisions ({done}/{total})…",
     },
+    "progress.after_reading.start": {
+        "fr": "Recherche ciblée pour les questions encore sans décision "
+        "({count})…",
+        "de": "Gezielte Suche zu den Rechtsfragen noch ohne Entscheid "
+        "({count})…",
+        "it": "Ricerca mirata per le questioni ancora senza decisione "
+        "({count})…",
+        "en": "Targeted search for the issues still without a decision "
+        "({count})…",
+    },
+    "progress.after_reading.step": {
+        "fr": "Recherche ciblée : requête {done}/{total}…",
+        "de": "Gezielte Suche: Abfrage {done}/{total}…",
+        "it": "Ricerca mirata: interrogazione {done}/{total}…",
+        "en": "Targeted search: query {done}/{total}…",
+    },
     "progress.writing.start": {
         "fr": "Rédaction de la note de recherche…",
         "de": "Redaktion des Recherchememos…",
@@ -918,6 +934,16 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "{rate} al giorno {markers}.",
         "en": "For comparable durations, the case law read applies {rate} "
         "per day {markers}.",
+    },
+    "warn.established_dropped": {
+        "fr": "Fait présenté comme établi mais absent de la question, "
+        "retiré : « {fact} ».",
+        "de": "Als feststehend dargestellte, in der Fragestellung nicht "
+        "enthaltene Tatsache entfernt: «{fact}».",
+        "it": "Fatto presentato come accertato ma assente dalla domanda, "
+        "rimosso: «{fact}».",
+        "en": "Fact given as established but not in the question, "
+        'removed: "{fact}".',
     },
     "calculation.unreduced": {
         "fr": "{result} avant réduction",

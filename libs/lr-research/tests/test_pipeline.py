@@ -99,7 +99,12 @@ def test_full_pipeline_matches_memo_schema(llm, corpus, statutes) -> None:
     assert set(memo) == MEMO_KEYS
     assert memo["language"] == "fr"
     assert memo["title"].startswith("Indemnisation")
-    assert set(memo["facts"]) == {"summary", "assumptions", "missing_facts"}
+    assert set(memo["facts"]) == {
+        "established",
+        "summary",
+        "assumptions",
+        "missing_facts",
+    }
     for issue in memo["issues"]:
         assert set(issue) == {
             "id",

@@ -81,7 +81,8 @@ def query_stems(query: str) -> frozenset[str]:
     )
 
 
-def _overlap(first: frozenset[str], second: frozenset[str]) -> float:
+def overlap(first: frozenset[str], second: frozenset[str]) -> float:
+    """The Jaccard overlap of two queries' stems (:func:`query_stems`)."""
     union = first | second
     return len(first & second) / len(union) if union else 1.0
 
@@ -121,7 +122,7 @@ def merge_near_duplicates(searches: list[Search]) -> list[Search]:
                 index
                 for index, other in enumerate(kept)
                 if _scope(other) == _scope(search)
-                and _overlap(stems[index], words) >= NEAR_DUPLICATE
+                and overlap(stems[index], words) >= NEAR_DUPLICATE
             ),
             None,
         )

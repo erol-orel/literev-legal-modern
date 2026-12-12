@@ -313,6 +313,28 @@ def test_the_dense_leg_is_rebuilt_for_a_research_run_without_it(
     assert "similar" not in {s.kind for s in keyword}
 
 
+def test_searches_after_reading_are_not_replayed(
+    script: ModuleType, memo: dict[str, Any]
+) -> None:
+    trace = json.loads(json.dumps(memo["search_trace"]))
+    after = {
+        "language": "fr",
+        "query": "429 CPP activité lucrative",
+        "kind": "after_reading",
+        "issues": ["I2"],
+    }
+    trace["queries"].append(after)
+    trace["dropped"].append({**after, "query": "salaire hypothétique"})
+    raw = {"language": memo["language"], "search_trace": trace}
+    _, searches, dropped = script.recorded_searches(raw, ResearchOptions())
+    assert [search_record(s) for s in searches] == memo["search_trace"][
+        "queries"
+    ]
+    assert [search_record(s) for s in dropped] == memo["search_trace"][
+        "dropped"
+    ]
+
+
 def test_the_cli_compares_the_dense_leg(
     script: ModuleType,
     tmp_path: Path,

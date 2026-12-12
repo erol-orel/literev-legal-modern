@@ -1276,8 +1276,8 @@ those migrated from Chroma wherever the two cuttings differ.
     each time it is listed (never written over a whole text).
 
 58. **The note, the full dossier and the PDF export: check on the server before
-    merging #138.** The memo exports as a note (default, about 28 pages for G1
-    against 73 for the full dossier) or as the full dossier, in Word or PDF
+    merging #138.** The memo exports as a note (default, at most 10 pages,
+    item 61) or as the full dossier (at most 30), in Word or PDF
     (`report.docx/?mode=`, `report.pdf/?mode=`;
     [docs/legal-research.md](docs/legal-research.md#the-note-and-the-full-dossier)).
     The PDF is the Word file converted by LibreOffice Writer
@@ -1311,6 +1311,46 @@ those migrated from Chroma wherever the two cuttings differ.
     are not in the statute index), and a margin paragraph's link lands on the
     commentary page, not on the paragraph, where the platform's paragraph has no
     id.
+
+60. **The search after reading is on (4 reads) and not measured.** After the
+    reading, each issue no decision read is a source for (none read `high` or
+    `medium` lists it) gets one more search round: one model call writes new
+    queries from what the reads taught, at most 12 searches run (kind
+    `after_reading` in `search_trace.queries`) and up to
+    `RESEARCH_AFTER_READING_READS` (4) unread decisions are read, each issue's
+    best first and two per issue in all
+    ([docs/legal-research.md](docs/legal-research.md#searching-again-after-reading)).
+    `search_trace.after_reading` records whether it ran (`ran`, `not_needed`,
+    `off`, `time`, `no_queries`, `failed:…`) and how many it read. Deployed on
+    12 December without a measure; to do: 3 G1 runs with the default against 3
+    with `RESEARCH_AFTER_READING_READS=0`, comparing the gold decisions read,
+    the key points, the issues the memo leaves without a source, the time and
+    the cost (`llm_calls.after_reading`); keep it on only if no quality measure
+    drops. G1's issues may all have a source already (`not_needed`): then the
+    stored research whose memos list an issue without a decision show the case
+    better. Also check that 22 decisions still keep the writing brief at detail
+    level 0 on the OpenAI route.
+
+61. **Shorter exports: check them on real memos.** A lawyer found the exports
+    far too long (G1 on main: a 21-page note, a 99-page full dossier). On a
+    fictitious memo of G1's size
+    (`src/backend/literev/tests/data/research/g1-reference-memo.json`) the note
+    now takes 9 pages, its answer on page 1, and the full dossier 17
+    (LibreOffice; 18 and 99 before), checked by `TestLength` in
+    `test_research_report.py`
+    ([docs/legal-research.md](docs/legal-research.md#length-of-the-exports)).
+    Neither export has the method appendix or the verifier's remarks; appendix A
+    lists the cited decisions in three groups with « Apport pour le client » and
+    « Limites de transposition », derived from the reading's fields without a
+    model call; B the cited articles, the cited paragraph only; C the comparable
+    amounts only. « Projet d'acte » reserves the calculated figure and gives the
+    interest per head. Open: the writing prompt now asks for one conclusion per
+    head with its interest and start date and the figure reserved, an engine
+    change deployed on 12 December without a measure (3 G1 runs still to do);
+    memos written before it get the interest under the calculation's single line
+    only. Check the page counts on real memos, whose texts run longer than the
+    fixture's. On production (research 154): a 10-page note (19 before) and a
+    21-page full dossier (82 before).
 
 ## Frontend contract (still applies)
 
