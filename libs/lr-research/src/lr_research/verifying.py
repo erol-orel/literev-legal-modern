@@ -417,6 +417,16 @@ class StatuteSource:
     article: StatuteArticle
 
 
+# Geneva criminal chambers number their rulings per year: the Chambre pénale
+# d'appel et de révision (AARP, OARP) and the Chambre pénale de recours
+# (ACPR, OCPR). « AARP/434/2014 » written for the ACPR/434/2014 given is a
+# wrong chamber prefix, not another decision.
+_GENEVA_CRIMINAL_PREFIXES = frozenset({"AARP", "OARP", "ACPR", "OCPR"})
+_CANTONAL_KEY_RE = re.compile(
+    r"cant:(?P<pre>[A-Z]{2,6})(?P<year>\d{4})(?P<num>\d+)$"
+)
+
+
 class SourceIndex:
     """The retrieved sources, for matching what the memo cites.
 
@@ -478,6 +488,38 @@ class SourceIndex:
                 ):
                     return source.id
         return None
+
+    def match_sibling_chamber(
+        self, citation: DecisionCitation
+    ) -> tuple[str, str] | None:
+        """The given Geneva ruling a citation names with the wrong chamber.
+
+        A citation of a Geneva criminal chamber (AARP, OARP, ACPR, OCPR)
+        that matches no retrieved decision designates the one retrieved
+        ruling of another of these chambers with the same number and
+        year, when there is exactly one.
+
+        Returns
+        -------
+        tuple[str, str] | None
+            ``(source id, right prefix)``, or ``None``.
+        """
+        cited = _CANTONAL_KEY_RE.match(citation.key)
+        if not cited or cited["pre"] not in _GENEVA_CRIMINAL_PREFIXES:
+            return None
+        found: set[tuple[str, str]] = set()
+        for source in self.decisions.values():
+            for key in source.keys:
+                other = _CANTONAL_KEY_RE.match(key)
+                if (
+                    other
+                    and other["pre"] in _GENEVA_CRIMINAL_PREFIXES
+                    and other["pre"] != cited["pre"]
+                    and other["year"] == cited["year"]
+                    and other["num"] == cited["num"]
+                ):
+                    found.add((source.id, other["pre"]))
+        return found.pop() if len(found) == 1 else None
 
     def match_statute(
         self, reference: ArticleReference
@@ -904,12 +946,36 @@ def check_text(
             relay = _CITED_IN_RE.match(text, citation.stop)
             if relay and index.cites_in_text(relay.group(1), citation):
                 continue
-            remove(
-                citation.start,
-                "warn.citation_removed",
+            # « AARP/434/2014 » for the ACPR/434/2014 given: the prefix is
+            # corrected, unless its sentence's decision markers name only
+            # other decisions.
+            sibling = index.match_sibling_chamber(citation)
+            wrong = _CANTONAL_KEY_RE.match(citation.key)
+            start, end = _span_at(spans, citation.start)
+            markers = [
+                source_id
+                for source_id in marker_ids(text[start:end])
+                if source_id in index.decisions
+            ]
+            if (
+                sibling is None
+                or wrong is None
+                or (markers and sibling[0] not in markers)
+            ):
+                remove(
+                    citation.start,
+                    "warn.citation_removed",
+                    citation=citation.label,
+                )
+                continue
+            found, prefix = sibling
+            cut = citation.start + len(wrong["pre"])
+            edits.append((citation.start, cut, prefix))
+            log.add(
+                "warn.citation_corrected",
                 citation=citation.label,
+                right=prefix + text[cut : citation.end],
             )
-            continue
         if citation.pinpoint and not pinpoint_found(
             citation.pinpoint, index.text(found)
         ):

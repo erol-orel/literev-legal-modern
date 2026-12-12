@@ -16,6 +16,7 @@ from research_fixtures import (
 )
 
 from lr_contracts.research import StatuteArticle, StatuteParagraph
+from lr_research.citations import find_decision_citations
 from lr_research.markers import MarkerReport, normalize_markers
 from lr_research.verifying import (
     DecisionSource,
@@ -233,6 +234,69 @@ def test_unretrieved_decisions_and_articles_cited_in_prose_are_removed() -> (
         "art. 432 CPP",
     ):
         assert label in warnings
+
+
+def test_a_wrong_geneva_chamber_prefix_is_corrected_not_removed() -> None:
+    # The writer named the ACPR/9001/2099 given as an AARP ruling: same
+    # number and year, another Geneva criminal chamber.
+    memo = _memo(
+        case_law=[_record(ATF), _record(GENEVA), _record(ECHR)],
+        short_answer=(
+            "La Chambre a alloué 200 fr. par jour (AARP/9001/2099) [S2]. "
+            "La réparation est due [L1]."
+        ),
+        risks=["L'OCPR/9001/2099 retient une faute concomitante."],
+    )
+    verification = _verify(memo)
+
+    assert memo["short_answer"] == (
+        "La Chambre a alloué 200 fr. par jour (ACPR/9001/2099) [S2]. "
+        "La réparation est due [L1]."
+    )
+    assert memo["risks"] == [
+        "L'ACPR/9001/2099 retient une faute concomitante."
+    ]
+    warnings = " ".join(verification["warnings"])
+    assert "« AARP/9001/2099 » devient « ACPR/9001/2099 »" in warnings
+    assert "AARP/9001/2099" not in verification.get("removed_items", [])
+    assert verification["removed"] == 0
+
+
+def test_a_geneva_citation_is_not_corrected_into_another_source() -> None:
+    memo = _memo(
+        case_law=[_record(ATF), _record(GENEVA), _record(ECHR)],
+        short_answer=(
+            # Its marker names another source: not a wrong prefix.
+            "La Chambre a alloué 300 fr. par jour (AARP/9001/2099) [S1]. "
+            # Another number, or a chamber outside the criminal ones.
+            "Voir l'AARP/9002/2099. Voir l'ATA/9001/2099. "
+            "La réparation est due [L1]."
+        ),
+    )
+    verification = _verify(memo)
+
+    assert memo["short_answer"] == "La réparation est due [L1]."
+    warnings = " ".join(verification["warnings"])
+    for label in ("AARP/9001/2099", "AARP/9002/2099", "ATA/9001/2099"):
+        assert label in warnings
+    assert "devient" not in warnings
+
+
+def test_two_geneva_rulings_with_the_number_leave_the_citation_out() -> None:
+    appeal = DecisionSource(
+        id="S4",
+        keys=frozenset({"cant:AARP20999001"}),
+        text=GE_TEXT.replace("ACPR/9001/2099", "AARP/9001/2099"),
+        haystack="aarp 9001 2099",
+        level="cantonal",
+    )
+    index = SourceIndex([ATF, GENEVA, appeal], [StatuteSource("L1", ART_429)])
+    citation = next(
+        c
+        for c in find_decision_citations("Voir l'OARP/9001/2099.")
+        if c.key.startswith("cant:")
+    )
+    assert index.match_sibling_chamber(citation) is None
 
 
 def test_prose_pinpoints_and_adjacent_markers_are_checked() -> None:
