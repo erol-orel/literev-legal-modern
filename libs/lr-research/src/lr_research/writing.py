@@ -213,6 +213,8 @@ def _next_steps(value: object) -> list[dict[str, Any]]:
 
 # Themes of « À compléter » the writer may give.
 MAX_THEMES = 6
+# Facts the question establishes, as the writer lists them.
+MAX_ESTABLISHED = 5
 
 
 def _to_complete(value: object) -> list[dict[str, Any]]:
@@ -225,6 +227,7 @@ def _to_complete(value: object) -> list[dict[str, Any]]:
             continue
         theme = {
             "theme": as_text(entry.get("theme"), 120),
+            "stakes": as_text(entry.get("stakes"), 200),
             "questions": as_text_list(entry.get("questions")),
             "documents": as_text_list(entry.get("documents")),
         }
@@ -386,6 +389,9 @@ def validate_written(raw: dict[str, Any]) -> dict[str, Any]:
         "short_answer": short_answer,
         "assessment": _assessment(assessment),
         "facts": {
+            "established": as_text_list(
+                facts.get("established"), limit=MAX_ESTABLISHED, size=400
+            ),
             "summary": as_text(facts.get("summary"), 4000),
             "assumptions": as_text_list(facts.get("assumptions")),
             "missing_facts": as_text_list(facts.get("missing_facts")),

@@ -570,10 +570,12 @@ describe("page 1 and « Procédure et délais »", () => {
   });
 });
 
-describe("« À compléter »", () => {
+describe("« Faits : établi et à démontrer »", () => {
   it("lists what to obtain by theme, the documents to tick", () => {
     renderMemo(noteMemo());
-    const section = screen.getByRole("region", { name: "À compléter" });
+    const section = screen.getByRole("region", {
+      name: "Faits : établi et à démontrer",
+    });
     expect(
       within(section)
         .getAllByRole("heading", { level: 3 })
@@ -593,14 +595,44 @@ describe("« À compléter »", () => {
     expect(toCompleteSection(memo, QUESTION).entries).toEqual([
       {
         theme: "",
+        stakes: "",
         questions: ["Les dates exactes ?", "Les revenus ?"],
         documents: ["Ordres de détention"],
       },
     ]);
     renderMemo(memo);
-    const section = screen.getByRole("region", { name: "À compléter" });
+    const section = screen.getByRole("region", {
+      name: "Faits : établi et à démontrer",
+    });
     expect(section).toHaveTextContent(
       /Questions au client.*Les dates exactes \?.*Les revenus \?.*Pièces.*Ordres de détention/,
+    );
+  });
+
+  it("puts the facts the question states before what to prove", () => {
+    // A lawyer's review of the G1 dossier: what is established apart from
+    // what remains to be proven, each theme with the claim it decides.
+    const memo = noteMemo({
+      facts: {
+        established: ["La cliente a fait 4,5 mois de détention préventive."],
+      },
+      to_complete: [
+        {
+          theme: "Revenus",
+          stakes: "perte de gain",
+          questions: ["Les revenus ?"],
+        },
+      ],
+    });
+    renderMemo(memo);
+    const section = screen.getByRole("region", {
+      name: "Faits : établi et à démontrer",
+    });
+    expect(section).toHaveTextContent(
+      /Établi \(selon la question\).*4,5 mois de détention préventive.*À démontrer.*Revenus.*Enjeu : perte de gain.*Les revenus \?/,
+    );
+    expect(memoToText(memo, QUESTION)).toContain(
+      "FAITS : ÉTABLI ET À DÉMONTRER\n\nÉtabli (selon la question)\n- La cliente a fait 4,5 mois de détention préventive.\n\nÀ démontrer\n\nRevenus\nEnjeu : perte de gain\n- Les revenus ?",
     );
   });
 });
@@ -610,16 +642,19 @@ describe("the copied text", () => {
     const text = memoToText(noteMemo(), QUESTION);
     const headings = [
       "L'ESSENTIEL",
+      "FAITS : ÉTABLI ET À DÉMONTRER",
       "ANALYSE",
       "RISQUES ET ARGUMENTS ADVERSES",
       "PROCÉDURE ET DÉLAIS",
-      "À COMPLÉTER",
     ].map((heading) => text.indexOf(`\n${heading}\n`));
     expect(headings.every((position) => position >= 0)).toBe(true);
     expect([...headings].sort((a, b) => a - b)).toEqual(headings);
 
     // Page 1: the action and its short deadline; the procedure, all of it.
-    const essentials = text.slice(0, text.indexOf("\nANALYSE\n"));
+    const essentials = text.slice(
+      0,
+      text.indexOf("\nFAITS : ÉTABLI ET À DÉMONTRER\n"),
+    );
     expect(essentials).toContain(
       "- Chiffrer les prétentions (Art. 429 al. 2 CPP) — Délai : délai fixé par l'autorité (droit perdu si le délai est manqué)\n",
     );
@@ -670,7 +705,7 @@ describe("the copied text", () => {
   it("copies an older memo's questions and documents under their labels", () => {
     const text = memoToText(noteMemo({ to_complete: [] }), QUESTION);
     expect(text).toContain(
-      "À COMPLÉTER\n\nQuestions au client\n- Les dates exactes ?\n- Les revenus ?\n\nPièces\n- Ordres de détention",
+      "FAITS : ÉTABLI ET À DÉMONTRER\n\nQuestions au client\n- Les dates exactes ?\n- Les revenus ?\n\nPièces\n- Ordres de détention",
     );
   });
 });
