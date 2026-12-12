@@ -22,6 +22,7 @@ the team contract in
 | API                       | `GET /api/project/statutes/<act>/<article>/?lang=fr`                       |
 | Decisions citing an article | `lr_fedlex.article_citation_forms`, `lr_search.article_citing_query`, `literev/libs/research/statute_cited_by.py` |
 | Coverage                  | `GET /api/project/statutes/coverage/` (`literev/libs/coverage.py`)          |
+| Commentaries on an article | `commentaries` of the article API, from Onlinekommentar.ch ([doctrine.md](doctrine.md)) |
 | Settings                  | `FEDLEX_INDEX` (alias, default `fedlex_articles`), `FEDLEX_CATALOGUE_PATH` |
 
 ## Catalogue

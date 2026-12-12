@@ -1,0 +1,83 @@
+{
+  "data": [
+    {
+      "id": "38d69439-b048-4fc0-be02-5ebf4b3b9077",
+      "title": "Art. 14 LIFD",
+      "date": "2026-12-08",
+      "language": "fr",
+      "authors": [
+        {
+          "id": "8bbd1361-955a-4921-8f86-191d90b614d4",
+          "name": "Jeremias Bentele"
+        },
+        {
+          "id": "5c9f525c-30be-4094-a11a-c14a093b4277",
+          "name": "Peter Hongler"
+        }
+      ],
+      "editors": [
+        {
+          "id": "5c9f525c-30be-4094-a11a-c14a093b4277",
+          "name": "Peter Hongler"
+        },
+        {
+          "id": "033fe71b-7ee7-4cdf-911b-70cf25a63d88",
+          "name": "Fabian Sutter"
+        }
+      ],
+      "legislative_act": {
+        "id": "e6629fbc-4495-4942-93a5-609f08501cba",
+        "title": "Federal Act on Direct Federal Tax"
+      },
+      "link": "https://onlinekommentar.ch/api/commentaries/38d69439-b048-4fc0-be02-5ebf4b3b9077",
+      "html_link": "https://onlinekommentar.ch/fr/kommentare/dbg14",
+      "pdf_link": "https://onlinekommentar.ch/fr/kommentare/dbg14/print",
+      "additional_document_links": []
+    },
+    {
+      "id": "9496cc22-f0b5-46ae-9637-a1d8ec5664c0",
+      "title": "Art. 68 CPP",
+      "date": "2026-02-26",
+      "language": "fr",
+      "authors": [
+        {
+          "id": "184df4d9-6e43-4921-b653-298f3bd8bdde",
+          "name": "Flavia Bianchi"
+        },
+        {
+          "id": "3a4ead9d-7a3b-4579-893f-dd1fc43908a2",
+          "name": "Caroline Schär"
+        }
+      ],
+      "editors": [
+        {
+          "id": "3c931483-05b2-4be8-b8eb-4043fc037119",
+          "name": "Sonja Koch"
+        }
+      ],
+      "legislative_act": {
+        "id": "191d45d8-ed6a-47ab-9fb9-17c0744effda",
+        "title": "Criminal Procedure Code"
+      },
+      "link": "https://onlinekommentar.ch/api/commentaries/9496cc22-f0b5-46ae-9637-a1d8ec5664c0",
+      "html_link": "https://onlinekommentar.ch/fr/kommentare/stpo68",
+      "pdf_link": "https://onlinekommentar.ch/fr/kommentare/stpo68/print",
+      "additional_document_links": []
+    }
+  ],
+  "links": {
+    "first": "https://onlinekommentar.ch/api/commentaries?language=fr&sort=-date&page=1",
+    "last": "https://onlinekommentar.ch/api/commentaries?language=fr&sort=-date&page=1",
+    "prev": null,
+    "next": null
+  },
+  "meta": {
+    "current_page": 1,
+    "from": 1,
+    "last_page": 1,
+    "path": "https://onlinekommentar.ch/api/commentaries",
+    "per_page": 50,
+    "to": 2,
+    "total": 2
+  }
+}

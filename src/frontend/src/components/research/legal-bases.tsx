@@ -7,6 +7,7 @@ import {
   type ResearchMemo,
   type StatuteArticle,
 } from "@/api/research";
+import { ArticleCommentaries } from "@/components/decision/article-commentaries";
 import { StatuteCitedBy } from "@/components/decision/statute-cited-by";
 import { Markdown } from "@/components/research/markdown";
 import {
@@ -107,7 +108,13 @@ function FetchedArticle({
             <Skeleton className="h-4 w-5/6" />
           </div>
         ) : statute.data ? (
-          <StatuteParagraphs article={statute.data} />
+          <>
+            <StatuteParagraphs article={statute.data} />
+            <ArticleCommentaries
+              commentaries={statute.data.commentaries}
+              className="mt-3 border-t pt-2"
+            />
+          </>
         ) : statute.isError ? (
           <p className="font-sans text-xs text-muted-foreground" role="alert">
             {statute.error instanceof ApiError && statute.error.status === 404

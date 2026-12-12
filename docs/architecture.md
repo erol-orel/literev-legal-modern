@@ -81,6 +81,11 @@ libs/
     src/lr_fedlex/        Fedlex statutes: catalogue (curated + a catalogue file), client, act
                           inventory, parser, citations, statute store
     tests/                package-local unit tests on trimmed real Fedlex files
+  lr-commentary/
+    pyproject.toml        standalone library metadata
+    src/lr_commentary/    Onlinekommentar.ch doctrine: polite API client, title and margin-
+                          paragraph parsers, language versions, SR mapping, index, store
+    tests/                package-local unit tests on trimmed real API responses
 ```
 
 The repository relies on the installed Python environment to expose both the
@@ -114,7 +119,8 @@ Rules:
 - A lib may depend on another lib, never the other way round: `lr-research`
   uses `lr-fedlex` for statute citations (`lr_fedlex.references` is the only
   citation grammar; the engine adds a thin layer for English forms and full
-  act names).
+  act names), and `lr-commentary` uses `lr-fedlex` to map a commentary's act
+  abbreviations to SR numbers.
 - Compatibility wrappers may still exist in legacy modules during the cutover,
   but they should delegate into repo-root `libs/` rather than hosting new shared
   logic.
@@ -231,6 +237,13 @@ See [legal-research.md](legal-research.md) and `libs/lr-research/README.md`.
 What leaves the server (the LLM provider, an optional reranker) and what never
 does (Sentry, logs) is listed in
 [legal-research.md](legal-research.md#confidentiality).
+
+Doctrine: `import_commentaries` (weekly) rebuilds the commentary index from
+Onlinekommentar.ch (`lr_commentary`: list, fetch new or changed versions, split
+into margin paragraphs, map to SR numbers, alias swap); the statute article API
+adds the commentaries on the article and the coverage page counts them (see
+[doctrine.md](doctrine.md)). The engine's use of doctrine (`[D#]`) is designed in
+[legal-research.md](legal-research.md#doctrine-d).
 
 The decision viewer reads one document and, at request time, the links of its
 text (`lr_legal` citation spans resolved in one search, `lr_fedlex` statute

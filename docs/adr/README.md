@@ -12,3 +12,4 @@ gets its own ADR that supersedes the earlier one.
 | [0002](0002-case-law-elision-analyzer-and-aliases.md)                          | Proposed | Elision analyzer on case-law text fields; every case-law source behind a versioned alias  |
 | [0003](0003-account-pages-in-react.md)                                         | Accepted | Account pages in React on django-allauth's headless API; allauth serves no HTML           |
 | [0004](0004-interface-languages.md)                                            | Accepted | Interface in French (default), German, Italian and English from typed catalogs; no library |
+| [0005](0005-doctrine-onlinekommentar.md)                                       | Accepted | Doctrine from Onlinekommentar.ch (CC BY 4.0), one ES document per margin paragraph and language; the original is cited |
