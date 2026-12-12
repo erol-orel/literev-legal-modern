@@ -687,10 +687,16 @@ empty if not cited), \
 "kind" and "context" (what the sum compensates and any reduction, e.g. "tort \
 moral pour 70 jours de détention injustifiée, réduit de moitié pour faute"). \
 "kind": "awarded" for a sum the court awarded, fixed or confirmed on the \
-claim; "claimed" for a sum a party asked for and the court did not award; \
-"costs" for court costs, party costs, lawyers' fees and VAT; "other" \
+claim — a sum a lower authority awarded and the court upheld (appeal or \
+complaint dismissed) is "awarded", even when a party asked for its \
+confirmation; "claimed" for a sum a party asked for and the court did not \
+award; "costs" for court costs, party costs, lawyers' fees and VAT; "other" \
 otherwise — a day-fine rate (« jour-amende », « Tagessatz »), a \
-penalty, a restitution or a confiscation is "other", never "awarded". \
+penalty, a restitution or a confiscation is "other", never "awarded". The \
+base daily rate the court says it starts from before adapting it to the \
+case (« montant généralement admis », « indemnité de base ») is "other", \
+with its unit "per_day" and its basis, when the court awarded another \
+rate. \
 Never compute, convert or round. Empty list if none.{former_law}
 
 Never invent a decision, an article, a considérant number, a quotation or an \

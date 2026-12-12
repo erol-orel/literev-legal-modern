@@ -1383,6 +1383,24 @@ other canton.
     only. Check the page counts on real memos, whose texts run longer than the
     fixture's. On production (research 154): a 10-page note (19 before) and a
     21-page full dossier (82 before).
+62. **The low end of a daily-rate range: the forum's base rate.** G1 runs 76
+    and 77 (production, December 2026) gave CHF 27'400 alone where earlier
+    runs gave CHF 13'700 – 27'400. The low end comes from a decision read that
+    awards a base rate for a comparable duration, and the Geneva chambers'
+    decisions that do (AARP/605/2013, ACPR/434/2014: CHF 100 a day for several
+    months) were found but not read, or read with their CHF 35 / 30 awards
+    (claimants abroad) below the floor and the chamber's CHF 100 read as a sum
+    of kind `other`. Four changes
+    ([docs/legal-research.md](docs/legal-research.md)): such a decision now
+    counts for the base rate it states (`content_rules._stated_base`,
+    `is_base_rate`); when no forum decision read gives the reduced rate,
+    `lr_research.forum_rates` runs one forum search and reads up to two forum
+    decisions; the reader is told that an upheld award is `awarded` and the
+    chamber's base rate `other` with its basis; `search_trace.candidates`
+    places the first 60 decisions found and the forum's first 20, and
+    `search_trace.forum_rates` records the new round. Measure on G1 (low
+    end, gold decisions read) before relying on it; the forum queries for
+    German and Italian are untested.
 
 ## Frontend contract (still applies)
 

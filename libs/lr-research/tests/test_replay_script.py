@@ -29,7 +29,12 @@ from research_fixtures import (
 )
 
 from lr_contracts.research import CaseLawHit
-from lr_research import ResearchOptions, ResearchPorts, run_research
+from lr_research import (
+    ResearchOptions,
+    ResearchPorts,
+    forum_rates,
+    run_research,
+)
 from lr_research.case_law import search_record
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -58,15 +63,19 @@ def memo() -> dict[str, Any]:
         reading=reading_response,
         writing=writing_response,
     )
-    return run_research(
-        QUESTION,
-        ResearchPorts(
-            case_law=FakeCaseLaw(french_corpus()),
-            statutes=FakeStatutes(ALL_ARTICLES),
-            llm=llm,
-        ),
-        ResearchOptions(),
-    )
+    # The reading of the forum's daily rate searches after the reading, as
+    # the search after reading does; the replay leaves both out.
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(forum_rates, "FORUM_RATE_READS", 0)
+        return run_research(
+            QUESTION,
+            ResearchPorts(
+                case_law=FakeCaseLaw(french_corpus()),
+                statutes=FakeStatutes(ALL_ARTICLES),
+                llm=llm,
+            ),
+            ResearchOptions(),
+        )
 
 
 def _replayed(

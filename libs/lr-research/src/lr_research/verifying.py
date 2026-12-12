@@ -59,6 +59,7 @@ from .content_rules import (
     check_calculation,
     complete_triggers,
     date_day_spans,
+    is_base_rate,
     month_fractions,
     one_stance,
     per_day_rates,
@@ -2483,10 +2484,14 @@ def calculation_sources(
     quote and points and the sums awarded the reading checked (with the
     months of wages they amount to); per statute, its text; the question.
     The sums the reading found awarded or claimed in each decision protect
-    a figure citing it. The facts the writer states never ground."""
+    a figure citing it. A base daily rate a decision states it starts from
+    (:func:`~lr_research.content_rules.is_base_rate`) grounds a rate citing
+    it too, and gives the decision's base rate when its own award is its
+    claimant's case. The facts the writer states never ground."""
     texts: dict[str, list[str]] = {}
     amounts: dict[str, frozenset[float]] = {}
     daily: list[DailyRate] = []
+    bases: list[DailyRate] = []
     reducing: list[str] = []
     for decision in memo["case_law"]:
         own = [decision["quote"]] if decision.get("quote_verified") else []
@@ -2509,6 +2514,12 @@ def calculation_sources(
         for amount in decision.get("amounts", []):
             if is_award(amount) or amount.get("kind") == "claimed":
                 found.add(float(amount["amount"]))
+            if is_base_rate(amount):
+                bases.append(_base_rate(decision["id"], amount))
+                own.append(
+                    f"{amount.get('currency') or 'CHF'} {amount['amount']} "
+                    f"— {amount.get('context') or ''}"
+                )
             if not is_award(amount):
                 continue
             daily += _award_rate(decision["id"], amount)
@@ -2531,6 +2542,20 @@ def calculation_sources(
         },
         daily_rates=tuple(daily),
         length_reduction=tuple(reducing),
+        base_rates=tuple(bases),
+    )
+
+
+def _base_rate(source_id: str, amount: dict[str, Any]) -> DailyRate:
+    """The base daily rate a decision states it starts from
+    (:func:`~lr_research.content_rules.is_base_rate`)."""
+    return DailyRate(
+        source_id,
+        float(amount["amount"]),
+        amount.get("currency") or "CHF",
+        basis_key(amount.get("basis") or ""),
+        True,
+        base=True,
     )
 
 

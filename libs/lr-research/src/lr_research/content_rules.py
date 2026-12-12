@@ -219,7 +219,11 @@ class CalculationSources:
     rates the decisions read award or write (:class:`DailyRate`).
     ``length_reduction`` gives the decisions whose verified quote or points
     say the daily rate is reduced for a long duration
-    (:func:`states_length_reduction`), in their order.
+    (:func:`states_length_reduction`), in their order. ``base_rates`` gives
+    the base daily rates the decisions read state they start from before
+    adapting them to their own claimant (:func:`is_base_rate`): never a
+    reference nor an award, only a decision's base rate for its own
+    comparable award (:func:`_base_rates`).
     """
 
     rate_texts: dict[str, list[str]]
@@ -228,6 +232,7 @@ class CalculationSources:
     keys: dict[str, frozenset[str]] = field(default_factory=dict)
     daily_rates: tuple[DailyRate, ...] = ()
     length_reduction: tuple[str, ...] = ()
+    base_rates: tuple[DailyRate, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -241,7 +246,9 @@ class DailyRate:
     duration (:func:`specific_rate`): set for the claimant's own
     circumstances, for another harm, a day-fine or, written in a quote, a
     sum claimed or one for another head of damage (the loss of earnings,
-    costs). A specific rate is never the low end of a range."""
+    costs). A specific rate is never the low end of a range. ``base`` when
+    it is a base rate the decision starts from, not a sum it awarded
+    (:func:`is_base_rate`)."""
 
     source_id: str
     rate: float
@@ -250,6 +257,7 @@ class DailyRate:
     stated: bool
     days: float | None = None
     specific: bool = False
+    base: bool = False
 
 
 # What follows a sum written per day (« 200 fr. par jour », « Fr. 200.--
@@ -825,6 +833,52 @@ def reference_top(
     return max([rate, *stated])
 
 
+def is_base_rate(amount: dict[str, Any]) -> bool:
+    """Whether a sum the reading found is a base daily rate the court
+    states it starts from: a sum per day of kind ``other`` (neither awarded
+    nor claimed as such) on a basis of :data:`SAME_RATE_BASES`, whose
+    context is not specific to its own case (:func:`specific_rate`: a
+    day-fine, another head of damage). G1, AARP/605/2013 and ACPR/434/2014:
+    « Taux journalier généralement admis par la Chambre avant adaptation
+    aux circonstances », CHF 100 a day, before CHF 35 and 30 for claimants
+    living abroad."""
+    if amount.get("kind") != "other" or amount.get("unit") != "per_day":
+        return False
+    key = basis_key(str(amount.get("basis") or ""))
+    return (
+        bool(key)
+        and any(
+            _same_rate(member, key)
+            for family in SAME_RATE_BASES
+            for member in family
+        )
+        and not specific_rate(str(amount.get("context") or ""))
+    )
+
+
+def _comparable_awards(
+    basis: str, days: float, sources: CalculationSources, currency: str
+) -> dict[str, list[DailyRate]]:
+    """Per decision read, the daily rates it awards for a comparable
+    duration on ``basis`` (:func:`comparable_rates`), specific ones
+    included, in their order."""
+    if days <= 0:
+        return {}
+    key = basis_key(basis)
+    awards: dict[str, list[DailyRate]] = {}
+    for daily in sources.daily_rates:
+        if (
+            daily.currency == currency
+            and daily.days
+            and days / COMPARABLE_DAYS_FACTOR
+            <= float(daily.days)
+            <= days * COMPARABLE_DAYS_FACTOR
+            and _same_rate(key, daily.basis)
+        ):
+            awards.setdefault(daily.source_id, []).append(daily)
+    return awards
+
+
 def comparable_rates(
     basis: str, days: float, sources: CalculationSources, currency: str
 ) -> dict[str, DailyRate]:
@@ -844,24 +898,13 @@ def comparable_rates(
     Switzerland, CHF 3'690 in all); a total coming to another rate stays
     (CHF 14'000 for 140 days beside CHF 50 a day for the conditions of
     that detention is a base rate of CHF 100). A decision with no other
-    rate does not count.
+    rate does not count here; :func:`_base_rates` gives it the base rate it
+    states, if any.
     """
-    if days <= 0:
-        return {}
-    key = basis_key(basis)
-    awards: dict[str, list[DailyRate]] = {}
-    for daily in sources.daily_rates:
-        if (
-            daily.currency == currency
-            and daily.days
-            and days / COMPARABLE_DAYS_FACTOR
-            <= float(daily.days)
-            <= days * COMPARABLE_DAYS_FACTOR
-            and _same_rate(key, daily.basis)
-        ):
-            awards.setdefault(daily.source_id, []).append(daily)
     rates: dict[str, DailyRate] = {}
-    for source_id, found in awards.items():
+    for source_id, found in _comparable_awards(
+        basis, days, sources, currency
+    ).items():
         reduced = [
             daily.rate
             for daily in sources.daily_rates
@@ -888,15 +931,63 @@ def _base_rates(
     currency: str,
 ) -> dict[str, DailyRate]:
     """:func:`comparable_rates` without the base rates below
-    :data:`LOW_RATE_FLOOR` of the reference (:func:`reference_top`)."""
-    floor = LOW_RATE_FLOOR * reference_top(basis, rate, sources, currency)
-    return {
-        source_id: daily
-        for source_id, daily in comparable_rates(
-            basis, days, sources, currency
-        ).items()
-        if daily.rate + 0.5 >= floor
-    }
+    :data:`LOW_RATE_FLOOR` of the reference (:func:`reference_top`).
+
+    A decision whose comparable award is below that floor, or only specific
+    to its own claimant, counts for the base rate it states it started from
+    (:func:`_stated_base`), for the days of that award: G1, AARP/605/2013
+    awarded CHF 35 a day for 182 days to a claimant living in Tunisia, from
+    the CHF 100 a day the chamber generally admits; ACPR/434/2014 CHF 30 a
+    day for 123 days, from the same CHF 100. Their award is the claimant's
+    case, their base rate the forum's practice for several months.
+    """
+    top = reference_top(basis, rate, sources, currency)
+    floor = LOW_RATE_FLOOR * top
+    comparable = comparable_rates(basis, days, sources, currency)
+    rates: dict[str, DailyRate] = {}
+    for source_id, found in _comparable_awards(
+        basis, days, sources, currency
+    ).items():
+        daily = comparable.get(source_id)
+        if daily is not None and daily.rate + 0.5 >= floor:
+            rates[source_id] = daily
+            continue
+        base = _stated_base(source_id, basis, top, sources, currency)
+        if base is not None:
+            longest = max(float(award.days or 0) for award in found)
+            rates[source_id] = replace(base, days=longest)
+    return rates
+
+
+def _stated_base(
+    source_id: str,
+    basis: str,
+    top: float,
+    sources: CalculationSources,
+    currency: str,
+) -> DailyRate | None:
+    """The base rate decision ``source_id`` states on a basis of the line's
+    rate (:func:`_same_rate`): the highest of its base rates
+    (:attr:`CalculationSources.base_rates`) and of the rates its verified
+    quote and points write per day, not specific, at least
+    :data:`LOW_RATE_FLOOR` of ``top`` and below it (``top`` itself is the
+    rate for a short detention, never a base for several months); ``None``
+    when it states none."""
+    key = basis_key(basis)
+    floor = LOW_RATE_FLOOR * top
+    stated = [
+        daily
+        for daily in (*sources.base_rates, *sources.daily_rates)
+        if daily.source_id == source_id
+        and daily.currency == currency
+        and daily.stated
+        and not daily.specific
+        and (daily.base or not daily.days)
+        and _same_rate(key, daily.basis)
+        and floor <= daily.rate + 0.5
+        and daily.rate < top - 0.5
+    ]
+    return max(stated, key=lambda daily: daily.rate, default=None)
 
 
 def comparable_low_rate(

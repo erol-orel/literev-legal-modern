@@ -27,6 +27,7 @@ from .chaining import (
     read_keys,
 )
 from .choosing import choose_decisions
+from .forum_rates import forum_rate_record, forum_rate_round
 from .i18n import SWISS_LANGUAGES, guess_language, t
 from .llm import RETRY_TOKEN_FACTOR, CallTrace
 from .memo import (
@@ -526,6 +527,46 @@ def _run(
 
     after_reading, read_after = _stage("reading", lang, search_again)
     reads += read_after
+
+    def read_forum_rates() -> tuple[AfterReading, list[ReadDecision]]:
+        """Read the forum's practice on a daily rate when the reads lack
+        it (``lr_research.forum_rates``)."""
+        try:
+            found = forum_rate_round(
+                ports.case_law,
+                question=text,
+                forum=plan.forum_canton,
+                reads=reads,
+                case_law=case_law,
+                languages=languages,
+                sources=sources,
+                elapsed_s=monotonic() - started,
+                time_limit_s=options.time_limit_s,
+                max_workers=max_workers,
+                on_step=lambda done, total: None,
+            )
+        except _ProgressError:
+            raise
+        except Exception as exc:  # the round must never fail the research
+            logger.exception("The forum's daily-rate search failed; skipped.")
+            return AfterReading(f"failed:{type(exc).__name__}"), []
+        add_round(case_law, found)
+        if not found.selected:
+            return found, []
+        preview.decisions(found.selected, found=len(case_law.ranked))
+        return found, read_decisions(
+            found.selected,
+            question=text,
+            plan=plan,
+            case_law=ports.case_law,
+            llm=ports.llm,
+            max_workers=max_workers,
+            on_step=progress.steps("reading", 79, 1, reading_message),
+            on_read=preview.read,
+        )
+
+    forum_rates, read_rates = _stage("reading", lang, read_forum_rates)
+    reads += read_rates
     decisions = _number_and_order(dedupe_reads(reads))
     comparables = build_comparables(decisions, plan.forum_canton)
 
@@ -606,6 +647,7 @@ def _run(
                 "writing": writing_call.record(),
             },
             after_reading=after_reading.record(),
+            forum_rates=forum_rate_record(forum_rates),
         )
         articles = [entry.article for entry in statutes.entries]
         index = SourceIndex(

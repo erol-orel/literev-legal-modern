@@ -21,6 +21,7 @@ from lr_research.content_rules import (
     check_calculation,
     comparable_low_rate,
     comparable_rates,
+    is_base_rate,
     per_day_rates,
     reference_top,
     shorter_award_rate,
@@ -44,13 +45,22 @@ REDUCTION = (
 )
 
 
-def _sources(*rates: DailyRate, reducing: tuple[str, ...] = ()) -> Any:
+def _sources(
+    *rates: DailyRate,
+    reducing: tuple[str, ...] = (),
+    bases: tuple[DailyRate, ...] = (),
+) -> Any:
     return CalculationSources(
         {"S9": [REDUCTION]},
         G1_QUESTION,
         daily_rates=rates,
         length_reduction=reducing,
+        base_rates=bases,
     )
+
+
+def _base(source_id: str, rate: float, basis: str = C_BASIS) -> DailyRate:
+    return DailyRate(source_id, rate, "CHF", basis, True, base=True)
 
 
 def _run(memo: dict[str, Any], sources: CalculationSources) -> list[str]:
@@ -123,6 +133,257 @@ def test_another_basis_and_too_short_or_long_awards_do_not_count() -> None:
         DailyRate("S3", 120, "CHF", C_BASIS, True, 373),
     )
     assert comparable_rates(LINE, 137, sources, "CHF") == {}
+
+
+# A decision's base rate --------------------------------------------------
+
+
+def test_a_circumstance_reduced_award_counts_for_its_base_rate() -> None:
+    # G1 runs 64 and 68: AARP/605/2013 allowed CHF 35 a day for 182 days to
+    # a claimant living in Tunisia, from the CHF 100 a day the chamber
+    # generally admits (read as a sum of kind « other »). The range starts
+    # at that base rate: CHF 13'700 - 27'400, not 27'400 alone.
+    sources = _sources(
+        DailyRate("S5", 35, "CHF", C_BASIS, True, 182, True),
+        DailyRate("S5", 35, "CHF", C_BASIS, False, 182),
+        DailyRate("S4", 200, "CHF", "", True),
+        bases=(_base("S5", 100),),
+    )
+    assert comparable_rates(LINE, 137, sources, "CHF") == {}
+    assert comparable_low_rate(LINE, 137, 200, sources, "CHF") == (
+        100,
+        ["S5"],
+    )
+
+
+def test_an_award_below_the_floor_counts_for_its_base_rate() -> None:
+    # G1 run 68: ACPR/434/2014 confirmed CHF 30 a day for 123 days (no ties
+    # to Switzerland, a context the reading does not always flag) from a
+    # base of CHF 100.
+    sources = _sources(
+        DailyRate("S7", 30, "CHF", C_BASIS, True, 123),
+        DailyRate("S7", 30, "CHF", C_BASIS, False, 123),
+        DailyRate("S4", 200, "CHF", "", True),
+        bases=(_base("S7", 100),),
+    )
+    assert comparable_low_rate(LINE, 137, 200, sources, "CHF") == (
+        100,
+        ["S7"],
+    )
+
+
+def test_a_quote_rate_is_the_base_of_a_reduced_award() -> None:
+    # The base rate written per day in the decision's own verified quote.
+    sources = _sources(
+        DailyRate("S5", 35, "CHF", C_BASIS, True, 182, True),
+        DailyRate("S5", 100, "CHF", "", True),
+        DailyRate("S4", 200, "CHF", "", True),
+    )
+    assert comparable_low_rate(LINE, 137, 200, sources, "CHF") == (
+        100,
+        ["S5"],
+    )
+
+
+@pytest.mark.parametrize(
+    "bases",
+    [
+        # The rate for a short detention is no base for several months.
+        (_base("S5", 200),),
+        # Below half the reference: the claimant's case still.
+        (_base("S5", 80),),
+        # Another decision's base rate.
+        (_base("S6", 100),),
+        # A base rate on another basis (the loss of earnings).
+        (_base("S5", 100, basis_key("art. 429 al. 1 let. b CPP")),),
+    ],
+)
+def test_a_base_rate_counts_only_below_the_reference_and_for_its_award(
+    bases: tuple[DailyRate, ...],
+) -> None:
+    sources = _sources(
+        DailyRate("S5", 35, "CHF", C_BASIS, True, 182, True),
+        DailyRate("S4", 200, "CHF", "", True),
+        bases=bases,
+    )
+    assert comparable_low_rate(LINE, 137, 200, sources, "CHF") is None
+
+
+def test_a_base_rate_without_a_comparable_award_does_not_count() -> None:
+    # A base rate alone, or beside an award for 24 days, says nothing of
+    # several months.
+    sources = _sources(
+        DailyRate("S5", 200, "CHF", C_BASIS, True, 24),
+        DailyRate("S4", 200, "CHF", "", True),
+        bases=(_base("S5", 100), _base("S6", 100)),
+    )
+    assert comparable_low_rate(LINE, 137, 200, sources, "CHF") is None
+
+
+def test_an_award_above_the_floor_keeps_its_own_rate() -> None:
+    sources = _sources(
+        DailyRate("S5", 150, "CHF", C_BASIS, False, 140),
+        DailyRate("S4", 200, "CHF", "", True),
+        bases=(_base("S5", 100),),
+    )
+    assert comparable_low_rate(LINE, 137, 200, sources, "CHF") == (
+        150,
+        ["S5"],
+    )
+
+
+def test_a_base_rate_makes_a_range_not_a_ceiling() -> None:
+    # Runs 76 and 77 gave CHF 27'400 alone; with AARP/605/2013 read, its
+    # base rate for 182 days makes the range CHF 13'700 - 27'400.
+    memo = _r53()
+    warnings = _run(
+        memo,
+        _sources(
+            DailyRate("S3", 200, "CHF", C_BASIS, True, 9),
+            DailyRate("S5", 35, "CHF", C_BASIS, True, 182, True),
+            DailyRate("S5", 35, "CHF", C_BASIS, False, 182),
+            reducing=("S9",),
+            bases=(_base("S5", 100),),
+        ),
+    )
+    calculation = memo["amounts"]["calculation"]
+    assert (calculation["low"], calculation["high"]) == (13700, 27400)
+    assert calculation["components"][0]["low_rate"]["citations"] == ["S5"]
+    assert "ceiling" not in calculation
+    assert "warn.calculation_range_comparable" in warnings
+
+
+@pytest.mark.parametrize(
+    ("amount", "base"),
+    [
+        (
+            {
+                "kind": "other",
+                "unit": "per_day",
+                "basis": "art. 429 al. 1 let. c CPP",
+                "context": "Taux journalier généralement admis par la Chambre "
+                "avant adaptation aux circonstances.",
+            },
+            True,
+        ),
+        (
+            {
+                "kind": "other",
+                "unit": "per_day",
+                "basis": "art. 431 al. 2 CPP",
+                "context": "Montant journalier de base.",
+            },
+            True,
+        ),
+        # A day-fine rate.
+        (
+            {
+                "kind": "other",
+                "unit": "per_day",
+                "basis": "art. 34 CP",
+                "context": "Montant du jour-amende.",
+            },
+            False,
+        ),
+        (
+            {
+                "kind": "other",
+                "unit": "per_day",
+                "basis": "art. 429 al. 1 let. c CPP",
+                "context": "Jour-amende fixé à CHF 100.",
+            },
+            False,
+        ),
+        # No basis, a sum awarded or claimed, a total.
+        (
+            {"kind": "other", "unit": "per_day", "basis": "", "context": ""},
+            False,
+        ),
+        (
+            {
+                "kind": "awarded",
+                "unit": "per_day",
+                "basis": "art. 429 al. 1 let. c CPP",
+                "context": "",
+            },
+            False,
+        ),
+        (
+            {
+                "kind": "claimed",
+                "unit": "per_day",
+                "basis": "art. 429 al. 1 let. c CPP",
+                "context": "",
+            },
+            False,
+        ),
+        (
+            {
+                "kind": "other",
+                "unit": "total",
+                "basis": "art. 429 al. 1 let. c CPP",
+                "context": "",
+            },
+            False,
+        ),
+    ],
+)
+def test_is_base_rate(amount: dict[str, Any], base: bool) -> None:
+    assert is_base_rate({"amount": 100, "currency": "CHF", **amount}) is base
+
+
+def test_calculation_sources_keep_a_decisions_base_rate() -> None:
+    # G1 run 68, AARP/605/2013 as read.
+    memo = {
+        "case_law": [
+            {
+                "id": "S5",
+                "quote": "",
+                "quote_verified": False,
+                "points": [],
+                "amounts": [
+                    {
+                        "amount": 35,
+                        "currency": "CHF",
+                        "unit": "per_day",
+                        "days": 182,
+                        "kind": "awarded",
+                        "basis": "art. 429 al. 1 let. c CPP",
+                        "context": "Taux retenu pour le tort moral, réduit en "
+                        "fonction du niveau de vie au domicile tunisien.",
+                    },
+                    {
+                        "amount": 18200,
+                        "currency": "CHF",
+                        "unit": "total",
+                        "days": 182,
+                        "kind": "claimed",
+                        "basis": "art. 429 al. 1 let. c CPP",
+                        "context": "Tort moral accordé en première instance ; "
+                        "la Chambre a réduit ce montant.",
+                    },
+                    {
+                        "amount": 100,
+                        "currency": "CHF",
+                        "unit": "per_day",
+                        "days": None,
+                        "kind": "other",
+                        "basis": "art. 429 al. 1 let. c CPP",
+                        "context": "Taux journalier généralement admis par la "
+                        "Chambre comme base de calcul.",
+                    },
+                ],
+            },
+        ]
+    }
+    sources = calculation_sources(
+        memo, SimpleNamespace(statutes={}, decisions={}), G1_QUESTION
+    )
+    assert [(d.rate, d.base) for d in sources.base_rates] == [(100.0, True)]
+    assert all(not d.base for d in sources.daily_rates)
+    assert any(
+        text.startswith("CHF 100 — ") for text in sources.rate_texts["S5"]
+    )
 
 
 @pytest.mark.parametrize(

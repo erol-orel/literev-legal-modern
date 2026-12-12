@@ -920,6 +920,26 @@ reading was done, and how many decisions it gave to `read`;
 `scripts/replay_retrieval.py` replays the case-law stage only: it leaves
 the searches after reading out, the reads having written them.
 
+**The forum's daily rate.** Then `lr_research.forum_rates` checks the daily
+rates read on a basis of `SAME_RATE_BASES` (the moral damages for a
+detention). When the reads award one, the question states a duration and no
+decision of the forum canton's courts read gives a base rate for a
+comparable duration at least half the reference and below it (the low end
+of the range, `forum_rates.forum_rate_missing`), it runs one keyword search
+per language of the forum on its courts (`FORUM_RATE_QUERIES`, kind
+`after_reading`, most terms required; in French « 429 CPP tort moral
+détention injustifiée montant journalier généralement admis », which ranks
+AARP/605/2013 and ACPR/434/2014 first and second of the Geneva decisions)
+and reads up to `FORUM_RATE_READS` (2) of the forum's decisions not read
+yet: those the search ranks first, then those the case-law stage found for
+the forum whose passages write a rate per day. No model call besides the
+reads; it fails open and is skipped when less than
+`AFTER_READING_RESERVE_S` of the time limit is left. Its search joins
+`search_trace.queries` as the round's do; `search_trace.forum_rates`
+records its `outcome` (`ran`, `off`, `time`, `no_forum`, `no_rate`,
+`no_duration`, `covered`, `nothing_found` or `failed:<error type>`), its
+`queries` and the citations it gave to `read`.
+
 **Progress.** The first reads report 55 to 70 %, the chained reads 70 to
 73 %, the authority reads 73 to 75 %, the round's searches 75 % and its
 reads 76 to 79 %; percents never go back.
@@ -2159,6 +2179,36 @@ for decisions; the frontend turns them into links to the corresponding item.
     ],
     "chooser": "model",
     "after_reading": { "outcome": "ran", "issues": ["I3"], "read": 2 },
+    "forum_rates": {
+      "outcome": "ran",
+      "queries": [
+        "429 CPP tort moral détention injustifiée montant journalier généralement admis"
+      ],
+      "read": ["AARP/605/2013", "ACPR/434/2014"]
+    },
+    "candidates": {
+      "ranked": [
+        {
+          "citation": "ATF 143 IV 339",
+          "source": "atf",
+          "record_key": "143-IV-339",
+          "level": "federal",
+          "rank": 1,
+          "read": true
+        }
+      ],
+      "forum": [
+        {
+          "citation": "AARP/605/2013",
+          "source": "ge_cjp",
+          "record_key": "AARP-605-2013",
+          "level": "cantonal",
+          "rank": 412,
+          "read": false,
+          "forum_rank": 1
+        }
+      ]
+    },
     "llm_calls": {
       "planning": {
         "max_tokens": 12000,
@@ -2506,7 +2556,18 @@ and a memo stored before has none of them (see "Older memos" below).
     read CHF 4'110 – 27'400); a total coming to another rate counts (CHF
     14'000 for 140 days beside CHF 50 a day for that detention's
     conditions is a base rate of CHF 100). Each decision counts for its
-    highest comparable rate, the base rate it starts from. A base rate
+    highest comparable rate, the base rate it starts from. A decision whose
+    comparable award is specific, or below the floor below, counts for the
+    base rate it states it started from (`content_rules._stated_base`), for
+    that award's days: the highest of its base rates (a sum per day the
+    reading gave as `other` on a basis of `SAME_RATE_BASES`, its context
+    not specific: `content_rules.is_base_rate`, « taux journalier
+    généralement admis par la Chambre ») and of the rates its verified
+    quote and points write per day, at least half the reference and below
+    it. G1: AARP/605/2013 allowed CHF 35 a day for 182 days and
+    ACPR/434/2014 CHF 30 for 123 days to claimants living abroad, both from
+    the chamber's CHF 100: each counts for CHF 100, and the range reads CHF
+    13'700 – 27'400. A base rate
     below `LOW_RATE_FLOOR` (half) of the reference
     (`content_rules.reference_top`: the highest rate the decisions read
     state per day on a basis of the line's rate, not specific, or the
@@ -2815,10 +2876,15 @@ and a memo stored before has none of them (see "Older memos" below).
   `calculation`.
 - `amounts.comparables[].kind` and `case_law[].amounts[].kind`: what the sum
   is, as the reading stage classified it — `awarded` (allowed, fixed or
-  confirmed by the court), `claimed` (asked by a party and not awarded),
+  confirmed by the court; a sum a lower authority awarded and the court
+  upheld, the appeal dismissed, even when a party asked for its
+  confirmation), `claimed` (asked by a party and not awarded),
   `costs` (court costs, party costs, fees, VAT) or `other` (penalties and
   restitutions: day-fines and their daily rate, fines, restitution or
-  confiscation, sums in another head of claim). The first term of the
+  confiscation, sums in another head of claim; and the base daily rate a
+  court says it starts from before adapting it to the case, « montant
+  généralement admis », when it awarded another rate: the range reads it
+  as that decision's base rate, `content_rules.is_base_rate`). The first term of the
   sum's context decides, whatever the reader said: the costs of a
   proceeding (« frais de procédure », « dépens », « Gerichtskosten »,
   « Verfahrenskosten », « Parteikosten », « Anwaltskosten », « Kosten des
@@ -3249,6 +3315,14 @@ can be told from its sources alone:
   (`found`, before the reading stage's cap; read from
   `ReadDecision.amounts_found` when the reading stage records it) and how many
   the memo `kept`.
+- `forum_rates`: the reading of the forum's practice on a daily rate (see
+  « The forum's daily rate »): `outcome`, `queries`, `read` (citations).
+- `candidates`: where the decisions found stood, to tell why one was or was
+  not read: `ranked`, the first 60 decisions found, best first, and
+  `forum`, the forum canton's first 20 by forum score, each with its
+  `citation`, `source`, `record_key`, `level`, `rank` (its place among all
+  decisions found, from 1) and whether it was `read`; a forum decision also
+  with its `forum_rank`. `memo.candidate_records`.
 
 `assessment`, `case_law[].points`, `case_law[].cited`, the `days`/`basis` keys
 of amounts, `amounts.comparables`, `draft`, `gaps`, the per-decision
