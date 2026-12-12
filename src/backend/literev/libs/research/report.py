@@ -94,8 +94,16 @@ _KINDS = ("awarded", "claimed", "costs", "other")
 _CONFIDENCES = ("high", "medium", "low")
 _RATINGS = ("good", "uncertain", "poor")
 _STANCES = ("favourable", "adverse", "mixed", "neutral")
-# What a case-law search looked for; ``similar`` is a semantic search.
-_SEARCH_KINDS = ("forum", "rule", "adverse", "echr", "similar")
+# What a case-law search looked for; ``similar`` is a semantic search,
+# ``after_reading`` a query written after the reading.
+_SEARCH_KINDS = (
+    "forum",
+    "rule",
+    "adverse",
+    "echr",
+    "after_reading",
+    "similar",
+)
 
 _MARKER = re.compile(r"\[\s*([LS]\d+(?:\s*[,;]\s*[LS]\d+)*)\s*\](?!\()")
 _MARKER_ID = re.compile(r"[LS]\d+")

@@ -573,6 +573,7 @@
         "rule": "Règle",
         "adverse": "Contraire",
         "echr": "CEDH",
+        "after_reading": "Après lecture",
         "similar": "Sémantique"
       },
       "showAll": "Tout afficher ({count})",
@@ -908,6 +909,7 @@
         "rule": "Regel",
         "adverse": "Gegenteilig",
         "echr": "EGMR",
+        "after_reading": "Nach Lektüre",
         "similar": "Semantisch"
       },
       "showAll": "Alle anzeigen ({count})",
@@ -1243,6 +1245,7 @@
         "rule": "Regola",
         "adverse": "Contraria",
         "echr": "CEDU",
+        "after_reading": "Dopo la lettura",
         "similar": "Semantica"
       },
       "showAll": "Mostra tutto ({count})",
@@ -1578,6 +1581,7 @@
         "rule": "Rule",
         "adverse": "Adverse",
         "echr": "ECHR",
+        "after_reading": "After reading",
         "similar": "Semantic"
       },
       "showAll": "Show all ({count})",

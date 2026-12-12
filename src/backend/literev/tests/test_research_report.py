@@ -977,6 +977,21 @@ class TestAppendix:
             "DE · For · Genugtuung Untersuchungshaft Tagessatz · question 1"
         ) in method
 
+    def test_searches_after_reading_carry_their_kind(self) -> None:
+        memo = _v2()
+        memo["search_trace"]["queries"].append(
+            {
+                "language": "fr",
+                "query": "429 CPP activité lucrative salaire hypothétique",
+                "kind": "after_reading",
+                "issues": ["I1"],
+            }
+        )
+        assert (
+            "FR · Après lecture · 429 CPP activité lucrative salaire "
+            "hypothétique · question 1"
+        ) in _text(_document(memo))
+
     def test_searches_alone_make_the_method_appendix(self) -> None:
         memo = {
             "language": "fr",

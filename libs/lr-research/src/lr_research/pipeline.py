@@ -5,10 +5,18 @@ from __future__ import annotations
 import logging
 
 from collections.abc import Callable
+from time import monotonic
 from typing import Any, TypeVar
 
 # Through the module: tests and replays patch its limits.
 from . import chaining
+from .after_reading import (
+    AfterReading,
+    add_round,
+    issues_without_source,
+    round_outcome,
+    search_after_reading,
+)
 from .case_law import SearchUnavailable, search_case_law
 from .chaining import (
     Target,
@@ -222,8 +230,9 @@ def run_research(
     on_snapshot
         Called as ``on_snapshot(preview)`` with the partial results of
         docs/legal-research.md ("Partial results"): after planning, the
-        statutes and the case-law search, and as each reading completes.
-        Same thread and exception rules as ``on_progress``.
+        statutes and the case-law search, when chaining or the search after
+        reading add decisions, and as each reading completes. Same thread
+        and exception rules as ``on_progress``.
 
     Returns
     -------
@@ -256,6 +265,7 @@ def _run(
     progress: _Progress,
     preview: Preview,
 ) -> dict[str, Any]:
+    started = monotonic()
     text = (question or "").strip()
     guessed = guess_language(text)
     if not text:
@@ -393,7 +403,7 @@ def _run(
             case_law=ports.case_law,
             llm=ports.llm,
             max_workers=max_workers,
-            on_step=progress.steps("reading", 55, 19, reading_message),
+            on_step=progress.steps("reading", 55, 15, reading_message),
             on_read=preview.read,
         ),
     )
@@ -432,7 +442,7 @@ def _run(
         for read in reads:
             known |= read_keys(read)
         chained = read_more(
-            cited_targets(reads, known), chaining.MAX_CHAINED, 74, 3
+            cited_targets(reads, known), chaining.MAX_CHAINED, 70, 3
         )
         # Then the authorities still unread: cited by the decisions read
         # (the chained ones included) and by the decisions found. A round of
@@ -444,11 +454,78 @@ def _run(
         return chained + read_more(
             authority_targets(reads + chained, case_law.ranked, known),
             chaining.AUTHORITY_CHAINED,
-            77,
+            73,
             2,
         )
 
     reads += _stage("reading", lang, follow_citations)
+
+    def search_again() -> tuple[AfterReading, list[ReadDecision]]:
+        """Search once more for the issues still without a source, then
+        read what it found (``lr_research.after_reading``)."""
+        missing = issues_without_source(plan, reads)
+        skipped = round_outcome(
+            max_reads=options.after_reading_reads,
+            missing=missing,
+            elapsed_s=monotonic() - started,
+            time_limit_s=options.time_limit_s,
+        )
+        if skipped:
+            return AfterReading(skipped, issues=missing), []
+        progress(
+            "reading",
+            75,
+            t("progress.after_reading.start", lang, count=len(missing)),
+        )
+        try:
+            found = search_after_reading(
+                ports.llm,
+                text,
+                plan,
+                missing,
+                reads=reads,
+                statutes=statutes.entries,
+                ran=case_law.searches,
+                port=ports.case_law,
+                languages=languages,
+                sources=sources,
+                max_reads=options.after_reading_reads,
+                max_workers=max_workers,
+                on_step=progress.steps(
+                    "reading",
+                    75,
+                    1,
+                    lambda done, total: t(
+                        "progress.after_reading.step",
+                        lang,
+                        done=done,
+                        total=total,
+                    ),
+                ),
+            )
+        except _ProgressError:
+            raise
+        except Exception as exc:  # the round must never fail the research
+            logger.exception("The search after reading failed; skipped.")
+            failed = AfterReading(f"failed:{type(exc).__name__}", missing)
+            return failed, []
+        add_round(case_law, found)
+        if not found.selected:
+            return found, []
+        preview.decisions(found.selected, found=len(case_law.ranked))
+        return found, read_decisions(
+            found.selected,
+            question=text,
+            plan=plan,
+            case_law=ports.case_law,
+            llm=ports.llm,
+            max_workers=max_workers,
+            on_step=progress.steps("reading", 76, 3, reading_message),
+            on_read=preview.read,
+        )
+
+    after_reading, read_after = _stage("reading", lang, search_again)
+    reads += read_after
     decisions = _number_and_order(dedupe_reads(reads))
     comparables = build_comparables(decisions, plan.forum_canton)
 
@@ -521,8 +598,14 @@ def _run(
             statutes_cut=statutes.cut,
             llm_calls={
                 "planning": planning_call.record(),
+                **(
+                    {"after_reading": after_reading.call.record()}
+                    if after_reading.call is not None
+                    else {}
+                ),
                 "writing": writing_call.record(),
             },
+            after_reading=after_reading.record(),
         )
         articles = [entry.article for entry in statutes.entries]
         index = SourceIndex(

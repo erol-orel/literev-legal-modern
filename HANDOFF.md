@@ -1278,6 +1278,24 @@ those migrated from Chroma wherever the two cuttings differ.
     The engine's part (`to_complete`, `deadline_short`) changes the writing
     prompt, so it is measured like any engine change: 3 G1 runs against
     production, every quality measure at least equal, before it is deployed.
+59. **The search after reading is on (4 reads) and not measured.** After the
+    reading, each issue no decision read is a source for (none read `high` or
+    `medium` lists it) gets one more search round: one model call writes new
+    queries from what the reads taught, at most 12 searches run (kind
+    `after_reading` in `search_trace.queries`) and up to
+    `RESEARCH_AFTER_READING_READS` (4) unread decisions are read, each issue's
+    best first and two per issue in all
+    ([docs/legal-research.md](docs/legal-research.md#searching-again-after-reading)).
+    `search_trace.after_reading` records whether it ran (`ran`, `not_needed`,
+    `off`, `time`, `no_queries`, `failed:…`) and how many it read. Before
+    merging: 3 G1 runs with the default against 3 with
+    `RESEARCH_AFTER_READING_READS=0`, comparing the gold decisions read, the key
+    points, the issues the memo leaves without a source, the time and the cost
+    (`llm_calls.after_reading`); keep it on only if no quality measure drops.
+    G1's issues may all have a source already (`not_needed`): then the stored
+    research whose memos list an issue without a decision show the case better.
+    Also check that 22 decisions still keep the writing brief at detail level 0
+    on the OpenAI route.
 
 ## Frontend contract (still applies)
 

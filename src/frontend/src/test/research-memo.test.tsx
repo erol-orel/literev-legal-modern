@@ -1368,6 +1368,28 @@ describe("Nothing left out of the page, the print or the copy", () => {
     );
   });
 
+  it("labels the searches run after the reading", () => {
+    const memo = normalizeMemo({
+      ...v2Fixture,
+      search_trace: {
+        ...v2Fixture.search_trace,
+        queries: [
+          ...v2Fixture.search_trace.queries,
+          {
+            language: "fr",
+            query: "429 CPP activité lucrative salaire hypothétique",
+            kind: "after_reading",
+            issues: ["I1"],
+          },
+        ],
+      },
+    });
+    expect(memo.search_trace.queries.at(-1)?.kind).toBe("after_reading");
+    expect(memoToText(memo, FIXTURE_QUESTION)).toContain(
+      "- FR · Après lecture · 429 CPP activité lucrative salaire hypothétique · question 1",
+    );
+  });
+
   it("keeps outcome, facts, stance and former law in the other decisions' table", () => {
     renderMemo(v2Memo());
     const row = document.getElementById("memo-ref-S3") as HTMLElement;

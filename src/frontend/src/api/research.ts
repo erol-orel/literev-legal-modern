@@ -420,13 +420,15 @@ export interface MemoVerification {
 
 /**
  * What a case-law search looked for (see docs/legal-research.md): `similar`
- * is a semantic search of the dense leg.
+ * is a semantic search of the dense leg, `after_reading` a query written
+ * after the reading for an issue still without a source.
  */
 export const SEARCH_KINDS = [
   "forum",
   "rule",
   "adverse",
   "echr",
+  "after_reading",
   "similar",
 ] as const;
 export type SearchKind = (typeof SEARCH_KINDS)[number];

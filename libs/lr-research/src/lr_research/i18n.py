@@ -143,6 +143,22 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "it": "Lettura delle decisioni ({done}/{total})…",
         "en": "Reading the decisions ({done}/{total})…",
     },
+    "progress.after_reading.start": {
+        "fr": "Recherche ciblée pour les questions encore sans décision "
+        "({count})…",
+        "de": "Gezielte Suche zu den Rechtsfragen noch ohne Entscheid "
+        "({count})…",
+        "it": "Ricerca mirata per le questioni ancora senza decisione "
+        "({count})…",
+        "en": "Targeted search for the issues still without a decision "
+        "({count})…",
+    },
+    "progress.after_reading.step": {
+        "fr": "Recherche ciblée : requête {done}/{total}…",
+        "de": "Gezielte Suche: Abfrage {done}/{total}…",
+        "it": "Ricerca mirata: interrogazione {done}/{total}…",
+        "en": "Targeted search: query {done}/{total}…",
+    },
     "progress.writing.start": {
         "fr": "Rédaction de la note de recherche…",
         "de": "Redaktion des Recherchememos…",

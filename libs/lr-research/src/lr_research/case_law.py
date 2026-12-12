@@ -212,7 +212,7 @@ _SWISS_RESPONDENT_RE = re.compile(
 _TAG_RE = re.compile(r"</?(?:em|mark|b|strong|i|span)(?:\s[^>]*)?>", re.I)
 
 
-SearchKind = Literal["keyword", "forum", "similar"]
+SearchKind = Literal["keyword", "forum", "similar", "after_reading"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -221,9 +221,12 @@ class Search:
 
     ``kind`` is ``keyword`` for the planner's keyword queries (rule,
     adverse and ECHR), ``forum`` for a keyword query run only on the
-    courts of the forum canton (``cantons``) and ``similar`` for a semantic
+    courts of the forum canton (``cantons``), ``similar`` for a semantic
     search of the dense leg, whose ``query`` is the natural-language text
-    embedded and whose ``issues`` are empty for the whole question.
+    embedded and whose ``issues`` are empty for the whole question, and
+    ``after_reading`` for a keyword query written after the reading for an
+    issue still without a source (``lr_research.after_reading``), run as a
+    rule query is.
     """
 
     language: str
@@ -239,9 +242,11 @@ class Search:
 class CaseLawResult:
     """Outcome of the case-law stage.
 
-    ``searches`` lists the searches run, the ``similar`` ones (the dense
-    leg) last; ``dropped`` the keyword searches of the plan that
-    ``MAX_SEARCHES`` left out; ``results`` each search's hits, in the order
+    ``searches`` lists the searches run, the ``after_reading`` ones after the
+    others (``lr_research.after_reading`` adds them after the reading) and the
+    ``similar`` ones (the dense leg) last; ``dropped`` the keyword searches
+    that ``MAX_SEARCHES`` (or the search after reading's own cap) left out;
+    ``results`` each search's hits, in the order
     of ``searches`` (empty for a failed one), and ``outcomes`` how each
     went (:func:`search_outcome`). ``chooser`` says who chose the decisions
     to read (:func:`lr_research.choosing.choose_decisions`): ``model``,
@@ -354,8 +359,8 @@ def forum_decisions(
 
 
 def search_kind(search: Search) -> str:
-    """What a search looks for: ``forum``, ``similar``, ``rule``,
-    ``adverse`` or ``echr``."""
+    """What a search looks for: ``forum``, ``similar``, ``after_reading``,
+    ``rule``, ``adverse`` or ``echr``."""
     if search.kind != "keyword":
         return search.kind
     if search.sources and set(search.sources) <= set(INTERNATIONAL_SOURCES):
@@ -393,8 +398,8 @@ def search_from_record(
     Returns
     -------
     Search
-        The search :func:`build_searches` (or :func:`similar_searches`)
-        built.
+        The search :func:`build_searches` (or :func:`similar_searches`,
+        or the search after reading) built.
     """
     kind = str(record.get("kind") or "rule")
     scope = sources
@@ -407,6 +412,8 @@ def search_from_record(
         built = "forum"
     elif kind == "similar":
         built = "similar"
+    elif kind == "after_reading":
+        built = "after_reading"
     return Search(
         str(record.get("language") or ""),
         str(record.get("query") or ""),
@@ -629,7 +636,7 @@ def search_arguments(search: Search) -> dict[str, Any]:
     Swiss keyword searches must match most terms: requiring them was
     measured on the Swiss searches only (``docs/rag-evaluation.md``); the
     ECHR queries match on any term. With ``SWISS_SEARCHES_WITHOUT_ECHR``,
-    the rule and adverse searches leave the ECtHR out
+    the rule, adverse and after-reading searches leave the ECtHR out
     (``levels``: ``SWISS_SEARCH_LEVELS``). ``scripts/diagnose_gold.py``
     probes a search with the same arguments.
     """
@@ -641,12 +648,16 @@ def search_arguments(search: Search) -> dict[str, Any]:
         "cantons": search.cantons or None,
         "require_most_terms": kind != "echr",
     }
-    if SWISS_SEARCHES_WITHOUT_ECHR and kind in ("rule", "adverse"):
+    if SWISS_SEARCHES_WITHOUT_ECHR and kind in (
+        "rule",
+        "adverse",
+        "after_reading",
+    ):
         arguments["levels"] = SWISS_SEARCH_LEVELS
     return arguments
 
 
-def _run(port: CaseLawSearchPort, search: Search) -> CaseLawHits:
+def run_search(port: CaseLawSearchPort, search: Search) -> CaseLawHits:
     """Run one keyword search (:func:`search_arguments`), with the port's
     report on it (an empty one when the port gives none)."""
     found = port.search(search.query, **search_arguments(search))
@@ -1390,7 +1401,7 @@ def run_searches(
             )
             pending.append(similar_future)
         futures: dict[Future[CaseLawHits], int] = {
-            pool.submit(_run, port, search): index
+            pool.submit(run_search, port, search): index
             for index, search in enumerate(keyword)
         }
         pending.extend(futures)

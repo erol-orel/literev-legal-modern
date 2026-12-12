@@ -13,7 +13,9 @@ A plan file is either
   * a stored research: a memo, or the API's research detail with the memo
     under ``result``; the searches its ``search_trace`` records (``queries``,
     ``dropped``, ``forum_canton``, ``regime_changes``) run again exactly as
-    they ran (``lr_research.case_law.run_searches``), or
+    they ran (``lr_research.case_law.run_searches``), but those of the
+    search after reading (kind ``after_reading``), which the reads wrote,
+    or
   * a hand-written plan in the planner's JSON shape (``language``,
     ``forum_canton``, ``issues`` with ``question``, ``queries``,
     ``adverse_queries`` and ``echr_queries``), such as those in
@@ -259,7 +261,9 @@ def recorded_searches(
     tuple[Plan, list[Search], list[Search]]
         A plan holding what the stage reads from it (language, issues,
         facts, forum canton, regime changes), the searches run, the similar
-        ones last, and those the cap dropped.
+        ones last, and those the cap dropped. The searches after reading
+        (kind ``after_reading``) are left out: the case-law stage did not
+        run them, the reads it led to wrote them.
     """
     trace = raw["search_trace"]
     canton = str(trace.get("forum_canton") or "") if forum else ""
@@ -271,6 +275,7 @@ def recorded_searches(
             for record in records or []
             if isinstance(record, dict)
             and (canton or record.get("kind") != "forum")
+            and record.get("kind") != "after_reading"
         ]
 
     searches = rebuild(trace.get("queries"))

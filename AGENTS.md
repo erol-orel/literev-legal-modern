@@ -313,7 +313,9 @@ lr_research.run_research(question, ports, options, on_progress, on_snapshot)
     │              LLM chooses the decisions to read among the best 60 and the forum's best 6
     │              (fallback: quotas)
     ├── reading    LLM per decision, quotes/pinpoints/amounts verified against the full text;
-    │              citation chaining to leading decisions the read decisions cite
+    │              citation chaining to leading decisions the read decisions cite;
+    │              search after reading: for the issues still without a source, one LLM call
+    │              writes new queries, up to RESEARCH_AFTER_READING_READS more decisions read
     ├── writing    LLM writes the memo citing only [L#]/[S#] it was given
     └── verifying  deterministic: drops invented citations, quotes, figures; flags deadlines
     │              (on_snapshot: checked partial results → LegalResearch.preview while running)
@@ -544,6 +546,7 @@ Select via `DJANGO_SETTINGS_MODULE`:
 | `CELERY_WORKER_CONCURRENCY` / `CELERY_WORKER_PREFETCH_MULTIPLIER`             | Celery slots per worker / tasks reserved per slot (defaults 4 / 1)                          |
 | `RAG_MAX_WORKERS` / `RAG_ACTIVE_RUN_MAX_AGE_S`                                | Parallel documents per RAG run / age a run stops blocking (6 / 21600)                       |
 | `RESEARCH_MAX_DECISIONS` / `RESEARCH_MAX_WORKERS`                             | Decisions read in depth / parallel reads per research (defaults 12 / 4)                     |
+| `RESEARCH_AFTER_READING_READS`                                                | Decisions read after a search for the issues without a source (default 4; 0 turns it off)   |
 | `RESEARCH_DENSE_ENABLED`                                                      | Add the research dense leg: kNN over `<source>_sections`, fused by rank (default off)       |
 | `RESEARCH_DENSE_K` / `RESEARCH_DENSE_NUM_CANDIDATES`                          | Chunks per semantic text and court level / kNN candidates per shard (defaults 50 / 200)     |
 | `RESEARCH_MAX_RUNNING_PER_USER`                                               | Pending or running research per user before HTTP 429 (default 3)                            |

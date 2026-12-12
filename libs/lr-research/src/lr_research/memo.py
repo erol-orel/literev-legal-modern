@@ -245,6 +245,7 @@ def search_trace(
     *,
     statutes_cut: Sequence[str] = (),
     llm_calls: dict[str, dict[str, Any]] | None = None,
+    after_reading: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """The memo's ``search_trace``, with per-level coverage.
 
@@ -254,10 +255,13 @@ def search_trace(
     is listed only when the searches found decisions of it.
     ``sources_without_results`` lists the searched sources that returned
     nothing. ``queries`` (the keyword searches run, with their kind and
-    issues), ``dropped`` (those the cap left out), ``similar`` (the semantic
-    searches of the dense leg, empty without it), ``forum_canton`` and
-    ``regime_changes`` let the retrieval be replayed without the model
-    (``scripts/replay_retrieval.py``).
+    issues: ``after_reading`` for those written after the reading), ``dropped``
+    (those a cap left out), ``similar`` (the semantic searches of the dense
+    leg, empty without it), ``forum_canton`` and ``regime_changes`` let the
+    retrieval be replayed without the model
+    (``scripts/replay_retrieval.py``, which leaves the ``after_reading``
+    searches out). ``after_reading`` records the search after reading
+    (:meth:`lr_research.after_reading.AfterReading.record`), when given.
 
     What failed open is recorded too: ``plan`` (:func:`plan_record`),
     ``statutes_cut`` (the articles the statutes' cap left out),
@@ -282,7 +286,7 @@ def search_trace(
         for level, counts in levels.items()
         if level in COURT_LEVELS or counts["found"]
     }
-    return {
+    trace: dict[str, Any] = {
         "forum_canton": plan.forum_canton,
         "regime_changes": [
             {"act": change.act, "since": change.since}
@@ -311,6 +315,9 @@ def search_trace(
         "llm_calls": dict(llm_calls or {}),
         "reader_amounts": reader_amounts(decisions),
     }
+    if after_reading is not None:
+        trace["after_reading"] = dict(after_reading)
+    return trace
 
 
 def _strings(value: Any) -> list[str]:
@@ -743,6 +750,7 @@ def assemble_memo(
     issue_status: dict[str, str] | None = None,
     statutes_cut: Sequence[str] = (),
     llm_calls: dict[str, dict[str, Any]] | None = None,
+    after_reading: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Build the memo dict; ``verification`` is filled by the verifying stage.
 
@@ -764,7 +772,7 @@ def assemble_memo(
         Collects warnings raised while assembling.
     issue_status
         Per issue: ``retained``, ``not_read`` or ``none`` (for the gaps).
-    statutes_cut, llm_calls
+    statutes_cut, llm_calls, after_reading
         For the ``search_trace`` (:func:`search_trace`).
 
     Returns
@@ -859,6 +867,7 @@ def assemble_memo(
             statutes_considered,
             statutes_cut=statutes_cut,
             llm_calls=llm_calls,
+            after_reading=after_reading,
         ),
         "disclaimer": t("disclaimer", language),
     }

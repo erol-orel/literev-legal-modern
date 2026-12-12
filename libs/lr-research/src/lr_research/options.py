@@ -80,6 +80,16 @@ class ResearchOptions:
         Context window of the chat model (or the part of it the deployment
         is willing to pay for). The writing brief is trimmed so that it and
         the memo fit; the Django runner sets it from the configured model.
+    after_reading_reads
+        Decisions read at most by the search after reading, for the issues
+        still without a source once the reading is done
+        (``lr_research.after_reading``), on top of ``max_decisions``; 0
+        turns that round off.
+    time_limit_s
+        Seconds the run may take (the job enforces its own limit); the
+        search after reading is skipped when less than
+        ``after_reading.AFTER_READING_RESERVE_S`` of it would be left.
+        ``None``: no limit.
     """
 
     sources: tuple[str, ...] | None = None
@@ -90,6 +100,8 @@ class ResearchOptions:
     max_workers: int = 4
     parent_context: str = ""
     context_tokens: int = 32768
+    after_reading_reads: int = 4
+    time_limit_s: float | None = None
 
 
 class ResearchError(Exception):

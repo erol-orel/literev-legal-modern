@@ -38,6 +38,7 @@ QUESTION = (
 PLANNING_MARK = "A colleague brings you a client matter"
 READING_MARK = "reviewing a court decision"
 WRITING_MARK = "you now write the research memo"
+AFTER_READING_MARK = "no decision read decides the issue"
 
 
 def _fold(text: str) -> str:
@@ -919,18 +920,25 @@ class FakeStatutes:
 Responder = Callable[[str, str], dict[str, Any]]
 
 
+def no_queries(system: str, user: str) -> dict[str, Any]:
+    """The search after reading's reply when it has no query to add."""
+    return {"issues": []}
+
+
 @dataclass(slots=True)
 class FakeLLM:
     """Chat model that answers by stage, recognised from the system prompt.
 
     Each stage maps to a responder ``(system, user) -> dict``; a responder may
     raise to simulate failures. Calls are recorded as ``(stage, system,
-    user)``.
+    user)``. The search after reading writes no query unless a test gives
+    it a responder.
     """
 
     planning: Responder
     reading: Responder
     writing: Responder
+    after_reading: Responder = no_queries
     calls: list[tuple[str, str, str]] = field(default_factory=list)
     lock: threading.Lock = field(default_factory=threading.Lock)
 
@@ -942,6 +950,8 @@ class FakeLLM:
             return "reading"
         if WRITING_MARK in system:
             return "writing"
+        if AFTER_READING_MARK in system:
+            return "after_reading"
         raise AssertionError("unknown prompt")
 
     def complete_json(
