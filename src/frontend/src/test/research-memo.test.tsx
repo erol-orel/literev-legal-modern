@@ -917,6 +917,72 @@ describe("Appendix", () => {
     ]);
   });
 
+  it("labels a Geneva article with its rsGE number and silgeneve", async () => {
+    const user = userEvent.setup();
+    const url = "https://silgeneve.ch/legis/data/rsg_e5_10.htm";
+    const fetch = mockFetch(() => ({
+      body: {
+        sr: "E 5 10",
+        act_abbr: "LPA",
+        act_title: "Loi sur la procédure administrative",
+        lang: "fr",
+        article: "62",
+        heading: "Délai de recours",
+        text: "",
+        url,
+        version_date: "2025-06-01",
+        canton: "GE",
+        paragraphs: [
+          {
+            number: "1",
+            text: "Le délai de recours est de :",
+            letters: [["a", "30 jours s'il s'agit d'une décision finale"]],
+          },
+        ],
+      },
+    }));
+    renderMemoOpen({
+      ...researchMemoFixture,
+      legal_bases: researchMemoFixture.legal_bases.map((basis) =>
+        basis.id === "L4"
+          ? {
+              ...basis,
+              label: "Art. 62 al. 1 LPA/GE",
+              sr: "E 5 10",
+              act: "LPA",
+              article: "62",
+              paragraph: "1",
+              heading: "Délai de recours",
+              url,
+              canton: "GE",
+            }
+          : basis,
+      ),
+    });
+    const l4 = document.getElementById("memo-ref-L4") as HTMLElement;
+    expect(within(l4).getByRole("heading")).toHaveTextContent(
+      "Art. 62 al. 1 LPA/GE · rsGE E 5 10",
+    );
+    expect(within(l4).getByRole("link", { name: /SILGENEVE/ })).toHaveAttribute(
+      "href",
+      url,
+    );
+    // No « Décisions qui appliquent cet article » for Geneva yet.
+    expect(
+      within(l4).queryByRole("button", {
+        name: "Décisions qui appliquent cet article",
+      }),
+    ).toBeNull();
+    await user.click(
+      within(l4).getByRole("button", { name: "Texte complet de l'article" }),
+    );
+    expect(await within(l4).findByText(/s'il s'agit d'une décision finale/)).toBeVisible();
+    // Asked for by its rsGE number: « LPA » alone would be a federal act.
+    expect(fetchCalls(fetch)).toEqual([
+      "GET /api/project/statutes/E%205%2010/62/?lang=fr",
+    ]);
+  });
+
   it("lists the decisions applying a cited article, asked once opened", async () => {
     const user = userEvent.setup();
     const base = "/api/project/statutes/CPP/429/";

@@ -7,7 +7,9 @@ the ECHR and the UN Covenant II), one Elasticsearch document per article and
 language (fr, de, it), imported from [Fedlex](https://www.fedlex.admin.ch), the
 official publication platform of the Confederation. The index schema is part of
 the team contract in
-[legal-research.md](legal-research.md#statute-index-fedlex_articles).
+[legal-research.md](legal-research.md#statute-index-fedlex_articles). Geneva
+cantonal law has an index of its own, `rsge_articles`, imported from silgeneve.ch:
+see [Geneva statutes (silgeneve)](#geneva-statutes-silgeneve).
 
 | Piece                     | Location                                                                   |
 | ------------------------- | -------------------------------------------------------------------------- |
@@ -23,6 +25,7 @@ the team contract in
 | Decisions citing an article | `lr_fedlex.article_citation_forms`, `lr_search.article_citing_query`, `literev/libs/research/statute_cited_by.py` |
 | Coverage                  | `GET /api/project/statutes/coverage/` (`literev/libs/coverage.py`)          |
 | Settings                  | `FEDLEX_INDEX` (alias, default `fedlex_articles`), `FEDLEX_CATALOGUE_PATH` |
+| Geneva statutes           | `lr_fedlex.geneva`, `lr_fedlex.silgeneve`, `manage.py import_silgeneve`, `RSGE_INDEX` |
 
 ## Catalogue
 
@@ -898,8 +901,227 @@ import.
 - Curated abbreviations of two capitals (`OR`, `CO`, `CC`, `CP`, `PA`) are read
   only in capitals: a decision writing « art. 41 co » is missed.
 - Cantonal acts are withheld by name (`WITHHELD_ABBREVIATIONS`) only where the
-  corpus showed a collision. Outside federal sources a generated abbreviation
+  corpus showed a collision (a Geneva act of the Geneva catalogue resolves to
+  the Geneva index where the canton is known, see
+  [Geneva statutes](#citations)). Outside federal sources a generated abbreviation
   needs its SR number or title in the same text (the research engine reads a
   decision it checks the same way), but a federal decision (or the research
   memo) citing a cantonal act by an abbreviation it shares with a federal one,
   without naming the canton, still resolves to the federal act.
+
+## Geneva statutes (silgeneve)
+
+The Geneva chambers' decisions, and the memos of a research whose forum is
+Geneva, cite Geneva law as much as federal law: « art. 62 al. 1 let. a LPA »,
+« art. 4 LREC », « art. 9 LaCP ». The Geneva statute index (`RSGE_INDEX`, an
+alias, default `rsge_articles`) holds the text in force of the Geneva acts
+they cite most, one document per article, imported from
+[silgeneve.ch](https://silgeneve.ch/legis/), the Recueil systématique
+genevois (rsGE) the Chancellerie d'État publishes. Official acts are not
+protected by copyright (art. 5 LDA). The index schema and the designation
+rules are part of the contract in
+[legal-research.md](legal-research.md#geneva-statute-index-rsge_articles).
+
+| Piece                  | Location                                                                                 |
+| ---------------------- | ---------------------------------------------------------------------------------------- |
+| Catalogue              | `lr_fedlex.geneva` (`GENEVA_ACTS`, `geneva_catalogue()`, `split_canton`)                 |
+| Client, parser, import | `lr_fedlex.silgeneve` (`SilgeneveClient`, `parse_silgeneve_act`, `import_geneva_act`)    |
+| `StatutePort` store    | `lr_fedlex.GenevaStatuteStore`, beside the federal one in `lr_fedlex.CombinedStatuteStore` |
+| Citation parser        | `lr_fedlex.extract_references(text, canton="GE")`                                        |
+| Import command         | `manage.py import_silgeneve` (`makim django.import-silgeneve`)                           |
+| Coverage               | `geneva_statutes` of `GET /api/project/statutes/coverage/`                               |
+| Setting                | `RSGE_INDEX` (alias, default `rsge_articles`)                                            |
+
+### Source format
+
+silgeneve publishes no structured format: no XML (Akoma Ntoso or other), no
+API and no open-data export of the rsGE (checked December 2026: the
+`legis/data/rsg_e4_10.xml`, `.pdf` and `.docx` addresses answer 404 and the
+`legis/data/` listing is forbidden). Each act is one HTML page exported from
+Word, in windows-1252, holding the text in force with its footnotes and its
+history: `https://silgeneve.ch/legis/data/rsg_e4_10.htm` for rsGE E 4 10.
+The page name is the rsGE number in lower case without its first space, the
+second space an underscore and a dot `p` (`E 4 10` → `rsg_e4_10`,
+`E 2 05.04` → `rsg_e2_05p04`). The table of contents
+(`legis/program/books/rsg/toc.htm`) lists the 860 acts in force, each with a
+unique abbreviation. The import reads the act pages, one at a time, two
+seconds apart, with a User-Agent that names the application only.
+
+### Index
+
+The Geneva documents have the fields and the mapping of `fedlex_articles`
+([Index](#index)): `sr` is the rsGE number, `lang` always `fr`, `url` the
+act's page (silgeneve has no article anchors), `version_date` the « Dernières
+modifications au … » date of the page (else the latest entry into force it
+gives) and `valid_until` empty. They live in an index of their own, over
+versioned indexes with the same alias swap (`lr_search.swap_alias`), rather
+than in `fedlex_articles`:
+
+- a whole-catalogue Fedlex run removes the acts that are not in the federal
+  catalogue, and `import_fedlex --recreate` rebuilds the federal index only:
+  Geneva acts there would be pruned or lost;
+- `fedlex_status` would report every Geneva act as obsolete, and the shrink
+  checks of a rebuild would count them;
+- a federal search must never return a Geneva article, nor a Geneva search a
+  federal one, without a filter in every query;
+- the two sources change at their own pace (Fedlex daily, silgeneve when the
+  Grand Council's amendments come into force) and are imported apart.
+
+The Geneva store (`GenevaStatuteStore`) reads it with the federal store's
+code: lookups by stable id (`E 5 10:fr:62`), BM25 search in French. Its
+articles carry `StatuteArticle.canton` `GE`, which the index does not store.
+
+### Acts
+
+The Geneva catalogue (`lr_fedlex.GENEVA_ACTS`) lists the acts the import
+covers by default and the citation parser knows: the constitution, procedure
+and courts, costs and legal aid, State liability, police and prison, staff
+and communes, schools, tax, social aid, housing, construction and planning.
+Their abbreviations are the official ones of silgeneve's table of contents.
+About 3,000 articles in force (December 2026).
+
+| rsGE      | Abbreviation | Act                                                                                     |
+| --------- | ------------ | --------------------------------------------------------------------------------------- |
+| A 2 00    | Cst-GE       | Constitution de la République et canton de Genève                                       |
+| A 2 08    | LIPAD        | Loi sur l'information du public, l'accès aux documents et la protection des données     |
+| A 2 40    | LREC         | Loi sur la responsabilité de l'Etat et des communes                                     |
+| B 1 01    | LRGC         | Loi portant règlement du Grand Conseil                                                  |
+| B 5 05    | LPAC         | Loi générale relative au personnel de l'administration cantonale (…)                    |
+| B 5 05.01 | RPAC         | Règlement d'application de la LPAC                                                      |
+| B 6 05    | LAC          | Loi sur l'administration des communes                                                   |
+| C 1 10    | LIP          | Loi sur l'instruction publique                                                          |
+| D 3 05    | LCP          | Loi générale sur les contributions publiques                                            |
+| D 3 08    | LIPP         | Loi sur l'imposition des personnes physiques                                            |
+| D 3 17    | LPFisc       | Loi de procédure fiscale                                                                |
+| E 1 05    | LaCC         | Loi d'application du code civil suisse (…)                                              |
+| E 1 05.10 | RTFMC        | Règlement fixant le tarif des frais en matière civile                                   |
+| E 2 05    | LOJ          | Loi sur l'organisation judiciaire                                                       |
+| E 2 05.04 | RAJ          | Règlement sur l'assistance juridique (…)                                                |
+| E 3 60    | LaLP         | Loi d'application de la loi fédérale sur la poursuite pour dettes et la faillite        |
+| E 4 05    | LPG          | Loi pénale genevoise                                                                    |
+| E 4 10    | LaCP         | Loi d'application du code pénal suisse (…)                                              |
+| E 4 10.03 | RTFMP        | Règlement fixant le tarif des frais en matière pénale                                   |
+| E 5 10    | LPA          | Loi sur la procédure administrative                                                     |
+| E 5 10.03 | RFPA         | Règlement sur les frais, émoluments et indemnités en procédure administrative           |
+| E 6 10    | LPAv         | Loi sur la profession d'avocat                                                          |
+| F 1 05    | LPol         | Loi sur la police                                                                       |
+| F 1 50.04 | RRIP         | Règlement sur le régime intérieur de la prison (…)                                      |
+| F 2 10    | LaLEtr       | Loi d'application de la loi fédérale sur les étrangers (also cited `LaLEI`)             |
+| H 1 05    | LaLCR        | Loi d'application de la législation fédérale sur la circulation routière                |
+| I 4 05    | LGL          | Loi générale sur le logement et la protection des locataires                            |
+| J 4 04    | LASLP        | Loi sur l'aide sociale et la lutte contre la précarité                                  |
+| J 4 10    | LaLAVI       | Loi d'application de la loi fédérale sur l'aide aux victimes d'infractions              |
+| J 4 25    | LPCC         | Loi sur les prestations complémentaires cantonales                                      |
+| L 1 30    | LaLAT        | Loi d'application de la loi fédérale sur l'aménagement du territoire                    |
+| L 5 05    | LCI          | Loi sur les constructions et les installations diverses                                 |
+| L 5 20    | LDTR         | Loi sur les démolitions, transformations et rénovations de maisons d'habitation (…)     |
+
+Any other act is imported by its rsGE number (`import_silgeneve --acts "F 3
+20"`) and stays in the index: later runs refresh every act the index holds.
+The statute API finds it by its rsGE number or its abbreviation with the
+canton; the citation parser knows the catalogue's acts only. To add an act
+for good, add it to `GENEVA_ACTS` with its rsGE number, abbreviation and
+title as the table of contents gives them.
+
+### Parsing
+
+`lr_fedlex.parse_silgeneve_act` reads the Word styles of the page:
+
+- the header table: the title and the abbreviation (`TitreLoi`), the rsGE
+  number (`NoLoi`), the dates of adoption and entry into force, and « Dernières
+  modifications au … » (or « Refonte » for a recast act);
+- the headings (`partie`, `titre`, `chapitre`, `section`, and the headings
+  written in the text between articles) as `section_path`;
+- the article headers `Art. 10A Heading`: the number is canonical like a
+  federal one (`10a`), the heading kept; a footnote call `(19)` is dropped,
+  and a header Word gave another style (after a page break, `Art. 63` in bold
+  in a text paragraph) is still read as one;
+- the paragraphs numbered `<sup>1</sup>`, their lists (`a)`, `1°`, `1.`, `-`)
+  with nested lists folded into their item, and tables (fees, tax brackets)
+  row by row;
+- repealed articles (`Art. 19(19)` without text, `[Art. 36A, 36B]`) are
+  listed as repealed and not indexed; the history table at the end, and an
+  amending act's text printed after the act's final line, are not articles.
+
+Every act of the catalogue was checked: the articles found are the article
+headers of the page. The parser is tested on trimmed pages saved from
+silgeneve (`libs/lr-fedlex/tests/fixtures/silgeneve_*_html.txt`).
+
+### Citations
+
+The citation parser (`extract_references`, `parse_reference`) reads a Geneva
+act where the text says so, and only there:
+
+- an rsGE number, or an abbreviation of the Geneva catalogue followed by the
+  canton (`LPA/GE`, `LPA-GE`, `LPA GE`, `LPA (GE)`, `LPA genevoise`, `Cst./GE`
+  for the constitution) is the Geneva act in any text;
+- a bare abbreviation is a Geneva act only with `canton="GE"`: the text of a
+  Geneva decision, and in the research engine the memo and the planner's bases
+  when the forum canton is Geneva. A curated federal act still wins (`CPP`,
+  `Cst.`), a federal act generated from Fedlex with the abbreviation of a
+  Geneva act wins only when the text gives its SR number or title, and the
+  withheld abbreviations (`LPA`, `LOJ`, `LPol`, `LCI`, `LIPP`, `LIP`) are
+  Geneva's;
+- another canton's marker (`LPA/VD`, `KV ZH`) names no indexed act.
+
+A Geneva reference sets `StatuteReference.canton` (`GE`) and `cantonal_sr`
+(the rsGE number); `sr`, the federal SR number, stays empty. The decision
+viewer links it to the article (`canton` `GE` on the link), the research
+engine asks the store for it by its rsGE number, and the memo labels it with
+the canton (`Art. 62 al. 1 LPA/GE`). The checks never match a Geneva citation
+with a federal article, nor the reverse.
+
+### Import
+
+```bash
+python manage.py import_silgeneve --acts "LaCP,E 5 10" --dry-run   # parse only
+python manage.py import_silgeneve                    # the catalogue and the acts indexed
+python manage.py import_silgeneve --acts "F 3 20"    # add an act
+python manage.py import_silgeneve --remove "F 3 20"  # delete an act (repealed)
+python manage.py import_silgeneve --recreate         # rebuild into a new index
+```
+
+or `makim django.import-silgeneve` with the same options (`--acts`,
+`--remove`, `--recreate true`, `--delay`, `--dry-run true`). The first run
+creates the index and the alias and serves it as it fills. A run writes into
+the index behind the alias: documents are upserted by their stable id and the
+articles no longer in the act are deleted, unless the page is older than the
+indexed version or would remove more than a few percent of the act's articles
+(`lr_fedlex.stale_delete_refusal`): the act then keeps its text and counts as
+failed. `--recreate` fills a new index and moves the alias only when every act
+imported; otherwise the new index is deleted and the previous one stays in
+use. A failed act never stops the run; the run exits non-zero when one
+failed, and lists them. The coverage page counts the index again as the run
+ends. The catalogue's 33 acts take about two minutes.
+
+On the server, once the code is deployed:
+
+1. `makim django.import-silgeneve --dry-run true` parses every act and prints
+   its articles (optional);
+2. `makim django.import-silgeneve` creates `rsge_articles` and imports the
+   acts;
+3. the crontab gets a weekly run, beside the Fedlex ones:
+
+```cron
+# m h dom mon dow
+29 3 * * 1 cd ~/literev-legal-modern && flock -n ~/silgeneve-import.lock micromamba run -n literev-legal makim django.import-silgeneve >> ~/silgeneve-import.log 2>&1
+```
+
+silgeneve publishes an amendment when it comes into force, so a weekly run
+keeps the index at most a week behind; a page whose date did not change is
+written again unchanged (silgeneve gives no list of the acts changed).
+
+### Limitations
+
+- The citation parser knows the catalogue's 33 acts; the 860 acts of the
+  table of contents could be generated from it like the federal catalogue.
+- Geneva articles have no « Décisions qui appliquent cet article » yet (their
+  citation forms are not built), and the research engine does not request
+  Geneva procedural articles (LPA time limits) the way it requests the
+  federal ones (`procedure.py`).
+- One version: the text in force. silgeneve keeps no consolidated earlier
+  versions in this format.
+- The link opens the act's page, not the article: silgeneve has no anchors.
+- Search is in French only (Geneva law exists in French only): the research's
+  German and Italian queries do not search it.
+- Other cantons have no statute index: their acts stay unresolved, as before.

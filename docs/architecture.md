@@ -79,7 +79,8 @@ libs/
   lr-fedlex/
     pyproject.toml        standalone library metadata
     src/lr_fedlex/        Fedlex statutes: catalogue (curated + a catalogue file), client, act
-                          inventory, parser, citations, statute store
+                          inventory, parser, citations, statute store; Geneva statutes
+                          (rsGE catalogue, silgeneve.ch client and parser, Geneva store)
     tests/                package-local unit tests on trimmed real Fedlex files
 ```
 
@@ -215,7 +216,8 @@ Question + selected corpus
 Lawyer's question (one sentence, or with the answers to the key questions
   lr_research.key_questions asked first: POST research/intake/)
   -> lr_research plans issues, legal bases and searches (LLM port)
-  -> lr_research resolves statutes and searches case law (statute / case-law ports)
+  -> lr_research resolves statutes (federal, and Geneva for a Geneva forum) and
+     searches case law (statute / case-law ports)
   -> lr_research reads the best decisions, writes the memo, verifies every citation
      (partial results of checked material published along the way: on_snapshot)
   -> Django app adapts the ports, runs the Celery task, stores the preview and
@@ -234,7 +236,7 @@ does (Sentry, logs) is listed in
 
 The decision viewer reads one document and, at request time, the links of its
 text (`lr_legal` citation spans resolved in one search, `lr_fedlex` statute
-references) and the decisions citing it (« Cited by »: the query bodies of
+references, Geneva acts in a Geneva decision) and the decisions citing it (« Cited by »: the query bodies of
 `lr_search.citing` in one `msearch` over every case-law index, passages
 classified by `lr_legal.classify_treatment`). Nothing is precomputed: a
 re-import is immediately visible.

@@ -302,6 +302,11 @@ RESEARCH_ACCESS_LOG_RETENTION_DAYS = _env_int(
 # statute API (/api/project/statutes/<act>/<article>/) and the legal research
 # assistant. Empty-string-safe like the settings above. See docs/statutes.md.
 FEDLEX_INDEX = os.environ.get("FEDLEX_INDEX", "").strip() or "fedlex_articles"
+# Elasticsearch alias of the Geneva acts imported from silgeneve.ch (rsGE,
+# ``manage.py import_silgeneve``), one document per article: the same
+# mapping as FEDLEX_INDEX, in an index of its own. Read beside it by the
+# statute API and, for a Geneva forum, the legal research assistant.
+RSGE_INDEX = os.environ.get("RSGE_INDEX", "").strip() or "rsge_articles"
 # The catalogue of every federal act in force is FEDLEX_CATALOGUE_PATH, below
 # LITEREV_CACHE_DIR (cache block).
 

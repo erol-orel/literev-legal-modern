@@ -1,0 +1,533 @@
+<html>
+
+<head>
+<meta http-equiv=Content-Type content="text/html; charset=windows-1252">
+<title>rsGE E 4 10: Loi d'application du code pénal suisse et d'autres lois
+fédérales en matière pénale (LaCP)</title>
+</head>
+
+<body lang=FR-CH link=blue vlink=purple>
+
+<div class=WordSection1>
+
+<p class=MsoNormal align=center style='text-align:center;punctuation-wrap:hanging;
+text-autospace:ideograph-other'><b><span style='font-size:12.0pt'>&nbsp;</span></b></p>
+
+<p class=MsoNormal align=center style='text-align:center;punctuation-wrap:hanging;
+text-autospace:ideograph-other'><span style='font-size:11.0pt'>Source <a
+href="https://silgeneve.ch/legis?rsg_e4_10.htm" target="_blank">SILGENEVE
+PUBLIC</a></span></p>
+
+<p class=MsoNormal align=center style='text-align:center;punctuation-wrap:hanging;
+text-autospace:ideograph-other'>&nbsp;</p>
+
+<p class=TexteTL align=center style='text-align:center'><b><span
+style='font-size:12.0pt'>Dernières modifications au 26 janvier 2024</span></b></p>
+
+<p class=retour2>&nbsp;</p>
+
+<table class=MsoNormalTable border=0 cellspacing=0 cellpadding=0
+ style='border-collapse:collapse'>
+ <tr>
+  <td width=288 valign=top style='width:216.15pt;padding:0cm 3.5pt 0cm 3.5pt'>
+  <p class=TitreLoi>Loi d'application du code pénal suisse et d'autres lois
+  fédérales en matière pénale<br>
+  (LaCP)</p>
+  </td>
+  <td width=132 valign=top style='width:99.2pt;padding:0cm 3.5pt 0cm 3.5pt'>
+  <p class=NoLoi>E 4 10</p>
+  </td>
+ </tr>
+</table>
+
+<p class=date>du 27 août 2009</p>
+
+<p class=vigueur>(Entrée en vigueur&nbsp;: 1<sup>er</sup> janvier 2011)</p>
+
+<div style='border:none;border-bottom:solid windowtext 1.0pt;padding:0cm 0cm 1.0pt 0cm'>
+
+<p class=ligne>&nbsp;</p>
+
+</div>
+
+<p class=GC>Le GRAND CONSEIL de la République et canton de Genève</p>
+
+<p class=GC>décrète ce qui suit&nbsp;:</p>
+
+<p class=retour1>&nbsp;</p>
+
+<p class=titre>Titre
+I&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
+Dispositions générales</p>
+
+<p class=retour2>&nbsp;</p>
+
+<p class=article>Art. 1&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; Objet</p>
+
+<p class=TexteTL><sup>1</sup>&nbsp;La présente loi régit l'application dans le
+canton de Genève des actes normatifs fédéraux suivants&nbsp;:</p>
+
+<p class=retrait1>a)&nbsp; le code pénal suisse, du 21 décembre 1937
+(ci-après&nbsp;: CP);</p>
+
+<p class=retrait1>b)&nbsp; le code de procédure pénale suisse, du 5 octobre
+2007 (ci-après&nbsp;: CPP);</p>
+
+<p class=retrait1>c)&nbsp; la loi fédérale régissant la condition pénale des
+mineurs, du 20 juin 2003 (ci-après&nbsp;: DPMin);</p>
+
+<p class=retrait1>d)&nbsp; la loi fédérale sur la procédure pénale applicable
+aux mineurs, du 20&nbsp;mars 2009<i> </i>(ci-après&nbsp;: PPMin);</p>
+
+<p class=retrait1>e)&nbsp; la loi fédérale sur le droit pénal administratif, du
+22 mars 1974 (ci&#8209;après&nbsp;: DPA);</p>
+
+<p class=retrait1>f)&nbsp;&nbsp; la loi fédérale sur l'entraide internationale
+en matière pénale, du 20&nbsp;mars 1981 (ci-après&nbsp;: EIMP);</p>
+
+<p class=retrait1>g)&nbsp; la loi fédérale relative au traité conclu avec les
+Etats-Unis d'Amérique sur l'entraide judiciaire en matière pénale, du 3 octobre
+1975 (ci-après&nbsp;: LTEJUS);</p>
+
+<p class=retrait1>h)&nbsp; la loi fédérale sur la surveillance de la
+correspondance par poste et télécommunication, du 18 mars 2016 (ci-après&nbsp;:
+LSCPT);<sup><span style='font-size:7.0pt'>(17)</span></sup></p>
+
+<p class=retrait1>i)&nbsp;&nbsp; la loi fédérale sur l'utilisation de profils
+d'ADN dans les procédures pénales et sur l'identification de personnes
+inconnues ou disparues, du 20&nbsp;juin 2003 (ci-après&nbsp;: LPADN);</p>
+
+<p class=retrait1>j)&nbsp;&nbsp; la loi fédérale sur le casier judiciaire
+informatique VOSTRA, du 17&nbsp;juin 2016 (ci-après&nbsp;: LCJ).<sup><span
+style='font-size:7.0pt'>(19)</span></sup></p>
+
+<p class=TexteTL><sup>2</sup>&nbsp;Elle complète les dispositions prévues par
+la loi sur l'organisation judiciaire, du 26 septembre 2010<i> </i>(ci-après&nbsp;:
+LOJ).</p>
+
+<p class=retour1>&nbsp;</p>
+
+<p class=titre>Titre
+II&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
+Application du code pénal suisse (CP)</p>
+
+<p class=retour2>&nbsp;</p>
+
+<p class=chapitre>Chapitre I&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
+Autorités judiciaires</p>
+
+<p class=retour2>&nbsp;</p>
+
+<p class=article>Art. 2&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; Ministère
+public</p>
+
+<p class=TexteTL><sup>1</sup>&nbsp;Le Ministère public est l'autorité
+d'exécution compétente pour&nbsp;:</p>
+
+<p class=retrait1>a)&nbsp; requérir la prolongation de la mesure thérapeutique
+institutionnelle (art.&nbsp;59, al. 4, phr. 2, et 60, al. 4, phr. 2, CP);</p>
+
+<p class=retrait1>b)&nbsp; requérir la prolongation du délai d'épreuve fixé
+lors de la libération conditionnelle de l'exécution d'une mesure thérapeutique
+institutionnelle (art. 62, al. 4, CP);</p>
+
+<p class=retrait1>c)&nbsp; requérir la réintégration de la personne libérée
+conditionnellement de l'exécution d'une mesure thérapeutique institutionnelle
+(art.&nbsp;62a, al.&nbsp;3, CP);</p>
+
+<p class=retrait1>d)&nbsp; requérir l'internement lors de la levée d'une mesure
+thérapeutique institutionnelle ordonnée en raison d'une infraction prévue à
+l'article&nbsp;64, alinéa 1, CP (art. 62c, al. 4, CP);</p>
+
+<p class=retrait1>e)&nbsp; requérir la prolongation du traitement ambulatoire
+(art.&nbsp;63, al.&nbsp;4, phr.&nbsp;2, CP);</p>
+
+<p class=retrait1>f)&nbsp;&nbsp; requérir la prolongation du délai d'épreuve
+fixé lors de la libération conditionnelle de l'exécution de l'internement
+(art.&nbsp;64a, al.&nbsp;2, et 64c, al.&nbsp;4, phr. 2, CP);</p>
+
+<p class=retrait1>g)&nbsp; requérir la réintégration de la personne libérée
+conditionnellement de l'exécution de l'internement (art. 64a, al. 3, et 64c,
+al. 4, phr. 2, CP);</p>
+
+<p class=retrait1>h)&nbsp; requérir la prolongation de l'interdiction d'exercer
+une activité (art. 67, al.&nbsp;6, phr. 2, CP);<sup><span style='font-size:
+7.0pt'>(11)</span></sup></p>
+
+<p class=retrait1>i)&nbsp;&nbsp; requérir la prolongation de l'interdiction de
+contact et de l'interdiction géographique (art. 67b, al. 5, CP);<sup><span
+style='font-size:7.0pt'>(11)</span></sup></p>
+
+<p class=retrait1>j)&nbsp;&nbsp; requérir l'extension, l'ajout ou le prononcé
+subséquent d'une interdiction d'exercer une activité, d'une interdiction de
+contact ou d'une interdiction géographique (art. 67d CP);<sup><span
+style='font-size:7.0pt'>(11)</span></sup></p>
+
+<p class=retrait1>k)&nbsp; requérir la prolongation de l'assistance de
+probation, la prolongation des règles de conduite et le prononcé de nouvelles
+règles de conduite (art.&nbsp;87, al. 3, CP).<sup><span style='font-size:7.0pt'>(11)</span></sup></p>
+
+<p class=TexteTL><sup>2</sup>&nbsp;Le Ministère public est compétent pour
+présenter le rapport constatant&nbsp;:</p>
+
+<p class=retrait1>a)&nbsp; l'inobservation d'une interdiction d'exercer une
+activité, d'une interdiction de contact ou d'une interdiction géographique,
+ainsi que l'inobservation, l'impossibilité d'exécuter ou l'absence de nécessité
+de maintenir l'assistance de probation dont ces interdictions sont assorties
+(art. 67c, al. 7, phr. 1, CP);</p>
+
+<p class=retrait1>b)&nbsp; l'inobservation de l'assistance de probation ou des
+règles de conduite, l'impossibilité d'exécuter ou l'absence de nécessité de maintenir
+l'assistance de probation ou les règles de conduite (art. 95, al. 3, CP).<sup><span
+style='font-size:7.0pt'>(11)</span></sup></p>
+
+<p class=retour2>&nbsp;</p>
+
+<p class=article>Art. 3<sup><span style='font-size:7.0pt;font-weight:normal'>(19)</span></sup>&nbsp;&nbsp;&nbsp;&nbsp;
+Tribunal d'application des peines et des mesures</p>
+
+<p class=TexteTL><sup>1</sup>&nbsp;Le Tribunal d'application des peines et des
+mesures connaît de toutes les procédures postérieures au jugement, notamment
+celles visées aux alinéas suivants.</p>
+
+<p class=TexteTL><sup>2</sup>&nbsp;Il est compétent pour&nbsp;:</p>
+
+<p class=retrait1>a)&nbsp; ordonner la prolongation de la mesure thérapeutique
+institutionnelle (art.&nbsp;59, al. 4, phr. 2, et art. 60, al. 4, phr. 2, CP);</p>
+
+<p class=retrait1>b)&nbsp; prolonger le délai d'épreuve fixé lors de la
+libération conditionnelle de l'exécution d'une mesure thérapeutique
+institutionnelle (art. 62, al. 4, et art. 62d CP);</p>
+
+<p class=retrait1>c)&nbsp; ordonner la réintégration de la personne libérée
+conditionnellement de l'exécution d'une mesure thérapeutique institutionnelle
+(art. 62a, al. 3, CP);</p>
+
+<p class=retrait1>d)&nbsp; renoncer à ordonner la réintégration ou une nouvelle
+mesure à l'encontre de la personne libérée conditionnellement de l'exécution
+d'une mesure thérapeutique institutionnelle et lui adresser un avertissement,
+ordonner un traitement ambulatoire, ordonner une assistance de probation, lui
+imposer des règles de conduite et prolonger le délai d'épreuve (art. 62a, al.
+5, CP);</p>
+
+<p class=retrait1>e)&nbsp; lever la mesure thérapeutique institutionnelle,
+ordonner l'exécution du reste de la peine privative de liberté suspendue,
+suspendre l'exécution du reste de la peine privative de liberté, ordonner une
+nouvelle mesure thérapeutique institutionnelle, ordonner l'internement et
+proposer une mesure de protection de l'adulte (art. 62c, al. 1 à 5, et art. 62d
+CP);</p>
+
+<p class=retrait1>f)&nbsp;&nbsp; remplacer la mesure thérapeutique
+institutionnelle par une autre (art.&nbsp;62c, al. 6, et art. 62d CP);</p>
+
+<p class=retrait1>g)&nbsp; prolonger le traitement ambulatoire (art. 63, al. 4,
+phr. 2, CP);</p>
+
+<p class=retrait1>h)&nbsp; ordonner la poursuite ou l'arrêt du traitement
+ambulatoire (art. 63a, al.&nbsp;1 et 2, CP);</p>
+
+<p class=retrait1>i)&nbsp;&nbsp; statuer sur l'exécution de la peine privative
+de liberté suspendue pendant un traitement ambulatoire, ordonner la poursuite
+du traitement ambulatoire durant l'exécution de la peine privative de liberté,
+déterminer dans quelle mesure la durée du traitement ambulatoire est imputée
+sur la peine privative de liberté mise à exécution, suspendre l'exécution du
+reste de la peine privative de liberté et remplacer l'exécution de la peine
+privative de liberté par une mesure thérapeutique institutionnelle (art. 63b
+CP);</p>
+
+<p class=retrait1>j)&nbsp;&nbsp; fixer le moment de la libération
+conditionnelle de l'exécution de la peine privative de liberté lorsque
+l'internement a été ordonné (art. 64, al. 3, CP);</p>
+
+<p class=retrait1>k)&nbsp; prolonger le délai d'épreuve fixé lors de la
+libération conditionnelle de l'exécution de l'internement (art. 64a, al. 2, et
+art. 64c, al. 4, phr. 2, CP);</p>
+
+<p class=retrait1>l)&nbsp;&nbsp; ordonner la réintégration de la personne
+libérée conditionnellement de l'exécution de l'internement (art. 64a, al. 3, et
+art. 64c, al. 4, phr. 2, CP);</p>
+
+<p class=retrait1>m) examiner si de nouvelles connaissances scientifiques
+pourraient permettre de traiter l'auteur interné à vie, lui proposer un
+traitement, lever l'internement à vie et ordonner une mesure thérapeutique
+institutionnelle (art. 64c, al. 1 à 3 et 5, CP);</p>
+
+<p class=retrait1>n)&nbsp; ordonner la libération conditionnelle de l'exécution
+de l'internement à vie (art. 64c, al. 4 et 5, CP);</p>
+
+<p class=retrait1>o)&nbsp; ordonner une mesure thérapeutique institutionnelle
+dont les conditions se réalisent avant ou pendant l'exécution de la peine
+privative de liberté ou de l'internement et prononcer la suspension de
+l'exécution du solde de la peine (art. 64b, al. 1, lettre b, et al. 2, et art.
+65, al. 1, CP);</p>
+
+<p class=retrait1>p)&nbsp; prolonger l'interdiction de contact et
+l'interdiction géographique (art.&nbsp;67b, al. 5, CP);</p>
+
+<p class=retrait1>q)&nbsp; recevoir le rapport constatant l'inobservation de
+l'interdiction d'exercer une activité, de l'interdiction de contact ou de
+l'interdiction géographique, ainsi que l'inobservation, l'impossibilité d'exécuter
+ou l'absence de nécessité de maintenir l'assistance de probation dont ces
+interdictions sont assorties, puis lever l'assistance de probation ou en
+ordonner une nouvelle (art. 67c, al. 7, CP);</p>
+
+<p class=retrait1>r)&nbsp;&nbsp; étendre, ajouter ou prononcer subséquemment
+une interdiction d'exercer une activité, une interdiction de contact ou une
+interdiction géographique (art. 67d CP);</p>
+
+<p class=retrait1>s)&nbsp; restituer au lésé et remettre au tiers les objets et
+les valeurs patrimoniales confisqués lorsque ces mesures n'ont pas été
+ordonnées dans le jugement, l'ordonnance pénale, l'ordonnance de classement ou
+l'ordonnance de confiscation (art. 70, al. 4, phr. 2, CP);</p>
+
+<p class=retrait1>t)&nbsp;&nbsp; allouer au lésé le montant de la peine
+pécuniaire et de l'amende payées par le condamné, les objets et les valeurs
+patrimoniales confisqués ou le produit de leur réalisation, les créances
+compensatrices et le montant du cautionnement préventif lorsque ces mesures
+n'ont pas été ordonnées dans le jugement, l'ordonnance pénale, l'ordonnance de
+classement ou l'ordonnance de confiscation (art. 73, al. 3, CP);</p>
+
+<p class=retrait1>u)&nbsp; prolonger l'assistance de probation, prolonger les
+règles de conduite et en ordonner de nouvelles (art. 87, al. 3, CP);</p>
+
+<p class=retrait1>v)&nbsp; recevoir le rapport constatant l'inobservation,
+l'impossibilité d'exécuter ou l'absence de nécessité de maintenir l'assistance
+de probation ou les règles de conduite, puis prolonger le délai d'épreuve,
+lever l'assistance de probation, en ordonner une nouvelle, modifier les règles
+de conduite, les révoquer, en imposer de nouvelles, révoquer le sursis et ordonner
+la réintégration dans l'exécution de la peine ou de la mesure (art. 95, al. 3
+à&nbsp;5, CP).</p>
+
+<p class=TexteTL><sup>3</sup>&nbsp;Il est également compétent pour&nbsp;:</p>
+
+<p class=retrait1>a)&nbsp; ordonner la libération conditionnelle de l'exécution
+de la mesure thérapeutique institutionnelle, fixer le délai d'épreuve, ordonner
+un traitement ambulatoire, ordonner une assistance de probation et imposer des
+règles de conduite (art. 62, al. 1 à 3, et art. 62d CP);</p>
+
+<p class=retrait1>b)&nbsp; libérer définitivement l'auteur lorsque la durée
+maximale prévue aux articles 60 et 61 CP est atteinte et si les conditions de
+la libération conditionnelle sont réunies (art. 62b, al. 1, CP);</p>
+
+<p class=retrait1>c)&nbsp; ordonner le traitement institutionnel initial
+temporaire de l'auteur astreint à un traitement ambulatoire (art. 63, al. 3,
+CP) lorsque la juridiction de jugement ne l'a pas prescrit;</p>
+
+<p class=retrait1>d)&nbsp; ordonner la libération conditionnelle de l'exécution
+de l'internement, fixer le délai d'épreuve, ordonner une assistance de
+probation et imposer des règles de conduite (art. 64a, al. 1, art. 64b, al. 1,
+lettre a, et al. 2, et art. 64c, al. 4, phr. 2, CP);</p>
+
+<p class=retrait1>e)&nbsp; lever l'interdiction d'exercer une activité,
+l'interdiction de contact et l'interdiction géographique, ainsi qu'en limiter
+la durée ou le contenu (art.&nbsp;67c, al. 4 à 6, CP);</p>
+
+<p class=retrait1>f)&nbsp;&nbsp; renoncer à faire exécuter la peine privative
+de liberté (art. 75, al. 6, CP);</p>
+
+<p class=retrait1>g)&nbsp; ordonner la libération conditionnelle de l'exécution
+de la peine privative de liberté, fixer le délai d'épreuve, ordonner une
+assistance de probation et imposer des règles de conduite (art. 86 et art. 87,
+al. 1 et 2, CP);</p>
+
+<p class=retrait1>h)&nbsp; ordonner l'interruption puis la reprise de
+l'exécution de la peine privative de liberté ou de la mesure entraînant une
+privation de liberté (art. 92 CP).</p>
+
+<p class=retour2>&nbsp;</p>
+
+<p class=chapitre>Chapitre II&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; Autres
+autorités</p>
+
+<p class=retour1>&nbsp;</p>
+
+<p class=titre>Titre
+III&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
+Application du code de procédure pénale suisse (CPP)</p>
+
+<p class=retour2>&nbsp;</p>
+
+<p class=chapitre>Chapitre I&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; Champ
+d'application et poursuites</p>
+
+<p class=retour2>&nbsp;</p>
+
+<p class=article>Art. 9&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; Poursuites à
+raison de propos tenus devant le Grand Conseil</p>
+
+<p class=TexteTL><sup>1</sup>&nbsp;Les députés, les conseillers d'Etat et les
+magistrats du pouvoir judiciaire ne peuvent être poursuivis pénalement à raison
+des propos qu'ils tiennent ou des écrits qu'ils produisent devant le Grand
+Conseil ou l'une de ses commissions (art. 7, al. 2, lettre a, CPP).</p>
+
+<p class=TexteTL><sup>2</sup>&nbsp;A la demande du Ministère public, le Grand Conseil
+peut toutefois lever cette immunité. </p>
+
+<p class=TexteTL><sup>3</sup>&nbsp;La décision du Grand Conseil est prise à la
+majorité absolue et sur présentation d'un rapport de la commission législative,
+qui aura notamment entendu celui qui fait l'objet de la demande de levée
+d'immunité.</p>
+
+<p class=TexteTL><sup>4</sup>&nbsp;Le Grand Conseil délibère à huis clos.</p>
+
+<p class=retour2>&nbsp;</p>
+
+<p class=chapitre>Chapitre II&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; Dispositions
+générales de procédure</p>
+
+<p class=retour2>&nbsp;</p>
+
+<p class=article>Art. 10A<sup><span style='font-size:7.0pt;font-weight:normal'>(4)</span></sup>&nbsp;
+Activités de la police, des agents de la police municipale et des membres
+autorisés de l'Office fédéral de la douane et de la sécurité des frontières<sup><span
+style='font-size:7.0pt;font-weight:normal'>(18)</span></sup></p>
+
+<p class=TexteTL>En matière de procédure pénale, sont régies par le code de
+procédure pénale les activités (art. 15 CPP)&nbsp;:</p>
+
+<p class=retrait1>a)&nbsp; de la police, au sens de la loi sur la police, du 9
+septembre 2014<sup><span style='font-size:7.0pt'>(12)</span></sup>;</p>
+
+<p class=retrait1>b)&nbsp; des agents de la police municipale, au sens et dans
+les limites de la loi sur les agents de la police municipale, les contrôleurs
+municipaux du stationnement et les gardes auxiliaires des communes, du 20
+février 2009;</p>
+
+<p class=retrait1>c)&nbsp; des membres autorisés de l'Office fédéral de la
+douane et de la sécurité des frontières<sup><span style='font-size:7.0pt'>(18)</span></sup>,
+dans les limites posées par un accord liant à cet effet le Conseil d'Etat, le
+Ministère public et l'office précité<sup><span style='font-size:7.0pt'>(18)</span></sup>.</p>
+
+<p class=retour2>&nbsp;</p>
+
+<p class=article>Art. 19<sup><span style='font-size:7.0pt;font-weight:normal'>(19)</span></sup></p>
+
+<p class=retour2>&nbsp;</p>
+
+<p class=article>Art. 20&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; Etablissement de la
+situation financière</p>
+
+<p class=TexteTL><sup>1</sup>&nbsp;Sur délégation de la direction de la procédure,
+le service de l'assistance juridique établit la situation financière du prévenu
+(art. 132, al. 1, lettre b, CPP), de la partie plaignante (art. 136, al. 1,
+lettre a, CPP) ou d'un autre participant à la procédure (art. 136, al. 1,
+lettre a, CPP, en relation avec l'art.&nbsp;19) qui a demandé à bénéficier d'un
+défenseur d'office ou de l'assistance judiciaire.</p>
+
+<p class=TexteTL><sup>2</sup>&nbsp;Il administre les preuves nécessaires à cet
+effet.</p>
+
+<p class=retour2>&nbsp;</p>
+
+<p class=chapitre>Chapitre I&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
+Procédure pénale des majeurs</p>
+
+<p class=retour2>&nbsp;</p>
+
+<p class=chapitre>Chapitre II&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; Procédure
+pénale des mineurs (art. 3, al. 1, DPMin; art. 1 PPMin)</p>
+
+<p class=retour2>&nbsp;</p>
+
+<p class=chapitre>Chapitre I&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
+Dispositions générales</p>
+
+<p class=retour2>&nbsp;</p>
+
+<p class=chapitre>Chapitre II&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; Extradition</p>
+
+<table class=MsoNormalTable border=0 cellspacing=0 cellpadding=0
+ style='width:328.8pt;margin-left:4.25pt;border-collapse:collapse'>
+ <tr>
+  <td width=278 valign=top style='width:198.5pt;border:solid windowtext 1.0pt;
+  padding:0cm 3.55pt 0cm 3.55pt'>
+  <p class=Tteteintit><span lang=FR>RSG&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
+  Intitulé</span></p>
+  </td>
+  <td width=81 valign=top style='width:56.65pt;border:solid windowtext 1.0pt;
+  border-left:none;padding:0cm 3.55pt 0cm 3.55pt'>
+  <p class=Tteteadopt><span lang=FR>Date d'adoption</span></p>
+  </td>
+  <td width=80 valign=top style='width:56.65pt;border:solid windowtext 1.0pt;
+  border-left:none;padding:0cm 3.55pt 0cm 3.55pt'>
+  <p class=Ttetevigueur><span lang=FR>Entrée en vigueur</span></p>
+  </td>
+ </tr><tr>
+  <td width=278 valign=top style='width:198.5pt;border-top:none;border-left:
+  solid windowtext 1.0pt;border-bottom:none;border-right:solid windowtext 1.0pt;
+  padding:0cm 3.55pt 0cm 3.55pt'>
+  <p class=TIntit><span lang=FR>E 4 10&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; L
+  d'application du code pénal suisse et d'autres lois fédérales en matière
+  pénale</span></p>
+  </td>
+  <td width=81 valign=top style='width:56.65pt;border:none;border-right:solid windowtext 1.0pt;
+  padding:0cm 3.55pt 0cm 3.55pt'>
+  <p class=Tadopt><span lang=FR>27.08.2009</span></p>
+  </td>
+  <td width=80 valign=top style='width:56.65pt;border:none;border-right:solid windowtext 1.0pt;
+  padding:0cm 3.55pt 0cm 3.55pt'>
+  <p class=Tvigueur><span lang=FR>01.01.2011</span></p>
+  </td>
+ </tr><tr>
+  <td width=278 valign=top style='width:198.5pt;border-top:none;border-left:
+  solid windowtext 1.0pt;border-bottom:none;border-right:solid windowtext 1.0pt;
+  padding:0cm 3.55pt 0cm 3.55pt'>
+  <p class=Tmodifi><span lang=FR>Modifications :</span></p>
+  </td>
+  <td width=81 valign=top style='width:56.65pt;border:none;border-right:solid windowtext 1.0pt;
+  padding:0cm 3.55pt 0cm 3.55pt'>
+  <p class=Tmodifi><span lang=FR>&nbsp;</span></p>
+  </td>
+  <td width=80 valign=top style='width:56.65pt;border:none;border-right:solid windowtext 1.0pt;
+  padding:0cm 3.55pt 0cm 3.55pt'>
+  <p class=Tmodifi><span lang=FR>&nbsp;</span></p>
+  </td>
+ </tr><tr>
+  <td width=278 valign=top style='width:198.5pt;border-top:none;border-left:
+  solid windowtext 1.0pt;border-bottom:none;border-right:solid windowtext 1.0pt;
+  padding:0cm 3.55pt 0cm 3.55pt'>
+  <p class=Ttexte style='margin-top:2.0pt;margin-right:0cm;margin-bottom:0cm;
+  margin-left:17.0pt;margin-bottom:.0001pt;text-indent:-17.0pt'><a name=FN18><span
+  lang=FR>18</span></a><span lang=FR>. <b><i>n.t.</i></b> : rectification selon
+  7C/1, B 2 05 (10A&nbsp;(note), 10A/c)</span></p>
+  </td>
+  <td width=81 valign=top style='width:56.65pt;border:none;border-right:solid windowtext 1.0pt;
+  padding:0cm 3.55pt 0cm 3.55pt'>
+  <p class=Tadopt style='margin-top:2.0pt'><span lang=DE-CH>28.02.2023</span></p>
+  </td>
+  <td width=80 valign=top style='width:56.65pt;border:none;border-right:solid windowtext 1.0pt;
+  padding:0cm 3.55pt 0cm 3.55pt'>
+  <p class=Tvigueur style='margin-top:2.0pt'><span lang=DE-CH>28.02.2023</span></p>
+  </td>
+ </tr><tr>
+  <td width=278 valign=top style='width:198.5pt;border:solid windowtext 1.0pt;
+  border-top:none;padding:0cm 3.55pt 0cm 3.55pt'>
+  <p class=Ttexte style='margin-top:2.0pt;margin-right:0cm;margin-bottom:0cm;
+  margin-left:17.0pt;margin-bottom:.0001pt;text-indent:-17.0pt'><a name=FN19>19</a>.
+  <b><i><span lang=EN-GB>n.</span></i></b><span lang=EN-GB> : 1/1j, </span><span
+  lang=FR>(<i>d.</i> : 5/2c-m &gt;&gt; 5/2e-q) 5/2b, 5/2c, 5/2d, 41/3, 79/5,
+  80/5, (<i>d.</i> : titre XI &gt;&gt; titre XII) titre XI, 85B, 85C</span><span
+  lang=EN-GB>;</span><br>
+  <b><i>n.t.</i></b> : 3, 5/2a, 12A, 26/1, 26/2 phr. 1, 26/3, 41/2, 42, 79/4,
+  80/4<span lang=FR>;<br>
+  </span><b><i><span lang=EN-GB>a.</span></i></b><span lang=EN-GB> : 2/3, 19,
+  36A, 41A</span></p>
+  </td>
+  <td width=81 valign=top style='width:56.65pt;border-top:none;border-left:
+  none;border-bottom:solid windowtext 1.0pt;border-right:solid windowtext 1.0pt;
+  padding:0cm 3.55pt 0cm 3.55pt'>
+  <p class=Tadopt style='margin-top:2.0pt'><span lang=DE-CH>26.01.2024</span></p>
+  </td>
+  <td width=80 valign=top style='width:56.65pt;border-top:none;border-left:
+  none;border-bottom:solid windowtext 1.0pt;border-right:solid windowtext 1.0pt;
+  padding:0cm 3.55pt 0cm 3.55pt'>
+  <p class=Tvigueur style='margin-top:2.0pt'><span lang=DE-CH>26.01.2024</span></p>
+  </td>
+ </tr>
+</table>
+
+</div>
+
+</body>
+
+</html>

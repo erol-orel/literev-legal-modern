@@ -154,6 +154,8 @@ export interface MemoLegalBasis {
   heading: string;
   text: string;
   url: string;
+  /** `GE` for a Geneva article (`sr` is then its rsGE number), else "". */
+  canton: string;
   relevance: string;
 }
 
@@ -626,6 +628,8 @@ export interface StatuteArticle {
   url: string;
   version_date: string;
   paragraphs: StatuteParagraph[];
+  /** `GE` for a Geneva article (`sr` is then its rsGE number), else "". */
+  canton?: string;
 }
 
 export interface CreateResearchPayload {
@@ -1073,6 +1077,7 @@ export function normalizeMemo(raw: unknown): ResearchMemo {
       heading: str(basis.heading),
       text: str(basis.text),
       url: httpUrl(basis.url),
+      canton: str(basis.canton),
       relevance: str(basis.relevance),
     })),
     case_law: list(memo.case_law, normalizeCaseLaw),

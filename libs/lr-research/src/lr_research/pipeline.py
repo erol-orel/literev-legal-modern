@@ -531,6 +531,7 @@ def _run(
                 StatuteSource(id=entry.id, article=entry.article)
                 for entry in statutes.entries
             ],
+            plan.forum_canton,
         )
         verify_memo(
             memo,

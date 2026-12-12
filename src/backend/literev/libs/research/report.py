@@ -700,6 +700,7 @@ def normalize_memo(raw: Any) -> Memo:
                 "text": _article_text(basis.get("text")),
                 "url": _url(basis.get("url")),
                 "sr": text_of(basis.get("sr")),
+                "canton": text_of(basis.get("canton")),
                 "relevance": text_of(basis.get("relevance")),
             }
             for basis in _records(memo.get("legal_bases"))
@@ -830,6 +831,12 @@ def statute_label(basis: dict[str, Any]) -> str:
         basis["act"],
     ]
     return " ".join(part for part in parts if part)
+
+
+def classified_number(basis: dict[str, Any], labels: dict[str, Any]) -> str:
+    """``RS 312.0``, or ``rsGE E 5 10`` for a Geneva article."""
+    label = "genevaNumber" if basis["canton"] == "GE" else "classifiedNumber"
+    return fill(labels[label], sr=basis["sr"])
 
 
 def decision_label(decision: dict[str, Any]) -> str:
@@ -3518,8 +3525,7 @@ class _Writer:
             paragraph = self.document.add_paragraph()
             heading = statute_label(basis)
             if basis["sr"]:
-                number = fill(labels["classifiedNumber"], sr=basis["sr"])
-                heading = f"{heading} · {number}"
+                heading = f"{heading} · {classified_number(basis, labels)}"
             if basis["heading"]:
                 heading = f"{heading} — {basis['heading']}"
             paragraph.add_run(heading).bold = True
@@ -3567,7 +3573,7 @@ class _Writer:
             self.link(paragraph, statute_label(basis), basis["url"], bold=True)
             rest = []
             if basis["sr"]:
-                rest.append(fill(labels["classifiedNumber"], sr=basis["sr"]))
+                rest.append(classified_number(basis, labels))
             if basis["heading"]:
                 rest.append(basis["heading"])
             if rest:

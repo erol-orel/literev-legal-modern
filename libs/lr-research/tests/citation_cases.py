@@ -5,8 +5,9 @@ Parsing is lr_fedlex's (:mod:`lr_fedlex.references`); the engine adds a thin
 layer for the forms lr_fedlex does not read. Each case gives a citation as a
 planner or a memo writes it and the articles it designates, as
 ``(act, article, paragraph, letter, implied)`` with the act in the
-catalogue's French abbreviation (or as written when it is not in the
-catalogue). ``native`` marks the forms lr_fedlex reads on its own.
+catalogue's French abbreviation, a Geneva act's in the Geneva catalogue
+(or as written when it is in neither). ``native`` marks the forms
+lr_fedlex reads on its own.
 """
 
 from __future__ import annotations
@@ -135,7 +136,9 @@ CASES: tuple[CitationCase, ...] = (
     # Acts outside the catalogue stay as written: they are never another act.
     CitationCase("art. 6 LPP", (_art("LPP", "6"),)),
     CitationCase("art. 3 LCD", (_art("LCD", "3"),)),
-    CitationCase("art. 36 Cst./GE", (_art("Cst./GE", "36"),)),
+    # A Geneva act, named by the Geneva catalogue's abbreviation.
+    CitationCase("art. 36 Cst./GE", (_art("Cst-GE", "36"),)),
+    CitationCase("art. 62 al. 1 LPA/GE", (_art("LPA", "62", "1"),)),
     # What the engine's layer adds.
     CitationCase("Article 5(5) ECHR", (_art("CEDH", "5", "5"),), native=False),
     CitationCase(

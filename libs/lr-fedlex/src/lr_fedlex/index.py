@@ -375,21 +375,21 @@ def stale_delete_refusal(
 ) -> str:
     """Why an incremental re-import must not replace an act, or ``""``.
 
-    Refuses when Fedlex returned a version older than the indexed one, and
-    when the new text would remove more than ``max_share`` of the indexed
-    articles (at least 3): that is what a partial parse looks like, and a
-    real large repeal is better applied with a full rebuild.
+    Refuses when the source (Fedlex, silgeneve) returned a version older
+    than the indexed one, and when the new text would remove more than
+    ``max_share`` of the indexed articles (at least 3): that is what a
+    partial parse looks like, and a real large repeal is better applied
+    with a full rebuild.
     """
     if indexed_version and new_version and new_version < indexed_version:
         return (
-            f"Fedlex version {new_version} is older than the indexed "
+            f"the published version {new_version} is older than the indexed "
             f"version {indexed_version}"
         )
     if stale >= 3 and stale > indexed * max_share:
         return (
             f"the new version would remove {stale} of {indexed} indexed "
-            "articles; rebuild the index (import_fedlex --recreate) if "
-            "that is expected"
+            "articles; rebuild the index (--recreate) if that is expected"
         )
     return ""
 

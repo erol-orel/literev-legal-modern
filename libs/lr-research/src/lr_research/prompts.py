@@ -968,7 +968,10 @@ def _statute_block(
     if article.heading:
         head += f" — {article.heading}"
     act = article.act_title or article.act_abbr
-    head += f" — {act} (RS {article.sr})" if article.sr else f" — {act}"
+    collection = "rsGE" if article.canton == "GE" else "RS"
+    head += (
+        f" — {act} ({collection} {article.sr})" if article.sr else f" — {act}"
+    )
     if article.version_date:
         head += f" — version of {article.version_date}"
     lines = [head, f"Issues: {', '.join(entry.issues) or '-'}"]

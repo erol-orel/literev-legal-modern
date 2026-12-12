@@ -11,7 +11,7 @@ import pytest
 from citation_cases import CASES, CitationCase
 
 from lr_contracts.research import StatuteArticle
-from lr_fedlex import extract_references
+from lr_fedlex import extract_references, geneva_catalogue
 from lr_fedlex import parse_reference as fedlex_parse_reference
 from lr_fedlex.catalogue import find_act
 from lr_research.references import find_references, parse_references
@@ -51,7 +51,10 @@ def test_lr_fedlex_is_the_grammar(case: CitationCase) -> None:
     assert first is not None
     act, article = case.articles[0][0], case.articles[0][1]
     known = find_act(act)
-    if known is not None:
+    if first.cantonal_sr is not None:
+        geneva = geneva_catalogue().by_number(first.cantonal_sr)
+        assert geneva is not None and geneva.abbreviation == act
+    elif known is not None:
         assert first.sr == known.sr
     else:
         assert first.act == act and first.sr is None

@@ -45,6 +45,7 @@ export const linkedDecisionFixture: Decision = {
       act: "CPP",
       sr: "312.0",
       article: "429",
+      canton: "",
     },
   ],
   sections: {

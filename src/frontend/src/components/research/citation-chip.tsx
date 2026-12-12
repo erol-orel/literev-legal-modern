@@ -25,11 +25,8 @@ import {
   useMemoCitations,
 } from "@/hooks/use-memo-citations";
 import type { MemoLabels } from "@/lib/research-labels";
-import type { CitationTarget } from "@/lib/research-memo";
+import { statuteSite, type CitationTarget } from "@/lib/research-memo";
 import { cn } from "@/lib/utils";
-
-/** Fedlex is a name: the same in every language. */
-const FEDLEX = "Fedlex";
 
 /** Hover delays: open deliberately, close late enough to reach the card. */
 const OPEN_DELAY_MS = 250;
@@ -140,7 +137,7 @@ function PreviewCard({
             className="inline-flex items-center gap-1 text-primary-text hover:underline"
           >
             <ExternalLink className="size-3" aria-hidden />
-            {FEDLEX}
+            {statuteSite(target.url)}
             <span className="sr-only">{labels.newTab}</span>
           </a>
         )}

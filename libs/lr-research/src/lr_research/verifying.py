@@ -84,6 +84,7 @@ from .references import (
     find_references,
     same_act,
     same_article,
+    same_cantonal_act,
     same_reference_act,
 )
 from .statutes import check_subdivision
@@ -417,13 +418,21 @@ class StatuteSource:
 
 
 class SourceIndex:
-    """The retrieved sources, for matching what the memo cites."""
+    """The retrieved sources, for matching what the memo cites.
+
+    ``canton`` is the forum of the research (``GE``), in whose law the
+    memo's prose is read: there « art. 62 LPA » is the Geneva act.
+    """
 
     def __init__(
-        self, decisions: list[DecisionSource], statutes: list[StatuteSource]
+        self,
+        decisions: list[DecisionSource],
+        statutes: list[StatuteSource],
+        canton: str = "",
     ) -> None:
         self.decisions = {source.id: source for source in decisions}
         self.statutes = {source.id: source for source in statutes}
+        self.canton = canton
         self._cited_keys: dict[str, set[str]] = {}
 
     @property
@@ -443,6 +452,14 @@ class SourceIndex:
         """Whether a source's text is federal (a statute article is)."""
         decision = self.decisions.get(source_id)
         return decision.federal if decision is not None else True
+
+    def canton_of(self, source_id: str | None) -> str:
+        """The canton a text is read in: a cantonal decision's own, else
+        the forum's (for the memo and a federal decision's reading)."""
+        decision = self.decisions.get(source_id or "")
+        if decision is not None and decision.canton not in ("", "CH"):
+            return decision.canton
+        return self.canton
 
     def texts(self) -> list[str]:
         """Every source text."""
@@ -468,13 +485,19 @@ class SourceIndex:
         """Id of the retrieved article a reference designates.
 
         Returns ``(id, subdivision_exists)``; ``(None, False)`` when the
-        article was not retrieved.
+        article was not retrieved. Federal articles are tried first: an
+        abbreviation left unresolved matches a cantonal article only when
+        no federal one does.
         """
-        for source in self.statutes.values():
+        ordered = sorted(
+            self.statutes.values(),
+            key=lambda source: bool(source.article.canton),
+        )
+        for source in ordered:
             article = source.article
             if not same_article(article.article, reference.article):
                 continue
-            if not _same_act(reference.act, article):
+            if not _same_act(reference, article):
                 continue
             _, _, dropped = check_subdivision(
                 article, reference.paragraph, reference.letter, reference.item
@@ -491,7 +514,18 @@ class SourceIndex:
         return citation.key in self._cited_keys[source_id]
 
 
-def _same_act(act: str, article: StatuteArticle) -> bool:
+def _same_act(reference: ArticleReference, article: StatuteArticle) -> bool:
+    if article.canton or reference.canton:
+        if reference.canton:
+            return (
+                reference.canton == article.canton
+                and reference.sr == article.sr
+            )
+        # « art. 62 LPA » read where the canton was not known.
+        return not reference.sr and same_cantonal_act(
+            reference.written_act or reference.act, article.act_abbr
+        )
+    act = reference.act
     if same_act(act, article.sr or article.act_abbr) or same_act(
         act, article.act_abbr
     ):
@@ -519,18 +553,22 @@ def _statute_support(
             # "art. 429 à 431 CPP": art. 430 need not be retrieved.
             continue
         elif own_id is None or not _reference_in(
-            reference, index.text(own_id), federal=index.federal(own_id)
+            reference,
+            index.text(own_id),
+            federal=index.federal(own_id),
+            canton=index.canton_of(own_id),
         ):
             unsupported = True
     return matched, unsupported
 
 
 def _reference_in(
-    reference: ArticleReference, text: str, *, federal: bool
+    reference: ArticleReference, text: str, *, federal: bool, canton: str = ""
 ) -> bool:
     """Whether ``text`` cites the article of ``reference``; a text that is
-    not federal keeps a generated abbreviation as its own canton's act."""
-    for found in find_references(text, federal=federal):
+    not federal keeps a generated abbreviation as its own canton's act, and
+    a Geneva text reads a bare abbreviation as Geneva's."""
+    for found in find_references(text, federal=federal, canton=canton):
         for cited in found.references:
             if same_article(
                 cited.article, reference.article
@@ -883,7 +921,7 @@ def check_text(
             )
         retarget(citation.stop, found, citation.label)
 
-    for found_ref in find_references(text):
+    for found_ref in find_references(text, canton=index.canton_of(own_id)):
         matched, unsupported = _statute_support(found_ref, index, own_id)
         if unsupported:
             remove(

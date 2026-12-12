@@ -623,6 +623,38 @@ their text at question time): `embed_sections_to_es --reader es --skip-existing`
 over a chamber would cut the export's decisions again too, and add chunks beside
 those migrated from Chroma wherever the two cuttings differ.
 
+## Geneva statutes (silgeneve)
+
+Branch `claude/geneva-law-17970834083749`. Geneva cantonal law, article by
+article, beside the federal statutes
+([docs/statutes.md](docs/statutes.md#geneva-statutes-silgeneve)):
+
+- **Source**: silgeneve.ch publishes no structured format (no XML, API or
+  export); each act is one Word-exported HTML page, parsed by
+  `lr_fedlex.silgeneve`. The Geneva catalogue (`lr_fedlex.GENEVA_ACTS`) holds
+  the 33 acts the decisions and memos cite most (Cst-GE, LPA, LOJ, LaCP, LaCC,
+  LREC, LPAC, LCI, LIPP, the cost tariffs, …), about 3,000 articles.
+- **Index**: `RSGE_INDEX` (alias, default `rsge_articles`), the mapping of
+  `fedlex_articles` in an index of its own, filled by
+  `manage.py import_silgeneve` (`makim django.import-silgeneve`); the statute
+  API serves Geneva articles by rsGE number or `LPA/GE`, the coverage page
+  counts them.
+- **Citations**: an rsGE number or an abbreviation with the canton (`LPA/GE`,
+  `Cst./GE`) is Geneva's anywhere; a bare abbreviation only in a Geneva text (a
+  Geneva decision, the memo and the plan of a research with forum `GE`), never
+  over a curated federal act. The research engine resolves and searches Geneva
+  articles for a Geneva forum, the memo labels them `LPA/GE` and the checks keep
+  Geneva and federal articles apart.
+
+On the server, after the deploy: `makim django.import-silgeneve` (creates the
+index; about two minutes), then the weekly cron line of
+[docs/statutes.md](docs/statutes.md#geneva-statutes-silgeneve).
+
+Open: the citation parser knows the 33 acts only (the 860 of silgeneve's table
+of contents could be generated); no « Décisions qui appliquent cet article » for
+Geneva articles; no Geneva procedural articles requested by `procedure.py`; no
+other canton.
+
 ## Open items
 
 1. **Concept search over statutes** is lexical: « droit d'être entendu » does

@@ -17,7 +17,12 @@ from rest_framework import status
 from rest_framework.test import APITestCase
 
 from literev.libs import coverage
-from literev.libs.coverage import refresh_statute_coverage, statute_coverage
+from literev.libs.coverage import (
+    geneva_statute_coverage,
+    refresh_geneva_statute_coverage,
+    refresh_statute_coverage,
+    statute_coverage,
+)
 from lr_fedlex import IndexedVersion
 from lr_search import AliasState
 
@@ -36,9 +41,17 @@ VERSIONS = [
 
 @pytest.fixture(autouse=True)
 def _clear_cache() -> Iterator[None]:
-    cache.delete(coverage.STATUTE_COVERAGE_CACHE_KEY)
+    for key in (
+        coverage.STATUTE_COVERAGE_CACHE_KEY,
+        coverage.GENEVA_COVERAGE_CACHE_KEY,
+    ):
+        cache.delete(key)
     yield
-    cache.delete(coverage.STATUTE_COVERAGE_CACHE_KEY)
+    for key in (
+        coverage.STATUTE_COVERAGE_CACHE_KEY,
+        coverage.GENEVA_COVERAGE_CACHE_KEY,
+    ):
+        cache.delete(key)
 
 
 def _client() -> mock.MagicMock:
@@ -132,6 +145,60 @@ def test_a_failed_refresh_keeps_the_cached_coverage() -> None:
     assert statute_coverage(_client()) == found
 
 
+GENEVA = AliasState(
+    alias="rsge_articles",
+    indices=("rsge_articles-20261208101500000000",),
+    concrete=False,
+)
+GENEVA_VERSIONS = [
+    IndexedVersion("E 4 10", "fr", "2025-06-01", "", 120, 120),
+    IndexedVersion("E 5 10", "fr", "2026-11-21", "", 98, 98),
+]
+
+
+def test_geneva_index_counted_apart_without_a_catalogue_date() -> None:
+    client = _client()
+    with (
+        mock.patch.object(coverage, "alias_state", return_value=GENEVA),
+        mock.patch.object(
+            coverage,
+            "indexed_versions",
+            side_effect=[
+                iter(GENEVA_VERSIONS),
+                iter(VERSIONS),
+                iter(GENEVA_VERSIONS[:1]),
+            ],
+        ) as versions,
+    ):
+        found = geneva_statute_coverage(client)
+        assert geneva_statute_coverage(client) == found
+        # The federal index is counted and cached on its own.
+        federal = statute_coverage(client)
+        # An import counts it again.
+        refresh_geneva_statute_coverage(client)
+        refreshed = geneva_statute_coverage(client)
+    assert versions.call_args_list[0].args == (client, "rsge_articles")
+    assert found == {
+        "acts": 2,
+        "articles": 218,
+        "built_on": "2026-12-01",
+        "latest_version_date": "2026-11-21",
+    }
+    assert refreshed is not None and refreshed["acts"] == 1
+    assert federal is not None and federal["acts"] == 2
+    assert versions.call_args_list[1].args == (client, "fedlex_articles")
+
+
+@override_settings(RSGE_INDEX="geneva_test")
+def test_geneva_index_follows_the_setting() -> None:
+    missing = AliasState(alias="geneva_test", indices=(), concrete=False)
+    with mock.patch.object(
+        coverage, "alias_state", return_value=missing
+    ) as state:
+        assert geneva_statute_coverage(_client()) is None
+    assert state.call_args.args[1] == "geneva_test"
+
+
 class StatuteCoverageApiTests(APITestCase):
     def test_sign_in_is_required(self) -> None:
         response = self.client.get(reverse("api-statute-coverage"))
@@ -152,10 +219,24 @@ class StatuteCoverageApiTests(APITestCase):
         self.assertEqual(
             reverse("api-statute-coverage"), "/api/project/statutes/coverage/"
         )
-        for found in (figures, None):
-            with mock.patch(
-                "literev.api.statutes.statute_coverage", return_value=found
+        geneva: dict[str, Any] = {
+            "acts": 33,
+            "articles": 4210,
+            "built_on": "2026-12-08",
+            "latest_version_date": "2026-11-21",
+        }
+        for found, local in ((figures, geneva), (None, None)):
+            with (
+                mock.patch(
+                    "literev.api.statutes.statute_coverage", return_value=found
+                ),
+                mock.patch(
+                    "literev.api.statutes.geneva_statute_coverage",
+                    return_value=local,
+                ),
             ):
                 response = self.client.get(reverse("api-statute-coverage"))
             self.assertEqual(response.status_code, status.HTTP_200_OK)
-            self.assertEqual(response.json(), {"statutes": found})
+            self.assertEqual(
+                response.json(), {"statutes": found, "geneva_statutes": local}
+            )

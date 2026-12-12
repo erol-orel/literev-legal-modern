@@ -21,16 +21,24 @@ export interface DecisionLinkToDecision {
   record_key: string;
 }
 
-/** A federal statute article cited in the text (`art. 429 CPP`). */
+/**
+ * A statute article cited in the text: federal (`art. 429 CPP`) or Geneva
+ * (`art. 62 LPA` in a Geneva decision, `art. 62 LPA/GE`).
+ */
 export interface DecisionLinkToStatute {
   start: number;
   end: number;
   kind: "statute";
   /** The act as the text abbreviates it (`CPP`, `StPO`). */
   act: string;
-  /** SR number of the act, what the statute endpoint is asked for. */
+  /**
+   * SR number of the act, or rsGE number of a Geneva act: what the statute
+   * endpoint is asked for.
+   */
   sr: string;
   article: string;
+  /** `GE` for a Geneva article, else "". */
+  canton: string;
 }
 
 export type DecisionLink = DecisionLinkToDecision | DecisionLinkToStatute;
@@ -268,6 +276,7 @@ export function normalizeLinks(raw: unknown): DecisionLink[] {
         act: str(item.act),
         sr: str(item.sr),
         article: str(item.article),
+        canton: str(item.canton),
       });
     }
   }

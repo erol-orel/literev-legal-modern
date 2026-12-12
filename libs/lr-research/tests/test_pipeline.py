@@ -127,8 +127,10 @@ def test_full_pipeline_matches_memo_schema(llm, corpus, statutes) -> None:
             "heading",
             "text",
             "url",
+            "canton",
             "relevance",
         }
+        assert basis["canton"] == ""
     for decision in memo["case_law"]:
         assert set(decision) == {
             "id",
