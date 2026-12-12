@@ -21,6 +21,7 @@ import {
   decisionBackend,
   linkedDecisionFixture,
   statuteCitedByFixture,
+  statuteCommentaryFixture,
   statuteFixture,
 } from "@/test/fixtures/decision";
 import { decisionFixture } from "@/test/fixtures/research-memo";
@@ -201,6 +202,42 @@ describe("DecisionPage links", () => {
     );
     expect(fetchCalls(fetch)).toContain(
       "GET /api/project/statutes/312.0/429/?lang=fr",
+    );
+  });
+
+  it("shows the commentaries on an article with their attribution", async () => {
+    const user = userEvent.setup();
+    mockFetch(
+      decisionBackend(linkedDecisionFixture, {
+        statutes: {
+          "/api/project/statutes/312.0/429/?lang=fr": {
+            ...statuteFixture,
+            commentaries: [statuteCommentaryFixture],
+          },
+        },
+      }),
+    );
+    renderDecision();
+    await user.click(
+      await screen.findByRole("button", { name: "art. 429 CPP" }),
+    );
+    const block = await screen.findByRole("region", {
+      name: "Commentaires (doctrine)",
+    });
+    expect(block).toHaveTextContent("Anna Muster, Ben Beispiel · Art. 429 CPP");
+    expect(block).toHaveTextContent("éd. Clara Exemple");
+    expect(block).toHaveTextContent(
+      "Citation suggérée : OK-Muster/Beispiel, Art. 429 CPP",
+    );
+    expect(block).toHaveTextContent(
+      "Traduction automatique d’Onlinekommentar.ch ; l’original fait foi.",
+    );
+    expect(
+      within(block).getByRole("link", { name: /Onlinekommentar\.ch/ }),
+    ).toHaveAttribute("href", statuteCommentaryFixture.url);
+    expect(within(block).getByRole("link", { name: /CC BY 4\.0/ })).toHaveAttribute(
+      "href",
+      "https://creativecommons.org/licenses/by/4.0/",
     );
   });
 

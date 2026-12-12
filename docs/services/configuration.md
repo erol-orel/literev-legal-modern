@@ -149,6 +149,15 @@ Statute index built by `manage.py import_fedlex`, over the catalogue of acts
 | `FEDLEX_INDEX`          | `fedlex_articles`                               | Elasticsearch alias of the index with one document per federal statute article and language (the documents live in `<alias>-<timestamp>`)                                                                                                                                                |
 | `FEDLEX_CATALOGUE_PATH` | `$LITEREV_CACHE_DIR/fedlex/catalogue_acts.json` | Catalogue of the federal acts in force: written by `build_fedlex_catalogue`, read by every process (again within 30 s of a change); the packaged placeholder (curated acts) is used while it does not exist. The cache volume is shared by web and Celery, so no `.env` change is needed |
 
+### Legal Doctrine
+
+Commentary index built by `manage.py import_commentaries` from
+Onlinekommentar.ch; see [doctrine.md](../doctrine.md).
+
+| Variable           | Default                 | Description                                                                                                                                                                  |
+| ------------------ | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `COMMENTARY_INDEX` | `commentary_paragraphs` | Elasticsearch alias of the index with one document per margin paragraph and language version of the commentaries (the documents live in `<alias>-<timestamp>`); empty-safe |
+
 ### Response Cache
 
 Opt-in per-user cache for document-content payloads; see

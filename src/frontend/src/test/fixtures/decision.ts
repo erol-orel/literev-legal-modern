@@ -72,7 +72,31 @@ export const statuteFixture: StatuteArticle = {
   url: "https://www.fedlex.admin.ch/eli/cc/2010/267/fr#art_429",
   version_date: "2024-01-01",
   paragraphs: [],
+  commentaries: [],
 };
+
+/** A commentary on art. 429 CPP, in French (machine translated). */
+export const statuteCommentaryFixture: StatuteArticle["commentaries"][number] =
+  {
+    source: "onlinekommentar",
+    title: "Art. 429 CPP",
+    kind: "article",
+    subdivision: "",
+    language: "fr",
+    original_language: "de",
+    translated: true,
+    authors: ["Anna Muster", "Ben Beispiel"],
+    editors: ["Clara Exemple"],
+    citation: "OK-Muster/Beispiel, Art. 429 CPP",
+    citation_long:
+      "Anna Muster/Ben Beispiel, Commentaire de l’art. 429 CPP, in : Clara Exemple (édit.), Commentaire du Code de procédure pénale",
+    date: "2025-03-01",
+    paragraphs: 24,
+    url: "https://onlinekommentar.ch/fr/kommentare/stpo429",
+    pdf_url: "https://onlinekommentar.ch/fr/kommentare/stpo429/print",
+    licence: "CC BY 4.0",
+    licence_url: "https://creativecommons.org/licenses/by/4.0/",
+  };
 
 const APPLIES =
   "L'indemnité au sens de l'art. 429 al. 1 let. c CPP est due dès le premier jour de détention.";

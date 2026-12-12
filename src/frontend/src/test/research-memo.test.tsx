@@ -902,6 +902,7 @@ describe("Appendix", () => {
             letters: [],
           },
         ],
+        commentaries: [],
       },
     }));
     renderMemoOpen();

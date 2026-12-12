@@ -620,6 +620,35 @@ export interface StatuteParagraph {
   letters: [string, string][];
 }
 
+/**
+ * A commentary on a statute article: onlinekommentar.ch, CC BY 4.0. In the
+ * reader's language when the platform translated it (`translated`: a
+ * machine translation; the original is in `original_language`).
+ */
+export interface StatuteCommentary {
+  source: string;
+  title: string;
+  /** `article`, `preliminary` (remarks on a group of articles), … */
+  kind: string;
+  /** The part of the article commented (`al. 1`), empty for all of it. */
+  subdivision: string;
+  language: string;
+  original_language: string;
+  translated: boolean;
+  authors: string[];
+  editors: string[];
+  /** Suggested short citation, without a margin number. */
+  citation: string;
+  citation_long: string;
+  date: string;
+  /** Number of margin paragraphs. */
+  paragraphs: number;
+  url: string;
+  pdf_url: string;
+  licence: string;
+  licence_url: string;
+}
+
 /** Statute article (`GET /api/project/statutes/<act>/<article>/?lang=`). */
 export interface StatuteArticle {
   sr: string;
@@ -632,6 +661,8 @@ export interface StatuteArticle {
   url: string;
   version_date: string;
   paragraphs: StatuteParagraph[];
+  /** Commentaries on the article (legal doctrine), possibly none. */
+  commentaries: StatuteCommentary[];
 }
 
 export interface CreateResearchPayload {

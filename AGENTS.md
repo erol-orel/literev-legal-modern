@@ -40,41 +40,42 @@ For the current state of the work and open items, read [HANDOFF.md](HANDOFF.md).
 
 ## 2. Technology Stack
 
-| Layer            | Technology                                                                                                                         |
-| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| Web framework    | Django ≥5.0.3 + Django REST Framework; WhiteNoise serves `/static`                                                                 |
-| Frontend         | Vite 8 + React 19 + TypeScript 6 (strict), React Router 7, Tailwind CSS 4, Radix UI (`radix-ui`), TanStack Query 5; Node ≥22.22    |
-| Fonts            | Inter and Lora, self-hosted (`@fontsource-variable/inter`, `@fontsource-variable/lora`)                                            |
-| Language         | Python 3.11 (strict — do not target 3.10 or 3.12)                                                                                  |
-| Async tasks      | Celery ≥5.3.6 + Redis (broker + result backend)                                                                                    |
-| Primary DB       | PostgreSQL (psycopg2-binary)                                                                                                       |
-| Search           | Elasticsearch 8.x (Python client ≥8.12.1,<9; server version from `ES_STACK_VERSION`), basic license — no RRF                       |
-| Vector store     | ChromaDB 1.3.4 for section embeddings, being replaced by Elasticsearch `<source>_sections` dense-vector indexes                    |
-| Research engine  | `lr-research` (framework-free): plan → statutes → case law → read → write → verify, over ports in `lr_contracts.research`          |
-| Statutes         | `lr-fedlex`: federal acts in force (Fedlex SPARQL + Akoma Ntoso), article index `fedlex_articles` (alias), citation parser         |
-| ECtHR case law   | `lr-echr`: HUDOC client and mapper into the `echr` index (judgments and decisions, fr/en)                                          |
-| PDF text         | pypdf ≥5 (full text of long entscheidsuche originals, OCR layer of scanned HUDOC decisions)                                        |
-| Reranking        | Cross-encoder over the BM25 top-K (local, remote URL, or Cohere), behind `RERANK_ENABLED`                                          |
-| NLP              | spacy 3.8 (FR/DE/IT models), scikit-learn ≥1.5, lingua-language-detector 2                                                         |
-| Clustering       | HDBSCAN ≥0.8.33, PaCMAP ≥0.7.2, Optuna ≥3.6                                                                                        |
-| LLM / RAG        | OpenAI API ≥1.20 (`CHAT_MODEL`, text-embedding-3-large), langchain ≥0.3.6,<0.4, rago ≥0.14.3,<0.14.5 (0.14.5 broke `generate()`)   |
-| Hactar LLM       | UNIGE-hosted Ollama gateway (ollama ≥0.4.7) for generation, boolean-query conversion and embeddings                                |
-| RAG evaluation   | ragas ≥0.2.14, plus the offline harness `scripts/eval_rag.py`                                                                      |
-| Fuzzy matching   | rapidfuzz ≥3.14.3                                                                                                                  |
-| Report export    | python-docx (Word memo, imported lazily)                                                                                           |
-| PDF export       | LibreOffice Writer headless (`soffice`, in the app image): converts the research memo's Word file to PDF                           |
-| Deep learning    | PyTorch ≥2.5.1                                                                                                                     |
-| Visualization    | matplotlib ≥3.9, bokeh 3.8 (cluster map; pinned to the vendored BokehJS)                                                           |
-| Authentication   | django-allauth headless API under the React account pages, MFA (TOTP + recovery codes; QR code drawn by `uqr`), session login only |
-| Error tracking   | Sentry SDK (production, errors only, no request bodies or log arguments, see `config/sentry.py`)                                   |
-| Task automation  | makim 1.29.0 (replaces Make); sugar for Docker Compose profiles                                                                    |
-| Linter/formatter | ruff (Python), ESLint with zero warnings + prettier (frontend)                                                                     |
-| Type checker     | mypy + django-stubs; `tsc` for the frontend                                                                                        |
-| Security scan    | bandit, gitleaks                                                                                                                   |
-| Dead code        | vulture                                                                                                                            |
-| Template lint    | djlint                                                                                                                             |
-| Git hooks        | pre-commit                                                                                                                         |
-| Testing          | pytest + pytest-django + pytest-cov; Vitest + Testing Library (frontend)                                                           |
+| Layer            | Technology                                                                                                                                |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| Web framework    | Django ≥5.0.3 + Django REST Framework; WhiteNoise serves `/static`                                                                        |
+| Frontend         | Vite 8 + React 19 + TypeScript 6 (strict), React Router 7, Tailwind CSS 4, Radix UI (`radix-ui`), TanStack Query 5; Node ≥22.22           |
+| Fonts            | Inter and Lora, self-hosted (`@fontsource-variable/inter`, `@fontsource-variable/lora`)                                                   |
+| Language         | Python 3.11 (strict — do not target 3.10 or 3.12)                                                                                         |
+| Async tasks      | Celery ≥5.3.6 + Redis (broker + result backend)                                                                                           |
+| Primary DB       | PostgreSQL (psycopg2-binary)                                                                                                              |
+| Search           | Elasticsearch 8.x (Python client ≥8.12.1,<9; server version from `ES_STACK_VERSION`), basic license — no RRF                              |
+| Vector store     | ChromaDB 1.3.4 for section embeddings, being replaced by Elasticsearch `<source>_sections` dense-vector indexes                           |
+| Research engine  | `lr-research` (framework-free): plan → statutes → case law → read → write → verify, over ports in `lr_contracts.research`                 |
+| Statutes         | `lr-fedlex`: federal acts in force (Fedlex SPARQL + Akoma Ntoso), article index `fedlex_articles` (alias), citation parser                |
+| ECtHR case law   | `lr-echr`: HUDOC client and mapper into the `echr` index (judgments and decisions, fr/en)                                                 |
+| Doctrine         | `lr-commentary`: Onlinekommentar.ch commentaries (CC BY 4.0), one ES document per margin paragraph and language (`commentary_paragraphs`) |
+| PDF text         | pypdf ≥5 (full text of long entscheidsuche originals, OCR layer of scanned HUDOC decisions)                                               |
+| Reranking        | Cross-encoder over the BM25 top-K (local, remote URL, or Cohere), behind `RERANK_ENABLED`                                                 |
+| NLP              | spacy 3.8 (FR/DE/IT models), scikit-learn ≥1.5, lingua-language-detector 2                                                                |
+| Clustering       | HDBSCAN ≥0.8.33, PaCMAP ≥0.7.2, Optuna ≥3.6                                                                                               |
+| LLM / RAG        | OpenAI API ≥1.20 (`CHAT_MODEL`, text-embedding-3-large), langchain ≥0.3.6,<0.4, rago ≥0.14.3,<0.14.5 (0.14.5 broke `generate()`)          |
+| Hactar LLM       | UNIGE-hosted Ollama gateway (ollama ≥0.4.7) for generation, boolean-query conversion and embeddings                                       |
+| RAG evaluation   | ragas ≥0.2.14, plus the offline harness `scripts/eval_rag.py`                                                                             |
+| Fuzzy matching   | rapidfuzz ≥3.14.3                                                                                                                         |
+| Report export    | python-docx (Word memo, imported lazily)                                                                                                  |
+| PDF export       | LibreOffice Writer headless (`soffice`, in the app image): converts the research memo's Word file to PDF                                  |
+| Deep learning    | PyTorch ≥2.5.1                                                                                                                            |
+| Visualization    | matplotlib ≥3.9, bokeh 3.8 (cluster map; pinned to the vendored BokehJS)                                                                  |
+| Authentication   | django-allauth headless API under the React account pages, MFA (TOTP + recovery codes; QR code drawn by `uqr`), session login only        |
+| Error tracking   | Sentry SDK (production, errors only, no request bodies or log arguments, see `config/sentry.py`)                                          |
+| Task automation  | makim 1.29.0 (replaces Make); sugar for Docker Compose profiles                                                                           |
+| Linter/formatter | ruff (Python), ESLint with zero warnings + prettier (frontend)                                                                            |
+| Type checker     | mypy + django-stubs; `tsc` for the frontend                                                                                               |
+| Security scan    | bandit, gitleaks                                                                                                                          |
+| Dead code        | vulture                                                                                                                                   |
+| Template lint    | djlint                                                                                                                                    |
+| Git hooks        | pre-commit                                                                                                                                |
+| Testing          | pytest + pytest-django + pytest-cov; Vitest + Testing Library (frontend)                                                                  |
 
 ---
 
@@ -118,8 +119,9 @@ src/
         geneva_update.py   Geneva chambers kept current from entscheidsuche: feeds, chamber shape, presence check
         sources.py         Source registry: one SourceInfo (label, level, canton) per case-law index
         statutes.py        Fedlex statute store wiring (one ES client, statute store, versioned index)
-        coverage.py        Statute index size and build date for the coverage page (cached a day,
-                           counted again when import_fedlex ends)
+        commentaries.py    Commentary index wiring: the commentaries on an article, the import (reuse, alias swap)
+        coverage.py        Statute and commentary index sizes and build dates for the coverage page (cached a
+                           day, counted again when import_fedlex / import_commentaries ends)
         text_cleaning.py   Sanitising text for Postgres JSON and Word (control characters, NaN)
         account_emails.py  Records User.email as an allauth address at sign-in (users made outside allauth)
         research/          Legal research assistant: ES case-law port, similar-decision (dense) port,
@@ -209,6 +211,8 @@ libs/                      Framework-free packages (no Django imports), installe
                            file), SPARQL client and act inventory, parser, citation parser (and the forms an
                            article is cited in), statute store
   lr-echr/                 HUDOC (ECtHR) client, text extraction, citations, mapping
+  lr-commentary/           Onlinekommentar.ch doctrine: polite API client, title and margin-paragraph parsers,
+                           language versions and original, SR mapping (lr_fedlex catalogue), index, store
 tests/import_boundaries/   Checks that libs/ and src/backend/ import only in the allowed direction
 
 containers/                Docker configuration
@@ -226,6 +230,7 @@ docs/
   legal-research.md        Research assistant contract: indexes, pipeline, REST API, memo JSON
   statutes.md              Fedlex statute index, importer, versions, citation parser
   echr-integration.md      HUDOC import, citations, licence
+  doctrine.md              Onlinekommentar.ch doctrine: licence and attribution, API, index, import
   hybrid-retrieval.md      ES section retrieval and hybrid search plan
   reranking.md             Cross-encoder reranking
   rag-evaluation.md        Offline RAG quality harness
@@ -410,13 +415,15 @@ All models live in
   decisions citing it, paginated),
   `/api/project/decisions/<source>/<record_key>/history/` (its appeal rulings
   and cited-by count), `/api/project/statutes/<act>/<article>/?lang=` (one
-  Fedlex article), `/api/project/statutes/<act>/<article>/cited-by/?lang=&page=`
-  (« Décisions qui appliquent cet article »: the decisions citing it, paginated,
-  `count=1` for the count) and `/api/project/statutes/coverage/` (acts, articles
-  and build date of the statute index). Decisions, citing decisions and the
-  decisions applying an article carry their `outcome` (admitted … moot), read at
-  request time from the operative part (`lr_legal.decision_outcome`). Research
-  is owner-only (another user's id answers 404) and capped per user (429); see
+  Fedlex article, with the Onlinekommentar.ch `commentaries` on it),
+  `/api/project/statutes/<act>/<article>/cited-by/?lang=&page=` (« Décisions qui
+  appliquent cet article »: the decisions citing it, paginated, `count=1` for
+  the count) and `/api/project/statutes/coverage/` (acts, articles and build
+  date of the statute index; commentaries, acts and paragraphs of the commentary
+  index). Decisions, citing decisions and the decisions applying an article
+  carry their `outcome` (admitted … moot), read at request time from the
+  operative part (`lr_legal.decision_outcome`). Research is owner-only (another
+  user's id answers 404) and capped per user (429); see
   [docs/legal-research.md](docs/legal-research.md) for shapes and status codes.
   Each create, list, view, export, feedback and re-run is written to
   `ResearchAccessLog` by a `record_access(user, research_id, action)` call, and
@@ -560,6 +567,7 @@ Select via `DJANGO_SETTINGS_MODULE`:
 | `FEDLEX_INDEX`                                                                | Statute index **alias** over versioned indexes (default `fedlex_articles`)                  |
 | `FEDLEX_CATALOGUE_PATH`                                                       | Catalogue of acts in force (default `$LITEREV_CACHE_DIR/fedlex/catalogue_acts.json`)        |
 | `ENTSCHEIDSUCHE_CONTACT_URL`                                                  | Contact URL in the entscheidsuche importer's User-Agent (default empty)                     |
+| `COMMENTARY_INDEX`                                                            | Commentary (doctrine) index **alias** (default `commentary_paragraphs`)                     |
 | `LITEREV_CACHE_DIR`                                                           | RAG file cache directory                                                                    |
 | `MIN_CONFIDENCE`                                                              | Meant as the minimum faithfulness score; currently ignored (see HANDOFF.md)                 |
 | `CLUSTERING_MIN_DOCUMENTS`                                                    | Minimum corpus size before clustering runs (default 20)                                     |
@@ -608,6 +616,7 @@ makim django.build-fedlex-catalogue  # list the acts in force from Fedlex into F
 makim django.fedlex-status      # list statute versions that expired, expire soon, are incomplete or missing
 makim django.purge-research    # delete research and access logs past retention (cron-safe)
 makim echr.import               # import ECtHR judgments and decisions (HUDOC; --scope leading adds every State's leading cases)
+makim django.import-commentaries  # rebuild the doctrine index from Onlinekommentar.ch (weekly; --no-reuse monthly)
 makim echr.import --since-days 45 --skip-existing true  # weekly: recent Swiss cases (monthly: --scope leading --skip-existing true)
 makim django.reindex-case-law   # rebuild case-law indexes with the elision analyzer (alias swap)
 makim django.import-geneva-export --export F  # rebuild the Geneva chambers from the court export
@@ -844,6 +853,7 @@ Start at [docs/index.md](docs/index.md).
 | [docs/legal-research.md](docs/legal-research.md)                       | Research assistant contract: indexes, pipeline, REST API, memo JSON   | Anything in the research assistant (change the contract first)   |
 | [docs/statutes.md](docs/statutes.md)                                   | Fedlex statute index, import, versions, citation parser               | Statute parsing, catalogue, statute index or API                 |
 | [docs/echr-integration.md](docs/echr-integration.md)                   | HUDOC import, ECtHR citations, licence                                | ECHR importer, mapping, citations                                |
+| [docs/doctrine.md](docs/doctrine.md)                                   | Onlinekommentar.ch doctrine: licence, attribution, index, import      | Commentary importer, mapping, index, statute API commentaries    |
 | [docs/hybrid-retrieval.md](docs/hybrid-retrieval.md)                   | ES section retrieval, hybrid search plan, rollout, benchmark          | Section retrieval, ES section indexes, embedding engines         |
 | [docs/reranking.md](docs/reranking.md)                                 | Cross-encoder reranking: providers and enabling it                    | Reranking logic or settings                                      |
 | [docs/rag-evaluation.md](docs/rag-evaluation.md)                       | Offline RAG quality harness and metrics                               | RAG prompts, scoring, evaluation scripts                         |
@@ -895,6 +905,7 @@ Start at [docs/index.md](docs/index.md).
 | [libs/lr-research/src/lr_research/](libs/lr-research/src/lr_research/)                                                             | Research engine: prompts, pipeline stages, verification           |
 | [libs/lr-fedlex/src/lr_fedlex/](libs/lr-fedlex/src/lr_fedlex/)                                                                     | Fedlex catalogue, parser, citation parser, statute store          |
 | [libs/lr-echr/src/lr_echr/](libs/lr-echr/src/lr_echr/)                                                                             | HUDOC client, citations, mapping                                  |
+| [libs/lr-commentary/src/lr_commentary/](libs/lr-commentary/src/lr_commentary/)                                                     | Onlinekommentar.ch client, parsers, index, doctrine store         |
 | [src/backend/literev/libs/sources.py](src/backend/literev/libs/sources.py)                                                         | Case-law source registry                                          |
 | [src/backend/literev/views_public.py](src/backend/literev/views_public.py)                                                         | Generic frontend entry views and bootstrap context                |
 | [src/backend/literev/templatetags/frontend.py](src/backend/literev/templatetags/frontend.py)                                       | Frontend asset lookup template tags                               |

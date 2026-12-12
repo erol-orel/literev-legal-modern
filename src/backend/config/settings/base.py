@@ -311,6 +311,16 @@ FEDLEX_INDEX = os.environ.get("FEDLEX_INDEX", "").strip() or "fedlex_articles"
 # The catalogue of every federal act in force is FEDLEX_CATALOGUE_PATH, below
 # LITEREV_CACHE_DIR (cache block).
 
+# --- Legal doctrine (onlinekommentar.ch) -------------------------------------
+# Elasticsearch alias with one document per margin paragraph and language of
+# the open-access commentaries of onlinekommentar.ch (CC BY 4.0), imported by
+# ``manage.py import_commentaries``. Read by the statute API (the commentaries
+# on an article), the coverage page and the legal research assistant (the
+# doctrine it quotes). Empty-string-safe like FEDLEX_INDEX. See docs/doctrine.md.
+COMMENTARY_INDEX = (
+    os.environ.get("COMMENTARY_INDEX", "").strip() or "commentary_paragraphs"
+)
+
 APP_NAME = "literev"
 ALLOWED_HOSTS = [
     "localhost",
