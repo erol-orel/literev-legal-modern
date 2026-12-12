@@ -2817,8 +2817,11 @@ and a memo stored before has none of them (see "Older memos" below).
   possible, what the file establishes and what remains to be proven
   apart. The verifier (`verifying.check_established`) keeps a fact only
   when every number it writes is in the question (« 4,5 » and « 4.5 »
-  alike, « 4'500 » one number) and at least half its words of four
-  letters or more are, accents and case aside; it drops the others with
+  alike, « 4'500 » one number) and at least a third of its words of four
+  letters or more are, accents and case aside, in any form: two words
+  sharing their first six letters are one (« prostitution » for «
+  prostituée »), and the words naming the client (« la cliente ») do not
+  count. It drops the others with
   `warn.established_dropped` (« 137 jours », computed from « 4,5 mois »,
   is an assumption). That warning is no removal: the fact may stand
   elsewhere, only its label goes, so page 1's verification line does not

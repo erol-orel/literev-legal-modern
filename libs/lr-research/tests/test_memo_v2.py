@@ -2897,6 +2897,45 @@ def test_an_established_fact_must_be_stated_by_the_question() -> None:
     assert any("137 jours" in warning for warning in log.warnings)
 
 
+@pytest.mark.parametrize(
+    "fact",
+    [
+        "La cliente exerce la prostitution.",
+        "La cliente se prostituait à Genève.",
+        "La cliente exerçait une activité de prostituée.",
+        "La cliente est une prostituée.",
+    ],
+)
+def test_an_established_fact_may_use_another_form_of_the_question_s_words(
+    fact: str,
+) -> None:
+    """« prostitution » states what « une prostituée » does: the same word
+    in another form, and « la cliente » names her without being a fact. In
+    production the fact was dropped for sharing no word with the
+    question."""
+    memo = {"facts": {"established": [fact]}}
+    log = _Log("fr")
+    check_established(memo, G1_QUESTION, log.add)
+    assert memo["facts"]["established"] == [fact]
+    assert log.warnings == []
+
+
+def test_stems_keep_dropping_what_the_question_does_not_state() -> None:
+    memo = {
+        "facts": {
+            "established": [
+                "La cliente a été acquittée.",
+                "La procédure pénale est toujours en cours.",
+                "La cliente.",
+            ]
+        }
+    }
+    log = _Log("fr")
+    check_established(memo, G1_QUESTION, log.add)
+    assert memo["facts"]["established"] == []
+    assert len(log.warnings) == 3
+
+
 def test_established_facts_are_kept_without_a_question() -> None:
     memo = {"facts": {"established": ["La détention a duré 137 jours."]}}
     log = _Log("fr")
