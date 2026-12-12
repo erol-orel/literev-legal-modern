@@ -208,8 +208,8 @@ def test_the_round_searches_the_forum_in_its_language_and_reads_two() -> None:
     port = _Port([read.hit, first, second, third])
     found = _round(port, [_federal_short(), _rated(read)])
     assert [query for query, _ in port.calls] == [
-        "429 CPP tort moral détention injustifiée montant journalier "
-        "généralement admis"
+        "429 CPP tort moral détention injustifiée montant généralement "
+        "admis Chambre"
     ]
     arguments = port.calls[0][1]
     assert arguments["cantons"] == ("GE",)
@@ -222,8 +222,8 @@ def test_the_round_searches_the_forum_in_its_language_and_reads_two() -> None:
     assert forum_rate_record(found) == {
         "outcome": "ran",
         "queries": [
-            "429 CPP tort moral détention injustifiée montant journalier "
-            "généralement admis"
+            "429 CPP tort moral détention injustifiée montant généralement "
+            "admis Chambre"
         ],
         "read": ["AARP/605/2013", "ACPR/434/2014"],
     }
@@ -325,8 +325,8 @@ def test_the_pipeline_searches_the_forum_when_its_rate_is_not_read() -> None:
     assert trace["forum_rates"] == {
         "outcome": "nothing_found",
         "queries": [
-            "429 CPP tort moral détention injustifiée montant journalier "
-            "généralement admis"
+            "429 CPP tort moral détention injustifiée montant généralement "
+            "admis Chambre"
         ],
         "read": [],
     }

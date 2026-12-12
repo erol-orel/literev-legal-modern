@@ -928,7 +928,7 @@ comparable duration at least half the reference and below it (the low end
 of the range, `forum_rates.forum_rate_missing`), it runs one keyword search
 per language of the forum on its courts (`FORUM_RATE_QUERIES`, kind
 `after_reading`, most terms required; in French « 429 CPP tort moral
-détention injustifiée montant journalier généralement admis », which ranks
+détention injustifiée montant généralement admis Chambre », which ranks
 AARP/605/2013 and ACPR/434/2014 first and second of the Geneva decisions)
 and reads up to `FORUM_RATE_READS` (2) of the forum's decisions not read
 yet: those the search ranks first, then those the case-law stage found for
@@ -2182,7 +2182,7 @@ for decisions; the frontend turns them into links to the corresponding item.
     "forum_rates": {
       "outcome": "ran",
       "queries": [
-        "429 CPP tort moral détention injustifiée montant journalier généralement admis"
+        "429 CPP tort moral détention injustifiée montant généralement admis Chambre"
       ],
       "read": ["AARP/605/2013", "ACPR/434/2014"]
     },

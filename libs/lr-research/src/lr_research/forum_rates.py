@@ -17,7 +17,7 @@ forum canton's decisions read gives a base rate below the reference for the
 question's duration (:func:`~lr_research.content_rules._base_rates`, a
 decision's stated base rate included), it runs one keyword search per
 language of the forum on its courts (:data:`FORUM_RATE_QUERIES`, the
-chamber's own words: « montant journalier généralement admis ») and keeps
+chamber's own words: « montant généralement admis ») and keeps
 up to :data:`FORUM_RATE_READS` of the forum's decisions not read yet: those
 the search ranks first, then those the case-law stage found for the forum
 whose passages write a rate per day. The pipeline reads them beside the
@@ -70,12 +70,14 @@ FORUM_RATE_READS = 2
 # article of the reads' awards (429 or 431 CPP). Measured on the Geneva
 # chambers (read-only probe, 2026-12-12): the French query ranks
 # AARP/605/2013 1st and ACPR/434/2014 2nd of the canton's decisions, both
-# CHF 100 a day for several months; the planner's own forum query on the
-# daily rate ranked ACPR/434/2014 41st.
+# CHF 100 a day for several months (with « montant journalier » instead,
+# 1st and 18th); the planner's own forum query on the daily rate ranked
+# ACPR/434/2014 41st. The German and Italian queries are untested beyond
+# returning decisions of ZH, BE and TI.
 FORUM_RATE_QUERIES = {
     "fr": (
-        "{article} CPP tort moral détention injustifiée montant journalier "
-        "généralement admis"
+        "{article} CPP tort moral détention injustifiée montant généralement "
+        "admis Chambre"
     ),
     "de": (
         "{article} StPO Genugtuung ungerechtfertigte Haft Tagessatz "
