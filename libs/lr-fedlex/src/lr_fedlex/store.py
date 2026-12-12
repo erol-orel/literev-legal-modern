@@ -430,9 +430,10 @@ class CombinedStatuteStore:
     an rsGE number, or an abbreviation followed by a Geneva marker) from the
     Geneva store and anything else from the federal one, so a bare
     abbreviation is always federal here. ``search`` searches federal law
-    and, with ``canton`` ``GE``, Geneva law too, one article of each in
-    turn; a Geneva index that fails then adds nothing (the failure is
-    logged), so the federal results are never lost.
+    and, with ``canton`` ``GE``, adds the best Geneva articles after the
+    federal ones (at most half of ``size``, at least one), so a forum's law
+    never displaces a federal result; a Geneva index that fails then adds
+    nothing (the failure is logged).
     """
 
     def __init__(
@@ -456,21 +457,23 @@ class CombinedStatuteStore:
     def search(
         self, query: str, *, lang: str, size: int = 10, canton: str = ""
     ) -> list[StatuteArticle]:
-        """The best ``size`` federal articles, with the canton's in turn."""
+        """The best ``size`` federal articles, then the canton's best.
+
+        With ``canton`` ``GE``, at most ``max(1, size // 2)`` Geneva
+        articles follow the federal ones: the forum's law is added, never
+        put in place of a federal article.
+        """
         federal = self.federal.search(query, lang=lang, size=size)
         if self.geneva is None or (canton or "").strip().upper() != CANTON:
             return federal
         try:
-            geneva = self.geneva.search(query, lang="fr", size=size)
+            geneva = self.geneva.search(
+                query, lang="fr", size=max(1, size // 2)
+            )
         except Exception:
             logger.warning(
                 "Geneva statute search failed; federal results only.",
                 exc_info=True,
             )
             return federal
-        merged: list[StatuteArticle] = []
-        for rank in range(max(len(federal), len(geneva))):
-            for results in (federal, geneva):
-                if rank < len(results) and len(merged) < size:
-                    merged.append(results[rank])
-        return merged
+        return [*federal, *geneva]

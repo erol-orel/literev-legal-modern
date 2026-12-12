@@ -269,8 +269,10 @@ article.
 number, or an abbreviation with a Geneva marker) from the Geneva index and
 everything else from the federal one: a bare abbreviation is always looked up
 as federal there. `StatutePort.search(query, lang=..., size=..., canton="GE")`
-adds the best Geneva articles (searched in French) to the federal ones, one
-of each in turn; without `canton` only federal law is searched.
+keeps the federal results and adds the best Geneva articles (searched in
+French) after them, at most half of `size` (at least one), so the forum's law
+never displaces a federal article; without `canton` only federal law is
+searched.
 
 ## Pipeline
 

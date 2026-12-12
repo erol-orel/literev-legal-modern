@@ -148,15 +148,17 @@ def test_combined_get_without_geneva_store(
     assert store.search("détention", lang="fr", canton="GE")
 
 
-def test_combined_search_adds_the_canton_in_turn(
+def test_combined_search_adds_the_canton_after_the_federal_articles(
     combined: CombinedStatuteStore,
 ) -> None:
     federal = combined.search("indemnité", lang="fr", size=4)
     assert federal and all(article.canton == "" for article in federal)
     mixed = combined.search("indemnité", lang="fr", size=4, canton="ge")
-    assert len(mixed) <= 4
-    assert {article.canton for article in mixed} == {"", "GE"}
-    assert mixed[0].canton == "" and mixed[1].canton == "GE"
+    # Every federal result stays, in its order; at most 2 Geneva follow.
+    assert mixed[: len(federal)] == federal
+    added = mixed[len(federal) :]
+    assert 1 <= len(added) <= 2
+    assert all(article.canton == "GE" for article in added)
 
 
 def test_combined_search_survives_a_failing_geneva_index(
