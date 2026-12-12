@@ -12,6 +12,7 @@ import { useEffect, useId, useState } from "react";
 import { Link } from "react-router";
 
 import {
+  stageIndex,
   useDeleteResearch,
   useResearchList,
   type ResearchSummary,
@@ -22,6 +23,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/input";
+import { Progress } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { useDebounced } from "@/hooks/use-debounced";
@@ -29,9 +31,10 @@ import { useToast } from "@/hooks/use-toast";
 import { researchMessages } from "@/i18n/messages/research";
 import { useT } from "@/i18n/use-t";
 import { errorMessage } from "@/lib/errors";
+import { RESEARCH_STAGE_INFO } from "@/lib/research-labels";
 import { routes } from "@/lib/routes";
 import { formatRelativeTime } from "@/lib/relative-time";
-import { cn, formatDate } from "@/lib/utils";
+import { clampPercent, cn, formatDate } from "@/lib/utils";
 
 /** The filter box appears once the history is longer than this. */
 const FILTER_FROM = 5;
@@ -47,6 +50,34 @@ function useNow(intervalMs = 60_000): number {
     return () => window.clearInterval(timer);
   }, [intervalMs]);
   return now;
+}
+
+/**
+ * A thin bar under a pending or running research, with its percentage and,
+ * once it runs, the stage it is at. The list is polled while one runs, so
+ * the bar advances without opening the research.
+ */
+function RowProgress({ entry }: { entry: ResearchSummary }) {
+  const t = useT(researchMessages);
+  const percent = clampPercent(entry.progress);
+  const index = Math.min(
+    stageIndex(entry.stage, percent),
+    RESEARCH_STAGE_INFO.length - 1,
+  );
+  return (
+    <div className="mt-2 flex max-w-md items-center gap-2.5 text-xs text-muted-foreground">
+      <Progress
+        value={percent}
+        aria-label={t("progressLabel")}
+        className="h-1.5 flex-1"
+      />
+      <span className="shrink-0 tabular-nums">
+        {Math.round(percent)}%
+        {entry.status === "running" &&
+          ` · ${t(RESEARCH_STAGE_INFO[index].label)}`}
+      </span>
+    </div>
+  );
 }
 
 function HistoryRow({
@@ -94,6 +125,9 @@ function HistoryRow({
             </span>
           )}
         </div>
+        {(entry.status === "pending" || entry.status === "running") && (
+          <RowProgress entry={entry} />
+        )}
       </div>
       <div className="flex shrink-0 items-center gap-0.5 self-center">
         <Button

@@ -77,6 +77,10 @@ export interface ResearchSummary {
   question: string;
   title: string;
   status: ResearchStatus;
+  /** The running stage, for the progress shown in the list (null when unknown). */
+  stage: ResearchStage | null;
+  /** 0–100. */
+  progress: number;
   created_at: string;
   parent: number | null;
 }
@@ -1229,6 +1233,10 @@ function normalizeSummary(raw: unknown): ResearchSummary {
     question: str(summary.question),
     title: str(summary.title),
     status: oneOf(summary.status, STATUSES, "pending"),
+    stage: STAGES.includes(summary.stage as ResearchStage)
+      ? (summary.stage as ResearchStage)
+      : null,
+    progress: num(summary.progress),
     created_at: str(summary.created_at),
     parent: parent == null || parent === "" ? null : num(parent),
   };

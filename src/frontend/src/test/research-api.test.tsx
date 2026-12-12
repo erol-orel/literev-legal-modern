@@ -420,6 +420,27 @@ describe("research API types", () => {
     expect(decisionCredit({ source: "atf", credit: "" })).toBe("");
   });
 
+  it("reads the progress of each research in the list", async () => {
+    mockFetch(() => ({
+      body: {
+        count: 2,
+        next: null,
+        active: 2,
+        results: [
+          { id: 3, status: "running", stage: "writing", progress: 85 },
+          { id: 2, status: "running", stage: "indexing", progress: "x" },
+        ],
+      },
+    }));
+    const page = await fetchResearchList(apiUrls());
+    expect(
+      page.results.map(({ id, stage, progress }) => ({ id, stage, progress })),
+    ).toEqual([
+      { id: 3, stage: "writing", progress: 85 },
+      { id: 2, stage: null, progress: 0 },
+    ]);
+  });
+
   it("normalizes a research object; an unknown stage becomes null", () => {
     const research = normalizeResearch({
       id: 5,

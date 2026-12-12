@@ -537,6 +537,16 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "en": "Sentence removed: it cited only non-existent sources — "
         '"{excerpt}".',
     },
+    "warn.citation_corrected": {
+        "fr": "Référence corrigée : « {citation} » devient « {right} », la "
+        "décision des sources qui porte ce numéro.",
+        "de": "Verweis berichtigt: «{citation}» wird zu «{right}», dem "
+        "Entscheid der Quellen mit dieser Nummer.",
+        "it": "Riferimento corretto: «{citation}» diventa «{right}», la "
+        "decisione delle fonti con questo numero.",
+        "en": 'Reference corrected: "{citation}" becomes "{right}", the '
+        "decision in the sources with this number.",
+    },
     "warn.marker_corrected": {
         "fr": "Renvoi corrigé : « {citation} » correspond à [{right}], non à "
         "[{wrong}].",
