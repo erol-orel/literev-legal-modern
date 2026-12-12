@@ -976,8 +976,10 @@ is 0, never null), "unit": \
 "day" | "month", "rate": {"amount", "currency", "citations" (the decisions \
 whose verified quote or point states the rate, or the statute; for a salary, \
 the question)}, "low_rate" (a reduced rate, same shape, or null), "low", \
-"high", "citations"}], "low", "high", "currency", "interest" (rate, start \
-date and that it must be requested), "citations"}, "items": [one per head \
+"high", "citations"}], "low", "high", "currency", "interest" (head of \
+claim by head of claim, « ; » between them: moral damages, economic loss, \
+default interest, each with its rate and the date it runs from, and that it \
+must be requested), "citations"}, "items": [one per head \
 of claim or hypothesis the calculation does not quantify (lost income, \
 defence costs, a reduced rate, unlawful conditions): {"label", "value" (a \
 figure, or « à déterminer » and what it depends on), "days" (or null), \
@@ -995,8 +997,10 @@ governs (an application whose conditions and time limit the brief does not \
 give) is not a procedure step: name it in "gaps" or "follow_up_questions".
 - "court_preparation": {"pleading_outline": [the headings of the oral \
 argument, in order]}.
-- "conclusions": [the prayers for relief to file, drafted and quantified, \
-three to five, without numbers, with markers].
+- "conclusions": [the prayers for relief to file, three to five, without \
+numbers, with markers: one per head of claim, its figure reserved \
+(« chiffrage réservé » in {language}: the calculation is a working basis, \
+never the main prayer), each with its interest and the date it runs from].
 - "risks": [the main risk first, one or two sentences each, and how to \
 mitigate it, the risk and its mitigation with the marker of the source they \
 rest on, in the memo's language and without a label; do not repeat the \
