@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html lang="fr">
+<body>
+<commentary-view
+    :commentary="{
+      suggested_citation_long: 'Jeremias Bentele/Peter Hongler, Commentaire de l’art. Art. 14 LIFD, in: Peter Hongler/Fabian Sutter (édit.), Commentaire de la loi fédérale sur l’impôt fédéral direct',
+      suggested_citation_short: 'OK-Bentele/Hongler, Art. 14 LIFD N. XXX.',
+      original_language: 'de',
+      locale: 'fr',
+      double_blind_peer_review: '',
+      pdf_commentary_path: '/storage/commentaries/pdf/',
+      pdf_commentary_filename: '',
+    }"
+></commentary-view>
+</body>
+</html>
