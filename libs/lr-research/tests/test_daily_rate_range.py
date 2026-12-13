@@ -1263,6 +1263,29 @@ def test_a_ceiling_is_written_in_the_scenario_giving_it_alone() -> None:
     ]
 
 
+@pytest.mark.parametrize(
+    "written",
+    [
+        "CHF 27'400 avant réduction, si toute la période est indemnisable",
+        "CHF 27'400 (avant toute réduction)",
+    ],
+)
+def test_a_scenario_saying_before_reduction_is_kept(written: str) -> None:
+    # G1 run 74: « CHF 27'400 avant réduction avant réduction ».
+    memo = _r53()
+    memo["assessment"] = _scenarios(written, "CHF 27'400")
+    _run(
+        memo,
+        _sources(
+            DailyRate("S3", 200, "CHF", C_BASIS, True, 9), reducing=("S9",)
+        ),
+    )
+    assert [s["amount_range"] for s in memo["assessment"]["scenarios"]] == [
+        written,
+        "CHF 27'400 avant réduction",
+    ]
+
+
 def test_a_line_ceiling_is_written_where_the_line_figure_stands() -> None:
     memo = _r53()
     other = _component(137, 100, rate_ids=["S3"], ids=["L4", "S3"])

@@ -953,7 +953,8 @@ missing it loses the right), "citations" (the statute or decision the step \
 rests on: the article that sets its time limit, governs the filing or grants \
 the right it exercises)}].
 - "facts": {"established": [at most five facts the question states, in \
-its words, without computation or legal qualification], "summary": only \
+its words — keep its own terms, even where another term seems more \
+fitting —, without computation or legal qualification], "summary": only \
 facts the question does not state, "assumptions": [...]}.
 - "to_complete": [what the lawyer must still obtain, by theme, at most six \
 themes in the order the lawyer works them (e.g. the proceedings, the \

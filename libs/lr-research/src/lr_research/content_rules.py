@@ -3113,6 +3113,7 @@ def _note_ceiling(
         calculation,
         high,
         t("calculation.unreduced", language, result=values["result"]),
+        said=t("calculation.unreduced", language, result="").strip(),
     )
     summary = memo.get("short_answer") or ""
     if note in summary:
@@ -3137,6 +3138,7 @@ def _note_scenarios(
     calculation: dict[str, Any],
     figure: float,
     replacement: str,
+    said: str = "",
 ) -> None:
     """Write ``replacement`` (« CHF 13'700 - 27'400 », « CHF 27'400 avant
     réduction ») in place of ``figure`` written alone in a scenario's
@@ -3145,7 +3147,10 @@ def _note_scenarios(
     showed « CHF 27'400 » there beside CHF 13'700 - 27'400. The
     figure goes with its approximation word and « .-- »; a range the
     writer gave stays, as does a figure in another currency. Words
-    start lower case within a sentence."""
+    start lower case within a sentence. ``said`` is what the replacement
+    adds to the figure (« avant réduction »): a figure whose next words
+    already say it (its last word, « réduction », « Kürzung ») keeps its
+    text (G1 run 74: « CHF 27'400 avant réduction avant réduction »)."""
     currency = calculation.get("currency") or "CHF"
     assessment = memo.get("assessment")
     scenarios = (
@@ -3166,6 +3171,8 @@ def _note_scenarios(
             if not _among(figure, found.values[0]):
                 continue
             start, end, _ = _figure_span(text, found)
+            if said and _says_next(text[end:], said):
+                continue
             new = replacement
             before = text[:start].rstrip()
             if (
@@ -3178,6 +3185,23 @@ def _note_scenarios(
             edits.append((start, end, new))
         if edits:
             scenario["amount_range"] = apply_edits(text, edits)
+
+
+# How many words after a figure may already say what a note adds to it.
+SAID_REACH = 4
+
+
+def _says_next(after: str, said: str) -> bool:
+    """Whether the first :data:`SAID_REACH` words of ``after`` include the
+    last word of ``said`` (« avant réduction », « vor Kürzung »), accents
+    and case aside: « avant toute réduction » says it too."""
+    words = fold(said).split()
+    if not words:
+        return False
+    return any(
+        word.strip(".,;:()«»\"'") == words[-1]
+        for word in fold(after).split()[:SAID_REACH]
+    )
 
 
 def _rate_amount(component: dict[str, Any]) -> float | None:

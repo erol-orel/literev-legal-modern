@@ -90,6 +90,12 @@ NOT_CONFIGURED_HACTAR = (
 )
 AUTH_ERROR = "The language model rejected the configured API key."
 QUOTA_ERROR = "The language model account has no quota left."
+# How OpenAI says the account has no credit left (HTTP 429): the code
+# ``insufficient_quota``, or, for a prepaid account whose balance is spent,
+# the code ``credit_balance_exhausted`` with the type ``insufficient_quota``
+# (production, 2026-12-07 and 12-12: retried five times, then shown as a
+# rate limit). Retrying never helps.
+QUOTA_CODES = frozenset({"insufficient_quota", "credit_balance_exhausted"})
 RATE_LIMIT_ERROR = (
     "The language model is overloaded (rate limit); try again in a few "
     "minutes."
@@ -473,7 +479,10 @@ class OpenAIResearchLLM:
                 **request, timeout=timeout
             )
         except openai.RateLimitError as exc:
-            if getattr(exc, "code", None) == "insufficient_quota":
+            if (
+                getattr(exc, "code", None) in QUOTA_CODES
+                or getattr(exc, "type", None) == "insufficient_quota"
+            ):
                 logger.error(
                     "OpenAI quota exhausted (%s).", describe_openai_error(exc)
                 )
