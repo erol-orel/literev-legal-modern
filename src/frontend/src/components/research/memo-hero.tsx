@@ -190,9 +190,12 @@ function AmountLine({
   const { determined } = calculation;
   const headline = determined ? amountHeadline(calculation, labels) : "";
   const text = determined ? calculation.text : undeterminedReason(calculation);
+  // The sources the interest line cites go with it, below: after the
+  // calculation's text they would seem to support its last sentence.
   const sources = extraCitations(
     [...calculation.citations, ...(calculation.rate?.citations ?? [])],
     text,
+    calculation.interest,
   );
   return (
     <div className="space-y-1">
@@ -203,6 +206,14 @@ function AmountLine({
           data-testid="memo-amount-headline"
         >
           {headline}
+        </p>
+      )}
+      {headline && (
+        <p
+          className="text-xs italic text-muted-foreground"
+          data-testid="memo-amount-note"
+        >
+          {labels.amountNote}
         </p>
       )}
       <p

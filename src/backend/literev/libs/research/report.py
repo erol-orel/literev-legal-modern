@@ -1906,7 +1906,11 @@ def reserve_figures(text: str, memo: Memo) -> str:
     a line's low or high end) becomes ``figureReserved`` with the range of
     its line as the working basis: « [chiffrage réservé ; base de travail :
     CHF 13'700 - 27'400] » (en dash). The calculated amount is never the
-    main prayer.
+    main prayer. A conclusion with two different figures of one line (a
+    main prayer on the high end, a subsidiary one on the low end) keeps
+    each its own figure as its working basis, and the same figure written
+    again becomes ``figureReservedAgain`` (« [chiffrage réservé] »): a
+    main and a subsidiary prayer never show the same range twice.
 
     Parameters
     ----------
@@ -1937,22 +1941,43 @@ def reserve_figures(text: str, memo: Memo) -> str:
             ranges.setdefault(
                 round(value), (calc["low"], calc["high"], calc["currency"])
             )
-    template = memo_labels(language)["figureReserved"]
-
-    def reserved(match: re.Match[str]) -> str:
+    labels = memo_labels(language)
+    hits: list[tuple[re.Match[str], tuple[Any, ...] | None, tuple[Any, ...]]]
+    hits = []
+    for match in _MONEY.finditer(text):
         values = (
             _sum_value(match.group("first")),
             _sum_value(match.group("second")),
         )
         found = next((ranges[v] for v in values if v in ranges), None)
+        hits.append((match, found, values))
+    figures: dict[tuple[Any, ...], set[tuple[Any, ...]]] = {}
+    for _, found, values in hits:
+        if found is not None:
+            figures.setdefault(found, set()).add(values)
+    parts: list[str] = []
+    end = 0
+    shown: set[tuple[Any, ...]] = set()
+    for match, found, values in hits:
+        parts.append(text[end : match.start()])
+        end = match.end()
         if found is None:
-            return match.group(0)
+            parts.append(match.group(0))
+            continue
         low, high, currency = found
-        return fill(
-            template, amount=format_range(low, high, currency, language)
-        )
-
-    return _MONEY.sub(reserved, text)
+        if len(figures[found]) > 1:
+            # A main and a subsidiary prayer on two figures of one line
+            # keep each its own figure, never the same range twice.
+            amount = format_range(*values, currency, language)
+        elif found in shown:
+            parts.append(labels["figureReservedAgain"])
+            continue
+        else:
+            amount = format_range(low, high, currency, language)
+        shown.add(found)
+        parts.append(fill(labels["figureReserved"], amount=amount))
+    parts.append(text[end:])
+    return "".join(parts)
 
 
 def interest_by_head(memo: Memo) -> list[str]:
@@ -3254,11 +3279,22 @@ class _Writer:
                 run = self.document.add_paragraph().add_run(headline)
                 run.bold = True
                 run.font.size = Pt(HEADLINE_PT)
-            if calc["text"] or sources:
-                self.paragraph(
-                    self.resolve(calc["text"])
-                    + self.refs(sources, calc["text"])
-                )
+            # The sources the interest line cites go with it, below: after
+            # the calculation's text they would seem to support its last
+            # sentence (« Art. 73 CO » after a reduction).
+            text = (
+                self.resolve(calc["text"])
+                + self.refs(sources, calc["text"], calc["interest"])
+            ).strip()
+            if headline or text:
+                # The figure is a hypothesis, never a predictable award.
+                paragraph = self.document.add_paragraph()
+                if headline:
+                    paragraph.add_run(
+                        labels["amountNote"]
+                        + (labels["colon"] if text else "")
+                    ).italic = True
+                self.inline(paragraph, text)
         if calc["interest"]:
             self.labelled(labels["interest"], calc["interest"])
 

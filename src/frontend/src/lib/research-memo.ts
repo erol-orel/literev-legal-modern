@@ -293,7 +293,7 @@ export function cleanMemoText(
   if (!text) return text;
   let out = text.replace(/«\s*«/g, "«").replace(/»\s*»/g, "»");
   // `[S1] [S2]` → `[S1, S2]`: one parenthesis, not two.
-  for (let previous = ""; previous !== out; ) {
+  for (let previous = ""; previous !== out;) {
     previous = out;
     out = out.replace(ADJACENT_MARKERS, "$1, ");
   }
@@ -2097,7 +2097,14 @@ export function memoToText(
     calc &&
       `${labels.amount}${c}${
         calc.determined
-          ? [calculationRange(calc, labels), md(calc.text)]
+          ? [
+              calculationRange(calc, labels),
+              calculationRange(calc, labels) &&
+                [labels.amountNote, md(calc.text)]
+                  .filter(Boolean)
+                  .join(labels.colon),
+              !calculationRange(calc, labels) && md(calc.text),
+            ]
               .filter(Boolean)
               .join(" — ")
           : [labels.amountUndetermined, md(undeterminedReason(calc))]

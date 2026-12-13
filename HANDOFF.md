@@ -1402,6 +1402,20 @@ other canton.
     end, gold decisions read) before relying on it; the forum queries for
     German and Italian are untested.
 
+63. **The lawyer's review of the G1 dossier of 12 December 2026.** Four
+    corrections, each now in the engine or the renderers
+    ([docs/legal-research.md](docs/legal-research.md)): an amount's `basis` is
+    one provision (a decision's CHF 60 a day for excessive detention showed
+    art. 429 and 431 al. 2 CPP); a conclusion with a main and a subsidiary
+    prayer on two figures of one line keeps each its own figure, and the same
+    range written again becomes « [chiffrage réservé] »
+    (`report.reserve_figures`); a step that can forfeit a right reads « droit
+    pouvant être perdu si le délai est manqué », its conditions in `action`;
+    page 1 opens the calculation with « Hypothèse conditionnelle, non un
+    montant prévisible » and leaves the interest's sources (art. 73 CO) on the
+    interest line instead of after the calculation's last sentence. Measure
+    on G1 that the comparables' bases are single provisions.
+
 ## Frontend contract (still applies)
 
 `src/frontend/` is a Vite + React + TypeScript SPA that Django serves through

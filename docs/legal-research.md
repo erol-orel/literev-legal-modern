@@ -2417,7 +2417,11 @@ and a memo stored before has none of them (see "Older memos" below).
   decision was retained at all.
 - `next_steps`: what to do now, at most five, written by the model and
   ordered by the engine: the steps whose `forfeiture` is true (missing the
-  deadline loses a right, e.g. art. 429 al. 2 CPP, ATF 146 IV 332) first,
+  deadline can lose a right, e.g. art. 429 al. 2 CPP, ATF 146 IV 332;
+  the writer says in `action` on which conditions, and renderers flag the
+  step « droit pouvant être perdu si le délai est manqué », not « droit
+  perdu »: a waiver after an invitation to quantify is not retained in
+  every case) first,
   then those with a deadline, then the rest. Each step has `action`,
   `deadline`, `trigger` (the event the deadline runs from), `authority`
   (court or authority, named in full), `forfeiture` and `citations`. A
@@ -2874,6 +2878,13 @@ and a memo stored before has none of them (see "Older memos" below).
   it runs from, and that it must be requested: the lawyer's review of the
   G1 draft found one interest for every head. When the question is not about money there is no
   `calculation`.
+- `amounts.comparables[].basis` and `case_law[].amounts[].basis`: the one
+  provision under which the court awarded the sum, as the excerpts cite
+  it; when the decision discusses several (art. 429 al. 1 let. c and
+  art. 431 al. 2 CPP), the reader gives the one applied to that sum,
+  never two joined (the lawyer's review of the G1 dossier of 12 December
+  2026: a decision's CHF 60 a day for excessive detention, art. 431 al. 2
+  CPP, showed both provisions in the comparables table).
 - `amounts.comparables[].kind` and `case_law[].amounts[].kind`: what the sum
   is, as the reading stage classified it — `awarded` (allowed, fixed or
   confirmed by the court; a sum a lower authority awarded and the court
@@ -3533,7 +3544,14 @@ way, in the note and on the page:
   the reduction the case law makes for several months, an arithmetic
   reference and no ceiling the case law sets, so never « au plus »), else
   the figure; the calculation's `text` follows
-  on the next line with its sources, then the interest. The scenarios
+  on the next line, opened by `amountNote` (« Hypothèse conditionnelle,
+  non un montant prévisible : », on the page a line of its own under the
+  figure) and with its sources, then the interest. The sources the
+  interest line marks stay on it and are not repeated after the
+  calculation's text, where they would seem to support its last sentence.
+  The lawyer's review of the G1 dossier of 12 December 2026: the range is
+  a conditional working figure, not a predictable award, and « Art. 73
+  CO » (the interest) followed a sentence on reductions. The scenarios
   table and « À faire » on page 1 show no sources (no markers, no
   « Base » column, `bareText`): the answer above them and the body below
   cite them, and page 1 stays a summary. In the note they are lists, one
@@ -3632,7 +3650,13 @@ way, in the note and on the page:
   a range of them) becomes `figureReserved` with the range of its line as
   working basis (« [chiffrage réservé ; base de travail : CHF 13'700 –
   27'400] », `report.reserve_figures`), so the calculated amount is never
-  the main prayer; then `interestByHead` (« Intérêts par poste »), one
+  the main prayer. A conclusion with two different figures of one line (a
+  main prayer on the high end, a subsidiary one on the low end) keeps each
+  its own figure as its working basis, and the same figure or range
+  written again becomes `figureReservedAgain` (« [chiffrage réservé] »):
+  the lawyer's review found the same range twice, as the main and as the
+  subsidiary prayer; the writer is told a subsidiary prayer never repeats
+  the main one's figure. Then `interestByHead` (« Intérêts par poste »), one
   line per clause of `amounts.calculation.interest` (split at « ; »), a
   clause that names no head of claim under the label of the calculation's
   line when it has one. The lawyer's review of the G1 draft: it concluded
