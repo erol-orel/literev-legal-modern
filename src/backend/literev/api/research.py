@@ -69,6 +69,7 @@ from literev.libs.research.service import (
 )
 from literev.models import LegalResearch, ResearchAccessLog, ResearchFeedback
 from lr_research.quantum import memo_without_calculation_steps
+from lr_research.verifying import memo_with_rate_check
 
 _DOCX_CONTENT_TYPE = (
     "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
@@ -243,10 +244,12 @@ class ResearchSerializer(serializers.ModelSerializer):
 
     def get_result(self, obj: LegalResearch) -> Any:
         """The memo, with the rates a court lowered before its award as
-        other sums in memos read before the engine classified them."""
+        other sums in memos read before the engine classified them, and a
+        warning for each daily rate it writes for a decision that the
+        decision did not award, in memos written before the check."""
         if not isinstance(obj.result, dict):
             return obj.result
-        return memo_without_calculation_steps(obj.result)
+        return memo_with_rate_check(memo_without_calculation_steps(obj.result))
 
     def get_preview(self, obj: LegalResearch) -> Any:
         """The partial results, only while the research runs."""

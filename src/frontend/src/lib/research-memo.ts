@@ -801,7 +801,7 @@ function countFigures(texts: string[], marker: string): number {
 }
 
 type RemovalKind = keyof MemoLabels["removedKinds"];
-type UnverifiedKind = "figure" | "deadline" | "calculation";
+type UnverifiedKind = "figure" | "rate" | "deadline" | "calculation";
 
 /** The verifier's messages of one table as patterns, per kind. */
 function messagePatterns<K extends string>(
@@ -905,6 +905,7 @@ export function verificationLine(memo: ResearchMemo): VerificationLine {
   } else {
     const found = countWarnings<UnverifiedKind>(memo, VERIFIER_UNVERIFIED);
     toVerifyCounts.figure = found.figure ?? 0;
+    toVerifyCounts.rate = found.rate ?? 0;
     toVerifyCounts.deadline = found.deadline ?? 0;
     // An undetermined calculation is said on the « Montant » line itself.
     const rest = v.unverified - sum(Object.values(found));
@@ -1014,6 +1015,56 @@ export function courtWithCanton(
   const named =
     court.includes(name) || court.includes(`(${canton.toUpperCase()})`);
   return named ? court : `${court}, ${name}`;
+}
+
+/**
+ * « autre canton », « ancien droit » (with its reason, `formerLawLabel`): why
+ * a comparable is not the forum's practice under the law in force. Its court
+ * is a canton's other than the forum (a federal one is no other canton), or
+ * its decision applied a former law: CPEN.2011.24, a Neuchâtel award of CHF
+ * 200 a day under the former law, is no Geneva tariff. As the report's
+ * `comparable_caveats`.
+ */
+export function comparableCaveats(
+  row: Pick<AmountComparable, "source_id" | "canton">,
+  memo: ResearchMemo,
+  labels: MemoLabels,
+): string[] {
+  const decision = memo.case_law.find((d) => d.id === row.source_id);
+  const forum = memo.search_trace.forum_canton.toUpperCase();
+  const canton = (row.canton || decision?.canton || "").toUpperCase();
+  const caveats: string[] = [];
+  if (
+    forum &&
+    canton &&
+    canton !== forum &&
+    canton !== "CH" &&
+    (!decision || decision.level === "cantonal")
+  ) {
+    caveats.push(labels.otherCanton);
+  }
+  if (decision?.former_law) caveats.push(formerLawLabel(decision, labels));
+  return caveats;
+}
+
+/**
+ * The court of a comparable with its canton, then its caveats
+ * (`comparableCaveats`): « Tribunal cantonal, Neuchâtel — autre canton,
+ * ancien droit ».
+ */
+export function comparableCourt(
+  row: Pick<AmountComparable, "source_id" | "canton" | "court">,
+  memo: ResearchMemo,
+  labels: MemoLabels,
+): string {
+  const decision = memo.case_law.find((d) => d.id === row.source_id);
+  const court = courtWithCanton(
+    row.court,
+    row.canton || (decision?.canton ?? ""),
+    labels,
+  );
+  const caveats = comparableCaveats(row, memo, labels);
+  return caveats.length ? `${court} \u2014 ${caveats.join(", ")}` : court;
 }
 
 /*

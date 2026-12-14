@@ -35,7 +35,7 @@ from __future__ import annotations
 
 import re
 
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass, field, replace
 from typing import Any
 
@@ -54,6 +54,7 @@ from .citations import (
 from .content_rules import (
     CLIENT_RE,
     EURO_RE,
+    NEGATION_RE,
     CalculationSources,
     DailyRate,
     check_calculation,
@@ -62,6 +63,7 @@ from .content_rules import (
     month_fractions,
     one_stance,
     per_day_rates,
+    per_day_values,
     scrub_issue_ids,
     settle_confidence,
     specific_rate,
@@ -77,7 +79,12 @@ from .markers import (
     tidy_removed,
 )
 from .model import ReadDecision
-from .quantum import basis_key, is_award
+from .quantum import (
+    RATE_TOLERANCE,
+    basis_key,
+    is_award,
+    without_calculation_steps,
+)
 from .references import (
     ArticleReference,
     FoundReference,
@@ -102,6 +109,7 @@ from .text import (
     find_days,
     find_money,
     fold,
+    format_number,
     money_values,
     normalize,
     number_values,
@@ -819,6 +827,7 @@ UNVERIFIED_KEYS = (
     "warn.deadline_figure",
     "warn.calculation_undetermined",
     "warn.calculation_figure_kept",
+    "warn.rate_mismatch",
 )
 
 
@@ -2054,6 +2063,247 @@ def _check_field_figures(
             item.set(f"{text.rstrip()} {flag}")
 
 
+# Rates written for a decision --------------------------------------------------
+
+# What tells a step of a court's computation rather than its award, on folded
+# text: a base or starting rate, a rate before a reduction, a reduction
+# (« part d'un montant de base de CHF 200 par jour », « réduit à CHF 120 par
+# jour avant de le diminuer de moitié », « Grundbetrag », « tariffa di
+# partenza », « before halving »).
+_RATE_STEP_RE = re.compile(
+    r"\bde base\b|\ben partant\b|\bpart(?:ant|ait)? d['\N{RIGHT SINGLE QUOTATION MARK}]un\b"
+    r"|\breduit\w*|\breduc\w*|\bramen\w*|\babaiss\w*|\bdiminu\w*"
+    r"|\bmoitie\b|\bdegressi\w*"
+    r"|\bgrund(?:betrag|ansatz)\w*|\bausgangs\w*|\bbasis(?:betrag|satz)\w*"
+    r"|\bherab\w*|\breduzier\w*|\bgekurzt\w*|\bhalbiert\w*|\bhalfte\b"
+    r"|\bdi base\b|\bdi partenza\b|\bridott\w*|\bridu\w*|\bdimezz\w*"
+    r"|\bmeta\b"
+    r"|\bbase rate\b|\bstarting\b|\blower\w*|\bhalv\w*"
+)
+# What tells a rule or a reference rate rather than an award, on folded text
+# (« la jurisprudence admet en principe 200 fr. par jour », « les 200 fr. par
+# jour ne constituent pas un tarif acquis », « grundsätzlich », « di
+# regola », « as a rule »).
+_RATE_RULE_RE = re.compile(
+    r"\ben principe\b|\ben regle generale\b|\btarifs?\b|\bbaremes?\b"
+    r"|\busuel\w*|\bgrundsatzlich\w*|\bin der regel\b|\brichtwert\w*"
+    r"|\bin linea di principio\b|\bdi (?:regola|norma)\b"
+    r"|\bas a rule\b|\bin principle\b|\bguideline\w*"
+)
+
+
+@dataclass(frozen=True, slots=True)
+class RateMismatch:
+    """A daily rate the memo writes for one decision, which the decision
+    did not award: ``decision`` names it (« AARP/167/2024 [S3] »),
+    ``written`` and ``awarded`` are formatted sums (« CHF 120 »,
+    « CHF 60 »), ``excerpt`` the sentence."""
+
+    source_id: str
+    decision: str
+    written: str
+    awarded: str
+    excerpt: str
+
+    def values(self) -> dict[str, str]:
+        """The placeholders of ``warn.rate_mismatch``."""
+        return {
+            "decision": self.decision,
+            "written": self.written,
+            "awarded": self.awarded,
+            "excerpt": self.excerpt,
+        }
+
+
+def awarded_daily_rates(
+    decision: Mapping[str, Any],
+) -> list[tuple[float, str]]:
+    """``(rate, currency)`` of each sum a decision awarded per day or over
+    its days, the steps of its computation left out
+    (:func:`~lr_research.quantum.without_calculation_steps`), in order."""
+    rates: list[tuple[float, str]] = []
+    for amount in without_calculation_steps(decision.get("amounts") or []):
+        if not is_award(amount):
+            continue
+        try:
+            value = float(amount.get("amount") or 0)
+            days = float(amount.get("days") or 0)
+        except (TypeError, ValueError):
+            continue
+        currency = str(amount.get("currency") or "CHF")
+        if amount.get("unit") == "per_day" and value > 0:
+            rates.append((value, currency))
+        elif amount.get("unit") == "total" and value > 0 and days > 0:
+            rates.append((round(value / days, 2), currency))
+    return list(dict.fromkeys(rates))
+
+
+# Sections of the memo that are no prose of the writer's.
+_NOT_PROSE = frozenset(
+    {
+        "case_law",
+        "statutes",
+        "doctrine",
+        "verification",
+        "search_trace",
+        "comparables",
+        "citations",
+        "intake",
+    }
+)
+
+
+def _prose(value: Any) -> Iterator[str]:
+    """Every text under ``value``, the sections of :data:`_NOT_PROSE`
+    left out: a memo of any version."""
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, Mapping):
+        for key, item in value.items():
+            if key not in _NOT_PROSE:
+                yield from _prose(item)
+    elif isinstance(value, list):
+        for item in value:
+            yield from _prose(item)
+
+
+def _rate_texts(memo: Mapping[str, Any]) -> Iterator[tuple[str, str]]:
+    """``(text, own id)``: the writer's texts (no own id), then what the
+    reader wrote about each decision (its id)."""
+    for text in _prose(memo):
+        yield text, ""
+    for decision in memo.get("case_law") or []:
+        if not isinstance(decision, Mapping):
+            continue
+        own = str(decision.get("id") or "")
+        for key in ("holding", "relevance", "facts"):
+            if isinstance(decision.get(key), str):
+                yield decision[key], own
+        for point in decision.get("points") or []:
+            if isinstance(point, Mapping) and isinstance(
+                point.get("rule"), str
+            ):
+                yield point["rule"], own
+
+
+def _sums(rates: list[tuple[float, str]]) -> str:
+    return ", ".join(
+        f"{currency} {format_number(rate)}" for rate, currency in rates
+    )
+
+
+def rate_mismatches(memo: Mapping[str, Any]) -> list[RateMismatch]:
+    """The daily rates the memo writes for a decision that it did not award.
+
+    A sentence speaks of one decision when it cites one (its marker, or its
+    reference written out: « AARP/167/2024 »), or, said of a decision by its
+    reader, cites none. A rate it writes per day (« CHF 120 par jour », not
+    in a quotation) must then be one the decision awarded, per day or as a
+    total over its days (:func:`awarded_daily_rates`), within
+    :data:`~lr_research.quantum.RATE_TOLERANCE`. The sentence is left alone
+    when it also writes an awarded rate, tells a step of the court's
+    computation (a base rate, a rate before a reduction:
+    :data:`_RATE_STEP_RE`), a rule or a reference rate
+    (:data:`_RATE_RULE_RE`: « en principe », « tarif ») or denies
+    (:data:`~lr_research.content_rules.NEGATION_RE`: « ne constituent pas
+    un tarif acquis »), and so is a decision that awarded no daily rate. In the G1 dossier of 12 December 2026, AARP/167/2024 awarded CHF
+    60 a day while its row read CHF 120, the rate it halved.
+    """
+    decisions = {
+        str(decision["id"]): decision
+        for decision in memo.get("case_law") or []
+        if isinstance(decision, Mapping) and decision.get("id")
+    }
+    awarded = {
+        source_id: rates
+        for source_id, decision in decisions.items()
+        if (rates := awarded_daily_rates(decision))
+    }
+    if not awarded:
+        return []
+    found: list[RateMismatch] = []
+    seen: set[tuple[str, float]] = set()
+    for text, own in _rate_texts(memo):
+        for start, end in sentence_spans(text):
+            sentence = text[start:end]
+            ids = [i for i in marker_ids(sentence) if i in decisions]
+            ids += [
+                source_id
+                for source_id, decision in decisions.items()
+                if decision.get("citation")
+                and str(decision["citation"]) in sentence
+            ]
+            ids = list(dict.fromkeys(ids)) or ([own] if own else [])
+            if len(ids) != 1 or ids[0] not in awarded:
+                continue
+            plain = sentence
+            for low, high, _ in find_quotations(sentence):
+                plain = plain[:low] + " " * (high - low) + plain[high:]
+            written = sorted(per_day_values(plain))
+            folded = fold(plain)
+            if not written or any(
+                pattern.search(folded)
+                for pattern in (_RATE_STEP_RE, _RATE_RULE_RE, NEGATION_RE)
+            ):
+                continue
+            rates = awarded[ids[0]]
+            if any(
+                abs(value - rate) <= RATE_TOLERANCE
+                for value in written
+                for rate, _ in rates
+            ):
+                continue
+            decision = decisions[ids[0]]
+            name = str(decision.get("citation") or "").strip()
+            label = f"{name} [{ids[0]}]" if name else f"[{ids[0]}]"
+            currency = rates[0][1]
+            for value in written:
+                if (ids[0], value) in seen:
+                    continue
+                seen.add((ids[0], value))
+                found.append(
+                    RateMismatch(
+                        ids[0],
+                        label,
+                        f"{currency} {format_number(value)}",
+                        _sums(rates),
+                        _excerpt(sentence),
+                    )
+                )
+    return found
+
+
+def memo_with_rate_check(memo: Mapping[str, Any]) -> dict[str, Any]:
+    """The memo with a warning for each daily rate it writes for a decision
+    that the decision did not award (:func:`rate_mismatches`), added to
+    ``verification.warnings`` when missing and counted in
+    ``verification.unverified``: memos stored before the check get it when
+    served and exported, without changing what is stored. A memo without a
+    verification report is returned as it is."""
+    result = dict(memo)
+    verification = memo.get("verification")
+    if not isinstance(verification, Mapping):
+        return result
+    language = str(memo.get("language") or "fr")
+    warnings = [str(w) for w in verification.get("warnings") or []]
+    new = [
+        message
+        for message in dict.fromkeys(
+            t("warn.rate_mismatch", language, **mismatch.values())
+            for mismatch in rate_mismatches(memo)
+        )
+        if message not in warnings
+    ]
+    if not new:
+        return result
+    checked = dict(verification)
+    checked["warnings"] = [*warnings, *new]
+    if isinstance(checked.get("unverified"), int):
+        checked["unverified"] += len(new)
+    result["verification"] = checked
+    return result
+
+
 # Orchestration -----------------------------------------------------------------
 
 
@@ -2315,6 +2565,8 @@ def verify_memo(memo: dict[str, Any], data: VerificationInput) -> None:
     if determined:
         grounds = replace(grounds, money=grounds.money | determined)
     check_figures(memo, index, grounds, log)
+    for mismatch in rate_mismatches(memo):
+        log.add("warn.rate_mismatch", **mismatch.values())
     check_short_deadlines(memo, data.language)
     complete_triggers(memo, data.language)
     settle_confidence(memo, data.forum_canton, data.language)

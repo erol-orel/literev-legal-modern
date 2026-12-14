@@ -670,6 +670,25 @@ of contents could be generated); no « Décisions qui appliquent cet article » 
 Geneva articles; no Geneva procedural articles requested by `procedure.py`; no
 other canton.
 
+## Daily rates by legal basis (review of the G1 dossier, 12 December 2026)
+
+A lawyer's review of the G1 dossier found AARP/167/2024 read at CHF 120 a day in
+its table (the court awarded CHF 60), a Neuchâtel award of 2011 under the former
+law shown beside the Geneva ones without a word, and excess-detention case law
+setting the reduction of an unjustified detention. Since then
+([docs/legal-research.md](docs/legal-research.md)):
+
+- a daily rate the memo attributes to a decision that did not award it is a
+  warning (`warn.rate_mismatch`), counted as to check; memos stored before get
+  it when served and exported, without a new run;
+- the comparables' court cell says « autre canton » and « ancien droit : … »,
+  and the writing brief tells the model so;
+- art. 431 al. 2 CPP is its own basis: its awards and reductions no longer set
+  or bound an unjustified detention's line (art. 429 al. 1 let. c CPP), and a
+  basis naming two provisions counts only where both do.
+
+No paid run was needed; the effect on a new G1 run is not measured yet.
+
 ## Open items
 
 1. **Concept search over statutes** is lexical: « droit d'être entendu » does

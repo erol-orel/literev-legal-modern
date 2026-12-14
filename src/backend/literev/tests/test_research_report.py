@@ -605,12 +605,30 @@ class TestPageOne:
         # No report, no details to point to.
         assert "détails dans" not in _page_one(_document(memo))
 
-    def test_former_law_flag_carries_its_reason(self) -> None:
-        document = _document(_v2())
-        assert "ancien droit" not in _body(document)
-        assert "ancien droit : art. 429 CPP, modifié le 1.1.2024" in _text(
+    def test_a_rate_the_decision_did_not_award_is_to_verify(self) -> None:
+        """AARP/167/2024 awarded CHF 60 a day; the G1 dossier's table read
+        CHF 120 (review of 12 December 2026)."""
+        memo = _v2()
+        memo["short_answer"] += " AARP/222/2021 [S2] : CHF 150 par jour."
+        document = _document(memo)
+        assert "À vérifier : 1 taux attribué à une décision" in _page_one(
             document
         )
+        amounts = _between(document, "Chiffrage", "Analyse")
+        assert (
+            "Taux journalier à vérifier : CHF 150 par jour est attribué à "
+            "AARP/222/2021 [S2], qui a alloué CHF 100 par jour"
+        ) in amounts
+        # The awarded rate is no warning.
+        assert "Taux journalier à vérifier" not in _text(_document(_v2()))
+
+    def test_former_law_flag_carries_its_reason(self) -> None:
+        document = _document(_v2())
+        flagged = "ancien droit : art. 429 CPP, modifié le 1.1.2024"
+        # The comparable AARP/222/2021 is flagged where it is compared.
+        body = _body(document)
+        assert body.count("ancien droit") == body.count(flagged) == 1
+        assert flagged in _text(document)
 
 
 # ---------------------------------------------------------------------------
@@ -852,7 +870,8 @@ class TestComparables:
             document, "C. Montants comparables", "Questions complémentaires"
         )
         assert (
-            "AARP/222/2021 | Chambre pénale d'appel et de révision (GE) | "
+            "AARP/222/2021 | Chambre pénale d'appel et de révision (GE) "
+            "\u2014 ancien droit : art. 429 CPP, modifié le 1.1.2024 | "
             "2021 | CHF 15'000 au total | 150 | art. 429 al. 1 let. c CPP"
         ) in annex
         for other in ("6B_1111/2022", "CHF 30'000", "CHF 2'500", "CHF 30 "):
@@ -862,6 +881,24 @@ class TestComparables:
         assert [(row["source_id"], row["amount"]) for row in rows] == [
             ("S2", 15000)
         ]
+
+    def test_a_comparable_of_another_canton_says_so(self) -> None:
+        """CPEN.2011.24, a Neuchâtel award of CHF 200 a day under the
+        former law, is no Geneva tariff (review of the G1 dossier, 12
+        December 2026)."""
+        memo = _v2()
+        decision = next(d for d in memo["case_law"] if d["id"] == "S2")
+        decision["canton"] = "NE"
+        for row in memo["amounts"]["comparables"]:
+            if row.get("source_id") == "S2":
+                row["canton"] = "NE"
+        amounts = _between(_document(memo), "Chiffrage", "Analyse")
+        assert (
+            "\u2014 autre canton, ancien droit : art. 429 CPP, modifié le "
+            "1.1.2024 |"
+        ) in amounts
+        # A federal court is no other canton.
+        assert "Tribunal fédéral \u2014" not in amounts
 
     def test_appendix_c_is_capped_and_ranked_like_the_body(self) -> None:
         memo = normalize_memo(json.loads(G1_FIXTURE.read_text("utf-8")))

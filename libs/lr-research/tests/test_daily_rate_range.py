@@ -37,7 +37,8 @@ from lr_research.verifying import calculation_sources
 # calculation_sources gives them.
 LINE = "art. 429 al. 1 let. c CPP"
 C_BASIS = basis_key(LINE)
-EXCESS = basis_key("art. 431 al. 2 CPP")
+EXCESS_LINE = "art. 431 al. 2 CPP"
+EXCESS = basis_key(EXCESS_LINE)
 REDUCTION = (
     "Aussi, lorsque la durée de détention est de plusieurs mois, "
     "convient-il en règle générale de réduire le montant journalier."
@@ -64,24 +65,54 @@ def _run(memo: dict[str, Any], sources: CalculationSources) -> list[str]:
 # Which awards count -------------------------------------------------------
 
 
+def test_an_excess_detention_award_sets_no_unjustified_detention() -> None:
+    # The review of the G1 dossier (12 December 2026): the case law on an
+    # excess detention (art. 431 al. 2 CPP) does not set the moral damages of
+    # an unjustified one (art. 429 al. 1 let. c). Research 64 took CHF 100 a
+    # day for 263 days of excess detention as the low end of an unjustified
+    # detention; nor does an award on both provisions count
+    # (AARP/167/2024).
+    both = basis_key("art. 429 al. 1 let. c et 431 al. 2 CPP")
+    sources = _sources(
+        DailyRate("S3", 100, "CHF", EXCESS, True, 263),
+        DailyRate("S5", 120, "CHF", both, True, 140),
+        DailyRate("S4", 200, "CHF", "", True),
+    )
+    assert comparable_rates(LINE, 137, sources, "CHF") == {}
+    assert comparable_low_rate(LINE, 137, 200, sources, "CHF") is None
+    # An excess detention is compensated from the base rate of an
+    # unjustified one: its line takes both.
+    assert set(comparable_rates(EXCESS_LINE, 137, sources, "CHF")) == {
+        "S3",
+        "S5",
+    }
+    unjustified = _sources(DailyRate("S6", 150, "CHF", C_BASIS, True, 140))
+    assert set(comparable_rates(EXCESS_LINE, 137, unjustified, "CHF")) == {
+        "S6"
+    }
+
+
 def test_the_floor_keeps_a_convicted_persons_excess_detention_out() -> None:
-    # Research 64: art. 431 al. 2 CPP gives the same rate as art. 429 al. 1
-    # let. c; CHF 100 a day for 263 days counts, CHF 12'000 for 197 days of
-    # a convicted person's excess detention (CHF 61 a day) does not: the
-    # range is CHF 13'700 - 27'400, never 8'345 - 27'400.
+    # Research 64, on an excess detention: CHF 100 a day for 263 days
+    # counts, CHF 12'000 for 197 days of a convicted person's excess
+    # detention (CHF 61 a day) does not: the range is CHF 13'700 - 27'400,
+    # never 8'345 - 27'400.
     sources = _sources(
         DailyRate("S3", 100, "CHF", EXCESS, True, 263),
         DailyRate("S9", 60.91, "CHF", EXCESS, False, 197),
         DailyRate("S4", 200, "CHF", "", True),
     )
-    assert set(comparable_rates(LINE, 137, sources, "CHF")) == {"S3", "S9"}
-    assert reference_top(LINE, 200, sources, "CHF") == 200
-    assert comparable_low_rate(LINE, 137, 200, sources, "CHF") == (
+    assert set(comparable_rates(EXCESS_LINE, 137, sources, "CHF")) == {
+        "S3",
+        "S9",
+    }
+    assert reference_top(EXCESS_LINE, 200, sources, "CHF") == 200
+    assert comparable_low_rate(EXCESS_LINE, 137, 200, sources, "CHF") == (
         100,
         ["S3"],
     )
     alone = _sources(DailyRate("S9", 60.91, "CHF", EXCESS, False, 197))
-    assert comparable_low_rate(LINE, 137, 200, alone, "CHF") is None
+    assert comparable_low_rate(EXCESS_LINE, 137, 200, alone, "CHF") is None
 
 
 def test_the_floor_is_half_the_reference_not_the_writers_rate() -> None:
@@ -261,23 +292,43 @@ def test_calculation_sources_flag_specific_awards_and_reductions() -> None:
 # The calculation ---------------------------------------------------------
 
 
-def test_one_rate_with_an_excess_detention_award_becomes_a_range() -> None:
-    # Research 64 (candidate B gave CHF 27'400 alone).
-    memo = _r53()
-    warnings = _run(
-        memo,
-        _sources(
-            DailyRate("S3", 200, "CHF", C_BASIS, True, 32),
-            DailyRate("S5", 100, "CHF", EXCESS, True, 263),
-            DailyRate("S9", 60.91, "CHF", EXCESS, False, 197),
-            reducing=("S9",),
-        ),
+def _research_64() -> CalculationSources:
+    return _sources(
+        DailyRate("S3", 200, "CHF", C_BASIS, True, 32),
+        DailyRate("S5", 100, "CHF", EXCESS, True, 263),
+        DailyRate("S9", 60.91, "CHF", EXCESS, False, 197),
+        reducing=("S9",),
     )
+
+
+def test_one_rate_with_an_excess_detention_award_becomes_a_range() -> None:
+    # Research 64 (candidate B gave CHF 27'400 alone), on a line of excess
+    # detention.
+    memo = _r53()
+    component = memo["amounts"]["calculation"]["components"][0]
+    component["basis"] = EXCESS_LINE
+    warnings = _run(memo, _research_64())
     calculation = memo["amounts"]["calculation"]
     assert (calculation["low"], calculation["high"]) == (13700, 27400)
     assert calculation["components"][0]["low_rate"]["citations"] == ["S5"]
     assert "ceiling" not in calculation
     assert "warn.calculation_range_comparable" in warnings
+
+
+def test_excess_detention_awards_neither_range_nor_bound_another_line() -> (
+    None
+):
+    # The same sources for an unjustified detention: neither S5's award nor
+    # S9's reduction, both of an excess detention, applies to it (the
+    # review of the G1 dossier of 12 December 2026).
+    memo = _r53()
+    warnings = _run(memo, _research_64())
+    calculation = memo["amounts"]["calculation"]
+    assert (calculation["low"], calculation["high"]) == (27400, 27400)
+    assert calculation["components"][0].get("low_rate") is None
+    assert "ceiling" not in calculation
+    assert "warn.calculation_range_comparable" not in warnings
+    assert "warn.calculation_ceiling" not in warnings
 
 
 def test_a_writers_circumstance_reduced_low_rate_gives_way() -> None:
@@ -296,7 +347,7 @@ def test_a_writers_circumstance_reduced_low_rate_gives_way() -> None:
             DailyRate("S3", 200, "CHF", C_BASIS, True, 2),
             DailyRate("S2", 30, "CHF", C_BASIS, True, 123, True),
             DailyRate("S2", 100, "CHF", C_BASIS, True, 123),
-            DailyRate("S4", 100, "CHF", EXCESS, True, 263),
+            DailyRate("S4", 100, "CHF", C_BASIS, True, 263),
         ),
     )
     calculation = memo["amounts"]["calculation"]
@@ -967,7 +1018,7 @@ def test_a_range_is_written_in_the_scenario_giving_its_top_alone() -> None:
         memo,
         _sources(
             DailyRate("S3", 200, "CHF", C_BASIS, True, 32),
-            DailyRate("S5", 100, "CHF", EXCESS, True, 263),
+            DailyRate("S5", 100, "CHF", C_BASIS, True, 263),
             reducing=("S9",),
         ),
     )

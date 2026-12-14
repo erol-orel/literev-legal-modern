@@ -24,7 +24,7 @@ import {
   amountKindLabel,
   annexAmounts,
   bodyComparables,
-  courtWithCanton,
+  comparableCourt,
   extraCitations,
   quantumRows,
   type AnnexAmountRow,
@@ -57,7 +57,6 @@ export function AmountsSection({
   const { summary } = memo.amounts;
   const rows = quantumRows(memo, labels);
   const comparables = bodyComparables(memo);
-  const cantons = new Map(memo.case_law.map((d) => [d.id, d.canton]));
   const range = (row: QuantumRow) =>
     formatRange(row.low, row.high, row.currency, labels);
 
@@ -154,12 +153,7 @@ export function AmountsSection({
                 {
                   key: "court",
                   header: labels.columnCourt,
-                  cell: (row) =>
-                    courtWithCanton(
-                      row.court,
-                      row.canton || (cantons.get(row.source_id) ?? ""),
-                      labels,
-                    ),
+                  cell: (row) => comparableCourt(row, memo, labels),
                   has: (row) => Boolean(row.court),
                 },
                 {

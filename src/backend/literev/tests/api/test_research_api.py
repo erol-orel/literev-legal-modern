@@ -331,6 +331,46 @@ class ResearchReadTests(ResearchApiTestCase):
         research.refresh_from_db()
         self.assertEqual(research.result, memo)
 
+    def test_detail_warns_of_a_rate_the_decision_did_not_award(self) -> None:
+        # The G1 dossier of 12 December 2026 gave AARP/167/2024 CHF 120 a
+        # day where it awarded CHF 60: a memo stored before the check is
+        # served with its warning, and stays as stored.
+        award = {
+            "amount": 25500,
+            "currency": "CHF",
+            "unit": "total",
+            "days": 425,
+            "basis": "art. 429 al. 1 let. c et 431 al. 2 CPP",
+            "kind": "awarded",
+        }
+        memo = {
+            **MEMO,
+            "short_answer": "AARP/167/2024 [S1] : CHF 120 par jour.",
+            "case_law": [
+                {"id": "S1", "citation": "AARP/167/2024", "amounts": [award]}
+            ],
+            "verification": {"warnings": [], "unverified": 0},
+        }
+        research = self._research(
+            status=LegalResearch.STATUS_COMPLETED, result=memo
+        )
+
+        result = self.client.get(
+            reverse("api-research-detail", args=[research.pk])
+        ).json()["result"]
+
+        [warning] = result["verification"]["warnings"]
+        self.assertTrue(
+            warning.startswith(
+                "Taux journalier à vérifier : CHF 120 par jour est attribué "
+                "à AARP/167/2024 [S1], qui a alloué CHF 60 par jour"
+            ),
+            warning,
+        )
+        self.assertEqual(result["verification"]["unverified"], 1)
+        research.refresh_from_db()
+        self.assertEqual(research.result, memo)
+
     def test_list_returns_summaries_newest_first(self) -> None:
         older = self._completed()
         newer = self._research(question="Une autre question juridique ?")

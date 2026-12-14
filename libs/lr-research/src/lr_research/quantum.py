@@ -18,19 +18,23 @@ from typing import Any
 
 from .case_law import canton_of
 from .model import ReadDecision
-from .references import canonical_act, parse_reference, parse_references
+from .references import (
+    ArticleReference,
+    canonical_act,
+    parse_reference,
+    parse_references,
+)
 
 
 def _number(value: float) -> int | float:
     return int(value) if float(value).is_integer() else value
 
 
-def basis_key(basis: str) -> str:
-    """A canonical key for a legal basis (``Art. 429 Abs. 1 lit. c StPO`` and
-    ``art. 429 al. 1 let. c CPP`` are the same); ``""`` when none."""
-    reference = parse_reference(basis)
-    if reference is None:
-        return ""
+#: Between the provisions of a key naming several (:func:`basis_key`).
+BASIS_SEPARATOR = " + "
+
+
+def _reference_key(reference: ArticleReference) -> str:
     return " ".join(
         part
         for part in (
@@ -43,6 +47,29 @@ def basis_key(basis: str) -> str:
         )
         if part
     )
+
+
+def basis_key(basis: str) -> str:
+    """A canonical key for a legal basis (``Art. 429 Abs. 1 lit. c StPO`` and
+    ``art. 429 al. 1 let. c CPP`` are the same); ``""`` when none.
+
+    Every provision the basis names counts, in its order, joined by
+    :data:`BASIS_SEPARATOR`: « art. 429 al. 1 let. c et 431 al. 2 CPP » (an
+    excess detention, AARP/167/2024) is ``CPP 429 1 c + CPP 431 2``, never
+    the unjustified detention of its first provision alone.
+    """
+    references = parse_references(basis or "")
+    if not references:
+        single = parse_reference(basis or "")
+        references = [single] if single is not None else []
+    return BASIS_SEPARATOR.join(
+        dict.fromkeys(_reference_key(reference) for reference in references)
+    )
+
+
+def basis_members(key: str) -> tuple[str, ...]:
+    """The provisions of a key (:func:`basis_key`); ``()`` for none."""
+    return tuple(member for member in key.split(BASIS_SEPARATOR) if member)
 
 
 #: Two daily rates closer than this are one rate (a total over its days
