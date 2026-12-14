@@ -453,6 +453,18 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "en": '"{value}" appears in no retrieved source: check the '
         "computation or estimate.",
     },
+    "warn.rate_mismatch": {
+        "fr": "Taux journalier à vérifier : {written} par jour est attribué "
+        "à {decision}, qui a alloué {awarded} par jour (« {excerpt} »).",
+        "de": "Tagessatz überprüfen: {written} pro Tag wird {decision} "
+        "zugeschrieben, das {awarded} pro Tag zugesprochen hat "
+        "(«{excerpt}»).",
+        "it": "Tariffa giornaliera da verificare: {written} al giorno è "
+        "attribuita a {decision}, che ha riconosciuto {awarded} al giorno "
+        "(«{excerpt}»).",
+        "en": "Daily rate to check: {written} per day is attributed to "
+        '{decision}, which awarded {awarded} per day ("{excerpt}").',
+    },
     "warn.deadline_unsourced": {
         "fr": "Délai sans base légale citée (« {step} ») : à vérifier.",
         "de": "Frist ohne zitierte gesetzliche Grundlage («{step}»): zu "

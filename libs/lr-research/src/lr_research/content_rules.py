@@ -35,7 +35,7 @@ from typing import Any
 from .citations import find_decision_citations
 from .i18n import canton_name, t
 from .markers import MARKER_RE, marker_ids
-from .quantum import basis_key
+from .quantum import basis_key, basis_members
 from .reading import amount_kind
 from .text import (
     NUMBER_PATTERN,
@@ -473,14 +473,40 @@ def specific_rate(text: str, at: int | None = None) -> bool:
     )
 
 
+# What joins the two ends of a range each written with its currency (« de
+# CHF 100 à CHF 200 par jour », « entre CHF 100 et CHF 200 », « CHF 100 -
+# CHF 200 », « von CHF 100 bis CHF 200 », « da CHF 100 a CHF 200 », « CHF
+# 100 to CHF 200 »), on folded text.
+_RATE_RANGE_JOIN_RE = re.compile(
+    r"[\s.\-]*(?:[\-\N{EN DASH}\N{EM DASH}]|a|et|bis|und|e|al|to|and)\s*"
+)
+
+
 def per_day_rates(text: str) -> list[tuple[float, bool]]:
     """The sums ``text`` writes per day, each end of a range included, in
     order, each with whether its sentence makes it specific
-    (:func:`specific_rate`, as a quote)."""
+    (:func:`specific_rate`, as a quote). The low end of a range whose ends
+    each carry their currency (« de CHF 100 à CHF 200 par jour ») is per
+    day with its high end; a larger sum before it (« CHF 25'500 et CHF 200
+    par jour ») is not."""
     spans = sentence_spans(text)
     found: list[tuple[float, bool]] = []
-    for figure in find_money(text):
-        if _PER_DAY_RE.match(fold(text[figure.end : figure.end + 24])):
+    figures = find_money(text)
+    per_day = [
+        bool(_PER_DAY_RE.match(fold(text[figure.end : figure.end + 24])))
+        for figure in figures
+    ]
+    for index in range(len(figures) - 2, -1, -1):
+        low, high = figures[index], figures[index + 1]
+        if (
+            per_day[index + 1]
+            and max((n for value in low.values for n in value), default=0)
+            < min((n for value in high.values for n in value), default=0)
+            and _RATE_RANGE_JOIN_RE.fullmatch(fold(text[low.end : high.start]))
+        ):
+            per_day[index] = True
+    for figure, daily in zip(figures, per_day, strict=True):
+        if daily:
             start, end = next(
                 ((s, e) for s, e in spans if s <= figure.start < e),
                 (0, len(text)),
@@ -519,7 +545,7 @@ _DEGRESSIVE_RE = re.compile(r"\bdegressi\w*")
 # A negation in the clause of a reduction (« il n'y a pas lieu de
 # réduire », « rechtfertigt sich nicht », « non si giustifica », « is not
 # reduced »): the decision says the opposite.
-_NEGATION_RE = re.compile(
+NEGATION_RE = re.compile(
     r"\b(?:ne|pas|aucune?|jamais|ni|sans|nicht|kein\w*|nie|niemals|ohne"
     r"|non|nessun\w*|senza|not|no|never|without|cannot|neither|nor)\b"
     r"|\bn['\N{RIGHT SINGLE QUOTATION MARK}]"
@@ -563,12 +589,12 @@ def _reduces_rate(folded: str, start: int, end: int) -> bool:
     """Whether the reduction word at ``start`` to ``end`` of the folded
     sentence reduces the daily rate or the compensation: its clause, up to
     its reason (:data:`_REASON_RE`), holds no negation
-    (:data:`_NEGATION_RE`) and, of the words naming what is
+    (:data:`NEGATION_RE`) and, of the words naming what is
     reduced, the nearest names the rate or the compensation, not the
     sentence."""
     low, high = _clause_span(folded, start, _REASON_RE)
     clause = folded[low:high]
-    if _NEGATION_RE.search(clause):
+    if NEGATION_RE.search(clause):
         return False
     objects = [
         (_gap(match, start - low, end - low), rate)
@@ -718,12 +744,16 @@ def reference_rate(
         if daily.currency == currency and not daily.specific
     ]
     key = basis_key(basis)
-    article = " ".join(key.split()[:2])
+    article = _article(key)
     pool = [daily for daily in rates if key and daily.basis == key] or [
         daily
         for daily in rates
         if article
-        and (daily.basis == article or daily.basis.startswith(f"{article} "))
+        and daily.basis
+        and all(
+            member == article or member.startswith(f"{article} ")
+            for member in basis_members(daily.basis)
+        )
     ]
     if not pool:
         written = [daily for daily in rates if not daily.basis]
@@ -752,15 +782,54 @@ COMPARABLE_DAYS_FACTOR = 2.0
 
 # Legal bases whose daily rates are one rate: the moral damages for a
 # deprivation of liberty after an acquittal or a discontinuance (art. 429
-# al. 1 let. c CPP), for an unlawful coercive measure (art. 431 al. 1) and
-# for a detention beyond the sentence (art. 431 al. 2). The case law read
-# applies to all three the same reference rate for a short detention and
-# reduces it alike for a detention of several months; a rate set for the
-# conditions of detention (art. 431 al. 1 as well) is another harm, which
-# its award's context tells (:func:`specific_rate`).
+# al. 1 let. c CPP) and for an unlawful coercive measure (art. 431 al. 1).
+# The case law read applies to both the same reference rate for a short
+# detention and reduces it alike for a detention of several months; a rate
+# set for the conditions of detention (art. 431 al. 1 as well) is another
+# harm, which its award's context tells (:func:`specific_rate`).
 SAME_RATE_BASES: tuple[frozenset[str], ...] = (
-    frozenset({"CPP 429 1 c", "CPP 431", "CPP 431 1", "CPP 431 2"}),
+    frozenset({"CPP 429 1 c", "CPP 431", "CPP 431 1"}),
 )
+
+# Bases whose lines may also rest on the rates of others, one way only. The
+# detention a convicted person served beyond the sentence (art. 431 al. 2
+# CPP) is compensated from the base rate of an unjustified detention
+# (AARP/167/2024 starts from CHF 200 a day), but the case law on excess
+# detention does not set the moral damages of an unjustified detention: its
+# rates and its reductions for a long detention never ground a line on
+# art. 429 al. 1 let. c (the review of the G1 dossier of 12 December 2026).
+BORROWED_RATE_BASES: dict[str, frozenset[str]] = {
+    "CPP 431 2": SAME_RATE_BASES[0],
+}
+
+
+def _article(key: str) -> str:
+    """The act and article of the first provision of ``key``."""
+    members = basis_members(key)
+    return " ".join(members[0].split()[:2]) if members else ""
+
+
+def _shortens(member: str, base: str) -> bool:
+    """Whether ``member`` is ``base`` or a less precise form of it."""
+    return base == member or base.startswith(f"{member} ")
+
+
+def _line_bases(key: str) -> frozenset[str]:
+    """The bases whose daily rates a line on ``key`` may rest on: each of
+    its provisions, the bases of its rate (:data:`SAME_RATE_BASES`) and
+    those it borrows (:data:`BORROWED_RATE_BASES`), a less precise
+    provision (« art. 429 CPP ») taking those of the bases it shortens."""
+    bases: set[str] = set()
+    for member in basis_members(key):
+        bases.add(member)
+        for family in SAME_RATE_BASES:
+            if any(_shortens(member, base) for base in family):
+                bases |= family
+        for line, borrowed in BORROWED_RATE_BASES.items():
+            if _shortens(member, line):
+                bases |= {line, *borrowed}
+    return frozenset(bases)
+
 
 # A comparable decision's base rate below this share of the reference rate
 # (:func:`reference_top`) is no reduction for the duration but one for its
@@ -780,29 +849,45 @@ LONG_DURATION_DAYS = 60
 
 def _same_rate(key: str, basis: str) -> bool:
     """Whether a daily rate awarded on ``basis`` (a key) is one for a line
-    on ``key``: no stated basis, the line's basis or one of the same rate
-    (:data:`SAME_RATE_BASES`), or a less precise form of one (« art. 429
-    CPP »), never another basis (« art. 429 al. 1 let. b CPP », the loss of
-    earnings). A line on a less precise basis (« art. 429 CPP », « art. 429
-    al. 1 CPP ») takes the bases of the rate whose member it shortens
-    (« art. 429 al. 1 let. c CPP »)."""
+    on ``key``: no stated basis, the line's basis or one of its rate
+    (:func:`_line_bases`: :data:`SAME_RATE_BASES`, and
+    :data:`BORROWED_RATE_BASES` for a line that borrows), or a less precise
+    form of one (« art. 429 CPP »), never another basis (« art. 429 al. 1
+    let. b CPP », the loss of earnings; « art. 431 al. 2 CPP », an excess
+    detention, for a line on art. 429 al. 1 let. c). A line on a less
+    precise basis (« art. 429 CPP », « art. 429 al. 1 CPP ») takes the
+    bases of the rate whose member it shortens (« art. 429 al. 1 let. c
+    CPP »). An award on several provisions is one for the line only when
+    each of them is: « art. 429 al. 1 let. c et 431 al. 2 CPP » is an excess
+    detention, never an unjustified one."""
     if not basis:
         return True
     if not key:
         return False
-    bases = frozenset({key}).union(
-        *(
-            family
-            for family in SAME_RATE_BASES
-            if any(
-                member == key or member.startswith(f"{key} ")
-                for member in family
-            )
-        )
+    bases = _line_bases(key)
+    return all(
+        any(_shortens(member, base) for base in bases)
+        for member in basis_members(basis)
     )
-    return any(
-        basis == member or member.startswith(f"{basis} ") for member in bases
-    )
+
+
+def _reduces_for(
+    key: str, source_id: str, sources: CalculationSources
+) -> bool:
+    """Whether a decision saying the daily rate is reduced for a long
+    duration says it of a line on ``key``: the line states no basis, none
+    of the decision's awards states one, or one states a basis of the
+    line's rate (:func:`_same_rate`). AARP/167/2024 reduces the rate of an
+    excess detention (art. 431 al. 2 CPP), which bounds no line on an
+    unjustified detention."""
+    if not key:
+        return True
+    bases = {
+        daily.basis
+        for daily in sources.daily_rates
+        if daily.source_id == source_id and daily.basis
+    }
+    return not bases or any(_same_rate(key, basis) for basis in bases)
 
 
 def reference_top(
@@ -1053,11 +1138,19 @@ def ceiling_sources(
     (:func:`comparable_rates`; one for fewer days at the full rate does not
     bound it below, the rate falling with the duration), and a decision
     read says the rate is reduced for a long duration
-    (:attr:`CalculationSources.length_reduction`). G1 research 65, 66 and
+    (:attr:`CalculationSources.length_reduction`) on the line's basis
+    (:func:`_reduces_for`: never a reduction of the rate of an excess
+    detention for an unjustified one). G1 research 65, 66 and
     68 gave CHF 27'400, 137 days at the CHF 200 of a short detention, with
     no award read for a comparable duration.
     """
-    if days < LONG_DURATION_DAYS or not sources.length_reduction:
+    key = basis_key(basis)
+    reducing = [
+        source_id
+        for source_id in sources.length_reduction
+        if _reduces_for(key, source_id, sources)
+    ]
+    if days < LONG_DURATION_DAYS or not reducing:
         return []
     if reference_top(
         basis, rate, sources, currency
@@ -1075,8 +1168,8 @@ def ceiling_sources(
     ]
     if any(float(daily.days or 0) >= days for daily in longer):
         return []
-    stating = [i for i in cited if i in sources.length_reduction]
-    stating += [i for i in sources.length_reduction if i not in stating]
+    stating = [i for i in cited if i in reducing]
+    stating += [i for i in reducing if i not in stating]
     return stating[:2]
 
 
