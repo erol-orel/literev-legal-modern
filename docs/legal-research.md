@@ -922,7 +922,8 @@ the searches after reading out, the reads having written them.
 
 **The forum's daily rate.** Then `lr_research.forum_rates` checks the daily
 rates read on a basis of `SAME_RATE_BASES` (the moral damages for a
-detention). When the reads award one, the question states a duration and no
+detention, through `content_rules._same_rate`: never an excess detention,
+art. 431 al. 2 CPP, alone or beside art. 429 al. 1 let. c). When the reads award one, the question states a duration and no
 decision of the forum canton's courts read gives a base rate for a
 comparable duration at least half the reference and below it (the low end
 of the range, `forum_rates.forum_rate_missing`), it runs one keyword search
@@ -2250,8 +2251,9 @@ that only a keyword search found gets as `relevance` the issue that cites it
 instead of « pertinence à confirmer ». Amounts and day counts in memo text
 that no retrieved source supports are kept without any label in the text:
 each is a warning, and `verification.unverified` counts them (with the
-deadlines no statute supports and an undetermined calculation). A deadline
-no cited statute supports still ends with « (à vérifier) » in the memo's
+deadlines no statute supports, the daily rates attributed to a decision
+that did not award them and an undetermined calculation). A deadline no
+cited statute supports still ends with « (à vérifier) » in the memo's
 language. A statute's durations include the German declined number words
 and one-word time limits: « während dreier Monate » (art. 209 al. 3 CPC),
 « zweier Jahre », « einer Woche », « binnen Monatsfrist », « Jahresfrist »,
@@ -2264,6 +2266,43 @@ for the same unknown decision, or one unknown marker dropped from two texts,
 is one warning and two removals (memos verified before December 2026 counted
 the distinct warnings). Renderers show both counts in the verification
 banner.
+
+**Daily rates written for a decision** (`verifying.rate_mismatches`,
+`warn.rate_mismatch`). In each sentence of the writer's texts (every memo
+field but `case_law`, `statutes`, `doctrine`, `verification`,
+`search_trace`, `comparables`, `citations` and `intake`), and of what the
+reader wrote of a decision (`holding`, `relevance`, `facts`,
+`points[].rule`), a sum written per day (`content_rules.per_day_values`,
+both ends of a range: « de CHF 100 à CHF 200 par jour ») is attributed to a
+decision when the sentence names exactly one, by its marker or its
+citation (the reader's text names its own). When that decision awarded a
+daily rate (`verifying.awarded_daily_rates`: an `awarded` sum per day, or a
+total over its days, its computation steps left out,
+`quantum.without_calculation_steps`) and no rate written in the sentence is
+one it awarded nor the base rate it states it starts from (an `other` sum
+per day, `content_rules.is_base_rate`: AARP/605/2013's CHF 100 a day
+« généralement admis », before CHF 35; `verifying._stated_base_rates`)
+(within `RATE_TOLERANCE`), each written rate is a warning,
+in the memo's language: « Taux journalier à vérifier : CHF 120 par jour est
+attribué à AARP/167/2024 [S3], qui a alloué CHF 60 par jour (« … »). ». A
+sentence telling a step of the court's computation (« de base », « réduit »,
+« ramené », « moitié », « dégressif », « Grundbetrag », « herabgesetzt »,
+« ridotto », « base rate », « lowered »…), a rule or a reference rate
+(« en principe », « tarif », « barème », « grundsätzlich », « di regola »,
+« as a rule »), a denial (« les 200 fr. par jour ne constituent pas un tarif
+acquis »), quoting the decision (its quotations are left out) or naming two
+decisions is not checked: it says no award, or whose rate it is cannot be
+told. The G1 dossier of 12 December 2026 read CHF 120 a day
+for AARP/167/2024 in its table, where the decision lowered CHF 200 to 120
+for a long excess detention, halved it to 60 for the claimant's standard of
+living and awarded « CHF 25'500.- (425 x CHF 60.-) ». The engine adds the
+warnings at verification, counted in `verification.unverified`; memos
+stored before are checked when served by the detail endpoint and when
+exported (`verifying.memo_with_rate_check`, which adds a missing warning
+once and counts it, without changing what is stored), and the exports list
+them under « À vérifier » after the amounts (`report.normalize_memo`'s
+`rate_checks`). The verification line counts them as « taux attribué à une
+décision » (`toVerifyKinds.rate`).
 
 `verification.reader_total` counts the quotes, points and amounts the reading
 stage extracted from the decisions it read, and `reader_verified` those it
@@ -2508,14 +2547,24 @@ and a memo stored before has none of them (see "Older memos" below).
     reading found, within a factor `COMPARABLE_DAYS_FACTOR` (2) of the
     client's (68 to 274 days for 137), a total over its days counting as
     its daily rate, on a basis of the line's rate (`SAME_RATE_BASES`:
-    art. 429 al. 1 let. c and art. 431 al. 1 and 2 CPP give one rate, the
-    moral damages for a deprivation of liberty, which the case law read
-    sets and reduces alike; a less precise form, « art. 429 CPP », and no
-    stated basis count too, and a line on a less precise basis (« art. 429
-    CPP », « art. 429 al. 1 CPP ») takes the bases of the rate it shortens;
-    never another basis, « art. 429 al. 1 let. b CPP », the loss of
-    earnings), so an award on the basis for 24 days does not hide one of no
-    stated basis for 171 days (research 61). An award is specific
+    art. 429 al. 1 let. c and art. 431 al. 1 CPP give one rate, the moral
+    damages for an unjustified deprivation of liberty, which the case law
+    read sets and reduces alike; a less precise form, « art. 429 CPP », and
+    no stated basis count too, and a line on a less precise basis (« art.
+    429 CPP », « art. 429 al. 1 CPP ») takes the bases of the rate it
+    shortens; never another basis, « art. 429 al. 1 let. b CPP », the loss
+    of earnings), so an award on the basis for 24 days does not hide one of
+    no stated basis for 171 days (research 61). An excess detention, art.
+    431 al. 2 CPP, is its own basis: a line on it may rest on the rates of
+    an unjustified detention (`BORROWED_RATE_BASES`), never the reverse, so
+    the case law on an excess detention neither sets nor reduces the rate
+    of an unjustified one (review of the G1 dossier, 12 December 2026). A
+    basis naming several provisions (« art. 429 al. 1 let. c et 431 al. 2
+    CPP ») is keyed by every one (`quantum.basis_key`: « CPP 429 1 c + CPP
+    431 2 », `quantum.basis_members`), is its own group of rates
+    (`quantum.rate_groups`) and counts for a line only when each of its
+    provisions does: AARP/167/2024 awards CHF 60 a day on both and sets no
+    rate of art. 429 al. 1 let. c CPP alone. An award is specific
     (`DailyRate.specific`, `content_rules.specific_rate`) when its context
     sets it for the claimant's own circumstances (the cost or standard of
     living, ties to Switzerland, « attaches avec », a home abroad,
@@ -2625,7 +2674,9 @@ and a memo stored before has none of them (see "Older memos" below).
     and the note would name a rate its sources do not write), no award for
     as many days or more gives that rate or a base rate for a comparable
     duration, and a decision read says, in its verified quote or points,
-    that the rate is reduced for a long duration
+    that the rate is reduced for a long duration, on a basis of the line's
+    rate as above (one of its award bases is; a decision with no award
+    basis counts; `content_rules._reduces_for`)
     (`content_rules.states_length_reduction`: « lorsque la durée de
     détention est de plusieurs mois, convient-il en règle générale de
     réduire le montant journalier », « dégressif », « degressiv »,
@@ -2884,7 +2935,14 @@ and a memo stored before has none of them (see "Older memos" below).
   art. 431 al. 2 CPP), the reader gives the one applied to that sum,
   never two joined (the lawyer's review of the G1 dossier of 12 December
   2026: a decision's CHF 60 a day for excessive detention, art. 431 al. 2
-  CPP, showed both provisions in the comparables table).
+  CPP, showed both provisions in the comparables table). A sum whose
+  context compensates a detention beyond the sentence (« détention
+  excessive », « surdétention », « Überhaft », « detenzione eccessiva »,
+  not negated) read on art. 429 CPP (al. 1, let. c) alone becomes art. 431
+  al. 2 CPP when the decision cites art. 431
+  (`reading.excess_detention_basis`): its rate then never sets an
+  unjustified detention's line. Memos stored with both provisions keep
+  them, keyed together (`quantum.basis_key`: « CPP 429 1 c + CPP 431 2 »).
 - `amounts.comparables[].kind` and `case_law[].amounts[].kind`: what the sum
   is, as the reading stage classified it — `awarded` (allowed, fixed or
   confirmed by the court; a sum a lower authority awarded and the court
@@ -2946,7 +3004,14 @@ and a memo stored before has none of them (see "Older memos" below).
   `awarded` rows feed the daily-rate statistics of the writing brief and the
   calculation's rates; the others stay in the table with their kind.
   Comparables also carry the decision's `canton` and are ordered awarded
-  first, the forum canton's first among them. An amount may be `per_month`
+  first, the forum canton's first among them. In the writing brief an
+  award of another canton than the forum (not « CH ») says « ANOTHER
+  CANTON than the forum (GE): never present it as the forum's practice »,
+  one whose decision applied a former law (`former_law`) « FORMER LAW: say
+  so wherever you rely on it », and, with more than one group of rates,
+  the brief says that each basis is its own (an excess detention, art. 431
+  al. 2 CPP, is no unjustified detention, art. 429 al. 1 let. c CPP). An
+  amount may be `per_month`
   (a monthly salary), and `months` gives the months of wages a sum amounts
   to when the decision writes it (« indemnité de deux mois de salaire »,
   « vier Monatslöhne »; the reader is asked for it, and the number must be
@@ -3918,7 +3983,8 @@ included (read-only, each opening logged); keep that group small.
     the verifier removed (amounts, pinpoints, quotes, rules, sentences: named
     from `verification.warnings`, the rest of `verification.removed` counted
     as other items) and what is left to check (`verification.unverified`:
-    figures and deadlines without a source; in an older memo, the distinct
+    figures, daily rates attributed to a decision that did not award them
+    and deadlines without a source; in an older memo, the distinct
     figures marked unverified in its text, each counted once however often it
     is repeated; then unsupported sentences). It is green only when nothing
     was removed or left to check.
@@ -3937,7 +4003,13 @@ included (read-only, each opening logged); keep that group small.
     window (half the calculation's low quantity to twice its high one,
     `COMPARABLE_FACTOR`) before one outside it or unknown, then the forum
     canton, then the nearest duration, the memo's order last
-    (`report.body_comparables`, `bodyComparables`); in G1 research 1 the
+    (`report.body_comparables`, `bodyComparables`); the court cell, here and
+    in appendix C, ends with « — autre canton » for a cantonal court of
+    another canton than the forum and with the former-law flag and its note
+    (« ancien droit : art. 429 CPP, modifié le 1.1.2024 ») for a decision
+    that applied a former law (`report.comparable_court`,
+    `comparableCourt`): CPEN.2011.24, a Neuchâtel award of CHF 200 a day
+    under the former law, is no Geneva tariff; in G1 research 1 the
     rows were four awards of one decision (art. 429 al. 1 let. a, b and c
     and art. 434) beside a 137-day client; an older memo's comparables,
     whose `kind` is unknown, stay in the appendix), the analysis by issue
@@ -3982,7 +4054,8 @@ included (read-only, each opening logged); keep that group small.
   check the verifier's messages and unverified markers against
   `lr_research.i18n`. Source keys (`chambre_penale`) and issue ids (`I3`)
   become court names and « question 3 »; a former-law flag shows its note
-  (`former_law_note`), never a bare badge on page 1 or in the body. Long lists
+  (`former_law_note`), never a bare badge on page 1 or in the body (the
+  comparables' court cell included). Long lists
   collapse behind their count on screen and print in full; on a phone a table
   row becomes a block whose cells carry their column name (the table keeps its
   table roles for screen readers). A list item that is not a string reads as

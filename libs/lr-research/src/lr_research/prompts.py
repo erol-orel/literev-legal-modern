@@ -684,8 +684,9 @@ for « trois mois de salaire »; null if not stated), "basis" (the provision \
 under which the court awarded it, as cited in the excerpts, for example \
 "art. 429 al. 1 let. c CPP", "art. 431 al. 2 CPP", "Art. 337c Abs. 3 OR"; \
 one provision: when the decision discusses several, the one it applied to \
-this sum — never two joined by « et », « ou » or « / »; empty if not \
-cited), \
+this sum — a detention beyond the sentence (« détention excessive », \
+« Überhaft ») is art. 431 al. 2 CPP, never art. 429 —, never two joined by \
+« et », « ou » or « / »; empty if not cited), \
 "kind" and "context" (what the sum compensates and any reduction, e.g. "tort \
 moral pour 70 jours de détention injustifiée, réduit de moitié pour faute"). \
 "kind": "awarded" for a sum the court awarded, fixed or confirmed on the \
@@ -1253,8 +1254,15 @@ def _decision_block(decision: ReadDecision, detail: _Detail) -> list[str]:
 
 
 def _comparables_block(
-    comparables: list[dict[str, Any]], detail: _Detail
+    comparables: list[dict[str, Any]],
+    detail: _Detail,
+    forum_canton: str = "",
+    former_law: frozenset[str] = frozenset(),
 ) -> list[str]:
+    """The comparables of the writing brief: each award with its court,
+    canton, year, days and basis, marked when its court is of another canton
+    than the forum or it applied a former law (a Neuchâtel award of 2011 is
+    no Geneva tariff), then the daily rates per legal basis."""
     awards = [row for row in comparables if is_award(row)]
     if not awards:
         return [
@@ -1285,16 +1293,32 @@ def _comparables_block(
                 f"{format_number(row['daily_rate'])} per day"
             )
         parts.append(f"basis: {row['basis'] or 'not stated'}")
+        canton = str(row.get("canton") or "").upper()
+        if forum_canton and canton and canton not in (forum_canton, "CH"):
+            parts.append(
+                f"ANOTHER CANTON than the forum ({forum_canton}): never "
+                "present it as the forum's practice"
+            )
+        if row["source_id"] in former_law:
+            parts.append("FORMER LAW: say so wherever you rely on it")
         if row["context"]:
             parts.append(row["context"])
         lines.append("- " + " — ".join(parts))
-    for group in rate_groups(comparables):
+    groups = rate_groups(comparables)
+    for group in groups:
         low, high = min(group.rates), max(group.rates)
         markers = " ".join(f"[{i}]" for i in group.source_ids)
         lines.append(
             f"Daily rates on basis {group.basis or 'not stated'}: "
             f"{len(group.rates)} amount(s) from {markers}, "
             f"{group.currency} {format_number(low)} to {format_number(high)}"
+        )
+    if len(groups) > 1:
+        lines.append(
+            "Each basis is its own: the rates of one, and its reductions for a "
+            "long detention, never set those of another unless you say so (an "
+            "excess detention, art. 431 al. 2 CPP, is no unjustified "
+            "detention, art. 429 al. 1 let. c CPP)."
         )
     others = len(comparables) - len(awards)
     if others:
@@ -1448,7 +1472,12 @@ def writing_messages(
             parts += _decision_block(decision, detail)
     else:
         parts += ["No relevant decision was found.", ""]
-    parts += _comparables_block(comparables, detail)
+    parts += _comparables_block(
+        comparables,
+        detail,
+        plan.forum_canton.upper(),
+        frozenset(d.id for d in decisions if d.former_law),
+    )
     if plan.procedure or plan.evidence:
         parts.append(
             "PRACTICE NOTES FROM THE PRELIMINARY ANALYSIS (working hypotheses "

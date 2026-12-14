@@ -53,7 +53,9 @@ from literev.libs.report_docx import (
 )
 from literev.libs.sources import SOURCES_BY_KEY
 from literev.libs.text_cleaning import clean_json, clean_text
+from lr_research.i18n import t as engine_text
 from lr_research.quantum import without_calculation_steps
+from lr_research.verifying import memo_with_rate_check, rate_mismatches
 
 # The label and order table shared with the web page.
 LABELS_FILE = (
@@ -703,9 +705,17 @@ def normalize_memo(raw: Any) -> Memo:
 
     The same reading as ``normalizeMemo`` in ``src/frontend/src/api/research.ts``:
     an amount that is not a number is dropped, flags count only when
-    explicitly true, unknown kinds and levels fall back.
+    explicitly true, unknown kinds and levels fall back. The daily rates the
+    memo writes for a decision that the decision did not award are checked
+    (``memo_with_rate_check``): their warnings, in ``verification`` and in
+    ``rate_checks``, reach memos stored before the check.
     """
-    memo = _record(raw)
+    memo = memo_with_rate_check(_record(raw))
+    rate_language = text_of(memo.get("language")) or "fr"
+    rate_checks = [
+        engine_text("warn.rate_mismatch", rate_language, **mismatch.values())
+        for mismatch in rate_mismatches(memo)
+    ]
     facts = _record(memo.get("facts"))
     amounts = _record(memo.get("amounts"))
     arguments = _record(memo.get("arguments"))
@@ -738,6 +748,7 @@ def normalize_memo(raw: Any) -> Memo:
     levels = _record(trace.get("levels"))
     return {
         "language": text_of(memo.get("language")) or "fr",
+        "rate_checks": list(dict.fromkeys(rate_checks)),
         "title": text_of(memo.get("title")),
         "short_answer": text_of(memo.get("short_answer")),
         "assessment": _assessment(memo.get("assessment")),
@@ -1376,6 +1387,7 @@ def verification_line(memo: Memo) -> tuple[str, list[str]]:
     else:
         found = _count_warnings(memo, "verifierUnverified")
         to_verify_counts["figure"] = found.get("figure", 0)
+        to_verify_counts["rate"] = found.get("rate", 0)
         to_verify_counts["deadline"] = found.get("deadline", 0)
         # An undetermined calculation is said on the « Montant » line.
         rest = v["unverified"] - sum(found.values())
@@ -1438,6 +1450,54 @@ def court_with_canton(court: str, canton: str, language: str) -> str:
     if name in court or f"({canton.upper()})" in court:
         return court
     return f"{court}, {name}"
+
+
+def comparable_caveats(
+    row: dict[str, Any], memo: Memo, labels: dict[str, Any]
+) -> list[str]:
+    """« autre canton », « ancien droit » (with its reason,
+    :func:`former_law_label`): why a comparable is not the forum's practice
+    under the law in force. Its court is a canton's other
+    than the forum (a federal one is no other canton), or its decision
+    applied a former law (``former_law``): CPEN.2011.24, a Neuchâtel award
+    of CHF 200 a day under the former law, is no Geneva tariff (the review
+    of the G1 dossier of 12 December 2026)."""
+    decision = next(
+        (d for d in memo["case_law"] if d["id"] == row["source_id"]), None
+    )
+    forum = memo["search_trace"]["forum_canton"].upper()
+    canton = (
+        row["canton"] or (decision["canton"] if decision else "")
+    ).upper()
+    caveats: list[str] = []
+    if (
+        forum
+        and canton
+        and canton not in (forum, "CH")
+        and (decision is None or decision["level"] == "cantonal")
+    ):
+        caveats.append(str(labels["otherCanton"]))
+    if decision is not None and decision["former_law"]:
+        caveats.append(former_law_label(decision, labels))
+    return caveats
+
+
+def comparable_court(
+    row: dict[str, Any], memo: Memo, labels: dict[str, Any], language: str
+) -> str:
+    """The court of a comparable with its canton, then its caveats
+    (``comparable_caveats``): « Tribunal cantonal, Neuchâtel — autre canton,
+    ancien droit »."""
+    cantons = {d["id"]: d["canton"] for d in memo["case_law"]}
+    court = court_with_canton(
+        row["court"],
+        row["canton"] or cantons.get(row["source_id"], ""),
+        language,
+    )
+    caveats = comparable_caveats(row, memo, labels)
+    if not caveats:
+        return court
+    return f"{court} \N{EM DASH} {', '.join(caveats)}"
 
 
 def annex_amounts(memo: Memo) -> list[dict[str, Any]]:
@@ -3410,7 +3470,6 @@ class _Writer:
         )
         self.economic_info(question)
         rows = body_comparables(memo)[0]
-        cantons = {d["id"]: d["canton"] for d in memo["case_law"]}
         if rows:
             self.field_label(labels["comparables"])
             self.table(
@@ -3418,11 +3477,7 @@ class _Writer:
                     (labels["columnDecision"], self.source_cell),
                     (
                         labels["columnCourt"],
-                        lambda r: court_with_canton(
-                            r["court"],
-                            r["canton"] or cantons.get(r["source_id"], ""),
-                            language,
-                        ),
+                        lambda r: comparable_court(r, memo, labels, language),
                     ),
                     (labels["columnYear"], lambda r: _year(r["year"])),
                     (
@@ -3471,6 +3526,11 @@ class _Writer:
         count = len(annex_amounts(memo))
         if count:
             self.note(plural(labels["amountsInApp"], count, language))
+        # A daily rate written for a decision that it did not award.
+        if memo["rate_checks"]:
+            self.field_label(labels["toVerifyLead"])
+            for message in memo["rate_checks"]:
+                self.note(message)
 
     def economic_info(self, question: str) -> None:
         """« Dommage économique : informations à réunir »: what to gather
@@ -3983,18 +4043,13 @@ class _Writer:
         """Appendix C of the full dossier: the comparable amounts
         (``annex_comparables``), the rule, then where the others are."""
         labels, language = self.labels, self.language
-        cantons = {d["id"]: d["canton"] for d in self.memo["case_law"]}
         self.heading(title, 1)
         self.table(
             [
                 (labels["columnDecision"], self.source_cell),
                 (
                     labels["columnCourt"],
-                    lambda r: court_with_canton(
-                        r["court"],
-                        r["canton"] or cantons.get(r["source_id"], ""),
-                        language,
-                    ),
+                    lambda r: comparable_court(r, self.memo, labels, language),
                 ),
                 (labels["columnYear"], lambda r: _year(r["year"])),
                 (

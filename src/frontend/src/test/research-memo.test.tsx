@@ -28,6 +28,7 @@ import {
   basisMatch,
   basisParts,
   bodyComparables,
+  comparableCaveats,
   memoToText,
   otherPoints,
   presentAnnexes,
@@ -473,6 +474,29 @@ describe("Page 1, « L'essentiel »", () => {
     ).toHaveAttribute("href", "#memo-annex-method");
   });
 
+  it("counts a daily rate the decision did not award as to check", () => {
+    // AARP/167/2024 awarded CHF 60 a day; the G1 dossier's table read CHF
+    // 120 (review of 12 December 2026).
+    const rate = VERIFIER_UNVERIFIED.rate["warn.rate_mismatch"].fr;
+    const line = verificationLine({
+      ...v2Memo(),
+      verification: {
+        ...CLEAN,
+        unverified: 1,
+        warnings: [
+          fill(rate, {
+            written: "CHF 120",
+            decision: "AARP/167/2024 [S3]",
+            awarded: "CHF 60",
+            excerpt: "AARP/167/2024 [S3] : CHF 120 par jour.",
+          }),
+        ],
+      },
+    });
+    expect(line.state).toBe("attention");
+    expect(line.parts).toContain("À vérifier : 1 taux attribué à une décision");
+  });
+
   it("counts figures an older memo marked unverified as to check", () => {
     const labels = memoLabels("fr");
     const line = verificationLine({
@@ -535,7 +559,11 @@ describe("Page 1, « L'essentiel »", () => {
         "ancien droit : art. 429 CPP, modifié le 1.1.2024",
       ),
     ).toBeInTheDocument();
-    expect(bodyText()).not.toMatch(/ancien droit/);
+    // The comparable AARP/222/2021 is flagged where it is compared, with
+    // the same reason.
+    expect(bodyText()).not.toMatch(
+      /ancien droit(?! : art\. 429 CPP, modifié le 1\.1\.2024)/,
+    );
   });
 });
 
@@ -789,6 +817,47 @@ describe("Comparables", () => {
     ).getByRole("table", { name: "Décisions comparables" });
     expect(within(table).getAllByText("ACPR/604/2022")).toHaveLength(1);
     expect(table).not.toHaveTextContent(/29'409|8'100|1'931/);
+  });
+
+  it("says a comparable of another canton or under a former law is so", () => {
+    // CPEN.2011.24, a Neuchâtel award of CHF 200 a day under the former
+    // law, is no Geneva tariff (review of the G1 dossier, 12 December 2026).
+    const labels = memoLabels("fr");
+    const memo = v2Memo();
+    const s2 = memo.case_law.find((d) => d.id === "S2")!;
+    expect(
+      comparableCaveats({ source_id: "S2", canton: "" }, memo, labels),
+    ).toEqual(["ancien droit : art. 429 CPP, modifié le 1.1.2024"]);
+    const neuchatel: ResearchMemo = {
+      ...memo,
+      case_law: memo.case_law.map((d) =>
+        d.id === "S2" ? { ...s2, canton: "NE" } : d,
+      ),
+      amounts: {
+        ...memo.amounts,
+        comparables: memo.amounts.comparables.map((row) =>
+          row.source_id === "S2" ? { ...row, canton: "NE" } : row,
+        ),
+      },
+    };
+    expect(
+      comparableCaveats({ source_id: "S2", canton: "" }, neuchatel, labels),
+    ).toEqual([
+      "autre canton",
+      "ancien droit : art. 429 CPP, modifié le 1.1.2024",
+    ]);
+    // A federal court is no other canton.
+    expect(
+      comparableCaveats({ source_id: "S1", canton: "" }, neuchatel, labels),
+    ).toEqual([]);
+
+    renderMemo(neuchatel);
+    const table = within(
+      screen.getByRole("region", { name: "Chiffrage" }),
+    ).getByRole("table", { name: "Décisions comparables" });
+    expect(table).toHaveTextContent(
+      "\u2014 autre canton, ancien droit : art. 429 CPP, modifié le 1.1.2024",
+    );
   });
 
   it("compares the article, paragraph and letter of a basis, not the act", () => {

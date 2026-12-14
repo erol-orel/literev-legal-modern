@@ -119,6 +119,14 @@
         "it": "Quantificazione non determinata: {reason}.",
         "en": "Amount not determined: {reason}."
       }
+    },
+    "rate": {
+      "warn.rate_mismatch": {
+        "fr": "Taux journalier à vérifier : {written} par jour est attribué à {decision}, qui a alloué {awarded} par jour (« {excerpt} »).",
+        "de": "Tagessatz überprüfen: {written} pro Tag wird {decision} zugeschrieben, das {awarded} pro Tag zugesprochen hat («{excerpt}»).",
+        "it": "Tariffa giornaliera da verificare: {written} al giorno è attribuita a {decision}, che ha riconosciuto {awarded} al giorno («{excerpt}»).",
+        "en": "Daily rate to check: {written} per day is attributed to {decision}, which awarded {awarded} per day (\"{excerpt}\")."
+      }
     }
   },
   "cantons": {
@@ -413,6 +421,10 @@
           "one": "{count} chiffre sans source",
           "other": "{count} chiffres sans source"
         },
+        "rate": {
+          "one": "{count} taux attribué à une décision",
+          "other": "{count} taux attribués à des décisions"
+        },
         "citation": {
           "one": "{count} référence non retrouvée",
           "other": "{count} références non retrouvées"
@@ -529,6 +541,7 @@
       },
       "leading": "arrêt de principe",
       "formerLaw": "ancien droit",
+      "otherCanton": "autre canton",
       "issueRef": {
         "one": "question",
         "other": "questions"
@@ -792,6 +805,10 @@
           "one": "{count} Zahl ohne Quelle",
           "other": "{count} Zahlen ohne Quelle"
         },
+        "rate": {
+          "one": "{count} einem Entscheid zugeschriebener Tagessatz",
+          "other": "{count} Entscheiden zugeschriebene Tagessätze"
+        },
         "citation": {
           "one": "{count} nicht gefundener Verweis",
           "other": "{count} nicht gefundene Verweise"
@@ -908,6 +925,7 @@
       },
       "leading": "Leitentscheid",
       "formerLaw": "altes Recht",
+      "otherCanton": "anderer Kanton",
       "issueRef": {
         "one": "Rechtsfrage",
         "other": "Rechtsfragen"
@@ -1171,6 +1189,10 @@
           "one": "{count} cifra senza fonte",
           "other": "{count} cifre senza fonte"
         },
+        "rate": {
+          "one": "{count} tariffa attribuita a una decisione",
+          "other": "{count} tariffe attribuite a decisioni"
+        },
         "citation": {
           "one": "{count} riferimento non reperito",
           "other": "{count} riferimenti non reperiti"
@@ -1287,6 +1309,7 @@
       },
       "leading": "decisione di principio",
       "formerLaw": "diritto previgente",
+      "otherCanton": "altro Cantone",
       "issueRef": {
         "one": "questione",
         "other": "questioni"
@@ -1550,6 +1573,10 @@
           "one": "{count} figure without a source",
           "other": "{count} figures without a source"
         },
+        "rate": {
+          "one": "{count} rate attributed to a decision",
+          "other": "{count} rates attributed to decisions"
+        },
         "citation": {
           "one": "{count} citation not found",
           "other": "{count} citations not found"
@@ -1666,6 +1693,7 @@
       },
       "leading": "leading case",
       "formerLaw": "former law",
+      "otherCanton": "another canton",
       "issueRef": {
         "one": "issue",
         "other": "issues"

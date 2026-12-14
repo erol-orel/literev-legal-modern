@@ -49,7 +49,6 @@ from .case_law import (
     merge_hits,
 )
 from .content_rules import (
-    SAME_RATE_BASES,
     CalculationSources,
     _base_rates,
     _same_rate,
@@ -95,12 +94,11 @@ LINE_BASIS = "art. 429 al. 1 let. c CPP"
 
 
 def _family(basis: str) -> bool:
-    """Whether a basis key is one of :data:`SAME_RATE_BASES`."""
-    return bool(basis) and any(
-        _same_rate(member, basis)
-        for family in SAME_RATE_BASES
-        for member in family
-    )
+    """Whether a basis key is one of the line's rate
+    (:data:`SAME_RATE_BASES`, through :func:`_same_rate`): never an excess
+    detention (art. 431 al. 2 CPP), alone or beside art. 429 al. 1 let. c,
+    whose awards do not set the line's rate (AARP/167/2024)."""
+    return bool(basis) and _same_rate(basis_key(LINE_BASIS), basis)
 
 
 def _sources(
