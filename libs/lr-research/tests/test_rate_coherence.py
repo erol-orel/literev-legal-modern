@@ -188,6 +188,12 @@ def test_the_awarded_rate_and_the_courts_steps_are_not_reported() -> None:
         # A rule or a reference rate, not the award; a denial (research
         # of the eval account on art. 431 al. 2 CPP, December 2026).
         "La jurisprudence admet en principe CHF 120 par jour [S3].",
+        # A reference rate the decision states (G1 dossier, ACPR/5/2025:
+        # CHF 200 for a short detention, CHF 180 awarded).
+        "Selon [S3], le montant de référence de CHF 120 par jour concerne "
+        "la détention injustifiée de courte durée.",
+        "Laut [S3] gilt ein Referenzbetrag von CHF 120 pro Tag.",
+        "Secondo [S3], l'importo di riferimento è di CHF 120 al giorno.",
         "Selon [S3], les 120 fr. par jour ne constituent pas un tarif "
         "acquis lorsque seul l'excédent donne lieu à réparation.",
         # A range whose low end is the award, each end with its currency.

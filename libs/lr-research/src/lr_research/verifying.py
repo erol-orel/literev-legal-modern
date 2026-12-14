@@ -2083,12 +2083,15 @@ _RATE_STEP_RE = re.compile(
 )
 # What tells a rule or a reference rate rather than an award, on folded text
 # (« la jurisprudence admet en principe 200 fr. par jour », « les 200 fr. par
-# jour ne constituent pas un tarif acquis », « grundsätzlich », « di
-# regola », « as a rule »).
+# jour ne constituent pas un tarif acquis », « le montant de référence de
+# CHF 200 par jour concerne la détention de courte durée » (G1 dossier,
+# ACPR/5/2025, which awarded CHF 180), « grundsätzlich », « Referenzbetrag »,
+# « di regola », « importo di riferimento », « as a rule »).
 _RATE_RULE_RE = re.compile(
     r"\ben principe\b|\ben regle generale\b|\btarifs?\b|\bbaremes?\b"
-    r"|\busuel\w*|\bgrundsatzlich\w*|\bin der regel\b|\brichtwert\w*"
-    r"|\bin linea di principio\b|\bdi (?:regola|norma)\b"
+    r"|\busuel\w*|\breferen\w*"
+    r"|\bgrundsatzlich\w*|\bin der regel\b|\brichtwert\w*"
+    r"|\bin linea di principio\b|\bdi (?:regola|norma)\b|\briferiment\w*"
     r"|\bas a rule\b|\bin principle\b|\bguideline\w*"
 )
 

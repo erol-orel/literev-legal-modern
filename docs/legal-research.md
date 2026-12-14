@@ -2288,7 +2288,8 @@ attribué à AARP/167/2024 [S3], qui a alloué CHF 60 par jour (« … »). ». 
 sentence telling a step of the court's computation (« de base », « réduit »,
 « ramené », « moitié », « dégressif », « Grundbetrag », « herabgesetzt »,
 « ridotto », « base rate », « lowered »…), a rule or a reference rate
-(« en principe », « tarif », « barème », « grundsätzlich », « di regola »,
+(« en principe », « tarif », « barème », « montant de référence »,
+« grundsätzlich », « Referenzbetrag », « di regola », « di riferimento »,
 « as a rule »), a denial (« les 200 fr. par jour ne constituent pas un tarif
 acquis »), quoting the decision (its quotations are left out) or naming two
 decisions is not checked: it says no award, or whose rate it is cannot be
