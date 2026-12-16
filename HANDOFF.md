@@ -44,18 +44,21 @@ A research tool for **Swiss law**:
   suggested citation, link and licence; [docs/doctrine.md](docs/doctrine.md),
   ADR 0005. The research engine does not read them yet (open item 59).
 
-Two ways to work:
+Two ways to work, both listed as **dossiers** (`/dossiers/`, the landing page
+for signed-in users; [ADR 0007](docs/adr/0007-dossier-single-object.md)):
 
-1. **Research assistant** (`/research/`, the landing page for signed-in users):
-   a question in plain language → a verified memo: page 1 (answer, scenarios,
-   amount, what to do with its deadline, main risk, chances, what the checks
-   found), the body (client questions, quantum, analysis by issue, risks,
-   procedure, documents, limits, draft prayers for relief) and the appendix
-   (case law with pinpoint quotes, statutes with their text, all amounts, method
-   and verification). Word export in the same order and follow-up questions.
-   Contract: [docs/legal-research.md](docs/legal-research.md).
-2. **Projects** (`/search/` …): boolean query → Elasticsearch BM25 → optional
-   rerank → clustering → refinement → section-based RAG over a selected set.
+1. **Research assistant** (« Nouveau dossier », `/dossiers/new/`): a question in
+   plain language → a verified memo: page 1 (answer, scenarios, amount, what to
+   do with its deadline, main risk, chances, what the checks found), the body
+   (client questions, quantum, analysis by issue, risks, procedure, documents,
+   limits, draft prayers for relief) and the appendix (case law with pinpoint
+   quotes, statutes with their text, all amounts, method and verification). Word
+   export in the same order and follow-up questions. Contract:
+   [docs/legal-research.md](docs/legal-research.md).
+2. **Projects** (the expert keyword search `/search/` …): boolean query →
+   Elasticsearch BM25 → optional rerank → clustering → refinement →
+   section-based RAG over a selected set. Listed among the dossiers as « Analyse
+   de corpus »; they still open their project page.
 
 ## What the research-assistant branch delivers
 
@@ -1446,6 +1449,18 @@ No paid run was needed; the effect on a new G1 run is not measured yet.
     the forum's daily rate leaves art. 431 al. 2 out of the line
     (`forum_rates._family`), and a rate written for a decision may be the base
     rate it states it starts from (`verifying.rate_mismatches`).
+64. **Dossier, step 1 of 3 done; steps 2 and 3 open.** One object for research
+    and corpus analysis (ADR 0007): navigation Dossiers / Nouveau dossier /
+    Couverture, the merged list `/dossiers/`, the dossier `/dossiers/<id>/` with
+    the tabs « Réponse » and « Sources »; `/research/`, `/running/` and
+    `/projects/` redirect. Step 2: the tabs « Jurisprudence » (every decision
+    found, filters, the cluster map) and « Analyse » (a question to each
+    selected decision), and the corpus projects moved into the dossier, which
+    needs the research to keep its found decisions (today only the read ones are
+    in the memo) and a link from a project to its dossier. Step 3: the keyword
+    search as an expert tool inside the dossier. The « Tout supprimer » of the
+    finished projects is gone with the projects page; its endpoint
+    (`/api/project/historical/delete-all/`) stays until step 2 decides.
 
 ## Frontend contract (still applies)
 

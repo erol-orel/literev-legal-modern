@@ -61,7 +61,7 @@ class ProjectOverviewAPIView(APIView):
             return Response(
                 {
                     "detail": "Project is still collecting documents.",
-                    "redirect_url": reverse("running-page"),
+                    "redirect_url": reverse("dossiers-page"),
                 },
                 status=status.HTTP_200_OK,
             )

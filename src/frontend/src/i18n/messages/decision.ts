@@ -7,11 +7,11 @@ import { defineMessages } from "@/i18n/catalog";
  */
 export const decisionMessages = defineMessages({
   // Header
-  backToResearch: {
-    fr: "Recherche",
-    de: "Recherche",
-    it: "Ricerca",
-    en: "Research",
+  backToDossiers: {
+    fr: "Dossiers",
+    de: "Dossiers",
+    it: "Dossier",
+    en: "Matters",
   },
   levelFederal: { fr: "Fédéral", de: "Bund", it: "Federale", en: "Federal" },
   levelCantonal: {

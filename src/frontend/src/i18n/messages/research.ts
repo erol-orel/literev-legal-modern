@@ -13,12 +13,6 @@ export const researchMessages = defineMessages({
     it: "Assistente di ricerca",
     en: "Research assistant",
   },
-  pageTitle: {
-    fr: "Recherche juridique",
-    de: "Rechtsrecherche",
-    it: "Ricerca giuridica",
-    en: "Legal research",
-  },
   pageLead: {
     fr: "Posez une question en langage courant. Vous recevez un mémo avec les dispositions légales, la jurisprudence fédérale, cantonale et de la CourEDH, les montants, la procédure et des références vérifiées.",
     de: "Stellen Sie eine Frage in Alltagssprache. Sie erhalten ein Memo mit den Gesetzesbestimmungen, der Rechtsprechung des Bundes, der Kantone und des EGMR, Beträgen, dem Verfahren und geprüften Verweisen.",
@@ -335,111 +329,14 @@ export const researchMessages = defineMessages({
   openDecision: { fr: "Ouvrir la décision", de: "Entscheid öffnen", it: "Apri la decisione", en: "Open decision" },
 
   // History
-  recentResearch: {
-    fr: "Recherches récentes",
-    de: "Letzte Recherchen",
-    it: "Ricerche recenti",
-    en: "Recent research",
-  },
   followUp: { fr: "Question complémentaire", de: "Folgefrage", it: "Domanda complementare", en: "Follow-up" },
-  deleteResearchNamed: {
-    fr: "Supprimer « {title} »",
-    de: "«{title}» löschen",
-    it: "Elimina «{title}»",
-    en: "Delete “{title}”",
-  },
-  filterHistory: {
-    fr: "Filtrer par question ou titre",
-    de: "Nach Frage oder Titel filtern",
-    it: "Filtra per domanda o titolo",
-    en: "Filter by question or title",
-  },
-  filterHistoryLabel: {
-    fr: "Filtrer l’historique des recherches",
-    de: "Recherche-Verlauf filtern",
-    it: "Filtra la cronologia delle ricerche",
-    en: "Filter research history",
-  },
-  loadingHistory: {
-    fr: "Chargement de l’historique des recherches",
-    de: "Recherche-Verlauf wird geladen",
-    it: "Caricamento della cronologia delle ricerche",
-    en: "Loading research history",
-  },
-  historyUnavailable: {
-    fr: "Historique indisponible",
-    de: "Verlauf nicht verfügbar",
-    it: "Cronologia non disponibile",
-    en: "History unavailable",
-  },
-  historyFailed: {
-    fr: "Vos recherches précédentes n’ont pas pu être chargées.",
-    de: "Ihre bisherigen Recherchen konnten nicht geladen werden.",
-    it: "Non è stato possibile caricare le sue ricerche precedenti.",
-    en: "Your previous research could not be loaded.",
-  },
-  noMatch: {
-    fr: "Aucune recherche ne correspond à « {query} ».",
-    de: "Keine Recherche passt zu «{query}».",
-    it: "Nessuna ricerca corrisponde a «{query}».",
-    en: "No research matches “{query}”.",
-  },
   noMatchHint: {
     fr: "Essayez un autre mot de la question ou de son titre.",
     de: "Versuchen Sie ein anderes Wort aus der Frage oder ihrem Titel.",
     it: "Provi un’altra parola della domanda o del suo titolo.",
     en: "Try another word from the question or its title.",
   },
-  noResearch: {
-    fr: "Aucune recherche pour l’instant",
-    de: "Noch keine Recherche",
-    it: "Ancora nessuna ricerca",
-    en: "No research yet",
-  },
-  noResearchHint: {
-    fr: "Vos recherches seront listées ici. Posez votre première question ci-dessus.",
-    de: "Ihre Recherchen werden hier aufgeführt. Stellen Sie oben Ihre erste Frage.",
-    it: "Le sue ricerche saranno elencate qui. Ponga la sua prima domanda qui sopra.",
-    en: "Your research will be listed here. Ask your first question above.",
-  },
-  olderFailed: {
-    fr: "Les recherches plus anciennes n’ont pas pu être chargées.",
-    de: "Ältere Recherchen konnten nicht geladen werden.",
-    it: "Non è stato possibile caricare le ricerche meno recenti.",
-    en: "Older research could not be loaded.",
-  },
   showMore: { fr: "Afficher plus", de: "Mehr anzeigen", it: "Mostra altro", en: "Show more" },
-  olderCount: {
-    fr: {
-      one: " ({count} plus ancienne)",
-      other: " ({count} plus anciennes)",
-    },
-    de: {
-      one: " ({count} ältere)",
-      other: " ({count} ältere)",
-    },
-    it: {
-      one: " ({count} meno recente)",
-      other: " ({count} meno recenti)",
-    },
-    en: {
-      one: " ({count} older)",
-      other: " ({count} older)",
-    },
-  },
-  deleteTitle: {
-    fr: "Supprimer cette recherche ?",
-    de: "Diese Recherche löschen?",
-    it: "Eliminare questa ricerca?",
-    en: "Delete this research?",
-  },
-  deleteBody: {
-    fr: "« {title} » et son mémo seront supprimés. Cette action est irréversible.",
-    de: "«{title}» und das zugehörige Memo werden gelöscht. Dies kann nicht rückgängig gemacht werden.",
-    it: "«{title}» e il suo memo saranno eliminati. L’operazione è irreversibile.",
-    en: "“{title}” and its memo will be deleted. This cannot be undone.",
-  },
-  deleted: { fr: "Recherche supprimée", de: "Recherche gelöscht", it: "Ricerca eliminata", en: "Research deleted" },
   deleteFailed: {
     fr: "La suppression a échoué",
     de: "Löschen fehlgeschlagen",
@@ -454,7 +351,7 @@ export const researchMessages = defineMessages({
   },
 
   // Memo page
-  allResearch: { fr: "Toutes les recherches", de: "Alle Recherchen", it: "Tutte le ricerche", en: "All research" },
+  allDossiers: { fr: "Tous les dossiers", de: "Alle Dossiers", it: "Tutti i dossier", en: "All matters" },
   update: { fr: "Mettre à jour", de: "Aktualisieren", it: "Aggiorna", en: "Update" },
   rerunTitle: {
     fr: "Relancer cette recherche ?",
@@ -488,7 +385,7 @@ export const researchMessages = defineMessages({
     en: "Follow-up to earlier research",
   },
   question: { fr: "Question", de: "Frage", it: "Domanda", en: "Question" },
-  newResearch: { fr: "Nouvelle recherche", de: "Neue Recherche", it: "Nuova ricerca", en: "New research" },
+  newDossier: { fr: "Nouveau dossier", de: "Neues Dossier", it: "Nuovo dossier", en: "New matter" },
   failedTitle: {
     fr: "La recherche a échoué",
     de: "Die Recherche ist fehlgeschlagen",
@@ -528,22 +425,22 @@ export const researchMessages = defineMessages({
   },
   invalidLink: { fr: "Lien invalide", de: "Ungültiger Link", it: "Link non valido", en: "Invalid link" },
   invalidLinkBody: {
-    fr: "Ce lien de recherche est mal formé. Ouvrez plutôt votre recherche depuis la liste.",
-    de: "Dieser Recherche-Link ist fehlerhaft. Öffnen Sie Ihre Recherche stattdessen aus der Liste.",
-    it: "Questo link di ricerca non è valido. Apra invece la sua ricerca dall’elenco.",
-    en: "This research link is malformed. Open your research from the list instead.",
+    fr: "Ce lien de dossier est mal formé. Ouvrez plutôt votre dossier depuis la liste.",
+    de: "Dieser Dossier-Link ist fehlerhaft. Öffnen Sie Ihr Dossier stattdessen aus der Liste.",
+    it: "Questo link di dossier non è valido. Apra invece il suo dossier dall’elenco.",
+    en: "This matter link is malformed. Open your matter from the list instead.",
   },
-  goToResearch: { fr: "Aller aux recherches", de: "Zu den Recherchen", it: "Vai alle ricerche", en: "Go to research" },
+  goToDossiers: { fr: "Aller aux dossiers", de: "Zu den Dossiers", it: "Vai ai dossier", en: "Go to matters" },
   notFound: {
-    fr: "Recherche introuvable",
-    de: "Recherche nicht gefunden",
-    it: "Ricerca non trovata",
-    en: "Research not found",
+    fr: "Dossier introuvable",
+    de: "Dossier nicht gefunden",
+    it: "Dossier non trovato",
+    en: "Matter not found",
   },
   notFoundBody: {
-    fr: "Elle a peut-être été supprimée, ou elle appartient à un autre compte.",
-    de: "Sie wurde möglicherweise gelöscht oder gehört zu einem anderen Konto.",
-    it: "Potrebbe essere stata eliminata, o appartiene a un altro account.",
+    fr: "Il a peut-être été supprimé, ou il appartient à un autre compte.",
+    de: "Es wurde möglicherweise gelöscht oder gehört zu einem anderen Konto.",
+    it: "Potrebbe essere stato eliminato, o appartiene a un altro account.",
     en: "It may have been deleted, or it belongs to another account.",
   },
   loadFailedTitle: {

@@ -7,7 +7,7 @@ from django.contrib.messages import get_messages
 from django.http import HttpRequest
 from django.shortcuts import redirect
 from django.urls import reverse
-from django.views.generic import TemplateView
+from django.views.generic import RedirectView, TemplateView
 
 from config import __version__
 from literev.libs.search import get_search_source_options
@@ -131,12 +131,12 @@ class FrontendView(TemplateView):
 
 
 class HomeFrontendView(FrontendView):
-    """Serve the public home, or send authenticated users to research."""
+    """Serve the public home, or send authenticated users to their dossiers."""
 
     def dispatch(self, request: HttpRequest, *args: Any, **kwargs: Any) -> Any:
         """Redirect authenticated users away from the public landing page."""
         if request.user.is_authenticated:
-            return redirect("research")
+            return redirect("dossiers-page")
 
         return super().dispatch(request, *args, **kwargs)
 
@@ -149,6 +149,34 @@ class AuthenticatedFrontendView(LoginRequiredMixin, FrontendView):
     """
 
 
+class LegacyResearchRedirectView(RedirectView):
+    """Send ``/research/``, the page of before the dossiers, to its successor.
+
+    With ``?q=`` (a question to start: a bookmark, the login ``next=`` of
+    an expired session) the new dossier page, which pre-fills the question;
+    otherwise the dossier list. The query string travels along. The
+    redirect is temporary (302) while the dossier pages settle.
+    """
+
+    query_string = True
+
+    def get_redirect_url(self, *args: Any, **kwargs: Any) -> str | None:
+        """Return the new dossier page for a question, else the list."""
+        self.url = reverse(
+            "new-dossier-page"
+            if self.request.GET.get("q")
+            else "dossiers-page"
+        )
+        return super().get_redirect_url(*args, **kwargs)
+
+
 home_frontend_app = HomeFrontendView.as_view()
 public_frontend_app = FrontendView.as_view()
 authenticated_frontend_app = AuthenticatedFrontendView.as_view()
+legacy_research_redirect = LegacyResearchRedirectView.as_view()
+# ``/research/<id>/`` keeps its query string (``?tab=``); ``/running/`` and
+# ``/projects/`` are part of the dossier list.
+legacy_research_detail_redirect = RedirectView.as_view(
+    pattern_name="dossier-page", query_string=True
+)
+legacy_dossiers_redirect = RedirectView.as_view(pattern_name="dossiers-page")

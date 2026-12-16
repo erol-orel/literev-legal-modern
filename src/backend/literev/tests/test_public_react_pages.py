@@ -104,7 +104,7 @@ class PublicReactPageRouteTests(SimpleTestCase):
                 self.assertEqual(self.client.get(path).status_code, 404, path)
 
     def test_home_route_uses_authenticated_redirect_entry_view(self) -> None:
-        """The home route should redirect authenticated users to research."""
+        """The home route should redirect authenticated users to the dossiers."""
         match = resolve(reverse("home"))
 
         self.assertIs(match.func, home_frontend_app)
@@ -146,14 +146,14 @@ class PublicReactPageRouteTests(SimpleTestCase):
             r'<script type="module"\s+src="/static/js/main\.test\.js">',
         )
 
-    def test_authenticated_home_route_redirects_to_research(self) -> None:
-        """Authenticated direct visits to home should land in research."""
+    def test_authenticated_home_route_redirects_to_the_dossiers(self) -> None:
+        """Authenticated direct visits to home should land on the dossiers."""
         request = RequestFactory().get(reverse("home"))
         request.user = type("User", (), {"is_authenticated": True})()
         response = home_frontend_app(request)
 
         self.assertEqual(response.status_code, 302)
-        self.assertEqual(response["Location"], reverse("research"))
+        self.assertEqual(response["Location"], reverse("dossiers-page"))
 
     def test_frontend_context_consumes_django_messages(self) -> None:
         """React-owned pages should consume Django messages exactly once."""

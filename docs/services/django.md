@@ -17,11 +17,14 @@ Keep these concerns in `src/backend/`:
 
 The `src/frontend/` folder powers every page, through a minimal Django
 generic template (`generic.html`) and React Router: the public landing page
-`/`, the account pages (below), the authenticated `/research/`,
-`/research/<id>/`, `/decision/<source>/<record_key>/` (research assistant and
-case-law viewer, see [legal-research](../legal-research.md)), `/coverage/`
-(each court's decisions and dates, and the statute index), and the corpus
-workflow: `/search/` (new project), `/running/`, `/projects/`, `/project/<id>/`,
+`/`, the account pages (below), the authenticated `/dossiers/` (every
+dossier: research and corpus analyses), `/dossiers/new/` (a new dossier),
+`/dossiers/<id>/` (a dossier, `?tab=` its open tab),
+`/decision/<source>/<record_key>/` (research assistant and case-law viewer, see
+[legal-research](../legal-research.md) and
+[frontend-question-first](../frontend-question-first.md)), `/coverage/` (each
+court's decisions and dates, and the statute index), and the corpus workflow:
+`/search/` (the expert keyword search, which starts a project), `/project/<id>/`,
 `/project/<id>/selection/<refinement_id>/` (iteration, page and sort order in
 the query string: `?iteration=<id>&page=<n>&sort=<order>`), `/project/<id>/ask/`
 and `/project/<id>/ask/<rag_id>/` (questions over the selection), and
@@ -29,14 +32,19 @@ and `/project/<id>/ask/<rag_id>/` (questions over the selection), and
 one answer cited). `src/frontend/src/lib/routes.ts` lists these paths and
 `literev/urls.py` serves the same ones (URL names `home`, `login-page`,
 `signup-page`, `password-reset-page`, `password-reset-key-page`,
-`confirm-email-page`, `account-page`, `research`, `research-detail-page`,
-`decision-page`, `coverage-page`, `new-project-page`, `running-page`,
-`projects-page`,
+`confirm-email-page`, `account-page`, `dossiers-page`, `new-dossier-page`,
+`dossier-page`, `decision-page`, `coverage-page`, `new-project-page`,
 `project-page`, `selection-page`, `ask-page`, `ask-detail-page`,
 `document-page`); the URLs the API returns (`build_selection_url`,
-`reverse(...)`) use them. Signed-in users land on `/research/`:
-`LOGIN_REDIRECT_URL` points there and the home route redirects authenticated
-visitors to it. Shared layout chrome and navbar behavior live in React.
+`reverse(...)`; project creation's `urls.dossiers` and the overview's
+`redirect_url` while a project collects documents point at `/dossiers/`) use
+them. Signed-in users land on `/dossiers/`: `LOGIN_REDIRECT_URL` points there
+and the home route redirects authenticated visitors to it. The pages of before
+the dossiers redirect (302, `views_public.py`, query string kept):
+`/research/` to `/dossiers/`, or to `/dossiers/new/` when it carries `?q=`;
+`/research/<id>/` to `/dossiers/<id>/`; `/running/` and `/projects/` to
+`/dossiers/` (URL names `legacy-research`, `legacy-research-detail`,
+`legacy-running`, `legacy-projects`). Shared layout chrome and navbar behavior live in React.
 `head.html` sets the favicon and applies the saved `literev-theme` choice (else
 the system preference) before the first paint. No Bootstrap, Font Awesome or
 `static/css/main.css` is left: `generic.html` styles its missing-bundle notice

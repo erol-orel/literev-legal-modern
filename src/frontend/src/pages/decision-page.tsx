@@ -131,9 +131,7 @@ function researchFromDecision(decision: Decision): string {
       ? decision.title.slice(0, PREFILL_TITLE_CHARS)
       : "";
   const question = `${[reference, title].filter(Boolean).join(" — ")}\n\n`;
-  return `${routes.research}?${new URLSearchParams({
-    q: question.slice(0, QUESTION_MAX_LENGTH),
-  }).toString()}`;
+  return routes.newDossier(question.slice(0, QUESTION_MAX_LENGTH));
 }
 
 /** The `?page=` of the « Cited by » tab, 1 when missing or out of range. */
@@ -151,7 +149,7 @@ function BackButton() {
   // Opened from a link in the app: go back to where the lawyer was (the memo,
   // scrolled where they left it). The flag travels in the router state,
   // which survives the `?q=` updates of find-in-text. Opened directly (a
-  // bookmark, a new tab): go to the research page instead of leaving the app.
+  // bookmark, a new tab): go to the dossier list instead of leaving the app.
   if (openedFromApp(location.state)) {
     return (
       <Button
@@ -171,8 +169,8 @@ function BackButton() {
       size="sm"
       className="-ml-2.5 h-7 text-muted-foreground hover:text-foreground print:hidden"
     >
-      <Link to={routes.research}>
-        <ArrowLeft className="size-4" aria-hidden /> {t("backToResearch")}
+      <Link to={routes.dossiers}>
+        <ArrowLeft className="size-4" aria-hidden /> {t("backToDossiers")}
       </Link>
     </Button>
   );

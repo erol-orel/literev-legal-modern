@@ -13,10 +13,10 @@ function Fragile() {
 }
 
 function Harness() {
-  const [route, setRoute] = useState("/research/12/");
+  const [route, setRoute] = useState("/dossiers/12/");
   return (
     <>
-      <button type="button" onClick={() => setRoute("/research/")}>
+      <button type="button" onClick={() => setRoute("/dossiers/")}>
         Navigate
       </button>
       <ErrorBoundary resetKey={route}>

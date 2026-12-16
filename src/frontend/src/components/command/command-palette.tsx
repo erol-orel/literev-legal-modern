@@ -3,6 +3,7 @@ import {
   CornerDownRight,
   FileText,
   Languages,
+  ListFilter,
   Moon,
   Search,
   ShieldCheck,
@@ -21,12 +22,7 @@ import {
 import { useNavigate } from "react-router";
 
 import { useResearchList, type ResearchSummary } from "@/api/research";
-import {
-  CORPUS_GROUP_LABEL,
-  CORPUS_NAV,
-  COVERAGE_NAV,
-  RESEARCH_NAV,
-} from "@/components/layout/nav-items";
+import { MAIN_NAV } from "@/components/layout/nav-items";
 import { ResearchStatusBadge } from "@/components/research/research-status-badge";
 import { Spinner } from "@/components/ui/spinner";
 import { useDebounced } from "@/hooks/use-debounced";
@@ -111,7 +107,7 @@ function researchCommand(
     icon: entry.parent != null ? CornerDownRight : FileText,
     keywords: [entry.question],
     trailing: <ResearchStatusBadge status={entry.status} />,
-    run: () => go(routes.researchDetail(entry.id)),
+    run: () => go(routes.dossier(entry.id)),
   };
 }
 
@@ -145,20 +141,36 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
   };
 
   const pages: Command[] = [
-    ...[RESEARCH_NAV, ...CORPUS_NAV, COVERAGE_NAV].map(
+    ...MAIN_NAV.map(
       (item): Command => ({
         id: `page-${item.to}`,
         group: "pages",
         label: t(item.label),
-        hint:
-          item === RESEARCH_NAV || item === COVERAGE_NAV
-            ? t(item.description)
-            : `${t(CORPUS_GROUP_LABEL)} · ${t(item.description)}`,
+        hint: t(item.description),
         icon: item.icon,
         keywords: item.keywords,
         run: () => go(item.to),
       }),
     ),
+    {
+      id: "page-keyword-search",
+      group: "pages",
+      label: t("navKeywordSearch"),
+      hint: t("navKeywordSearchHint"),
+      icon: ListFilter,
+      keywords: [
+        "boolean",
+        "corpus",
+        "project",
+        "booléenne",
+        "projet",
+        "boolesche",
+        "projekt",
+        "booleana",
+        "progetto",
+      ],
+      run: () => go(routes.newProject),
+    },
     {
       id: "page-account",
       group: "pages",
@@ -236,11 +248,7 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
           hint: t("paletteAskHint"),
           icon: Sparkles,
           run: () =>
-            go(
-              `${routes.research}?${new URLSearchParams({
-                q: trimmed.slice(0, QUESTION_MAX_LENGTH),
-              }).toString()}`,
-            ),
+            go(routes.newDossier(trimmed.slice(0, QUESTION_MAX_LENGTH))),
         },
       ]
     : [];

@@ -69,9 +69,3 @@ export function fetchHistoricalProjects(
   params.set("sort_type", options.sortType);
   return api.get(`${apiUrls.historicalProjects}?${params.toString()}`);
 }
-
-export function deleteAllFinishedProjects(
-  apiUrls: ApiUrls,
-): Promise<{ deleted_count: number }> {
-  return api.delete(apiUrls.historicalDeleteAll);
-}

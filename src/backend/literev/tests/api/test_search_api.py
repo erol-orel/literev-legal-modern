@@ -128,7 +128,7 @@ class SearchApiTests(APITestCase):
         self.assertEqual(
             response.json()["urls"],
             {
-                "running": "/running/",
+                "dossiers": "/dossiers/",
                 "project": f"/project/{project.id}/",
             },
         )

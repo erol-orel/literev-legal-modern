@@ -103,17 +103,17 @@ afterEach(() => {
 
 describe("safeNext", () => {
   it.each([
-    ["/research/12/", "/research/12/"],
+    ["/dossiers/12/", "/dossiers/12/"],
     ["/project/3/selection/4/?page=2#top", "/project/3/selection/4/?page=2#top"],
     ["/admin/", "/admin/"],
-    [null, "/research/"],
-    ["", "/research/"],
-    ["https://evil.example/", "/research/"],
-    ["//evil.example/", "/research/"],
-    ["/\\evil.example/", "/research/"],
-    ["/\t/evil.example/", "/research/"],
-    ["javascript:alert(1)", "/research/"],
-    ["/accounts/login/?next=/research/", "/research/"],
+    [null, "/dossiers/"],
+    ["", "/dossiers/"],
+    ["https://evil.example/", "/dossiers/"],
+    ["//evil.example/", "/dossiers/"],
+    ["/\\evil.example/", "/dossiers/"],
+    ["/\t/evil.example/", "/dossiers/"],
+    ["javascript:alert(1)", "/dossiers/"],
+    ["/accounts/login/?next=/dossiers/", "/dossiers/"],
   ])("keeps %j on this site: %j", (next, expected) => {
     expect(safeNext(next)).toBe(expected);
   });
@@ -125,14 +125,14 @@ describe("LoginPage", () => {
     const fetchMock = allauth({
       "POST auth/login": ok({ user: USER }, { is_authenticated: true }),
     });
-    renderPage(<LoginPage />, "/accounts/login/?next=%2Fresearch%2F12%2F");
+    renderPage(<LoginPage />, "/accounts/login/?next=%2Fdossiers%2F12%2F");
 
     await user.type(screen.getByLabelText("E-mail ou nom d’utilisateur"), "avocate");
     await user.type(screen.getByLabelText("Mot de passe"), "secret-pass");
     await user.click(screen.getByRole("button", { name: "Se connecter" }));
 
     await waitFor(() =>
-      expect(assignLocation).toHaveBeenCalledWith("/research/12/"),
+      expect(assignLocation).toHaveBeenCalledWith("/dossiers/12/"),
     );
     expect(fetchCalls(fetchMock)).toEqual([`POST ${BASE}auth/login`]);
     expect(fetchBody(fetchMock, 0)).toEqual({
@@ -203,8 +203,8 @@ describe("LoginPage", () => {
     await user.type(code, "123 456");
     await user.click(screen.getByRole("button", { name: "Vérifier et se connecter" }));
 
-    // `next` pointed at another site: the research page opens instead.
-    await waitFor(() => expect(assignLocation).toHaveBeenCalledWith("/research/"));
+    // `next` pointed at another site: the dossier list opens instead.
+    await waitFor(() => expect(assignLocation).toHaveBeenCalledWith("/dossiers/"));
     expect(fetchBody(fetchMock, 2)).toEqual({ code: "123456" });
   });
 
@@ -230,8 +230,8 @@ describe("LoginPage", () => {
 
   it("sends a signed-in visitor straight on", () => {
     __setAppContextForTests({ user: { isAuthenticated: true, email: "a@b.ch" } });
-    renderPage(<LoginPage />, "/accounts/login/?next=%2Fprojects%2F");
-    expect(assignLocation).toHaveBeenCalledWith("/projects/");
+    renderPage(<LoginPage />, "/accounts/login/?next=%2Fcoverage%2F");
+    expect(assignLocation).toHaveBeenCalledWith("/coverage/");
   });
 
   it("links to sign-up only while it is open", () => {
@@ -302,7 +302,7 @@ describe("SignupPage", () => {
     });
 
     await user.click(screen.getByRole("button", { name: "Créer le compte" }));
-    await waitFor(() => expect(assignLocation).toHaveBeenCalledWith("/research/"));
+    await waitFor(() => expect(assignLocation).toHaveBeenCalledWith("/dossiers/"));
   });
 
   it("asks to confirm the e-mail address when the deployment requires it", async () => {

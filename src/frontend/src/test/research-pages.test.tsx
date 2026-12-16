@@ -10,6 +10,7 @@ import {
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { ProjectListItem } from "@/api/projects";
 import type { Research, ResearchSummary } from "@/api/research";
 import { App } from "@/app/app";
 import { ThemeProvider } from "@/hooks/use-theme";
@@ -22,6 +23,11 @@ import {
   type MockHandler,
 } from "@/test/mock-fetch";
 import {
+  finishedProjectFixture,
+  runningProjectFixture,
+  withProjectLists,
+} from "@/test/fixtures/projects";
+import {
   FIXTURE_QUESTION,
   researchFixture,
   researchPreviewFixture,
@@ -31,7 +37,7 @@ import { TestProviders } from "@/test/research-test-utils";
 
 vi.mock("@/lib/navigation", () => ({
   assignLocation: vi.fn(),
-  currentPath: () => "/research/12/",
+  currentPath: () => "/dossiers/12/",
 }));
 
 function renderApp(path: string) {
@@ -64,13 +70,14 @@ async function feedbackCard(): Promise<HTMLElement> {
 /**
  * A backend for the research endpoints: the paginated list (`pageSize` rows
  * per page, `q` matched on title and question), detail sequence, create,
- * rerun and feedback.
+ * rerun and feedback; and the project lists (`projects`, none by default).
  */
 function researchBackend(options: {
   details?: Research[];
   created?: Research;
   summaries?: ResearchSummary[];
   pageSize?: number;
+  projects?: { running?: ProjectListItem[]; finished?: ProjectListItem[] };
 }): MockHandler {
   let detailCall = 0;
   const deleted = new Set<number>();
@@ -80,7 +87,7 @@ function researchBackend(options: {
     not_relevant: [],
     updated_at: null,
   };
-  return (url, init) => {
+  return withProjectLists((url, init) => {
     const method = init?.method ?? "GET";
     const [path, search = ""] = url.split("?");
     if (path === "/api/project/research/" && method === "GET") {
@@ -133,7 +140,7 @@ function researchBackend(options: {
         : { status: 404, body: { detail: "Not found." } };
     }
     return { status: 599, body: { detail: `Unexpected ${method} ${url}` } };
-  };
+  }, options.projects);
 }
 
 beforeEach(() => {
@@ -149,60 +156,128 @@ afterEach(() => {
 });
 
 describe("research routes", () => {
-  it("sends a signed-in user from / to research, listed first in the sidebar", async () => {
+  it("sends a signed-in user from / to the dossiers, listed first in the sidebar", async () => {
     mockFetch(researchBackend({}));
     renderApp("/");
     expect(
-      await screen.findByRole("heading", { name: "Recherche juridique" }),
+      await screen.findByRole("heading", { level: 1, name: "Dossiers" }),
     ).toBeInTheDocument();
-    expect(location()).toBe("/research/");
+    expect(location()).toBe("/dossiers/");
     const nav = screen
       .getAllByRole("link")
       .filter((link) => link.closest("nav"));
-    expect(nav[0]).toHaveTextContent("Recherche");
-    expect(nav[0]).toHaveAttribute("href", "/research/");
+    expect(nav[0]).toHaveTextContent("Dossiers");
+    expect(nav[0]).toHaveAttribute("href", "/dossiers/");
   });
 
-  it("shows the composer and the recent research with status and dates", async () => {
-    mockFetch(researchBackend({}));
-    renderApp("/research/");
-    expect(
-      await screen.findByLabelText("Votre question juridique"),
-    ).toBeInTheDocument();
-    const history = await screen.findByRole("link", {
+  it("lists research and corpus analyses together, newest first, with progress", async () => {
+    mockFetch(
+      researchBackend({
+        projects: {
+          running: [runningProjectFixture],
+          finished: [finishedProjectFixture],
+        },
+      }),
+    );
+    renderApp("/dossiers/");
+    const memo = await screen.findByRole("link", {
       name: "Indemnisation pour 4,5 mois de détention provisoire",
     });
-    expect(history).toHaveAttribute("href", "/research/12/");
-    const list = history.closest("ul") as HTMLElement;
-    expect(within(list).getByText("Terminée")).toBeInTheDocument();
-    expect(within(list).getByText("En cours")).toBeInTheDocument();
-    expect(within(list).getAllByRole("listitem")).toHaveLength(2);
-    // A running research shows how far it is without being opened.
-    const bars = within(list).getAllByRole("progressbar", {
+    expect(memo).toHaveAttribute("href", "/dossiers/12/");
+    const list = memo.closest("ul") as HTMLElement;
+    const rows = within(list).getAllByRole("listitem");
+    // 10:00 research, 09:30 analysis, 09:00 research, then 1 November.
+    expect(rows.map((row) => row.querySelector("a, p")?.textContent)).toEqual([
+      "Indemnisation pour 4,5 mois de détention provisoire",
+      "Bail commercial, résiliation",
+      "Délai pour contester un congé de bail à Genève",
+      "Détention provisoire GE 2020-2025",
+    ]);
+    // Analyses carry their kind and open their project page for now.
+    expect(within(rows[1]).getByText("Analyse de corpus")).toBeInTheDocument();
+    expect(within(rows[0]).queryByText("Analyse de corpus")).toBeNull();
+    expect(
+      within(rows[3]).getByRole("link", { name: "Détention provisoire GE 2020-2025" }),
+    ).toHaveAttribute("href", "/project/7/");
+    expect(within(rows[3]).getByText("42 décisions")).toBeInTheDocument();
+    expect(within(list).getAllByText("Terminée")).toHaveLength(2);
+    expect(within(list).getAllByText("En cours")).toHaveLength(2);
+    // A running research shows how far it is without being opened…
+    const bar = within(rows[2]).getByRole("progressbar", {
       name: "Avancement de la recherche",
     });
-    expect(bars).toHaveLength(1);
-    expect(bars[0]).toHaveAttribute("aria-valuenow", "62");
-    expect(within(list).getByText("62% · Lecture")).toBeInTheDocument();
-    // The page's footer says what the research covers (as does the sidebar).
-    const coverage = screen
-      .getAllByRole("link", { name: "Couverture des sources" })
-      .filter((link) => link.closest("footer"));
-    expect(coverage).toHaveLength(1);
-    expect(coverage[0]).toHaveAttribute("href", "/coverage/");
+    expect(bar).toHaveAttribute("aria-valuenow", "62");
+    expect(within(rows[2]).getByText("62% · Lecture")).toBeInTheDocument();
+    // …and so does a running analysis, which can be restarted.
+    expect(
+      within(rows[1]).getByRole("progressbar", {
+        name: "Regroupement des décisions",
+      }),
+    ).toHaveAttribute("aria-valuenow", "30");
+    expect(
+      within(rows[1]).getByRole("button", {
+        name: "Redémarrer « Bail commercial, résiliation »",
+      }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "4 dossiers" })).toBeInTheDocument();
+    // The expert keyword search stays one link away.
+    expect(
+      screen.getByRole("link", { name: "Recherche par mots-clés (expert)" }),
+    ).toHaveAttribute("href", "/search/");
   });
 
-  it("deletes a research after confirmation", async () => {
+  it("filters the corpus analyses by name or query, ignoring accents", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    mockFetch(
+      researchBackend({
+        projects: {
+          running: [runningProjectFixture],
+          finished: [finishedProjectFixture],
+        },
+      }),
+    );
+    renderApp("/dossiers/");
+    await screen.findByRole("link", { name: "Détention provisoire GE 2020-2025" });
+    await user.type(screen.getByLabelText("Filtrer les dossiers"), "resiliation");
+    await act(() => vi.advanceTimersByTimeAsync(400));
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("link", { name: "Détention provisoire GE 2020-2025" }),
+      ).not.toBeInTheDocument(),
+    );
+    expect(
+      screen.getByRole("link", { name: "Bail commercial, résiliation" }),
+    ).toBeInTheDocument();
+  });
+
+  it("shows the composer, the coverage and the keyword search on the new dossier page", async () => {
+    mockFetch(researchBackend({}));
+    renderApp("/dossiers/new/");
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Nouveau dossier" }),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText("Votre question juridique")).toBeInTheDocument();
+    const footer = screen.getByRole("contentinfo");
+    expect(
+      within(footer).getByRole("link", { name: "Couverture des sources" }),
+    ).toHaveAttribute("href", "/coverage/");
+    expect(
+      within(footer).getByRole("link", { name: "Recherche par mots-clés (expert)" }),
+    ).toHaveAttribute("href", "/search/");
+  });
+
+  it("deletes a dossier after confirmation", async () => {
     const user = userEvent.setup();
     const fetch = mockFetch(researchBackend({}));
-    renderApp("/research/");
+    renderApp("/dossiers/");
     await user.click(
       await screen.findByRole("button", {
         name: "Supprimer « Indemnisation pour 4,5 mois de détention provisoire »",
       }),
     );
     const dialog = await screen.findByRole("dialog", {
-      name: "Supprimer cette recherche ?",
+      name: "Supprimer ce dossier ?",
     });
     await user.click(within(dialog).getByRole("button", { name: "Supprimer" }));
     await waitFor(() =>
@@ -214,6 +289,32 @@ describe("research routes", () => {
           name: "Indemnisation pour 4,5 mois de détention provisoire",
         }),
       ).not.toBeInTheDocument(),
+    );
+  });
+
+  it("deletes a corpus analysis after confirmation", async () => {
+    const user = userEvent.setup();
+    const backend = researchBackend({
+      projects: { finished: [finishedProjectFixture] },
+    });
+    const fetch = mockFetch((url, init) =>
+      init?.method === "DELETE" && url === "/api/project/projects/7/"
+        ? { status: 204 }
+        : backend(url, init),
+    );
+    renderApp("/dossiers/");
+    await user.click(
+      await screen.findByRole("button", {
+        name: "Supprimer « Détention provisoire GE 2020-2025 »",
+      }),
+    );
+    const dialog = await screen.findByRole("dialog", {
+      name: "Supprimer ce dossier ?",
+    });
+    expect(dialog).toHaveTextContent("toutes ses données");
+    await user.click(within(dialog).getByRole("button", { name: "Supprimer" }));
+    await waitFor(() =>
+      expect(fetchCalls(fetch)).toContain("DELETE /api/project/projects/7/"),
     );
   });
 
@@ -242,12 +343,12 @@ describe("research routes", () => {
         ],
       }),
     );
-    renderApp("/research/");
+    renderApp("/dossiers/new/");
     const textbox = await screen.findByLabelText("Votre question juridique");
     await user.type(textbox, FIXTURE_QUESTION);
     fireEvent.keyDown(textbox, { key: "Enter", ctrlKey: true });
 
-    await waitFor(() => expect(location()).toBe("/research/12/"));
+    await waitFor(() => expect(location()).toBe("/dossiers/12/"));
     expect(
       fetchBody(
         fetch,
@@ -322,15 +423,15 @@ describe("research routes", () => {
         created: researchFixture({ id: 31, status: "pending", result: null }),
       }),
     );
-    renderApp("/research/30/");
+    renderApp("/dossiers/30/");
     expect(
       await screen.findByText("The language model did not answer in time."),
     ).toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: /Modifier la question/ }),
-    ).toHaveAttribute("href", expect.stringMatching(/^\/research\/\?q=/));
+    ).toHaveAttribute("href", expect.stringMatching(/^\/dossiers\/new\/\?q=/));
     await user.click(screen.getByRole("button", { name: "Réessayer" }));
-    await waitFor(() => expect(location()).toBe("/research/31/"));
+    await waitFor(() => expect(location()).toBe("/dossiers/31/"));
     // The server runs it again with the stored question and options.
     expect(fetchCalls(fetch)).toContain("POST /api/project/research/30/rerun/");
   });
@@ -352,7 +453,7 @@ describe("research routes", () => {
         ],
       }),
     );
-    renderApp("/research/12/");
+    renderApp("/dossiers/12/");
     const preview = await screen.findByRole("region", {
       name: "Trouvé jusqu’ici",
     });
@@ -408,13 +509,13 @@ describe("research routes", () => {
         created: researchFixture({ id: 50, status: "pending", result: null }),
       }),
     );
-    renderApp("/research/12/");
+    renderApp("/dossiers/12/");
     await user.click(await screen.findByRole("button", { name: /Mettre à jour/ }));
     const dialog = await screen.findByRole("dialog", {
       name: "Relancer cette recherche ?",
     });
     await user.click(within(dialog).getByRole("button", { name: "Relancer" }));
-    await waitFor(() => expect(location()).toBe("/research/50/"));
+    await waitFor(() => expect(location()).toBe("/dossiers/50/"));
     expect(fetchCalls(fetch).filter((call) => call.startsWith("POST"))).toEqual(
       ["POST /api/project/research/12/rerun/"],
     );
@@ -430,20 +531,20 @@ describe("research routes", () => {
           }
         : researchBackend({ details: [researchFixture()] })(url, init),
     );
-    renderApp("/research/12/");
+    renderApp("/dossiers/12/");
     await user.click(await screen.findByRole("button", { name: /Mettre à jour/ }));
     const dialog = await screen.findByRole("dialog");
     await user.click(within(dialog).getByRole("button", { name: "Relancer" }));
     expect(
       await within(dialog).findByText(/already have 3 research running/),
     ).toBeInTheDocument();
-    expect(location()).toBe("/research/12/");
+    expect(location()).toBe("/dossiers/12/");
   });
 
   it("heads the memo with its forum, date and the question collapsed", async () => {
     const user = userEvent.setup();
     mockFetch(researchBackend({ details: [researchFixture()] }));
-    renderApp("/research/12/");
+    renderApp("/dossiers/12/");
     expect(
       await screen.findByText(
         "Canton du for : Genève · Recherche du 30 novembre 2026",
@@ -472,7 +573,7 @@ describe("research routes", () => {
         ],
       }),
     );
-    renderApp("/research/12/");
+    renderApp("/dossiers/12/");
     await user.click(
       await screen.findByRole("button", { name: "Afficher la question" }),
     );
@@ -487,7 +588,7 @@ describe("research routes", () => {
   it("records the lawyer's feedback and decisions marked not relevant", async () => {
     const user = userEvent.setup();
     const fetch = mockFetch(researchBackend({ details: [researchFixture()] }));
-    renderApp("/research/12/");
+    renderApp("/dossiers/12/");
     const card = await feedbackCard();
     await user.click(within(card).getByRole("button", { name: /^Utile/ }));
     await waitFor(() =>
@@ -555,7 +656,7 @@ describe("research routes", () => {
         ? { status: 500, body: { detail: "Server error." } }
         : backend(url, init),
     );
-    renderApp("/research/12/");
+    renderApp("/dossiers/12/");
     // Who reads the feedback is said before anything is typed.
     const card = await feedbackCard();
     expect(
@@ -617,13 +718,13 @@ describe("research routes", () => {
         }),
       }),
     );
-    renderApp("/research/12/");
+    renderApp("/dossiers/12/");
     await user.click(
       await screen.findByRole("button", {
         name: "Quels intérêts courent sur l'indemnité pour tort moral ?",
       }),
     );
-    await waitFor(() => expect(location()).toBe("/research/40/"));
+    await waitFor(() => expect(location()).toBe("/dossiers/40/"));
     const post = fetchCalls(fetch).indexOf("POST /api/project/research/");
     expect(fetchBody(fetch, post)).toEqual({
       question: "Quels intérêts courent sur l'indemnité pour tort moral ?",
@@ -648,9 +749,9 @@ describe("research routes", () => {
       }),
     );
     const fetch = mockFetch(researchBackend({ summaries, pageSize: 20 }));
-    renderApp("/research/");
+    renderApp("/dossiers/");
     const more = await screen.findByRole("button", {
-      name: "Afficher plus (5 plus anciennes)",
+      name: "Afficher plus (5 plus anciens)",
     });
     const list = screen
       .getByRole("link", {
@@ -666,7 +767,7 @@ describe("research routes", () => {
       screen.queryByRole("button", { name: /Afficher plus/ }),
     ).not.toBeInTheDocument();
 
-    await user.type(screen.getByLabelText("Filtrer l’historique des recherches"), "délai");
+    await user.type(screen.getByLabelText("Filtrer les dossiers"), "délai");
     await act(() => vi.advanceTimersByTimeAsync(400));
     expect(
       await screen.findByRole("link", { name: "Délai de congé" }),
@@ -703,12 +804,12 @@ describe("research routes", () => {
         ? { status: 404, body: { detail: "Not found." } }
         : backend(url, init),
     );
-    renderApp("/research/");
+    renderApp("/dossiers/");
     await user.click(
-      await screen.findByRole("button", { name: "Afficher plus (5 plus anciennes)" }),
+      await screen.findByRole("button", { name: "Afficher plus (5 plus anciens)" }),
     );
     expect(
-      await screen.findByText("Les recherches plus anciennes n’ont pas pu être chargées."),
+      await screen.findByText("Les dossiers plus anciens n’ont pas pu être chargés."),
     ).toBeInTheDocument();
     expect(
       screen.getAllByRole("link", { name: /Question numéro/ }),
@@ -722,26 +823,26 @@ describe("research routes", () => {
       ).toHaveLength(25),
     );
     expect(
-      screen.queryByText("Les recherches plus anciennes n’ont pas pu être chargées."),
+      screen.queryByText("Les dossiers plus anciens n’ont pas pu être chargés."),
     ).not.toBeInTheDocument();
   });
 
   it("explains when a research does not exist", async () => {
     mockFetch(researchBackend({ details: [] }));
-    renderApp("/research/404/");
-    expect(await screen.findByText("Recherche introuvable")).toBeInTheDocument();
+    renderApp("/dossiers/404/");
+    expect(await screen.findByText("Dossier introuvable")).toBeInTheDocument();
   });
 
   it("rejects malformed research links without a request", async () => {
     const fetch = mockFetch(researchBackend({}));
-    renderApp("/research/abc/");
+    renderApp("/dossiers/abc/");
     expect(await screen.findByText("Lien invalide")).toBeInTheDocument();
     expect(fetch).not.toHaveBeenCalled();
   });
 
   it("pre-fills the composer from ?q=", async () => {
     mockFetch(researchBackend({}));
-    renderApp("/research/?q=Question%20%C3%A0%20reprendre");
+    renderApp("/dossiers/new/?q=Question%20%C3%A0%20reprendre");
     expect(await screen.findByLabelText("Votre question juridique")).toHaveValue(
       "Question à reprendre",
     );
@@ -761,7 +862,7 @@ describe("research robustness", () => {
       }
       return backend(url, init);
     });
-    renderApp("/research/");
+    renderApp("/dossiers/new/");
     await user.type(
       await screen.findByLabelText("Votre question juridique"),
       FIXTURE_QUESTION,
@@ -769,7 +870,7 @@ describe("research robustness", () => {
     const submit = screen.getByRole("button", { name: "Lancer la recherche" });
     fireEvent.click(submit);
     fireEvent.click(submit);
-    await waitFor(() => expect(location()).toBe("/research/12/"));
+    await waitFor(() => expect(location()).toBe("/dossiers/12/"));
     expect(
       fetchCalls(fetch).filter((call) => call.startsWith("POST")),
     ).toHaveLength(1);
@@ -799,7 +900,7 @@ describe("research robustness", () => {
       }
       return backend(url, init);
     });
-    renderApp("/research/12/");
+    renderApp("/dossiers/12/");
     const [first, second] = await Promise.all([
       screen.findByRole("button", {
         name: "Quels intérêts courent sur l'indemnité pour tort moral ?",
@@ -810,7 +911,7 @@ describe("research robustness", () => {
     ]);
     fireEvent.click(first);
     fireEvent.click(second);
-    await waitFor(() => expect(location()).toBe("/research/40/"));
+    await waitFor(() => expect(location()).toBe("/dossiers/40/"));
     expect(
       fetchCalls(fetch).filter((call) => call.startsWith("POST")),
     ).toHaveLength(1);
@@ -835,12 +936,12 @@ describe("research robustness", () => {
       }
       return { body: researchSummariesFixture };
     });
-    renderApp("/research/12/");
+    renderApp("/dossiers/12/");
     expect(
       await screen.findByRole("list", { name: "Étapes de la recherche" }),
     ).toBeInTheDocument();
     await act(() => vi.advanceTimersByTimeAsync(2100));
-    expect(await screen.findByText("Recherche introuvable")).toBeInTheDocument();
+    expect(await screen.findByText("Dossier introuvable")).toBeInTheDocument();
     expect(
       screen.queryByRole("list", { name: "Étapes de la recherche" }),
     ).not.toBeInTheDocument();
@@ -853,12 +954,12 @@ describe("research robustness", () => {
         status,
         body: { detail: "Authentication credentials were not provided." },
       }));
-      renderApp("/research/12/");
+      renderApp("/dossiers/12/");
       expect(
         await screen.findByText(/Votre session a expiré\. Redirection vers la page de connexion…/),
       ).toBeInTheDocument();
       expect(assignLocation).toHaveBeenCalledWith(
-        "/accounts/login/?next=%2Fresearch%2F12%2F",
+        "/accounts/login/?next=%2Fdossiers%2F12%2F",
       );
     },
   );
@@ -869,7 +970,7 @@ describe("research robustness", () => {
       status: 502,
       body: "<html><body><h1>502 Bad Gateway</h1></body></html>",
     }));
-    renderApp("/research/12/");
+    renderApp("/dossiers/12/");
     await act(() => vi.advanceTimersByTimeAsync(70_000));
     expect(
       await screen.findByText("Impossible de charger la recherche"),
@@ -884,7 +985,7 @@ describe("research robustness", () => {
   it("opens the question as a project, pre-filled on the search page", async () => {
     const user = userEvent.setup();
     mockFetch(researchBackend({ details: [researchFixture()] }));
-    renderApp("/research/12/");
+    renderApp("/dossiers/12/");
     await user.click(
       await screen.findByRole("link", { name: /Ouvrir comme projet/ }),
     );
@@ -916,14 +1017,14 @@ describe("research robustness", () => {
       }
       return { body: researchSummariesFixture };
     });
-    renderApp("/research/13/");
+    renderApp("/dossiers/13/");
     const box = await screen.findByRole("checkbox", {
       name: /Calculer la durée exacte/,
     });
     await user.click(box);
     expect(box).toBeChecked();
     await user.click(screen.getByRole("link", { name: /Complément à une recherche antérieure/ }));
-    await waitFor(() => expect(location()).toBe("/research/12/"));
+    await waitFor(() => expect(location()).toBe("/dossiers/12/"));
     expect(
       await screen.findByRole("checkbox", { name: /Calculer la durée exacte/ }),
     ).not.toBeChecked();

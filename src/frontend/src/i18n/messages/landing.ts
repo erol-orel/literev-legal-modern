@@ -9,7 +9,7 @@ import { shellMessages } from "@/i18n/messages/shell";
  */
 export const landingMessages = defineMessages({
   signIn: authMessages.signIn,
-  corpusReview: shellMessages.navCorpusGroup,
+  corpusReview: shellMessages.trailCorpusAnalysis,
 
   topOfPage: {
     fr: "LiteRev Legal, haut de la page",

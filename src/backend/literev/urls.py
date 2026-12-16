@@ -15,6 +15,9 @@ from literev.api import views as views_api
 from literev.views_public import (
     authenticated_frontend_app,
     home_frontend_app,
+    legacy_dossiers_redirect,
+    legacy_research_detail_redirect,
+    legacy_research_redirect,
     public_frontend_app,
 )
 
@@ -288,11 +291,14 @@ urlpatterns: list[URL] = [
     ),
     # E-mail addresses, password and two-factor authentication.
     path("accounts/", authenticated_frontend_app, name="account-page"),
-    path("research/", authenticated_frontend_app, name="research"),
+    # Dossiers: the list (research and corpus analyses), a new one, and one
+    # dossier (a research; ``?tab=`` is the open tab).
+    path("dossiers/", authenticated_frontend_app, name="dossiers-page"),
+    path("dossiers/new/", authenticated_frontend_app, name="new-dossier-page"),
     path(
-        "research/<int:research_id>/",
+        "dossiers/<int:research_id>/",
         authenticated_frontend_app,
-        name="research-detail-page",
+        name="dossier-page",
     ),
     path(
         "decision/<str:source>/<path:record_key>/",
@@ -301,9 +307,8 @@ urlpatterns: list[URL] = [
     ),
     # The courts, authorities and statutes searched, and how far back.
     path("coverage/", authenticated_frontend_app, name="coverage-page"),
+    # The expert keyword search, which starts a corpus analysis.
     path("search/", authenticated_frontend_app, name="new-project-page"),
-    path("running/", authenticated_frontend_app, name="running-page"),
-    path("projects/", authenticated_frontend_app, name="projects-page"),
     path(
         "project/<int:project_id>/",
         authenticated_frontend_app,
@@ -331,6 +336,15 @@ urlpatterns: list[URL] = [
         authenticated_frontend_app,
         name="document-page",
     ),
+    # Pages of before the dossiers, for bookmarks and e-mailed links.
+    path("research/", legacy_research_redirect, name="legacy-research"),
+    path(
+        "research/<int:research_id>/",
+        legacy_research_detail_redirect,
+        name="legacy-research-detail",
+    ),
+    path("running/", legacy_dossiers_redirect, name="legacy-running"),
+    path("projects/", legacy_dossiers_redirect, name="legacy-projects"),
     path(
         "api/project-rags-by-project/<int:project_id>/<int:rag_id>/",
         views_api.ProjectRAGbyProjectIdAPIView.as_view(),

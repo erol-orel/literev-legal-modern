@@ -164,7 +164,7 @@ export function SearchPage() {
         title: t("projectCreated"),
         description: t("projectRunning", { name: data.name }),
       });
-      navigate(data.urls.running);
+      navigate(data.urls.dossiers);
     },
     onError: notifyError,
   });

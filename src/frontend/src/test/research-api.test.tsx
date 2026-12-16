@@ -763,7 +763,7 @@ describe("research API requests", () => {
       ).rejects.toThrow();
       expect(assignLocation).toHaveBeenCalledWith(
         `/accounts/login/?next=${encodeURIComponent(
-          "/research/?q=D%C3%A9lai+de+recours+%3F",
+          "/dossiers/new/?q=D%C3%A9lai+de+recours+%3F",
         )}`,
       );
     },

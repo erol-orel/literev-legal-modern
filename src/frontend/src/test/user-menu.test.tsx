@@ -10,7 +10,7 @@ import { fetchCalls, mockFetch } from "@/test/mock-fetch";
 
 vi.mock("@/lib/navigation", () => ({
   assignLocation: vi.fn(),
-  currentPath: () => "/research/",
+  currentPath: () => "/dossiers/",
 }));
 
 function renderMenu() {

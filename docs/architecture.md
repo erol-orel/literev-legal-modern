@@ -8,10 +8,11 @@ federal statutes. The repository now has a split application layout:
 `src/backend/` contains the Django application, while `src/frontend/` contains
 the React single-page app. Every page is a React route: the public landing
 page `/`, the account pages under `/accounts/` (on django-allauth's headless
-API, see [ADR 0003](adr/0003-account-pages-in-react.md)), the research assistant
-(`/research/`, `/research/<id>/`, `/decision/<source>/<record_key>/`) and the
-corpus review workflow (`/search/` new project, `/running/`, `/projects/`,
-`/project/<id>/`, `/project/<id>/selection/<refinement_id>/`,
+API, see [ADR 0003](adr/0003-account-pages-in-react.md)), the dossiers
+(`/dossiers/`, `/dossiers/new/`, `/dossiers/<id>/`, see
+[ADR 0007](adr/0007-dossier-single-object.md)), the case-law viewer
+(`/decision/<source>/<record_key>/`), `/coverage/` and the corpus review
+workflow (`/search/` the expert keyword search, `/project/<id>/`, `/project/<id>/selection/<refinement_id>/`,
 `/project/<id>/ask/[<rag_id>/]`, `/document/<id>/`).
 `src/frontend/src/lib/routes.ts` lists these paths and
 `src/backend/literev/urls.py` serves the same ones through a minimal Django
@@ -134,7 +135,7 @@ CI.
 ```text
 Browser / API client
         |
-        +--> generic Django template mounting React for the paths of `routes.ts`: `/`, `/research/`, `/research/<id>/`, `/decision/<source>/<record_key>/`, `/search/`, `/running/`, `/projects/`, `/project/<id>/`, `/project/<id>/selection/<refinement_id>/`, `/project/<id>/ask/[<rag_id>/]` and `/document/<id>/`
+        +--> generic Django template mounting React for the paths of `routes.ts`: `/`, `/dossiers/`, `/dossiers/new/`, `/dossiers/<id>/`, `/decision/<source>/<record_key>/`, `/coverage/`, `/search/`, `/project/<id>/`, `/project/<id>/selection/<refinement_id>/`, `/project/<id>/ask/[<rag_id>/]` and `/document/<id>/`
         +--> bootstrap context (`views_public.build_frontend_context`): app version, pending Django messages (shown once as toasts), user, sign-in/sign-out/account-security links, API endpoint map, case-law sources
         +--> React-owned shared shell handles migrated-route navigation collapse, layout chrome, and client-side login redirects for authenticated route groups
         |

@@ -217,8 +217,8 @@ describe("ProjectPage header", () => {
     renderProject();
 
     expect(
-      await screen.findByRole("link", { name: /Retour aux projets/ }),
-    ).toHaveAttribute("href", "/projects/");
+      await screen.findByRole("link", { name: /Retour aux dossiers/ }),
+    ).toHaveAttribute("href", "/dossiers/");
     expect(screen.getByText("Finished")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /ACJC\/12\/2024/ })).toHaveAttribute(
       "href",
