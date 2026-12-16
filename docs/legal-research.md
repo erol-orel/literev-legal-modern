@@ -291,7 +291,7 @@ through `on_snapshot(preview: dict)` (see "Partial results" below):
 | `case_law`  | 30–55   | Run each issue's searches of the forum canton's courts and its keyword queries, each language its share of the budget, through `CaseLawSearchPort.search` (with `RESEARCH_DENSE_ENABLED`, also one semantic search per issue and one for the question through `SimilarCaseLawPort.similar`, court decisions only); fuse the results by rank; rank higher the decisions the decisions found keep citing, and look up those no search found (co-citation); the model chooses the decisions to read among the best 60 and the forum's best 6 (fallback: the best decisions per level, so the memo is not all one court, and up to 2 of the forum's courts, which the model's choice keeps); practice at most a quarter of them. |
 | `reading`   | 55–80   | For each kept decision (bounded concurrency), LLM reads the excerpts below and extracts: holding, relevance to the issue, pinpoint (consid.), a verbatim quote, and any amounts awarded (at most 24 kept, the awards first, then the claims, the other sums and the costs, in the reader's order; a warning says when the cap cuts, and `ReadDecision.amounts_found` keeps the reader's count). Then up to 4 decisions the reads cite (citation chaining) and up to 2 leading decisions with the evidence of an authority are read ("Citation chaining and authority reads" below). Last, when an issue still has no decision read as its source, one search after reading: one model call writes new queries for those issues from what the reads taught, and up to 4 more decisions are read ("Searching again after reading" below). |
 | `writing`   | 80–95   | LLM writes the memo JSON (schema below), citing only the provided statutes (`L1`, `L2`, …) and decisions (`S1`, `S2`, …).                                                                                   |
-| `verifying` | 95–100  | Deterministic checks: every citation id exists; every quote is found in the decision text (fuzzy match); statements citing nothing are listed; numbers in the memo that appear in no source are flagged; a citation's marker naming another retrieved source is corrected, unless the group of markers after it names the citation's own (« art. 318 et 429 al. 2 CPP [L22] [L6] » stays). A Geneva criminal ruling cited with the wrong chamber prefix (« AARP/434/2014 » when the ACPR/434/2014 was given: AARP, OARP, ACPR and OCPR number their rulings per year) gets the prefix of the one given ruling with that number and year (« Référence corrigée »), unless its sentence's decision markers name only other decisions; otherwise an unretrieved decision is removed. A time limit must cite the statute stating it, except in what the reader wrote about a decision (its facts, holding, relevance), which tells the case's time limits, not the client's.    |
+| `verifying` | 95–100  | One model call grounds the sentences the checks leave without a source, then the checks run again ("Grounding the sentences without a source"). Deterministic checks: every citation id exists; every quote is found in the decision text (fuzzy match); statements citing nothing are listed; numbers in the memo that appear in no source are flagged; a citation's marker naming another retrieved source is corrected, unless the group of markers after it names the citation's own (« art. 318 et 429 al. 2 CPP [L22] [L6] » stays). A Geneva criminal ruling cited with the wrong chamber prefix (« AARP/434/2014 » when the ACPR/434/2014 was given: AARP, OARP, ACPR and OCPR number their rulings per year) gets the prefix of the one given ruling with that number and year (« Référence corrigée »), unless its sentence's decision markers name only other decisions; otherwise an unretrieved decision is removed. A time limit must cite the statute stating it, except in what the reader wrote about a decision (its facts, holding, relevance), which tells the case's time limits, not the client's.    |
 
 ### Case-law searches
 
@@ -806,9 +806,16 @@ the model's memory.
 
 After the first reading round, `lr_research.chaining` reads up to
 `MAX_CHAINED` (4) decisions the decisions read list in `cited` and that are
-not read yet: leading decisions (ATF / BGE / DTF) first, then the most cited,
+not read yet: leading decisions (ATF / BGE / DTF) first, those of the part
+of the official collection most of the leading decisions read belong to
+(`chaining.read_part`: IV for a criminal-procedure question; none on a tie)
+before the other parts, then the most cited, then the most recent volume,
 then in the order first cited; a decision the searches found is taken from
-them, any other is looked up by its citation (`MAX_CHAIN_LOOKUPS`, 12).
+them, any other is looked up by its citation (`MAX_CHAIN_LOOKUPS`, 12). In
+the production G1 runs the four places went to older decisions of other
+parts cited two or three times (ATF 125 II 554 on victim support, 113 Ib
+155, 123 III 10), while ATF 142 IV 237 (proof of lost earnings), cited by
+one to four decisions read in each run, was read in one run of three.
 
 Then up to `AUTHORITY_CHAINED` (2) more leading decisions still unread are
 read on the evidence that they are the authorities on the point
@@ -940,6 +947,30 @@ reads; it fails open and is skipped when less than
 records its `outcome` (`ran`, `off`, `time`, `no_forum`, `no_rate`,
 `no_duration`, `covered`, `nothing_found` or `failed:<error type>`), its
 `queries` and the citations it gave to `read`.
+
+**The forum's comparable awards.** The round also runs when the reads give
+the forum's base rate, and reads the forum's own awards for a detention of
+about the client's length: a lawyer pleading a daily rate shows the chamber
+its awards, and the model's choice read them by chance (production G1 runs
+93 to 95: 3, 2 and 1 of the 5 gold Geneva awards, while the forum search
+ranks three of them among its first eight). Each language of the forum has a
+second query (in French « 429 CPP réparation tort moral jours de détention
+indemnité journalière »). The forum's decisions the two queries return, best
+first, then the stage's forum decisions whose passages write a rate, are
+checked on their full text (`port.fetch_text`, at most `COMPARABLE_CHECKS`
+(20) fetched; a text read already is not fetched again; one that cannot be
+fetched is skipped): a comparable award writes a sum per day and states, in
+a sentence about a detention, a duration from half to twice the question's
+(`forum_rates.comparable_award`, `COMPARABLE_SPAN` 2). The first
+`COMPARABLE_AWARDS` (4) of them are read when they are not yet, at most
+`FORUM_RATE_READS` (4). When the reads lack the base rate and no comparable
+award is found, the round reads up to `BASE_RATE_READS` (2) of the forum's
+decisions as before. `covered` now means the reads hold the base rate and
+every comparable award the round finds first. Measured read-only on the
+Geneva chambers (2026-12-16), the round reads AARP/605/2013, AARP/145/2016,
+ACPR/434/2014 and AARP/328/2015 for G1 (182, 168, 123 and 95 days). Cost:
+up to four reads more than before (two when the base rate was missing), no
+model call besides them.
 
 **Progress.** The first reads report 55 to 70 %, the chained reads 70 to
 73 %, the authority reads 73 to 75 %, the round's searches 75 % and its
@@ -2183,9 +2214,17 @@ for decisions; the frontend turns them into links to the corresponding item.
     "forum_rates": {
       "outcome": "ran",
       "queries": [
-        "429 CPP tort moral détention injustifiée montant généralement admis Chambre"
+        "429 CPP tort moral détention injustifiée montant généralement admis Chambre",
+        "429 CPP réparation tort moral jours de détention indemnité journalière"
       ],
-      "read": ["AARP/605/2013", "ACPR/434/2014"]
+      "read": ["AARP/605/2013", "AARP/145/2016", "ACPR/434/2014", "AARP/328/2015"]
+    },
+    "grounding": {
+      "outcome": "ran",
+      "sentences": 4,
+      "cited": 1,
+      "dropped": 2,
+      "kept": 1
     },
     "candidates": {
       "ranked": [
@@ -2443,6 +2482,33 @@ pinpoint is the nearest heading before it, never an earlier one (a quote in
 judgment an ATF was published from keeps the ATF reference; its pinpoint is
 the ATF's considérant when the ATF has it, else « consid. 4 (6B_1234/2020,
 non publié) ».
+
+### Grounding the sentences without a source
+
+After the verification, `lr_research.grounding` shows the model, in one call
+(`GROUNDING_MAX_TOKENS` 2000), the unsupported statements that are sentences
+of a text (the short answer, the analyses, an issue's conclusion, the amounts
+summary, the risks) and the assessment's reasons' assertions without a
+marker (`verifying.assessment_statements`), at most
+`GROUNDING_MAX_SENTENCES` (12; 0 turns the pass off), with the memo's sources:
+each statute's id, label and text (500 characters), each decision's id,
+citation, holding (400) and first four rules. Per sentence it answers `cite`
+with the ids (at most three) of the sources that state it, `drop` (a
+transition, a restatement, a general caveat, or law no source states) or
+`keep` (the application of the sources to the client's facts). Only ids of
+the memo's sources are accepted; the sentence's words never change: a cited
+sentence gets its markers before its final punctuation, a dropped one is
+removed (a text it would leave empty keeps it), and the written memo is
+assembled and verified again, so a marker the verifier refuses is removed
+like any other and the counts are those of the final memo. An argument, an
+amount item, a procedure step or a scenario without citations is listed as
+a whole and left as it is. The pass fails open: a failed or unusable reply
+leaves the memo as first verified. Why: the production G1 runs 93 to 95 had
+5, 1 and 6 unsupported statements (scorer v2), most of them glue between
+sourced sentences (« Ces montants ne sont pas interchangeables entre
+fondements. ») and some a correct rule whose statute the memo lists; the
+writing prompt already asks for a marker after every statement. Cost: one
+call of a few thousand prompt tokens and a short reply, about 1 % of a memo.
 
 ### Memo v2 fields
 
@@ -3382,8 +3448,8 @@ can be told from its sources alone:
   already) or `failed:<error type>` (the call or the round failed; the
   research went on without it); the `issues` without a source once the
   reading was done; and the number of decisions it gave to `read`.
-- `llm_calls`: for `planning`, `after_reading` (when its call was made) and
-  `writing`, the output caps asked
+- `llm_calls`: for `planning`, `after_reading` (when its call was made),
+  `writing` and `grounding` (when its call was made), the output caps asked
   (`max_tokens`, `retry_max_tokens`), the repair `retries` (0 or 1), the
   replies cut off at the output limit (`truncated`: the LLM port raises
   `ReplyTruncated` when the model stopped at the limit), the first reply's
@@ -3392,8 +3458,13 @@ can be told from its sources alone:
   (`found`, before the reading stage's cap; read from
   `ReadDecision.amounts_found` when the reading stage records it) and how many
   the memo `kept`.
-- `forum_rates`: the reading of the forum's practice on a daily rate (see
-  « The forum's daily rate »): `outcome`, `queries`, `read` (citations).
+- `forum_rates`: the reading of the forum's practice on a daily rate and of
+  its comparable awards (see « The forum's daily rate »): `outcome`,
+  `queries`, `read` (citations).
+- `grounding`: the pass on the sentences without a source (see « Grounding
+  the sentences without a source »): `outcome` (`ran`, `none`: nothing to
+  ground, `off`, or `failed:<error type>`), the `sentences` shown to the
+  model and how many it `cited`, `dropped` and `kept`. No sentence text.
 - `candidates`: where the decisions found stood, to tell why one was or was
   not read: `ranked`, the first 60 decisions found, best first, and
   `forum`, the forum canton's first 20 by forum score, each with its

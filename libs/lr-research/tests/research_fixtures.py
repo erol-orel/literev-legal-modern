@@ -39,6 +39,7 @@ PLANNING_MARK = "A colleague brings you a client matter"
 READING_MARK = "reviewing a court decision"
 WRITING_MARK = "you now write the research memo"
 AFTER_READING_MARK = "no decision read decides the issue"
+GROUNDING_MARK = "Each numbered sentence below is in the memo"
 
 
 def _fold(text: str) -> str:
@@ -936,6 +937,11 @@ def no_queries(system: str, user: str) -> dict[str, Any]:
     return {"issues": []}
 
 
+def keep_all(system: str, user: str) -> dict[str, Any]:
+    """The grounding pass's reply when it leaves every sentence as it is."""
+    return {"sentences": []}
+
+
 @dataclass(slots=True)
 class FakeLLM:
     """Chat model that answers by stage, recognised from the system prompt.
@@ -950,6 +956,7 @@ class FakeLLM:
     reading: Responder
     writing: Responder
     after_reading: Responder = no_queries
+    grounding: Responder = keep_all
     calls: list[tuple[str, str, str]] = field(default_factory=list)
     lock: threading.Lock = field(default_factory=threading.Lock)
 
@@ -963,6 +970,8 @@ class FakeLLM:
             return "writing"
         if AFTER_READING_MARK in system:
             return "after_reading"
+        if GROUNDING_MARK in system:
+            return "grounding"
         raise AssertionError("unknown prompt")
 
     def complete_json(
