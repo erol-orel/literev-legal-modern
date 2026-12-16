@@ -9,6 +9,7 @@ from django.conf import settings
 from django.db.models import Count
 
 from config.celery import app
+from literev.libs.document_vectors import document_vectors, is_multilingual
 from literev.libs.nlp import nlp_topic_description
 from literev.libs.utils import (
     get_optuna_storage_uri,
@@ -43,6 +44,17 @@ def _describe_cluster(cluster: Cluster) -> ClusterDescription:
         return ClusterDescription()
 
 
+def _map_vectors(documents: list[Document]) -> np.ndarray | None:
+    """Embeddings to build the map from when the documents mix languages
+    (``libs.document_vectors``), else ``None``: TF-IDF."""
+    languages = [document.language or "" for document in documents]
+    if not is_multilingual(languages):
+        return None
+    return document_vectors(
+        [document.raw_document_text or "" for document in documents], languages
+    )
+
+
 @app.task(bind=True)
 def back_clustering_documents(self, project_id: int):
     """
@@ -66,16 +78,15 @@ def back_clustering_documents(self, project_id: int):
         return
 
     try:
+        kept = [
+            document
+            for document in documents
+            if document.preprocessed_document
+        ]
         pp_documents = [
-            document.preprocessed_document
-            for document in documents
-            if document.preprocessed_document
+            document.preprocessed_document or "" for document in kept
         ]
-        list_id_docs = [
-            document.pk
-            for document in documents
-            if document.preprocessed_document
-        ]
+        list_id_docs = [document.pk for document in kept]
     except Exception as e:
         logger.error("Error getting preprocessed Document from DB")
         logger.error(f"project id: {project.pk}")
@@ -113,7 +124,12 @@ def back_clustering_documents(self, project_id: int):
             best_score,
             _,  # number_neighbour (not used for now)
         ) = cluster_corpuses(
-            pp_documents, study_name, storage, number_trials, number_jobs
+            pp_documents,
+            study_name,
+            storage,
+            number_trials,
+            number_jobs,
+            vectors=_map_vectors(kept),
         )
     except Exception as e:
         logger.error(f"Error in clustering, project ID: {project.pk}")

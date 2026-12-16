@@ -698,7 +698,13 @@ out: Naït-Liman v. Switzerland ranked among the first 20 of the pool in 12 of
 the 21 runs of G2 to G8 (employment, tenancy, debt collection, data
 protection), never read by the model. Simulated on the 33 stored runs of
 production, G and H, this read 6 more gold decisions on G1 and 2 decisions
-more per run on G2 to G8.
+more per run on G2 to G8. After them, the ATF of the whole pool that a single
+search ranked first in its court level (`best_rank` 0) and the reading set
+still lacks are read too, pool order, at most `FIRST_LEADING_READS` (2): ATF
+146 IV 332, first of a search but fused far down the pool, was left out in four
+of 18 stored G1 runs. Simulated on 32 stored runs: 6 gold decisions more on the
+18 G1 runs, none on the 14 runs of G2 to G8, 2 reads more per run (reading every
+such ATF: 4.9 reads more on G1 for the same gain, 11.4 on G2 to G8).
 Last, when at least `LOW_AWARD_MIN` (2) decisions of the pool, or of the forum
 canton's decisions found beyond it (`choosing.low_award_pool`, best forum score
 first; `LOW_AWARD_FORUM`), state a daily rate in their

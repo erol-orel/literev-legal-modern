@@ -1491,6 +1491,19 @@ No paid run was needed; the effect on a new G1 run is not measured yet.
     untested. Up to four more reads per detention question: watch the writing
     brief's detail level (item 60).
 
+66. **Corpus map by theme, not by language; one more leading-decision rule.** A
+    corpus analysis whose documents mix languages (each of two languages at
+    least a tenth of them) builds its map from language-centred embeddings
+    (`libs/document_vectors.py`: `HYBRID_EMBED_ENGINE`, each language's mean
+    vector subtracted) instead of TF-IDF, which split project 6 (287 decisions,
+    fr/de/it) into one cluster per language; with the embeddings, seven clusters
+    mixing the three languages. TF-IDF still gives the cluster keywords; an
+    embedding failure falls back to TF-IDF. The research reads up to two more
+    ATF a single search ranked first (`FIRST_LEADING_READS`,
+    [docs/legal-research.md](docs/legal-research.md)): simulated gain on G1
+    only, 2 reads more on every question; watch the reading time and the writing
+    brief (item 60).
+
 ## Frontend contract (still applies)
 
 `src/frontend/` is a Vite + React + TypeScript SPA that Django serves through

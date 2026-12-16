@@ -45,7 +45,10 @@ pool (G1, candidate H, run 1: ATF 146 IV 332, 143 IV 339 and 137 IV 352,
 ranked 3rd, 12th and 13th, while the five other runs of G and H missed at
 most one gold decision of their pool each), so the ``TOP_LEADING_READS``
 best ranked ATF among the first ``TOP_LEADING_RANK`` of the pool are read
-beside the picks (:func:`keep_top_leading`). Not the ECtHR's Grand Chamber
+beside the picks (:func:`keep_top_leading`), and so are the first
+``FIRST_LEADING_READS`` ATF of the pool a single search ranked first: ATF
+146 IV 332, first of a search but fused far down the pool, was left out in
+four of 18 stored G1 runs. Not the ECtHR's Grand Chamber
 cases: Naït-Liman v. Switzerland ranked among the first 20 of the pool in 12
 of the 21 runs of G2 to G8 (employment, tenancy, debt collection, data
 protection), and the model never read it.
@@ -106,6 +109,14 @@ LOW_AWARD_FORUM = True
 # gold decisions gained on G1, 2 reads more per run on G2 to G8.
 TOP_LEADING_RANK = 10
 TOP_LEADING_READS = 3
+# Leading decisions of the Federal Court a single search ranked first in its
+# court level (``best_rank`` 0) anywhere in the pool, read beside the picks
+# after the ones above, pool order, at most FIRST_LEADING_READS of them; 0
+# turns it off. Simulated on 32 stored runs: 6 gold decisions gained on 18
+# G1 runs (ATF 146 IV 332 in four), none on 14 runs of G2 to G8, 2 reads
+# more per run (reading every such decision: 4.9 reads more on G1 for the
+# same gain, 11.4 on G2 to G8).
+FIRST_LEADING_READS = 2
 CHOOSING_MAX_TOKENS = 1000
 _ID_RE = re.compile(r"^\s*c?(\d+)\s*$", re.IGNORECASE)
 
@@ -359,21 +370,31 @@ def keep_top_leading(
         Court (``leading`` and of the ``federal`` level: the ATF series, not
         the ECtHR's Grand Chamber cases) among the first
         ``TOP_LEADING_RANK`` of ``candidates`` that ``chosen`` lacks, best
-        ranked first, at most ``TOP_LEADING_READS`` of them. They are read
-        beside the picks, never in place of one: the cap on decisions read
+        ranked first, at most ``TOP_LEADING_READS`` of them, then the
+        ones of the whole pool a single search ranked first in its court
+        level (``best_rank`` 0), pool order, at most
+        ``FIRST_LEADING_READS`` of them. They are read beside the picks, never in place of one: the cap on decisions read
         does not count them.
     """
-    if TOP_LEADING_READS <= 0 or TOP_LEADING_RANK <= 0:
-        return chosen
     keys = {candidate.key for candidate in chosen}
-    missing = [
+
+    def missing(pool: list[Candidate]) -> list[Candidate]:
+        return [
+            candidate
+            for candidate in pool
+            if candidate.leading
+            and candidate.hit.level == "federal"
+            and candidate.key not in keys
+        ]
+
+    top = missing(candidates[:TOP_LEADING_RANK])[: max(TOP_LEADING_READS, 0)]
+    keys |= {candidate.key for candidate in top}
+    first = [
         candidate
-        for candidate in candidates[:TOP_LEADING_RANK]
-        if candidate.leading
-        and candidate.hit.level == "federal"
-        and candidate.key not in keys
-    ]
-    return chosen + missing[:TOP_LEADING_READS]
+        for candidate in missing(candidates)
+        if candidate.best_rank == 0
+    ][: max(FIRST_LEADING_READS, 0)]
+    return chosen + top + first
 
 
 def stated_rates(candidate: Candidate) -> list[float]:
