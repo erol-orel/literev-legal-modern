@@ -77,42 +77,76 @@ interface Rows {
   sources: Source[];
 }
 
-function SourceRow({
-  source,
-  status,
-  loading,
-}: {
-  source: Source;
-  status: SourceStatus | undefined;
-  loading: boolean;
-}) {
+/** A source's three figures, as its table row and its card show them. */
+function useSourceFigures(
+  source: Source,
+  status: SourceStatus | undefined,
+  loading: boolean,
+): { documents: ReactNode; oldest: string; newest: string } {
   const t = useT(coverageMessages);
   const known = source.available && status;
   const cell = (value: string) =>
     known ? value : loading && source.available ? PENDING : UNKNOWN;
+  return {
+    documents: source.available ? (
+      cell(
+        status?.documents == null ? UNKNOWN : formatNumber(status.documents),
+      )
+    ) : (
+      <span className="text-muted-foreground">{t("notImported")}</span>
+    ),
+    oldest: cell(formatDate(status?.earliest_decision_date)),
+    newest: cell(formatDate(status?.latest_decision_date)),
+  };
+}
+
+interface SourceFiguresProps {
+  source: Source;
+  status: SourceStatus | undefined;
+  loading: boolean;
+}
+
+function SourceRow({ source, status, loading }: SourceFiguresProps) {
+  const figures = useSourceFigures(source, status, loading);
   return (
     <tr className="border-t" data-source={source.value}>
       <th scope="row" className="py-2 pr-3 text-left font-normal">
         {source.label}
       </th>
       <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">
-        {source.available ? (
-          cell(
-            status?.documents == null
-              ? UNKNOWN
-              : formatNumber(status.documents),
-          )
-        ) : (
-          <span className="text-muted-foreground">{t("notImported")}</span>
-        )}
+        {figures.documents}
       </td>
       <td className="whitespace-nowrap px-3 py-2 tabular-nums">
-        {cell(formatDate(status?.earliest_decision_date))}
+        {figures.oldest}
       </td>
       <td className="whitespace-nowrap py-2 pl-3 tabular-nums">
-        {cell(formatDate(status?.latest_decision_date))}
+        {figures.newest}
       </td>
     </tr>
+  );
+}
+
+/** A source on a phone: its name, then its figures as a definition list. */
+function SourceCard({ source, status, loading }: SourceFiguresProps) {
+  const t = useT(coverageMessages);
+  const figures = useSourceFigures(source, status, loading);
+  const facts: [CoverageKey, ReactNode][] = [
+    ["decisions", figures.documents],
+    ["oldestColumn", figures.oldest],
+    ["newestColumn", figures.newest],
+  ];
+  return (
+    <li className="border-t py-2.5" data-source-card={source.value}>
+      <p className="text-sm text-foreground">{source.label}</p>
+      <dl className="mt-1.5 grid grid-cols-3 gap-2">
+        {facts.map(([label, value]) => (
+          <div key={label} className="min-w-0 space-y-0.5">
+            <dt className="text-xs text-muted-foreground">{t(label)}</dt>
+            <dd className="text-sm tabular-nums">{value}</dd>
+          </div>
+        ))}
+      </dl>
+    </li>
   );
 }
 
@@ -145,7 +179,33 @@ function SourceTable({
           )}
         </div>
         {note && <p className="text-xs text-muted-foreground">{t(note)}</p>}
-        <div className="overflow-x-auto">
+        {/* Below `sm`, one card per source instead of a table to scroll. */}
+        <div className="space-y-1 sm:hidden">
+          {rows.map((row) => (
+            <div
+              key={row.heading ?? group}
+              role={row.heading ? "group" : undefined}
+              aria-label={row.heading || undefined}
+            >
+              {row.heading && (
+                <h3 className="pb-1 pt-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                  {row.heading}
+                </h3>
+              )}
+              <ul>
+                {row.sources.map((source) => (
+                  <SourceCard
+                    key={source.value}
+                    source={source}
+                    status={statuses?.get(source.value)}
+                    loading={loading}
+                  />
+                ))}
+              </ul>
+            </div>
+          ))}
+        </div>
+        <div className="hidden overflow-x-auto sm:block">
           <table className="w-full text-sm">
             <caption className="sr-only">{title}</caption>
             <thead>
