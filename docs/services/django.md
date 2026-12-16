@@ -22,7 +22,10 @@ dossier: research and corpus analyses), `/dossiers/new/` (a new dossier),
 `/dossiers/<id>/` (a dossier, `?tab=` its open tab),
 `/decision/<source>/<record_key>/` (research assistant and case-law viewer, see
 [legal-research](../legal-research.md) and
-[frontend-question-first](../frontend-question-first.md)), `/coverage/` (each
+[frontend-question-first](../frontend-question-first.md)),
+`/statute/<act>/<article>/` (a statute article, its commentaries and the
+decisions applying it; `<path:act>`, since a Geneva act may hold a slash),
+`/coverage/` (each
 court's decisions and dates, and the statute index), and the corpus workflow:
 `/search/` (the expert keyword search, which starts a project), `/project/<id>/`,
 `/project/<id>/selection/<refinement_id>/` (iteration, page and sort order in
