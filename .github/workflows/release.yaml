@@ -6,6 +6,13 @@ on:
   pull_request:
     branches: [main]
 
+# semantic-release pushes the version commit and tag to main, publishes the
+# GitHub release and comments on the released issues and pull requests.
+permissions:
+  contents: write
+  issues: write
+  pull-requests: write
+
 jobs:
   release:
     if: ${{ !github.event.pull_request.draft }}
