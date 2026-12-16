@@ -18,7 +18,6 @@ export interface ApiUrls {
   authBase: string;
   searchConvertQuery: string;
   searchPreview: string;
-  searchProjects: string;
   /** Sources with their size and latest decision date. */
   searchSources: string;
   runningProjects: string;
@@ -107,7 +106,6 @@ const DEFAULT_CONTEXT: AppContext = {
     authBase: "/_allauth/browser/v1/",
     searchConvertQuery: "/api/project/search/convert-query/",
     searchPreview: "/api/project/search/preview/",
-    searchProjects: "/api/project/search/projects/",
     searchSources: "/api/project/search/sources/",
     runningProjects: "/api/project/running/",
     historicalProjects: "/api/project/historical/",

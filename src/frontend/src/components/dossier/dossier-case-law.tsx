@@ -1,4 +1,11 @@
-import { FileText, Map as MapIcon, Scale, Search, X } from "lucide-react";
+import {
+  FileText,
+  Map as MapIcon,
+  RefreshCw,
+  Scale,
+  Search,
+  X,
+} from "lucide-react";
 import { useMemo, useState } from "react";
 import { Link } from "react-router";
 
@@ -16,6 +23,7 @@ import {
   ProjectOverviewPanel,
   ProjectOverviewSkeleton,
 } from "@/components/project/project-overview-panel";
+import { KeywordAnalysis } from "@/components/dossier/keyword-analysis";
 import { useProjectOverview } from "@/hooks/use-project-overview";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -99,11 +107,42 @@ function AnalysisSection({
   research: Research;
   memo: ResearchMemo;
 }) {
+  const t = useT(dossierMessages);
+  // « Nouvelle analyse » over one there is: choose again, then replace it.
+  const [choosing, setChoosing] = useState(false);
   const analysis = research.analysis;
-  if (analysis) {
-    return <AnalysisOverview projectId={String(analysis.project_id)} />;
+  if (analysis && !choosing) {
+    return (
+      <div className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="min-w-0 text-sm text-muted-foreground">
+            {analysis.mode === "keywords" && (
+              <>
+                {t("analysisOfQuery")}{" "}
+                <code className="wrap-break-word rounded bg-muted px-1.5 py-0.5 font-mono text-xs text-foreground">
+                  {analysis.query}
+                </code>
+              </>
+            )}
+          </p>
+          <Button variant="outline" size="sm" onClick={() => setChoosing(true)}>
+            <RefreshCw aria-hidden /> {t("analysisNew")}
+          </Button>
+        </div>
+        <AnalysisOverview projectId={String(analysis.project_id)} />
+      </div>
+    );
   }
-  return <AnalysisStart research={research} memo={memo} />;
+  return (
+    <AnalysisStart
+      key={analysis?.project_id ?? "none"}
+      research={research}
+      memo={memo}
+      replace={analysis != null}
+      onCancel={analysis ? () => setChoosing(false) : undefined}
+      onStarted={() => setChoosing(false)}
+    />
+  );
 }
 
 /** The analysis's progress, then its map, clusters and refinements. */
@@ -115,22 +154,42 @@ function AnalysisOverview({ projectId }: { projectId: string }) {
   return <ProjectOverviewPanel projectId={projectId} overview={data} />;
 }
 
-/** What the analysis does, and the button that starts it. */
+/**
+ * What the analysis does, and how to start it: the decisions the research
+ * found, or a keyword query of the lawyer's own.
+ */
 function AnalysisStart({
   research,
   memo,
+  replace,
+  onCancel,
+  onStarted,
 }: {
   research: Research;
   memo: ResearchMemo;
+  replace: boolean;
+  onCancel?: () => void;
+  onStarted: () => void;
 }) {
   const t = useT(dossierMessages);
   const start = useStartAnalysis(research.id);
+  const [byKeywords, setByKeywords] = useState(false);
   const count = caseLawRows(memo).length;
   const ready = research.status === "completed";
   const tooFew = count < 2;
   const conflict =
     start.error instanceof ApiError && start.error.status === 409;
 
+  if (byKeywords) {
+    return (
+      <KeywordAnalysis
+        research={research}
+        replace={replace}
+        onCancel={() => setByKeywords(false)}
+        onStarted={onStarted}
+      />
+    );
+  }
   return (
     <Card className="border-primary/25 bg-primary/[0.03]">
       <CardContent className="flex flex-col gap-4 py-5 sm:flex-row sm:items-center">
@@ -143,12 +202,13 @@ function AnalysisStart({
             {t("analysisTitle")}
           </h2>
           <p className="text-sm text-muted-foreground">
-            {!ready
-              ? t("analysisNotReady")
-              : tooFew
-                ? t("analysisTooFew")
-                : t("analysisBody", { count })}
+            {!ready ? t("analysisNotReady") : t("analysisStartBody", { count })}
           </p>
+          {replace && (
+            <p className="text-sm text-muted-foreground">
+              {t("analysisReplaceWarning")}
+            </p>
+          )}
           {start.error != null && (
             <p className="text-sm font-medium text-destructive-text">
               {conflict
@@ -157,19 +217,30 @@ function AnalysisStart({
             </p>
           )}
         </div>
-        {ready && !tooFew && (
-          <Button
-            className="shrink-0 self-start sm:self-center"
-            disabled={start.isPending}
-            onClick={() => start.mutate()}
-          >
-            {start.isPending ? (
-              <Spinner className="size-4 text-primary-foreground" />
-            ) : (
-              <MapIcon aria-hidden />
+        {ready && (
+          <div className="flex shrink-0 flex-col gap-2 self-start sm:self-center">
+            {!tooFew && (
+              <Button
+                disabled={start.isPending}
+                onClick={() => start.mutate({ replace }, { onSuccess: onStarted })}
+              >
+                {start.isPending ? (
+                  <Spinner className="size-4 text-primary-foreground" />
+                ) : (
+                  <MapIcon aria-hidden />
+                )}
+                {t("analysisFound", { count })}
+              </Button>
             )}
-            {t("analysisStart")}
-          </Button>
+            <Button variant="outline" onClick={() => setByKeywords(true)}>
+              <Search aria-hidden /> {t("analysisByKeywords")}
+            </Button>
+            {onCancel && (
+              <Button variant="ghost" onClick={onCancel}>
+                {t("cancel")}
+              </Button>
+            )}
+          </div>
         )}
       </CardContent>
     </Card>

@@ -60,16 +60,13 @@ export const DOSSIERS_NAV: NavItem = {
   ],
 };
 
-/**
- * Start a dossier: a question in plain language. The expert keyword search
- * (`/search/`) is reached from there and from the dossier list.
- */
+/** Start a dossier: a question in plain language. */
 export const NEW_DOSSIER_NAV: NavItem = {
   to: routes.newDossier(),
   label: "navNewDossier",
   description: "navNewDossierHint",
   icon: SquarePlus,
-  section: ["/dossiers/new/", "/search/"],
+  section: ["/dossiers/new/"],
   keywords: [
     "new",
     "question",
@@ -149,9 +146,7 @@ export function locationTrail(pathname: string): ShellKey[] {
       : ["navDossiers"];
   }
   if (isNavActive(NEW_DOSSIER_NAV, path)) {
-    return path.startsWith("/search/")
-      ? ["navNewDossier", "trailKeywordSearch"]
-      : ["navNewDossier"];
+    return ["navNewDossier"];
   }
   if (isNavActive(COVERAGE_NAV, path)) return [COVERAGE_NAV.label];
   return [];

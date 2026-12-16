@@ -38,18 +38,6 @@ export const paletteMessages = defineMessages({
     it: "Dossier recenti",
     en: "Recent matters",
   },
-  navKeywordSearch: {
-    fr: "Recherche par mots-clés (expert)",
-    de: "Stichwortsuche (Experten)",
-    it: "Ricerca per parole chiave (esperti)",
-    en: "Keyword search (expert)",
-  },
-  navKeywordSearchHint: {
-    fr: "Requête booléenne, carte des décisions, question à chaque décision",
-    de: "Boolesche Abfrage, Karte der Entscheide, Frage an jeden Entscheid",
-    it: "Query booleana, mappa delle decisioni, domanda a ogni decisione",
-    en: "Boolean query, map of the decisions, a question to each decision",
-  },
   paletteGroupActions: { fr: "Actions", de: "Aktionen", it: "Azioni", en: "Actions" },
   paletteFollowUp: { fr: "Question complémentaire", de: "Folgefrage", it: "Domanda complementare", en: "Follow-up" },
   paletteAsk: { fr: "Demander : « {question} »", de: "Fragen: «{question}»", it: "Chiedi: «{question}»", en: "Ask: “{question}”" },

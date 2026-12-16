@@ -63,7 +63,6 @@ class AuthenticatedFrontendRouteTests(TestCase):
 
     def _page_paths(self) -> list[str]:
         return [
-            reverse("new-project-page"),
             reverse("corpus-dossier-page", args=[self.project.id]),
             reverse(
                 "selection-page",
@@ -81,7 +80,6 @@ class AuthenticatedFrontendRouteTests(TestCase):
         self.assertEqual(
             self._page_paths(),
             [
-                "/search/",
                 f"/dossiers/corpus/{self.project.id}/",
                 f"/project/{self.project.id}/selection/{self.refinement.id}/",
                 f"/project/{self.project.id}/ask/",
@@ -136,6 +134,15 @@ class AuthenticatedFrontendRouteTests(TestCase):
                 response = self.client.get(path)
             self.assertEqual(response.status_code, 404, path)
 
+    def test_the_keyword_search_page_opens_a_new_dossier(self) -> None:
+        # The expert search moved into the dossier's keyword analysis.
+        self.client.force_login(self.user)
+
+        response = self.client.get("/search/?q=bail")
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response["Location"], "/dossiers/new/?q=bail")
+
     def test_authenticated_search_route_renders_generic_frontend_template(
         self,
     ) -> None:
@@ -144,7 +151,7 @@ class AuthenticatedFrontendRouteTests(TestCase):
         with override_settings(
             FRONTEND_ASSET_MANIFEST_PATH=self.manifest_path
         ):
-            response = self.client.get(reverse("new-project-page"))
+            response = self.client.get(reverse("new-dossier-page"))
 
         self.assertEqual(response.status_code, 200)
         self.assertTemplateUsed(response, "generic.html")
@@ -168,7 +175,7 @@ class AuthenticatedFrontendRouteTests(TestCase):
         with override_settings(
             FRONTEND_ASSET_MANIFEST_PATH=self.manifest_path
         ):
-            response = self.client.get(reverse("new-project-page"))
+            response = self.client.get(reverse("new-dossier-page"))
 
         self.assertEqual(response.status_code, 200)
         self.assertNotContains(

@@ -7,9 +7,15 @@ memos stored before it) and those it read (``case_law``). Analysing it
 creates a :class:`~literev.models.Project` linked to the research that
 collects those decisions by ``record_key`` instead of running a Boolean
 query, then runs the project pipeline (preprocessing, cluster map); its
-questions are the project's RAG runs. One analysis per research: asking
-again returns the one there is, unless it was left unfinished by a worker
-that died, which is started again.
+questions are the project's RAG runs.
+
+The lawyer may instead analyse a Boolean keyword query of their own, over
+the sources and dates they choose (what the expert keyword search did
+before it moved into the dossier): the project then runs that query, as
+any corpus project. One analysis per research: asking again returns the
+one there is, unless it was left unfinished by a worker that died (started
+again) or the lawyer asks to replace it (deleted with its questions, then
+the new one started).
 """
 
 from __future__ import annotations
@@ -17,11 +23,12 @@ from __future__ import annotations
 import datetime
 import logging
 
-from typing import Any, TypedDict
+from typing import Any, TypedDict, cast
 
 from django.contrib.auth.models import User
 from django.db import transaction
 
+from literev.libs.search import SearchPayload, count_search_documents
 from literev.models import Document, LegalResearch, Project
 
 logger = logging.getLogger(__name__)
@@ -38,6 +45,8 @@ class SeedDecision(TypedDict):
 
 class AnalysisState(TypedDict):
     project_id: int
+    mode: str
+    query: str
     is_finish: bool
     is_running: bool
     step: str
@@ -99,6 +108,8 @@ def analysis_state(project: Project | None) -> AnalysisState | None:
         return None
     return {
         "project_id": project.pk,
+        "mode": "keywords" if project.query else "found",
+        "query": project.query,
         "is_finish": bool(project.is_finish),
         "is_running": bool(project.is_running),
         "step": project.step,
@@ -115,13 +126,72 @@ def _stalled(project: Project) -> bool:
     return not project.is_running and not project.is_finish
 
 
-def start_analysis(user: User, research: LegalResearch) -> Project:
-    """Create and start the research's analysis, or return the one there is.
+def _project_fields(
+    research: LegalResearch, keywords: SearchPayload | None
+) -> dict[str, Any]:
+    """The new analysis project's fields: the research's decisions, or the
+    lawyer's keyword query.
 
     Raises
     ------
     AnalysisUnavailable
-        The research is not completed, or found too few decisions.
+        Too few decisions found, or none matching the query.
+    """
+    today = datetime.date.today()
+    if keywords is not None:
+        total = count_search_documents(keywords)
+        if total == 0:
+            raise AnalysisUnavailable(
+                "No documents were found for this query."
+            )
+        return {
+            "query": keywords["query"],
+            "natural_language_query": keywords["natural_language_query"],
+            "range_begin_date": keywords["range_begin_date"],
+            "range_end_date": keywords["range_end_date"],
+            "selected_indices": keywords["selected_indices"],
+            "seed_decisions": [],
+            "total_documents": total,
+        }
+    seeds = seed_decisions(cast(dict[str, Any], research.result))
+    if len(seeds) < MIN_ANALYSIS_DECISIONS:
+        raise AnalysisUnavailable("The research found too few decisions.")
+    return {
+        "query": "",
+        "natural_language_query": "",
+        "range_begin_date": today,
+        "range_end_date": today,
+        "selected_indices": sorted({seed["source"] for seed in seeds}),
+        "seed_decisions": list(seeds),
+        "total_documents": len(seeds),
+    }
+
+
+def start_analysis(
+    user: User,
+    research: LegalResearch,
+    keywords: SearchPayload | None = None,
+    replace: bool = False,
+) -> Project:
+    """Create and start the research's analysis, or return the one there is.
+
+    Parameters
+    ----------
+    user
+        The research's owner.
+    research
+        A completed research.
+    keywords
+        A validated keyword search (query, sources, dates) to analyse
+        instead of the decisions the research found.
+    replace
+        Delete the analysis there is (with its questions) and start this one.
+
+    Raises
+    ------
+    AnalysisUnavailable
+        The research is not completed, found too few decisions, or the
+        query matches none.
     """
     from literev.tasks import launch_process, running_delete
 
@@ -129,39 +199,31 @@ def start_analysis(user: User, research: LegalResearch) -> Project:
         research.result, dict
     ):
         raise AnalysisUnavailable("The research is not completed.")
-    seeds = seed_decisions(research.result)
-    today = datetime.date.today()
     with transaction.atomic():
         # One analysis per research, even for two clicks at once.
         LegalResearch.objects.select_for_update().filter(
             pk=research.pk
         ).first()
         existing = research_analysis(research)
-        if existing is not None and not _stalled(existing):
+        if existing is not None and not replace and not _stalled(existing):
             return existing
-        if len(seeds) < MIN_ANALYSIS_DECISIONS:
-            raise AnalysisUnavailable("The research found too few decisions.")
+        fields = _project_fields(research, keywords)
         if existing is not None:
             running_delete(existing.pk)
         project = Project.objects.create(
             user=user,
             research=research,
             name=(research.title or research.question)[:256],
-            creation_date=today,
-            query="",
-            natural_language_query="",
-            range_begin_date=today,
-            range_end_date=today,
-            selected_indices=sorted({seed["source"] for seed in seeds}),
-            seed_decisions=list(seeds),
-            total_documents=len(seeds),
+            creation_date=datetime.date.today(),
+            **fields,
         )
     launch_process(project)
     project.refresh_from_db()
     logger.info(
-        "Analysis %s started for research %s (%d decisions).",
+        "Analysis %s started for research %s (%d decisions, %s).",
         project.pk,
         research.pk,
-        len(seeds),
+        project.total_documents,
+        "keywords" if keywords is not None else "found",
     )
     return project

@@ -203,7 +203,7 @@ src/
                            confirm-email and account pages the account; dossiers-page,
                            new-dossier-page, dossier-page (tabs Réponse, Sources) and
                            decision-page the dossiers; coverage-page the courts, dates
-                           and statutes indexed; search (the expert keyword search),
+                           and statutes indexed;
                            project, selection, ask and document pages the corpus workflow)
       test/                Vitest setup and tests
 
@@ -429,13 +429,13 @@ All models live in
   list with `?q=` / create, with the lawyer's answered key `facts`; `intake/`:
   the three to five key questions to ask first, one synchronous model call, 30
   an hour per user; `<id>/` detail/delete, `<id>/rerun/`, `<id>/analysis/` (the
-  corpus analysis of the decisions found: a project linked to the research, ADR
-  0008), `<id>/feedback/`, `<id>/report.docx/` and `<id>/report.pdf/`, each with
-  `?mode=note` (the default) or `?mode=full`: the note or the full dossier;
-  `report.pdf` answers 503 when LibreOffice cannot convert, with `Retry-After`
-  when a conversion already runs), plus
-  `/api/project/decisions/<source>/<record_key>/` (any case-law document, with
-  the sections and links of its text),
+  corpus analysis of the decisions found, or of a keyword query: a project
+  linked to the research, ADR 0008 and 0009), `<id>/feedback/`,
+  `<id>/report.docx/` and `<id>/report.pdf/`, each with `?mode=note` (the
+  default) or `?mode=full`: the note or the full dossier; `report.pdf` answers
+  503 when LibreOffice cannot convert, with `Retry-After` when a conversion
+  already runs), plus `/api/project/decisions/<source>/<record_key>/` (any
+  case-law document, with the sections and links of its text),
   `/api/project/decisions/<source>/<record_key>/cited-by/` (« Cited by »: the
   decisions citing it, paginated),
   `/api/project/decisions/<source>/<record_key>/history/` (its appeal rulings

@@ -61,15 +61,7 @@ export function NewDossierPage() {
               ),
             })}
           </p>
-          <p>
-            {rich(t("keywordSearchFooter"), {
-              link: (
-                <Link to={routes.newProject} className={footerLink}>
-                  {t("keywordSearch")}
-                </Link>
-              ),
-            })}
-          </p>
+          <p>{t("keywordSearchFooter")}</p>
         </footer>
       </div>
     </PageTransition>

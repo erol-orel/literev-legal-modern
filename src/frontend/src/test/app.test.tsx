@@ -56,13 +56,15 @@ describe("App routing", () => {
     ).toBeInTheDocument();
   });
 
-  it("renders the new-project page for authenticated users", async () => {
+  it("sends /search/, the keyword search of before, to a new dossier", async () => {
     __setAppContextForTests(SIGNED_IN);
-    renderApp(routes.newProject);
+    renderApp("/search/?q=bail");
     expect(
-      await screen.findByRole("heading", { name: /Nouveau projet/i }),
+      await screen.findByRole("heading", { name: /Nouveau dossier/i, level: 1 }),
     ).toBeInTheDocument();
-    expect(screen.getByLabelText(/Nom du projet/i)).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: /question/i })).toHaveValue(
+      "bail",
+    );
   });
 
   it.each(["/projects/", "/running/", "/research/"])(

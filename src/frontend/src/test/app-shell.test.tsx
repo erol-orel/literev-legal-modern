@@ -70,7 +70,7 @@ describe("App shell", () => {
     expect(links[1]).not.toHaveAttribute("aria-current");
     // The top bar says where the page sits.
     const topbar = screen
-      .getByRole("button", { name: "Ouvrir la palette de commandes" })
+      .getByRole("button", { name: "Rechercher" })
       .closest("header");
     expect(topbar).toHaveTextContent(/^Dossiers/);
   });

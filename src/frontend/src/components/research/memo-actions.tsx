@@ -4,11 +4,9 @@ import {
   Copy,
   Download,
   FileText,
-  FolderInput,
   Printer,
 } from "lucide-react";
 import { Fragment, useState } from "react";
-import { Link } from "react-router";
 
 import {
   researchReportUrl,
@@ -30,7 +28,6 @@ import { useToast } from "@/hooks/use-toast";
 import { researchMessages } from "@/i18n/messages/research";
 import { useT } from "@/i18n/use-t";
 import { memoToText } from "@/lib/research-memo";
-import { routes } from "@/lib/routes";
 
 type ExportKey =
   | "exportNoteWord"
@@ -51,9 +48,9 @@ const EXPORTS: ReadonlyArray<{
 ];
 
 /**
- * Memo actions: copy as text, export (the note or the full dossier, in Word
- * or PDF), print, and "open as project", which hands the question to the
- * search workflow for a document-by-document review (`/search/?q=…`).
+ * Memo actions: export (the note or the full dossier, in Word or PDF, the
+ * main action), copy as text and print. On small screens copy and print
+ * show their icon only (their name stays their accessible name).
  */
 export function MemoActions({
   research,
@@ -88,8 +85,6 @@ export function MemoActions({
     }
   };
 
-  const projectParams = new URLSearchParams({ q: research.question });
-
   const action = "text-muted-foreground hover:text-foreground";
 
   return (
@@ -98,17 +93,9 @@ export function MemoActions({
       role="toolbar"
       aria-label={t("memoActions")}
     >
-      <Button variant="ghost" size="sm" className={action} onClick={copy}>
-        {copied ? (
-          <Check className="text-success" aria-hidden />
-        ) : (
-          <Copy aria-hidden />
-        )}
-        {t("copyMemo")}
-      </Button>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="ghost" size="sm" className={action}>
+          <Button size="sm" className="mr-1">
             <Download aria-hidden /> {t("exportMemo")}
             <ChevronDown aria-hidden />
           </Button>
@@ -137,14 +124,25 @@ export function MemoActions({
         variant="ghost"
         size="sm"
         className={action}
-        onClick={() => window.print()}
+        onClick={copy}
+        aria-label={t("copyMemo")}
       >
-        <Printer aria-hidden /> {t("print")}
+        {copied ? (
+          <Check className="text-success" aria-hidden />
+        ) : (
+          <Copy aria-hidden />
+        )}
+        <span className="hidden sm:inline">{t("copyMemo")}</span>
       </Button>
-      <Button asChild variant="ghost" size="sm" className={action}>
-        <Link to={`${routes.newProject}?${projectParams.toString()}`}>
-          <FolderInput aria-hidden /> {t("openAsProject")}
-        </Link>
+      <Button
+        variant="ghost"
+        size="sm"
+        className={action}
+        onClick={() => window.print()}
+        aria-label={t("print")}
+      >
+        <Printer aria-hidden />
+        <span className="hidden sm:inline">{t("print")}</span>
       </Button>
     </div>
   );

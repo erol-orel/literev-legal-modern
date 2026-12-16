@@ -3,7 +3,6 @@ import {
   ArrowLeft,
   CornerDownRight,
   Pencil,
-  Plus,
   RefreshCw,
   RotateCcw,
   SearchX,
@@ -267,18 +266,13 @@ function QuestionHeader({ research }: { research: Research }) {
         )}
       </div>
       {memo && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-card/70 p-1.5 shadow-xs backdrop-blur print:hidden">
+        <div className="sticky top-[3.75rem] z-20 flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-card/90 p-1.5 shadow-xs backdrop-blur print:hidden">
           <MemoActions research={research} memo={memo} />
-          <div className="ml-auto flex flex-wrap items-center gap-1.5">
-            {research.status === "completed" && (
+          {research.status === "completed" && (
+            <div className="ml-auto flex items-center">
               <RerunButton research={research} />
-            )}
-            <Button asChild size="sm">
-              <Link to={routes.newDossier()}>
-                <Plus aria-hidden /> {t("newDossier")}
-              </Link>
-            </Button>
-          </div>
+            </div>
+          )}
         </div>
       )}
     </header>

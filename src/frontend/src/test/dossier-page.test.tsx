@@ -89,10 +89,6 @@ describe("dossier routes", () => {
     expect(locationTrail("/dossiers/")).toEqual(["navDossiers"]);
     expect(locationTrail("/dossiers/12/")).toEqual(["navDossiers", "trailDossier"]);
     expect(locationTrail("/dossiers/new/")).toEqual(["navNewDossier"]);
-    expect(locationTrail("/search/")).toEqual([
-      "navNewDossier",
-      "trailKeywordSearch",
-    ]);
     expect(locationTrail("/project/3/")).toEqual([
       "navDossiers",
       "trailCorpusAnalysis",

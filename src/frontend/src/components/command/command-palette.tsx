@@ -3,7 +3,6 @@ import {
   CornerDownRight,
   FileText,
   Languages,
-  ListFilter,
   Moon,
   Search,
   ShieldCheck,
@@ -59,9 +58,16 @@ type PaletteTranslate = Translator<typeof paletteMessages>;
 
 /**
  * Commands that match what is typed come first, then "Ask" (the typed text as
- * a new question), then recent research.
+ * a new question, or as a keyword search), then recent research. Text that
+ * reads like a question puts "Ask" first.
  */
 const GROUP_ORDER: GroupKey[] = ["pages", "actions", "ask", "research"];
+const QUESTION_ORDER: GroupKey[] = ["ask", "research", "pages", "actions"];
+
+/** Four words or more, or a question mark: a question, not a page name. */
+function looksLikeQuestion(text: string): boolean {
+  return /[?？]\s*$/.test(text) || text.split(/\s+/).filter(Boolean).length >= 4;
+}
 
 interface Command {
   id: string;
@@ -152,25 +158,6 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
         run: () => go(item.to),
       }),
     ),
-    {
-      id: "page-keyword-search",
-      group: "pages",
-      label: t("navKeywordSearch"),
-      hint: t("navKeywordSearchHint"),
-      icon: ListFilter,
-      keywords: [
-        "boolean",
-        "corpus",
-        "project",
-        "booléenne",
-        "projet",
-        "boolesche",
-        "projekt",
-        "booleana",
-        "progetto",
-      ],
-      run: () => go(routes.newProject),
-    },
     {
       id: "page-account",
       group: "pages",
@@ -268,7 +255,8 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
     research: recent,
     actions: filter(actions),
   };
-  const shown = GROUP_ORDER.filter((key) => byGroup[key].length > 0);
+  const order = looksLikeQuestion(trimmed) ? QUESTION_ORDER : GROUP_ORDER;
+  const shown = order.filter((key) => byGroup[key].length > 0);
   // Each group's first position in the flat list the arrows move through.
   const groups = shown.map((key, order) => ({
     key,

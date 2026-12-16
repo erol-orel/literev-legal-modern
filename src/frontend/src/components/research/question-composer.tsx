@@ -64,6 +64,10 @@ const EXAMPLES: Array<{ language: string; question: string }> = [
   },
 ];
 
+const IS_MAC =
+  typeof navigator !== "undefined" &&
+  /Mac|iPhone|iPad|iPod/.test(navigator.userAgent);
+
 export interface ComposerSubmission {
   question: string;
   /** Empty when every source is selected (no restriction). */
@@ -331,14 +335,10 @@ export function QuestionComposer({
               />
             </button>
 
-            <div className="ml-auto flex items-center gap-3">
-              <p className="hidden items-center gap-1 text-xs text-muted-foreground md:flex">
+            <div className="ml-auto flex w-full flex-wrap items-center justify-end gap-2 sm:w-auto sm:gap-3">
+              <p className="hidden items-center gap-1 text-xs text-muted-foreground lg:flex">
                 <kbd className="rounded border bg-muted px-1.5 py-0.5 font-sans text-[0.68rem] font-medium">
-                  {t("ctrlKey")}
-                </kbd>
-                /
-                <kbd className="rounded border bg-muted px-1.5 py-0.5 font-sans text-[0.68rem] font-medium">
-                  ⌘
+                  {IS_MAC ? "⌘" : t("ctrlKey")}
                 </kbd>
                 +
                 <kbd className="inline-flex items-center rounded border bg-muted px-1.5 py-0.5 font-sans text-[0.68rem] font-medium">

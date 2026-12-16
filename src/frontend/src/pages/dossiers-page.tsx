@@ -5,7 +5,6 @@ import { DossierList } from "@/components/dossier/dossier-list";
 import { PageTransition } from "@/components/layout/page-transition";
 import { Button } from "@/components/ui/button";
 import { useDocumentTitle } from "@/hooks/use-document-title";
-import { rich } from "@/i18n/catalog";
 import { dossierMessages } from "@/i18n/messages/dossier";
 import { useT } from "@/i18n/use-t";
 import { routes } from "@/lib/routes";
@@ -38,18 +37,6 @@ export function DossiersPage() {
           </Button>
         </header>
         <DossierList />
-        <footer className="border-t pt-4 text-xs text-muted-foreground">
-          {rich(t("keywordSearchFooter"), {
-            link: (
-              <Link
-                to={routes.newProject}
-                className="font-medium text-primary-text hover:underline"
-              >
-                {t("keywordSearch")}
-              </Link>
-            ),
-          })}
-        </footer>
       </div>
     </PageTransition>
   );
