@@ -2,6 +2,12 @@ Release Notes
 ---
 
 
+## [1.4.0](https://github.com/erol-orel/literev-legal-modern/compare/1.3.0...1.4.0) (2026-12-16)
+
+### Features
+
+* **research:** corpus map by theme across languages, read the ATF first of a search ([#178](https://github.com/erol-orel/literev-legal-modern/issues/178)) ([83b3468](https://github.com/erol-orel/literev-legal-modern/commit/83b346825a15df38900263eb0f119f9766362e0a))
+
 ## [1.3.0](https://github.com/erol-orel/literev-legal-modern/compare/1.2.0...1.3.0) (2026-12-16)
 
 ### Features
