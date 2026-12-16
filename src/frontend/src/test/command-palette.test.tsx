@@ -141,7 +141,7 @@ describe("CommandPalette", () => {
     researchList();
     renderApp();
     await user.click(
-      await screen.findByRole("button", { name: "Ouvrir la palette de commandes" }),
+      await screen.findByRole("button", { name: "Rechercher" }),
     );
     expect(
       await screen.findByRole("dialog", { name: "Palette de commandes" }),
@@ -157,10 +157,12 @@ describe("CommandPalette", () => {
     await user.type(input, "booleenne");
     const listbox = within(dialog).getByRole("listbox");
     const options = within(listbox).getAllByRole("option");
-    // The page, then "Ask: …" (always offered for typed text).
+    // The page, then "Ask: …" and "Search … by keywords" (always offered for
+    // typed text).
     expect(options.map((option) => option.textContent)).toEqual([
       expect.stringContaining("Recherche par mots-clés (expert)"),
       expect.stringContaining("Demander : « booleenne »"),
+      expect.stringContaining("Chercher « booleenne » par mots-clés"),
     ]);
     expect(activeOption(input)).toHaveTextContent("Recherche par mots-clés");
     expect(activeOption(input)).toHaveAttribute("aria-selected", "true");
@@ -168,8 +170,12 @@ describe("CommandPalette", () => {
     await user.keyboard("{ArrowDown}");
     expect(activeOption(input)).toHaveTextContent("Demander : « booleenne »");
     await user.keyboard("{ArrowDown}");
+    expect(activeOption(input)).toHaveTextContent("Chercher « booleenne »");
+    await user.keyboard("{ArrowDown}");
     // Wraps around to the first option.
     expect(activeOption(input)).toHaveTextContent("Recherche par mots-clés");
+    await user.keyboard("{ArrowUp}");
+    expect(activeOption(input)).toHaveTextContent("Chercher « booleenne »");
     await user.keyboard("{ArrowUp}");
     expect(activeOption(input)).toHaveTextContent("Demander : « booleenne »");
     await user.keyboard("{ArrowUp}");

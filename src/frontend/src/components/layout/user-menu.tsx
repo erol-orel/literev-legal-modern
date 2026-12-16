@@ -1,4 +1,4 @@
-import { LogOut, ShieldCheck, User } from "lucide-react";
+import { LogOut, Moon, ShieldCheck, Sun, User } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router";
 
@@ -8,14 +8,18 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Spinner } from "@/components/ui/spinner";
 import { useAppContext } from "@/hooks/use-app-context";
+import { useTheme } from "@/hooks/use-theme";
 import { toast } from "@/hooks/use-toast";
+import { isLocale, LOCALE_NAMES, LOCALES, setLocale } from "@/i18n/locale";
 import { shellMessages } from "@/i18n/messages/shell";
-import { useT } from "@/i18n/use-t";
+import { useLocale, useT } from "@/i18n/use-t";
 import { assignLocation } from "@/lib/navigation";
 import { routes } from "@/lib/routes";
 
@@ -28,12 +32,16 @@ function initials(email: string): string {
 
 /**
  * The account menu: who is signed in, the account page (e-mail addresses,
- * password, two-factor authentication) and sign out. Signing out ends the
+ * password, two-factor authentication), the interface language, the light
+ * or dark theme, and sign out. Signing out ends the
  * session through allauth's API, then reloads the public home page.
  */
 export function UserMenu() {
   const { user } = useAppContext();
   const t = useT(shellMessages);
+  const tc = useT();
+  const locale = useLocale();
+  const { theme, toggleTheme } = useTheme();
   const [signingOut, setSigningOut] = useState(false);
 
   const onSignOut = async () => {
@@ -54,14 +62,11 @@ export function UserMenu() {
       <DropdownMenuTrigger asChild>
         <Button
           variant="ghost"
-          className="h-9 gap-2 rounded-full pl-1 pr-1 sm:pr-3"
+          className="size-9 rounded-full p-1"
           aria-label={t("accountMenu")}
         >
           <span className="flex size-7 items-center justify-center rounded-full bg-linear-to-br from-primary/30 to-primary/10 text-[0.7rem] font-semibold text-primary-text ring-1 ring-inset ring-primary/30">
             {user.email ? initials(user.email) : <User className="size-4" />}
-          </span>
-          <span className="hidden max-w-44 truncate text-sm font-normal text-muted-foreground sm:block">
-            {user.email || t("navAccount")}
           </span>
         </Button>
       </DropdownMenuTrigger>
@@ -85,6 +90,42 @@ export function UserMenu() {
               </span>
             </span>
           </Link>
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">
+          {tc("interfaceLanguage")}
+        </DropdownMenuLabel>
+        <DropdownMenuRadioGroup
+          value={locale}
+          onValueChange={(value) => {
+            if (isLocale(value)) setLocale(value);
+          }}
+        >
+          {LOCALES.map((code) => (
+            <DropdownMenuRadioItem
+              key={code}
+              value={code}
+              lang={code}
+              className="cursor-pointer"
+            >
+              {LOCALE_NAMES[code]}
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem
+          className="cursor-pointer"
+          onSelect={(event) => {
+            event.preventDefault();
+            toggleTheme();
+          }}
+        >
+          {theme === "dark" ? (
+            <Sun className="size-4 text-muted-foreground" aria-hidden />
+          ) : (
+            <Moon className="size-4 text-muted-foreground" aria-hidden />
+          )}
+          {t(theme === "dark" ? "switchToLight" : "switchToDark")}
         </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem

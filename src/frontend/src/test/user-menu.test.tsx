@@ -4,6 +4,7 @@ import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { UserMenu } from "@/components/layout/user-menu";
+import { ThemeProvider } from "@/hooks/use-theme";
 import { __setAppContextForTests } from "@/lib/context";
 import { assignLocation } from "@/lib/navigation";
 import { fetchCalls, mockFetch } from "@/test/mock-fetch";
@@ -15,9 +16,11 @@ vi.mock("@/lib/navigation", () => ({
 
 function renderMenu() {
   return render(
-    <MemoryRouter>
-      <UserMenu />
-    </MemoryRouter>,
+    <ThemeProvider>
+      <MemoryRouter>
+        <UserMenu />
+      </MemoryRouter>
+    </ThemeProvider>,
   );
 }
 

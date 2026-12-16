@@ -95,18 +95,14 @@ export const shellMessages = defineMessages({
     it: "LiteRev Legal – dossier",
     en: "LiteRev Legal matters",
   },
-  openPalette: {
-    fr: "Ouvrir la palette de commandes",
-    de: "Befehlspalette öffnen",
-    it: "Apri la palette dei comandi",
-    en: "Open the command palette",
+  searchPlaceholder: {
+    fr: "Rechercher un dossier, une décision, une question…",
+    de: "Dossier, Entscheid oder Frage suchen…",
+    it: "Cerca un dossier, una decisione, una domanda…",
+    en: "Search matters, decisions, questions…",
   },
-  searchOrJump: {
-    fr: "Rechercher ou aller à…",
-    de: "Suchen oder springen zu…",
-    it: "Cerca o vai a…",
-    en: "Search or jump to…",
-  },
+  searchShort: { fr: "Rechercher", de: "Suchen", it: "Cerca", en: "Search" },
+  shortcutCtrlK: { fr: "Ctrl K", de: "Strg K", it: "Ctrl K", en: "Ctrl K" },
 
   // A page that crashed
   crashTitle: {

@@ -231,8 +231,11 @@ the question.
   choice is kept in `localStorage`, read and written defensively); on small
   screens it is a modal drawer that closes on navigation and when the window
   grows wide enough for the rail. The top bar is sticky and translucent:
-  where the page sits ("Matters › Matter"), the palette button, the language
-  menu, the theme switch and the account menu. A "Skip to content" link leads
+  where the page sits ("Matters › Matter", from `xl` only), a wide search
+  button in the middle that opens the palette ("Search a matter, a decision,
+  a question…", with its shortcut ⌘K or Ctrl K) and the account menu, which
+  holds the interface language and the theme switch; signed-out visitors see
+  the language menu and the theme switch instead. A "Skip to content" link leads
   to `<main>`. (Labels are quoted here in English; the interface shows them in
   the chosen language.)
 - **Account menu.** "Account" opens `/accounts/` (e-mail addresses, password,
@@ -247,7 +250,9 @@ the question.
   (the keyword search among them), open a recent dossier (the research list
   API, filtered on the server and accent- and case-insensitively on screen),
   ask the typed text as a new question (`/dossiers/new/?q=…`, which opens the
-  composer pre-filled even when already on the page) or switch the theme. It is a Radix dialog with a WAI-ARIA
+  composer pre-filled even when already on the page), search it by keywords
+  (`/search/?q=…`) or switch the theme. Typed text that reads as a question (a
+  question mark, or several words) puts "Ask" first. It is a Radix dialog with a WAI-ARIA
   combobox and listbox: the focus stays in the box, the arrow keys move the
   active option (`aria-activedescendant`), Enter runs it, Escape closes.
 - **Landing page** (`pages/landing-page.tsx`, signed-out visitors): the
@@ -263,7 +268,9 @@ the question.
   English, and the memo answers in its language. The dossier list is a single
   list with empty states for "no dossier yet" and "nothing matches". The memo
   and decision pages open with a status line, a serif title, the question as
-  a quote, and one toolbar for their actions; the decision's find-in-text bar
+  a quote, and one toolbar for their actions (sticky under the top bar on
+  the dossier, the Word/PDF export as its main button); below `xl`, where the
+  memo's table of contents has no column, a "Contents" menu replaces it; the decision's find-in-text bar
   floats under the top bar, and its text is set at a reading width.
 - **Languages** (`src/i18n/`, [ADR 0004](adr/0004-interface-languages.md)).
   Every string of the interface (pages, toasts, empty states, errors,

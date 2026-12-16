@@ -509,12 +509,6 @@ export const researchMessages = defineMessages({
     en: "Full dossier (PDF)",
   },
   print: { fr: "Imprimer", de: "Drucken", it: "Stampa", en: "Print" },
-  openAsProject: {
-    fr: "Ouvrir comme projet",
-    de: "Als Projekt öffnen",
-    it: "Apri come progetto",
-    en: "Open as project",
-  },
 
   // Follow-up
   askFollowUp: {

@@ -59,6 +59,18 @@ export const paletteMessages = defineMessages({
     it: "Apre il modulo con questa domanda",
     en: "Opens the composer with this question",
   },
+  paletteKeywords: {
+    fr: "Chercher « {question} » par mots-clés",
+    de: "«{question}» per Stichwortsuche suchen",
+    it: "Cerca «{question}» per parole chiave",
+    en: "Search “{question}” by keywords",
+  },
+  paletteKeywordsHint: {
+    fr: "Recherche experte : requête booléenne, carte des décisions",
+    de: "Expertensuche: boolesche Abfrage, Karte der Entscheide",
+    it: "Ricerca esperta: query booleana, mappa delle decisioni",
+    en: "Expert search: Boolean query, map of the decisions",
+  },
   paletteInput: {
     fr: "Rechercher des pages et des recherches, ou poser une question",
     de: "Seiten und Recherchen suchen oder eine Frage stellen",

@@ -395,12 +395,10 @@ describe("research routes", () => {
       expect(item).toHaveAttribute("download");
     }
     await user.keyboard("{Escape}");
+    // The document-by-document review is the « Jurisprudence » tab now.
     expect(
-      screen.getByRole("link", { name: /Ouvrir comme projet/ }),
-    ).toHaveAttribute(
-      "href",
-      `/search/?${new URLSearchParams({ q: FIXTURE_QUESTION }).toString()}`,
-    );
+      screen.queryByRole("link", { name: /Ouvrir comme projet/ }),
+    ).not.toBeInTheDocument();
   });
 
   it("offers a retry of the same question when the research failed", async () => {
@@ -980,30 +978,6 @@ describe("research robustness", () => {
     ).toBeInTheDocument();
     expect(screen.queryByText(/<h1>/)).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Réessayer/ })).toBeEnabled();
-  });
-
-  it("opens the question as a project, pre-filled on the search page", async () => {
-    const user = userEvent.setup();
-    mockFetch(researchBackend({ details: [researchFixture()] }));
-    renderApp("/dossiers/12/");
-    await user.click(
-      await screen.findByRole("link", { name: /Ouvrir comme projet/ }),
-    );
-    // React Router 7 navigates inside a transition and commits once the lazy
-    // search page has loaded: the URL changes after the click returns.
-    await waitFor(() =>
-      expect(location()).toBe(
-        `/search/?${new URLSearchParams({ q: FIXTURE_QUESTION }).toString()}`,
-      ),
-    );
-    // The search page is a lazily loaded chunk: give it time to arrive.
-    expect(
-      await screen.findByLabelText(
-        "Question en langage courant",
-        {},
-        { timeout: 5000 },
-      ),
-    ).toHaveValue(FIXTURE_QUESTION);
   });
 
   it("does not carry checklist ticks over to another research", async () => {

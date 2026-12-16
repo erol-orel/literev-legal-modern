@@ -1,6 +1,14 @@
+import { ListTree } from "lucide-react";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 import type { ResearchMemo } from "@/api/research";
+import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { ConclusionsSection } from "@/components/research/assessment";
 import {
   AmountsAnnex,
@@ -64,6 +72,45 @@ function MemoToc({ entries, label }: { entries: TocEntry[]; label: string }) {
 }
 
 /**
+ * The table of contents below the wide screens, where the side rail is
+ * hidden: a « Sommaire » menu that stays at hand while reading.
+ */
+function MemoTocMenu({
+  entries,
+  label,
+}: {
+  entries: TocEntry[];
+  label: string;
+}) {
+  if (entries.length === 0) return null;
+  return (
+    <div className="sticky top-[7.25rem] z-10 -mb-4 flex justify-end xl:hidden print:hidden">
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button variant="outline" size="sm" className="bg-card/90 backdrop-blur">
+            <ListTree aria-hidden /> {label}
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent
+          align="end"
+          className="max-h-[60vh] w-72 overflow-y-auto"
+        >
+          {entries.map((entry) => (
+            <DropdownMenuItem
+              key={entry.id}
+              className="cursor-pointer"
+              onSelect={() => focusSection(entry.id)}
+            >
+              {entry.label}
+            </DropdownMenuItem>
+          ))}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </div>
+  );
+}
+
+/**
  * The memo page grid: the reading column plus, on wide screens, a side rail
  * for the table of contents. The running state uses the same grid so the
  * column does not change width when the memo lands.
@@ -77,7 +124,8 @@ export function MemoLayout({
 }) {
   return (
     <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_12rem]">
-      <div className="min-w-0 space-y-6">{children}</div>
+      {/* A reading measure: lines of a long memo stay easy to follow. */}
+      <div className="min-w-0 max-w-[54rem] space-y-6">{children}</div>
       <aside className="hidden xl:block">{aside}</aside>
     </div>
   );
@@ -186,6 +234,7 @@ export function MemoView({
   return (
     <MemoCitationsProvider memo={memo}>
       <MemoLayout aside={<MemoToc entries={toc} label={labels.contents} />}>
+        <MemoTocMenu entries={toc} label={labels.contents} />
         <div ref={memoRef} lang={memo.language} className="space-y-6">
           {sections.map((name) => (
             <BodySection
