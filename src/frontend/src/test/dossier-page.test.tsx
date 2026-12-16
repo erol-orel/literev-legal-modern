@@ -74,6 +74,12 @@ describe("dossier routes", () => {
     expect(routes.dossier(12)).toBe("/dossiers/12/");
     expect(routes.dossier(12, "answer")).toBe("/dossiers/12/");
     expect(routes.dossier(12, "sources")).toBe("/dossiers/12/?tab=sources");
+    expect(routes.dossier(12, "analysis", 5)).toBe(
+      "/dossiers/12/?tab=analysis&rag=5",
+    );
+    expect(routes.corpusDossier(3)).toBe("/dossiers/corpus/3/");
+    expect(routes.project(3)).toBe("/dossiers/corpus/3/");
+    expect(dossierTab("caselaw")).toBe("caselaw");
     expect(dossierTab("sources")).toBe("sources");
     expect(dossierTab("jurisprudence")).toBe("answer");
     expect(dossierTab(null)).toBe("answer");
@@ -88,6 +94,10 @@ describe("dossier routes", () => {
       "trailKeywordSearch",
     ]);
     expect(locationTrail("/project/3/")).toEqual([
+      "navDossiers",
+      "trailCorpusAnalysis",
+    ]);
+    expect(locationTrail("/dossiers/corpus/3/")).toEqual([
       "navDossiers",
       "trailCorpusAnalysis",
     ]);
@@ -107,6 +117,7 @@ describe("dossier routes", () => {
     ["/research/", "/dossiers/"],
     ["/running/", "/dossiers/"],
     ["/projects/", "/dossiers/"],
+    ["/project/3/", "/dossiers/corpus/3/"],
   ])("sends the old page %s to %s", async (from, to) => {
     mockFetch(backend);
     renderApp(from);
@@ -155,8 +166,7 @@ describe("DossierPage", () => {
     expect(
       await screen.findByRole("region", { name: "L'essentiel" }),
     ).toBeInTheDocument();
-    // Jurisprudence and Analyse come in step 2: no tab for them yet.
-    expect(within(tabs).getAllByRole("tab")).toHaveLength(2);
+    expect(within(tabs).getAllByRole("tab")).toHaveLength(4);
 
     await user.click(sources);
     expect(sources).toHaveAttribute("aria-selected", "true");

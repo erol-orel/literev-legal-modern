@@ -1,8 +1,9 @@
+import dataclasses
 import logging
 import os
 
 from datetime import date
-from typing import Iterator
+from typing import Any, Iterator
 
 import pandas as pd
 
@@ -153,6 +154,29 @@ def launch_process(project: Project) -> bool:
     return True
 
 
+def seeded_documents(
+    collector: ElasticSearchCollector,
+    index: str,
+    seeds: list[dict[str, Any]],
+) -> list[Any]:
+    """The decisions of ``seeds`` held by ``index``, collected by
+    ``record_key``; each scored by its place among the seeds (the first
+    highest), so the project's order is the research's."""
+    ranks = {
+        str(seed.get("record_key")): int(seed.get("rank") or 0)
+        for seed in seeds
+        if seed.get("source") == index
+    }
+    total = len(seeds) + 1
+    return [
+        dataclasses.replace(
+            document,
+            es_score=float(total - ranks.get(document.record_key, total - 1)),
+        )
+        for document in collector.collect_by_record_keys(list(ranks))
+    ]
+
+
 @app.task(bind=True)
 def back_get_documents(self, project_id: int) -> bool:
     """
@@ -194,7 +218,11 @@ def back_get_documents(self, project_id: int) -> bool:
         try:
             collector = ElasticSearchCollector(index_name=index)
 
-            if is_corpus_project(project):
+            if project.seed_decisions:
+                documents = seeded_documents(
+                    collector, index, project.seed_decisions
+                )
+            elif is_corpus_project(project):
                 documents = collector.collect_all_documents()
             else:
                 documents = collector.collect_documents(

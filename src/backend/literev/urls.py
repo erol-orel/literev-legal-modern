@@ -16,6 +16,7 @@ from literev.views_public import (
     authenticated_frontend_app,
     home_frontend_app,
     legacy_dossiers_redirect,
+    legacy_project_redirect,
     legacy_research_detail_redirect,
     legacy_research_redirect,
     public_frontend_app,
@@ -207,6 +208,11 @@ api_urlpatterns: list[URL] = [
         name="api-research-rerun",
     ),
     path(
+        "research/<int:research_id>/analysis/",
+        research_api.ResearchAnalysisAPIView.as_view(),
+        name="api-research-analysis",
+    ),
+    path(
         "research/<int:research_id>/feedback/",
         research_api.ResearchFeedbackAPIView.as_view(),
         name="api-research-feedback",
@@ -300,6 +306,13 @@ urlpatterns: list[URL] = [
         authenticated_frontend_app,
         name="dossier-page",
     ),
+    # A corpus analysis of the keyword search (a project with no research):
+    # its « Jurisprudence » and « Analyse » tabs.
+    path(
+        "dossiers/corpus/<int:project_id>/",
+        authenticated_frontend_app,
+        name="corpus-dossier-page",
+    ),
     path(
         "decision/<str:source>/<path:record_key>/",
         authenticated_frontend_app,
@@ -309,10 +322,11 @@ urlpatterns: list[URL] = [
     path("coverage/", authenticated_frontend_app, name="coverage-page"),
     # The expert keyword search, which starts a corpus analysis.
     path("search/", authenticated_frontend_app, name="new-project-page"),
+    # The project of before the dossiers opens its corpus dossier.
     path(
         "project/<int:project_id>/",
-        authenticated_frontend_app,
-        name="project-page",
+        legacy_project_redirect,
+        name="legacy-project",
     ),
     # Iteration, page and sort order travel in the query string.
     path(

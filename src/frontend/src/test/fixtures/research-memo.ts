@@ -566,6 +566,7 @@ export const researchMemoFixture: ResearchMemo = normalizeMemo({
     },
     decisions_considered: 87,
     statutes_considered: 12,
+    found: [],
   },
   disclaimer:
     "Données de démonstration pour les tests : ce mémo n'est pas un avis juridique.",
@@ -588,6 +589,7 @@ export function researchFixture(overrides: Partial<Research> = {}): Research {
     updated_at: "2026-11-30T10:03:00Z",
     preview: null,
     result: researchMemoFixture,
+    analysis: null,
     ...overrides,
   };
 }

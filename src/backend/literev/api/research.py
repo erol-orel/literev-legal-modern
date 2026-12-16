@@ -20,6 +20,12 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from literev.libs.research.access_log import deleting_as, record_access
+from literev.libs.research.analysis import (
+    AnalysisUnavailable,
+    analysis_state,
+    research_analysis,
+    start_analysis,
+)
 from literev.libs.research.case_law import CaseLawUnavailable, fetch_decision
 from literev.libs.research.feedback import (
     COMMENT_MAX_LENGTH,
@@ -214,6 +220,7 @@ class ResearchSerializer(serializers.ModelSerializer):
     facts = serializers.SerializerMethodField()
     preview = serializers.SerializerMethodField()
     result = serializers.SerializerMethodField()
+    analysis = serializers.SerializerMethodField()
 
     class Meta:
         model = LegalResearch
@@ -233,8 +240,13 @@ class ResearchSerializer(serializers.ModelSerializer):
             "updated_at",
             "preview",
             "result",
+            "analysis",
         ]
         read_only_fields = fields
+
+    def get_analysis(self, obj: LegalResearch) -> Any:
+        """The corpus analysis of the research's decisions, or ``None``."""
+        return analysis_state(research_analysis(obj))
 
     def get_options(self, obj: LegalResearch) -> dict[str, Any]:
         return research_options_payload(obj)
@@ -445,6 +457,42 @@ class ResearchRerunAPIView(APIView):
         record_access(user, created.pk, ResearchAccessLog.ACTION_CREATE)
         return Response(
             ResearchSerializer(created).data, status=status.HTTP_201_CREATED
+        )
+
+
+class ResearchAnalysisAPIView(APIView):
+    """The corpus analysis of one of the user's research: read its state, or
+    start it (the decisions found collected into a project, ADR 0008)."""
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request: Request, research_id: int) -> Response:
+        user = cast(User, request.user)
+        research = get_user_research(user, research_id)
+        if research is None:
+            return Response(_NOT_FOUND, status=status.HTTP_404_NOT_FOUND)
+        return Response(
+            {"analysis": analysis_state(research_analysis(research))}
+        )
+
+    def post(self, request: Request, research_id: int) -> Response:
+        user = cast(User, request.user)
+        research = get_user_research(user, research_id)
+        if research is None:
+            return Response(_NOT_FOUND, status=status.HTTP_404_NOT_FOUND)
+        before = research_analysis(research)
+        try:
+            project = start_analysis(user, research)
+        except AnalysisUnavailable as exc:
+            return Response(
+                {"detail": str(exc)}, status=status.HTTP_409_CONFLICT
+            )
+        created = before is None or before.pk != project.pk
+        if created:
+            record_access(user, research.pk, ResearchAccessLog.ACTION_ANALYSE)
+        return Response(
+            {"analysis": analysis_state(project)},
+            status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
         )
 
 

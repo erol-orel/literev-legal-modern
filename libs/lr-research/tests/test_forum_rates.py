@@ -36,7 +36,7 @@ from lr_research.forum_rates import (
     forum_rate_record,
     forum_rate_round,
 )
-from lr_research.memo import candidate_records
+from lr_research.memo import TRACE_FOUND, candidate_records, found_records
 from lr_research.model import Amount, Candidate, Point, ReadDecision
 
 C_LINE = "art. 429 al. 1 let. c CPP"
@@ -482,3 +482,49 @@ def test_the_comparable_awards_are_capped(
     # One text fetched, not an award: nothing comparable to read.
     assert port.fetched == ["ACPR_9_2019"]
     assert found.outcome == "covered"
+
+
+def test_found_records_list_every_decision_found() -> None:
+    federal = _case("6B_1/2020")
+    federal.issues = ["I1", "I2", "I1"]
+    forum = _geneva("AARP/605/2013")
+    result = CaseLawResult(
+        selected=[federal],
+        ranked=[federal, forum],
+        searches=[],
+        sources_searched=[],
+        sources_without_results=[],
+    )
+    records = found_records(result)
+    assert [(r["citation"], r["rank"], r["read"]) for r in records] == [
+        ("6B_1/2020", 1, True),
+        ("AARP/605/2013", 2, False),
+    ]
+    assert records[0]["issues"] == ["I1", "I2"]
+    assert records[1]["source"] == forum.hit.source
+    assert set(records[0]) == {
+        "citation",
+        "source",
+        "record_key",
+        "court",
+        "level",
+        "canton",
+        "decision_date",
+        "language",
+        "title",
+        "rank",
+        "issues",
+        "read",
+    }
+
+
+def test_found_records_stop_at_the_cap() -> None:
+    many = [_case(f"6B_{n}/2020") for n in range(TRACE_FOUND + 5)]
+    result = CaseLawResult(
+        selected=[],
+        ranked=many,
+        searches=[],
+        sources_searched=[],
+        sources_without_results=[],
+    )
+    assert len(found_records(result)) == TRACE_FOUND

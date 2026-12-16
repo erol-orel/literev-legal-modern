@@ -91,6 +91,7 @@ class ClusterSummaryItem(TypedDict, total=False):
     topic_color: str
     topic_label: str
     total_documents: int
+    research_id: int | None
 
 
 class RefinementItem(TypedDict):
@@ -478,6 +479,7 @@ def build_project_overview(
             "step": project.step,
             "step_label": _step_label(project.step),
             "total_documents": project.total_documents,
+            "research_id": project.research_id,
         },
         "refinements": [
             serialize_refinement(refinement, project)

@@ -1,4 +1,5 @@
 import { defineMessages } from "@/i18n/catalog";
+import { decisionMessages } from "@/i18n/messages/decision";
 import { researchMessages } from "@/i18n/messages/research";
 import { shellMessages } from "@/i18n/messages/shell";
 
@@ -12,6 +13,11 @@ export const dossierMessages = defineMessages({
   navDossiers: shellMessages.navDossiers,
   navNewDossier: shellMessages.navNewDossier,
   corpusAnalysis: shellMessages.trailCorpusAnalysis,
+  levelFederal: decisionMessages.levelFederal,
+  levelCantonal: decisionMessages.levelCantonal,
+  levelInternational: decisionMessages.levelInternational,
+  levelAdministrative: decisionMessages.levelAdministrative,
+  levelArbitration: decisionMessages.levelArbitration,
 
   // The list
   listLead: {
@@ -226,5 +232,208 @@ export const dossierMessages = defineMessages({
     de: "Entscheide, die {title} zitieren",
     it: "Decisioni che citano {title}",
     en: "Decisions citing {title}",
+  },
+  // « Jurisprudence »: every decision found, and the corpus analysis
+  tabCaseLaw: {
+    fr: "Jurisprudence",
+    de: "Rechtsprechung",
+    it: "Giurisprudenza",
+    en: "Case law",
+  },
+  tabAnalysis: { fr: "Analyse", de: "Analyse", it: "Analisi", en: "Analysis" },
+  caseLawWaiting: {
+    fr: "Les décisions trouvées s’afficheront ici une fois la recherche terminée.",
+    de: "Die gefundenen Entscheide erscheinen hier, sobald die Recherche abgeschlossen ist.",
+    it: "Le decisioni trovate appariranno qui al termine della ricerca.",
+    en: "The decisions found will show here once the research is done.",
+  },
+  caseLawEmpty: {
+    fr: "Aucune décision trouvée",
+    de: "Keine Entscheide gefunden",
+    it: "Nessuna decisione trovata",
+    en: "No decisions found",
+  },
+  caseLawLead: {
+    fr: "Toutes les décisions que les recherches ont trouvées, les plus pertinentes en premier.",
+    de: "Alle Entscheide, die die Suchen gefunden haben, die relevantesten zuerst.",
+    it: "Tutte le decisioni trovate dalle ricerche, le più pertinenti per prime.",
+    en: "Every decision the searches found, most relevant first.",
+  },
+  caseLawOlderMemo: {
+    fr: "Ce mémo date d’avant la liste complète : seules les premières décisions trouvées sont affichées. « Mettre à jour » la recherche pour toutes les voir.",
+    de: "Dieses Memo stammt aus der Zeit vor der vollständigen Liste: Nur die ersten gefundenen Entscheide werden angezeigt. Aktualisieren Sie die Recherche, um alle zu sehen.",
+    it: "Questo memo precede l’elenco completo: sono mostrate solo le prime decisioni trovate. Aggiorni la ricerca per vederle tutte.",
+    en: "This memo predates the full list: only the first decisions found are shown. Update the research to see them all.",
+  },
+  caseLawFilterText: {
+    fr: "Filtrer : référence, tribunal, mot-clé",
+    de: "Filtern: Referenz, Gericht, Stichwort",
+    it: "Filtra: riferimento, tribunale, parola chiave",
+    en: "Filter: reference, court, keyword",
+  },
+  caseLawFilterLabel: {
+    fr: "Filtrer les décisions",
+    de: "Entscheide filtern",
+    it: "Filtra le decisioni",
+    en: "Filter the decisions",
+  },
+  statusAll: { fr: "Toutes", de: "Alle", it: "Tutte", en: "All" },
+  statusLabel: {
+    fr: "Ce que le mémo en a fait",
+    de: "Was das Memo damit gemacht hat",
+    it: "Che cosa ne ha fatto il memo",
+    en: "What the memo did with it",
+  },
+  statusCited: {
+    fr: "Citées dans le mémo",
+    de: "Im Memo zitiert",
+    it: "Citate nel memo",
+    en: "Cited in the memo",
+  },
+  statusRead: { fr: "Lues", de: "Gelesen", it: "Lette", en: "Read" },
+  statusFound: {
+    fr: "Trouvées, non lues",
+    de: "Gefunden, nicht gelesen",
+    it: "Trovate, non lette",
+    en: "Found, not read",
+  },
+  badgeCited: { fr: "Citée", de: "Zitiert", it: "Citata", en: "Cited" },
+  badgeRead: { fr: "Lue", de: "Gelesen", it: "Letta", en: "Read" },
+  levelAll: {
+    fr: "Tous les niveaux",
+    de: "Alle Ebenen",
+    it: "Tutti i livelli",
+    en: "All levels",
+  },
+  issueAll: {
+    fr: "Toutes les questions",
+    de: "Alle Fragen",
+    it: "Tutte le questioni",
+    en: "All issues",
+  },
+  sortRank: {
+    fr: "Pertinence",
+    de: "Relevanz",
+    it: "Pertinenza",
+    en: "Relevance",
+  },
+  sortDate: {
+    fr: "Plus récentes",
+    de: "Neueste",
+    it: "Più recenti",
+    en: "Newest",
+  },
+  sortLabel: { fr: "Trier", de: "Sortieren", it: "Ordina", en: "Sort" },
+  levelLabel: { fr: "Niveau", de: "Ebene", it: "Livello", en: "Level" },
+  issueLabel: { fr: "Question", de: "Frage", it: "Questione", en: "Issue" },
+  caseLawShown: {
+    fr: { one: "{count} décision sur {total}", other: "{count} décisions sur {total}" },
+    de: { one: "{count} Entscheid von {total}", other: "{count} Entscheide von {total}" },
+    it: { one: "{count} decisione su {total}", other: "{count} decisioni su {total}" },
+    en: { one: "{count} decision of {total}", other: "{count} decisions of {total}" },
+  },
+  caseLawNoMatch: {
+    fr: "Aucune décision ne correspond à ces filtres.",
+    de: "Kein Entscheid entspricht diesen Filtern.",
+    it: "Nessuna decisione corrisponde a questi filtri.",
+    en: "No decision matches these filters.",
+  },
+  clearFilters: {
+    fr: "Effacer les filtres",
+    de: "Filter zurücksetzen",
+    it: "Cancella i filtri",
+    en: "Clear filters",
+  },
+  showMoreDecisions: {
+    fr: "Afficher {count} de plus",
+    de: "{count} weitere anzeigen",
+    it: "Mostra altre {count}",
+    en: "Show {count} more",
+  },
+  openDecision: {
+    fr: "Ouvrir",
+    de: "Öffnen",
+    it: "Apri",
+    en: "Open",
+  },
+  openDecisionNamed: {
+    fr: "Ouvrir la décision {title}",
+    de: "Entscheid {title} öffnen",
+    it: "Apri la decisione {title}",
+    en: "Open the decision {title}",
+  },
+
+  // The corpus analysis (map and questions)
+  analysisTitle: {
+    fr: "Carte des thèmes et questions à chaque décision",
+    de: "Themenkarte und Fragen an jeden Entscheid",
+    it: "Mappa dei temi e domande a ogni decisione",
+    en: "Theme map and a question to each decision",
+  },
+  analysisBody: {
+    fr: "LiteRev regroupe les {count} décisions trouvées par thème sur une carte, puis vous permet de poser une même question à chacune (onglet « Analyse »). Comptez quelques minutes.",
+    de: "LiteRev gruppiert die {count} gefundenen Entscheide nach Thema auf einer Karte; danach können Sie jedem dieselbe Frage stellen (Reiter «Analyse»). Rechnen Sie mit einigen Minuten.",
+    it: "LiteRev raggruppa per tema su una mappa le {count} decisioni trovate, poi le permette di porre la stessa domanda a ciascuna (scheda «Analisi»). Servono alcuni minuti.",
+    en: "LiteRev groups the {count} decisions found by theme on a map, then lets you ask each the same question (the « Analysis » tab). It takes a few minutes.",
+  },
+  analysisStart: {
+    fr: "Lancer l’analyse",
+    de: "Analyse starten",
+    it: "Avvia l’analisi",
+    en: "Start the analysis",
+  },
+  analysisStartFailed: {
+    fr: "L’analyse n’a pas pu être lancée.",
+    de: "Die Analyse konnte nicht gestartet werden.",
+    it: "Non è stato possibile avviare l’analisi.",
+    en: "The analysis could not be started.",
+  },
+  analysisNotReady: {
+    fr: "L’analyse sera disponible une fois le mémo terminé.",
+    de: "Die Analyse ist verfügbar, sobald das Memo fertig ist.",
+    it: "L’analisi sarà disponibile al termine del memo.",
+    en: "The analysis will be available once the memo is done.",
+  },
+  analysisTooFew: {
+    fr: "Trop peu de décisions trouvées pour une analyse.",
+    de: "Zu wenige Entscheide für eine Analyse gefunden.",
+    it: "Troppo poche decisioni trovate per un’analisi.",
+    en: "Too few decisions found for an analysis.",
+  },
+  analysisPreparing: {
+    fr: "L’analyse se prépare (lecture et regroupement des décisions). Les questions seront possibles dès qu’elle sera terminée ; suivez sa progression dans l’onglet « Jurisprudence ».",
+    de: "Die Analyse wird vorbereitet (Lesen und Gruppieren der Entscheide). Fragen sind möglich, sobald sie abgeschlossen ist; den Fortschritt sehen Sie im Reiter «Rechtsprechung».",
+    it: "L’analisi è in preparazione (lettura e raggruppamento delle decisioni). Le domande saranno possibili appena terminata; ne segua l’avanzamento nella scheda «Giurisprudenza».",
+    en: "The analysis is being prepared (reading and grouping the decisions). Questions open once it is done; follow its progress in the « Case law » tab.",
+  },
+  analysisChooseTitle: {
+    fr: "Quelles décisions interroger ?",
+    de: "Welche Entscheide befragen?",
+    it: "Quali decisioni interrogare?",
+    en: "Which decisions to ask?",
+  },
+  analysisChooseBody: {
+    fr: "Prenez les plus pertinentes en un clic, ou choisissez-les vous-même dans la liste complète.",
+    de: "Übernehmen Sie die relevantesten mit einem Klick oder wählen Sie sie selbst in der vollständigen Liste aus.",
+    it: "Prenda le più pertinenti con un clic, oppure le scelga lei stesso nell’elenco completo.",
+    en: "Take the most relevant in one click, or choose them yourself from the full list.",
+  },
+  analysisNone: {
+    fr: "Pas encore d’analyse",
+    de: "Noch keine Analyse",
+    it: "Ancora nessuna analisi",
+    en: "No analysis yet",
+  },
+  analysisNoneBody: {
+    fr: "Lancez l’analyse depuis l’onglet « Jurisprudence » : les décisions trouvées y sont regroupées par thème, puis vous pourrez poser une question à chacune ici.",
+    de: "Starten Sie die Analyse im Reiter «Rechtsprechung»: Dort werden die gefundenen Entscheide nach Thema gruppiert, danach können Sie hier jedem eine Frage stellen.",
+    it: "Avvii l’analisi dalla scheda «Giurisprudenza»: le decisioni trovate vi sono raggruppate per tema, poi potrà porre qui una domanda a ciascuna.",
+    en: "Start the analysis from the « Case law » tab: the decisions found are grouped by theme there, then you can ask each a question here.",
+  },
+  goToCaseLaw: {
+    fr: "Aller à « Jurisprudence »",
+    de: "Zu «Rechtsprechung»",
+    it: "Vai a «Giurisprudenza»",
+    en: "Go to « Case law »",
   },
 });

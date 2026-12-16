@@ -128,6 +128,8 @@ export interface Research {
   /** What the engine has checked so far; only while running. */
   preview: ResearchPreview | null;
   result: ResearchMemo | null;
+  /** Its corpus analysis (map and questions), null until one is started. */
+  analysis: ResearchAnalysis | null;
 }
 
 export interface MemoFacts {
@@ -477,6 +479,43 @@ export interface MemoSearchTrace {
   /** Null when the engine did not report the count. */
   decisions_considered: number | null;
   statutes_considered: number | null;
+  /**
+   * Every decision the searches found, best first (the « Jurisprudence »
+   * tab); in memos stored before the list, the first decisions found
+   * (`candidates.ranked`, without court, date or title); else [].
+   */
+  found: FoundDecision[];
+}
+
+/** A decision the research's searches found (`search_trace.found`). */
+export interface FoundDecision {
+  citation: string;
+  source: string;
+  record_key: string;
+  court: string;
+  /** Null when the server reports a level this client does not know. */
+  level: CourtLevel | null;
+  canton: string;
+  /** "" when undated or unknown. */
+  decision_date: string;
+  language: string;
+  title: string;
+  /** Its place among the decisions found, from 1; null when unknown. */
+  rank: number | null;
+  /** The issues (`I1`…) it was found for. */
+  issues: string[];
+  /** Whether the research read it in depth. */
+  read: boolean;
+}
+
+/** The corpus analysis of a research's decisions (ADR 0008). */
+export interface ResearchAnalysis {
+  project_id: number;
+  is_finish: boolean;
+  is_running: boolean;
+  step: string;
+  total_documents: number;
+  collected_documents: number;
 }
 
 /** The research memo (`result`). Text fields are Markdown with [L1]/[S1] markers. */
@@ -1075,6 +1114,48 @@ function searchQueries(value: unknown): SearchTraceQuery[] {
   })).filter((query) => query.query.trim().length > 0);
 }
 
+function foundDecision(entry: Loose): FoundDecision {
+  return {
+    citation: str(entry.citation),
+    source: str(entry.source),
+    record_key: str(entry.record_key),
+    court: str(entry.court),
+    level: oneOfOrNull(entry.level, LEVELS),
+    canton: str(entry.canton),
+    decision_date: str(entry.decision_date),
+    language: str(entry.language),
+    title: str(entry.title),
+    rank: count(entry.rank),
+    issues: strList(entry.issues),
+    read: entry.read === true,
+  };
+}
+
+/** `search_trace.found`, else the trace's `candidates.ranked`. */
+function foundDecisions(trace: Loose): FoundDecision[] {
+  const usable = (entry: FoundDecision) =>
+    entry.source.length > 0 && entry.record_key.length > 0;
+  const found = list(trace.found, foundDecision).filter(usable);
+  if (found.length > 0) return found;
+  return list(asRecord(trace.candidates).ranked, foundDecision).filter(usable);
+}
+
+/** The corpus analysis the server reports; null without one. */
+export function normalizeAnalysis(raw: unknown): ResearchAnalysis | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const analysis = raw as Loose;
+  const projectId = num(analysis.project_id);
+  if (projectId <= 0) return null;
+  return {
+    project_id: projectId,
+    is_finish: analysis.is_finish === true,
+    is_running: analysis.is_running === true,
+    step: str(analysis.step),
+    total_documents: num(analysis.total_documents),
+    collected_documents: num(analysis.collected_documents),
+  };
+}
+
 /** Fill every missing memo field with an empty default of the right shape. */
 export function normalizeMemo(raw: unknown): ResearchMemo {
   const memo = asRecord(raw);
@@ -1192,6 +1273,7 @@ export function normalizeMemo(raw: unknown): ResearchMemo {
       levels: normalizeLevels(trace.levels),
       decisions_considered: count(trace.decisions_considered),
       statutes_considered: count(trace.statutes_considered),
+      found: foundDecisions(trace),
     },
     disclaimer: str(memo.disclaimer),
   };
@@ -1258,6 +1340,7 @@ export function normalizeResearch(raw: unknown): Research {
     updated_at: str(research.updated_at),
     preview: normalizePreview(research.preview),
     result: research.result ? normalizeMemo(research.result) : null,
+    analysis: normalizeAnalysis(research.analysis),
   };
 }
 
@@ -1512,6 +1595,19 @@ export async function rerunResearch(
   return normalizeResearch(
     await withSession(api.post<unknown>(`${apiUrls.researchBase}${id}/rerun/`)),
   );
+}
+
+/** Start the corpus analysis of a research's decisions, or get the one there is. */
+export async function startAnalysis(
+  apiUrls: ApiUrls,
+  id: number,
+): Promise<ResearchAnalysis | null> {
+  const body = asRecord(
+    await withSession(
+      api.post<unknown>(`${apiUrls.researchBase}${id}/analysis/`),
+    ),
+  );
+  return normalizeAnalysis(body.analysis);
 }
 
 function feedbackUrl(apiUrls: ApiUrls, id: number): string {
@@ -1773,6 +1869,24 @@ export function useKeyQuestions() {
 export function useRerunResearch() {
   const { api: apiUrls } = useAppContext();
   return useStartResearch((id: number) => rerunResearch(apiUrls, id));
+}
+
+/**
+ * Start a research's corpus analysis; the research in the cache gets it,
+ * so every tab of the dossier sees the project at once.
+ */
+export function useStartAnalysis(id: number) {
+  const { api: apiUrls } = useAppContext();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => startAnalysis(apiUrls, id),
+    onSuccess: (analysis) => {
+      queryClient.setQueryData<Research>(
+        researchKeys.detail(id),
+        (research) => research && { ...research, analysis },
+      );
+    },
+  });
 }
 
 export function useDeleteResearch() {

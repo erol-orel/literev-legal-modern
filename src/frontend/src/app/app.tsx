@@ -27,8 +27,10 @@ const LandingPage = lazy(() =>
 const SearchPage = lazy(() =>
   import("@/pages/search-page").then((m) => ({ default: m.SearchPage })),
 );
-const ProjectPage = lazy(() =>
-  import("@/pages/project-page").then((m) => ({ default: m.ProjectPage })),
+const CorpusDossierPage = lazy(() =>
+  import("@/pages/corpus-dossier-page").then((m) => ({
+    default: m.CorpusDossierPage,
+  })),
 );
 const SelectionPage = lazy(() =>
   import("@/pages/selection-page").then((m) => ({
@@ -118,6 +120,13 @@ function LegacyResearchDetailRedirect() {
   return <Navigate to={`/dossiers/${researchId}/${search}`} replace />;
 }
 
+/** `/project/<id>/` before the dossiers: its corpus dossier, same query. */
+function LegacyProjectRedirect() {
+  const { projectId = "" } = useParams();
+  const { search } = useLocation();
+  return <Navigate to={`${routes.project(projectId)}${search}`} replace />;
+}
+
 /**
  * Client-side routes: the paths of `routes.ts`, which Django also serves
  * (`literev/urls.py`), so the app works whichever page rendered the shell.
@@ -163,10 +172,13 @@ export function App() {
             <Route path="/dossiers" element={<DossiersPage />} />
             <Route path="/dossiers/new" element={<NewDossierPage />} />
             <Route path="/dossiers/:researchId" element={<DossierPage />} />
+            <Route
+              path="/dossiers/corpus/:projectId"
+              element={<CorpusDossierPage />}
+            />
             <Route path="/decision/:source/*" element={<DecisionPage />} />
             <Route path="/coverage" element={<CoveragePage />} />
             <Route path="/search" element={<SearchPage />} />
-            <Route path="/project/:projectId" element={<ProjectPage />} />
             <Route
               path="/project/:projectId/selection/:refinementId"
               element={<SelectionPage />}
@@ -182,6 +194,7 @@ export function App() {
             path="/research/:researchId"
             element={<LegacyResearchDetailRedirect />}
           />
+          <Route path="/project/:projectId" element={<LegacyProjectRedirect />} />
           <Route
             path="/running"
             element={<Navigate to={routes.dossiers} replace />}

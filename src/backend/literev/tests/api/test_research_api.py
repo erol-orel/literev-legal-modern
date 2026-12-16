@@ -69,6 +69,7 @@ OBJECT_KEYS = {
     "updated_at",
     "preview",
     "result",
+    "analysis",
 }
 FEEDBACK_KEYS = {"rating", "comment", "not_relevant", "updated_at"}
 QUESTION = (

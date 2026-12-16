@@ -173,6 +173,34 @@ class ElasticSearchCollector:
             citation=str(document.get("citation", "") or ""),
         )
 
+    def collect_by_record_keys(
+        self, record_keys: list[str], batch: int = 500
+    ) -> list[MetaData]:
+        """The decisions of the index whose ``record_key`` is in
+        ``record_keys`` (keyword or text-mapped field alike), in batches of
+        ``batch`` keys; a key the index lacks is skipped."""
+        result: list[MetaData] = []
+        wanted = list(dict.fromkeys(key for key in record_keys if key))
+        for start in range(0, len(wanted), batch):
+            keys = wanted[start : start + batch]
+            es_query: dict[str, Any] = {
+                "size": len(keys),
+                "query": {
+                    "bool": {
+                        "should": [
+                            {"terms": {"record_key.keyword": keys}},
+                            {"terms": {"record_key": keys}},
+                        ],
+                        "minimum_should_match": 1,
+                    }
+                },
+            }
+            for doc in self.get_all_documents_from_es_response(es_query):
+                metadata = self.extract_document_metadata(doc)
+                if metadata:
+                    result.append(metadata)
+        return result
+
     def get_max_documents(
         self,
         search: str,

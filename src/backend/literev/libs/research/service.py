@@ -32,7 +32,7 @@ from django.utils import timezone
 
 from literev.libs.sources import source_info
 from literev.libs.text_cleaning import clean_text
-from literev.models import LegalResearch
+from literev.models import LegalResearch, Project
 
 logger = logging.getLogger(__name__)
 
@@ -397,6 +397,14 @@ def delete_user_research(user: User, research_id: int) -> bool:
 
     A running job notices the deletion at its next progress write and stops.
     """
+    from literev.tasks import running_delete
+
+    # Stop the analyses' pipelines and remove their files; the rows would
+    # go with the research anyway.
+    for project_id in Project.objects.filter(
+        research__user=user, research_id=research_id
+    ).values_list("pk", flat=True):
+        running_delete(project_id)
     # Load only what the deletion log needs, not the question and memo.
     deleted, _ = (
         LegalResearch.objects.filter(user=user, pk=research_id)
