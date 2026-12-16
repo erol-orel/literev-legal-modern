@@ -261,7 +261,10 @@ function DecisionHeader({
             <span className="text-sm text-muted-foreground">{meta}</span>
           )}
         </div>
-        <h1 className="font-serif text-[1.65rem] font-semibold leading-tight tracking-tight text-balance text-foreground sm:text-[2rem]">
+        <h1
+          title={heading}
+          className="line-clamp-3 font-serif text-[1.65rem] font-semibold leading-tight tracking-tight text-balance text-foreground sm:text-[2rem] print:line-clamp-none"
+        >
           {heading}
         </h1>
         {decision.title && decision.title !== heading && (

@@ -34,6 +34,15 @@ function renderProgress(
 }
 
 describe("ResearchProgress", () => {
+  it("says the lawyer can leave while the research goes on", () => {
+    renderProgress("reading", 50, "Lecture…");
+    expect(
+      screen.getByText(
+        "Vous pouvez quitter cette page : la recherche continue et le dossier vous attend dans « Dossiers ».",
+      ),
+    ).toBeInTheDocument();
+  });
+
   it.each(RESEARCH_STAGES.map((stage, index) => [stage, index] as const))(
     "marks %s as the current stage",
     (stage, index) => {

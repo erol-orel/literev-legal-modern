@@ -190,6 +190,18 @@ export const researchMessages = defineMessages({
     it: "In coda – la ricerca inizierà tra un istante…",
     en: "Queued — the research will start in a moment…",
   },
+  canLeave: {
+    fr: "Vous pouvez quitter cette page : la recherche continue et le dossier vous attend dans « Dossiers ».",
+    de: "Sie können diese Seite verlassen: Die Recherche läuft weiter, und das Dossier wartet unter «Dossiers» auf Sie.",
+    it: "Può lasciare questa pagina: la ricerca continua e il dossier la attende in «Dossier».",
+    en: "You can leave this page: the research goes on and the matter will be waiting in “Matters”.",
+  },
+  memoReadyToast: {
+    fr: "Le mémo est prêt",
+    de: "Das Memo ist bereit",
+    it: "Il memo è pronto",
+    en: "The memo is ready",
+  },
   working: { fr: "Traitement en cours…", de: "In Bearbeitung…", it: "Elaborazione in corso…", en: "Working…" },
   elapsed: { fr: "Écoulé {time}", de: "Verstrichene Zeit: {time}", it: "Trascorso {time}", en: "Elapsed {time}" },
   progressLabel: {

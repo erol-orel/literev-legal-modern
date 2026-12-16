@@ -169,8 +169,16 @@ const ROW_CLASS =
   "group relative flex items-start gap-3 px-4 py-3.5 transition-colors hover:bg-accent/50 focus-within:bg-accent/50 sm:px-5";
 const ROW_LINK_CLASS =
   "block rounded font-medium text-foreground after:absolute after:inset-0 after:content-[''] focus-visible:outline-hidden";
+/**
+ * The delete button shows on a pointer device when the row is hovered or
+ * holds the focus (a keyboard reaches it by Tab), and always on a touch
+ * screen, which has no hover.
+ */
 const DELETE_CLASS =
-  "relative z-10 size-8 text-muted-foreground opacity-60 hover:bg-destructive/10 hover:text-destructive-text hover:opacity-100 focus-visible:opacity-100 group-hover:opacity-100";
+  "relative z-10 size-8 text-muted-foreground hover:bg-destructive/10 hover:text-destructive-text [@media(hover:hover)]:opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100";
+
+/** A follow-up's indent under its dossier. */
+const DEPTH_CLASS = ["", "pl-10 sm:pl-12", "pl-16 sm:pl-[4.75rem]"];
 
 function RowChevron() {
   return (
@@ -183,17 +191,26 @@ function RowChevron() {
 
 function ResearchRow({
   entry,
+  depth,
   now,
   onDelete,
 }: {
   entry: ResearchSummary;
+  depth: number;
   now: number;
   onDelete: () => void;
 }) {
   const t = useT(dossierMessages);
   const title = entry.title || entry.question;
   return (
-    <li className={ROW_CLASS}>
+    <li
+      className={cn(
+        ROW_CLASS,
+        DEPTH_CLASS[Math.min(depth, DEPTH_CLASS.length - 1)],
+        depth > 0 && "bg-muted/25",
+      )}
+      data-depth={depth}
+    >
       <div className="min-w-0 flex-1">
         <Link to={routes.dossier(entry.id)} className={ROW_LINK_CLASS}>
           <span className="line-clamp-2 text-sm leading-snug">{title}</span>
@@ -321,9 +338,9 @@ function AnalysisRow({
 /**
  * The lawyer's dossiers, newest first: their research (the server pages and
  * filters it, title or question, ignoring case and accents) and their corpus
- * analyses (filtered here, name or query). Running ones show their progress
- * and refresh themselves. Delete asks first. A part that fails to load keeps
- * the other on screen.
+ * analyses (filtered here, name or query), follow-ups under their dossier.
+ * Running ones show their progress and refresh themselves. Delete asks
+ * first. A part that fails to load keeps the other on screen.
  */
 export function DossierList() {
   const t = useT(dossierMessages);
@@ -486,6 +503,7 @@ export function DossierList() {
                 <ResearchRow
                   key={row.key}
                   entry={row.entry}
+                  depth={row.depth}
                   now={now}
                   onDelete={() => setPendingDelete(row)}
                 />

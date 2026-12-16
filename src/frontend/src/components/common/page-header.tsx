@@ -10,7 +10,10 @@ interface PageHeaderProps {
   className?: string;
 }
 
-/** Consistent page title block with optional breadcrumb and action slot. */
+/**
+ * Consistent page title block with optional breadcrumb and action slot. A
+ * long title stops after three lines; a text title is whole in `title`.
+ */
 export function PageHeader({
   title,
   description,
@@ -22,8 +25,11 @@ export function PageHeader({
     <div className={cn("mb-6", className)}>
       {breadcrumb && <div className="mb-2">{breadcrumb}</div>}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="space-y-1">
-          <h1 className="text-2xl font-semibold tracking-tight text-foreground">
+        <div className="min-w-0 space-y-1">
+          <h1
+            title={typeof title === "string" ? title : undefined}
+            className="line-clamp-3 text-2xl font-semibold tracking-tight text-foreground print:line-clamp-none"
+          >
             {title}
           </h1>
           {description && (
