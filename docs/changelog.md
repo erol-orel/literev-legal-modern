@@ -2,6 +2,12 @@ Release Notes
 ---
 
 
+## [1.3.0](https://github.com/erol-orel/literev-legal-modern/compare/1.2.0...1.3.0) (2026-12-16)
+
+### Features
+
+* **frontend:** plain words, statute page, recent dossiers and calmer progress ([#177](https://github.com/erol-orel/literev-legal-modern/issues/177)) ([ead7489](https://github.com/erol-orel/literev-legal-modern/commit/ead7489e63659d09fdddd08c7fa8fb186f67e11e))
+
 ## [1.2.0](https://github.com/erol-orel/literev-legal-modern/compare/1.1.0...1.2.0) (2026-12-16)
 
 ### Features
