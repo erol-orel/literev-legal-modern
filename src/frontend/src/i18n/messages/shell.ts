@@ -22,6 +22,12 @@ export const shellMessages = defineMessages({
     it: "Ponga una domanda giuridica, ottenga un memo verificato",
     en: "Ask a legal question, get a verified memo",
   },
+  recentDossiers: {
+    fr: "Récents",
+    de: "Zuletzt geöffnet",
+    it: "Recenti",
+    en: "Recent",
+  },
   navCoverage: {
     fr: "Couverture des sources",
     de: "Abdeckung der Quellen",
