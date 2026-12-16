@@ -2,6 +2,12 @@ Release Notes
 ---
 
 
+## [1.1.0](https://github.com/erol-orel/literev-legal-modern/compare/1.0.0...1.1.0) (2026-12-16)
+
+### Features
+
+* **dossier:** case law and analysis tabs, corpus analysis of a research ([#175](https://github.com/erol-orel/literev-legal-modern/issues/175)) ([1d76a89](https://github.com/erol-orel/literev-legal-modern/commit/1d76a89737a977b6964be706a9cb5198e752317e))
+
 ## 1.0.0 (2026-12-16)
 
 ### Features
