@@ -129,6 +129,35 @@ afterEach(() => {
 });
 
 describe("CoveragePage", () => {
+  it("shows each source as a card with its figures on a phone", async () => {
+    mockFetch(backend());
+    renderCoverage();
+    await screen.findAllByText(formatNumber(81234));
+    const card = document.querySelector(
+      '[data-source-card="atf"]',
+    ) as HTMLElement;
+    expect(card.closest(".sm\\:hidden")).not.toBeNull();
+    expect(row("atf").closest(".sm\\:block")).not.toBeNull();
+    expect(within(card).getByText("Arrêts publiés (ATF)")).toBeInTheDocument();
+    expect(
+      within(card)
+        .getAllByRole("term")
+        .map((term) => term.textContent),
+    ).toEqual(["Décisions", "Plus ancienne", "Plus récente"]);
+    expect(
+      within(card)
+        .getAllByRole("definition")
+        .map((value) => value.textContent),
+    ).toEqual([
+      formatNumber(20894),
+      formatDate("1954-01-11"),
+      formatDate("2026-07-23"),
+    ]);
+    expect(
+      screen.getByRole("group", { name: /^Genève/ }),
+    ).toHaveTextContent("Cour de justice (GE), chambre civile");
+  });
+
   it("lists each source with its decisions and dates, grouped like the source picker", async () => {
     mockFetch(backend());
     renderCoverage();
@@ -149,7 +178,8 @@ describe("CoveragePage", () => {
       "Doctrine (Onlinekommentar.ch)",
     ]);
 
-    expect(await screen.findByText(formatNumber(81234))).toBeInTheDocument();
+    // The table (from `sm`) and the phone cards both hold the figure.
+    expect(await screen.findAllByText(formatNumber(81234))).toHaveLength(2);
     expect(cells("atf")).toEqual([
       "Arrêts publiés (ATF)",
       formatNumber(20894),

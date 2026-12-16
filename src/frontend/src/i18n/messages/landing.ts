@@ -389,7 +389,7 @@ export const landingMessages = defineMessages({
   },
   clustering: {
     fr: "Regroupement",
-    de: "Clustering",
+    de: "Themengruppen",
     it: "Raggruppamento",
     en: "Clustering",
   },

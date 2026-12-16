@@ -2,7 +2,7 @@ import { defineMessages } from "@/i18n/catalog";
 
 /**
  * The decision viewer (`/decision/…`): its header, find-in-text, « Cited
- * by » and the statute popovers. Labels drawn from the decision itself
+ * by », the statute popovers and the statute page. Labels drawn from the decision itself
  * (outcome, section names) follow the decision's language instead.
  */
 export const decisionMessages = defineMessages({
@@ -584,6 +584,49 @@ export const decisionMessages = defineMessages({
     en: "Text of art. {article} {act}",
   },
   srNumber: { fr: "RS {sr}", de: "SR {sr}", it: "RS {sr}", en: "SR {sr}" },
+  // The statute page (`/statute/<act>/<article>/`)
+  openArticlePage: {
+    fr: "Ouvrir la page de l’article",
+    de: "Seite des Artikels öffnen",
+    it: "Apri la pagina dell’articolo",
+    en: "Open the article’s page",
+  },
+  invalidStatuteLinkBody: {
+    fr: "Un lien vers un article doit contenir une loi et un numéro d’article.",
+    de: "Ein Link zu einem Artikel muss einen Erlass und eine Artikelnummer enthalten.",
+    it: "Un link a un articolo deve contenere una legge e un numero di articolo.",
+    en: "An article link needs a statute and an article number.",
+  },
+  loadingArticle: {
+    fr: "Chargement de l’article",
+    de: "Der Artikel wird geladen",
+    it: "Caricamento dell’articolo",
+    en: "Loading the article",
+  },
+  articleText: {
+    fr: "Texte de l’article",
+    de: "Text des Artikels",
+    it: "Testo dell’articolo",
+    en: "Text of the article",
+  },
+  articleLanguage: {
+    fr: "Langue de l’article",
+    de: "Sprache des Artikels",
+    it: "Lingua dell’articolo",
+    en: "Language of the article",
+  },
+  statuteCitedByTitle: {
+    fr: "Décisions qui appliquent cet article",
+    de: "Entscheide, die diesen Artikel anwenden",
+    it: "Decisioni che applicano questo articolo",
+    en: "Decisions applying this article",
+  },
+  noCitedByForCanton: {
+    fr: "La liste des décisions qui appliquent un article n’existe pas encore pour les lois genevoises.",
+    de: "Die Liste der Entscheide, die einen Artikel anwenden, gibt es für Genfer Erlasse noch nicht.",
+    it: "L’elenco delle decisioni che applicano un articolo non esiste ancora per le leggi ginevrine.",
+    en: "The list of decisions applying an article does not exist yet for Geneva statutes.",
+  },
   // Commentaries on an article (onlinekommentar.ch, CC BY 4.0)
   commentariesTitle: {
     fr: "Commentaires (doctrine)",

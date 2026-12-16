@@ -3,6 +3,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { researchKeys } from "@/api/research";
 import { App } from "@/app/app";
 import { mergeDossiers } from "@/lib/dossiers";
 import { locationTrail } from "@/components/layout/nav-items";
@@ -150,6 +151,74 @@ describe("mergeDossiers", () => {
   });
 });
 
+describe("follow-ups in the dossier list", () => {
+  const parent = researchSummariesFixture[1];
+  const followUp = {
+    ...parent,
+    id: 13,
+    question: "Et si le bail est commercial ?",
+    title: "",
+    status: "completed" as const,
+    stage: "done" as const,
+    progress: 100,
+    created_at: "2026-11-30T11:00:00Z",
+    parent: 11,
+  };
+
+  it("puts a follow-up under its dossier, the group at its newest date", () => {
+    const rows = mergeDossiers(
+      [followUp, ...researchSummariesFixture],
+      [finishedProjectFixture],
+      false,
+    );
+    expect(
+      rows.map((row) =>
+        row.kind === "research" ? `${row.key}:${row.depth}` : row.key,
+      ),
+    ).toEqual([
+      "research-11:0",
+      "research-13:1",
+      "research-12:0",
+      "analysis-7",
+    ]);
+  });
+
+  it("leaves a follow-up whose dossier is not listed on its own", () => {
+    const rows = mergeDossiers([{ ...followUp, parent: 99 }], [], false);
+    expect(rows).toMatchObject([{ key: "research-13", depth: 0 }]);
+  });
+
+  it("shows the follow-up indented under its dossier, with its delete button", async () => {
+    mockFetch(
+      withProjectLists((url) =>
+        url.startsWith("/api/project/research/?")
+          ? {
+              body: {
+                count: 3,
+                next: null,
+                active: 1,
+                results: [followUp, ...researchSummariesFixture],
+              },
+            }
+          : { status: 599, body: { detail: `Unexpected ${url}` } },
+      ),
+    );
+    renderApp(routes.dossiers);
+    const child = (
+      await screen.findByRole("link", { name: "Et si le bail est commercial ?" })
+    ).closest("li") as HTMLElement;
+    expect(child).toHaveAttribute("data-depth", "1");
+    const rows = screen.getAllByRole("listitem").filter((li) => li.dataset.depth);
+    expect(rows.map((li) => li.dataset.depth)).toEqual(["0", "1", "0"]);
+    expect(rows[0]).toHaveTextContent("Délai pour contester un congé de bail");
+    expect(
+      within(child).getByRole("button", {
+        name: "Supprimer « Et si le bail est commercial ? »",
+      }),
+    ).toBeInTheDocument();
+  });
+});
+
 describe("DossierPage", () => {
   it("opens on the answer, switches to Sources and keeps the tab in the URL", async () => {
     const user = userEvent.setup();
@@ -253,4 +322,82 @@ describe("DossierPage", () => {
       ),
     ).toBeInTheDocument();
   });
+  it("shows the tab bar's shape while the dossier loads", async () => {
+    mockFetch(
+      withProjectLists((url) =>
+        url === "/api/project/research/12/"
+          ? new Promise(() => {})
+          : { body: { count: 0, next: null, active: 0, results: [] } },
+      ),
+    );
+    renderApp(routes.dossier(12));
+    expect(await screen.findByTestId("tabs-skeleton")).toBeInTheDocument();
+  });
+
+  it("clamps a long title and keeps it whole in its title attribute", async () => {
+    mockFetch(backend);
+    renderApp(routes.dossier(12));
+    const heading = await screen.findByRole("heading", { level: 1 });
+    expect(heading).toHaveClass("line-clamp-3");
+    expect(heading).toHaveAttribute("title", heading.textContent);
+  });
+
+  it.each([
+    ["completed", "Le mémo est prêt"],
+    ["failed", "La recherche a échoué"],
+  ] as const)(
+    "says once in a toast that the research watched is %s",
+    async (status, toastText) => {
+      let current: "running" | typeof status = "running";
+      mockFetch(
+        withProjectLists((url) =>
+          url === "/api/project/research/12/"
+            ? {
+                body:
+                  current === "completed"
+                    ? researchFixture()
+                    : researchFixture({
+                        status: current,
+                        stage: current === "running" ? "reading" : "done",
+                        progress: current === "running" ? 50 : 100,
+                        result: null,
+                        error: current === "failed" ? "Panne" : "",
+                      }),
+              }
+            : url === "/api/project/research/12/feedback/"
+              ? {
+                  body: {
+                    rating: null,
+                    comment: "",
+                    not_relevant: [],
+                    updated_at: null,
+                  },
+                }
+              : { body: { count: 0, next: null, active: 0, results: [] } },
+        ),
+      );
+      const client = new QueryClient({
+        defaultOptions: { queries: { retry: false } },
+      });
+      render(
+        <ThemeProvider>
+          <TestProviders initialEntry={routes.dossier(12)} client={client}>
+            <App />
+          </TestProviders>
+        </ThemeProvider>,
+      );
+      expect(await screen.findByText(/Vous pouvez quitter cette page/)).toBeInTheDocument();
+      expect(screen.queryByText(toastText)).not.toBeInTheDocument();
+
+      current = status;
+      await client.refetchQueries({ queryKey: researchKeys.detail(12) });
+      const toasts = () =>
+        within(
+          screen.getByRole("region", { name: /Notifications/ }),
+        ).queryAllByText(toastText);
+      await waitFor(() => expect(toasts()).toHaveLength(1));
+      await client.refetchQueries({ queryKey: researchKeys.detail(12) });
+      expect(toasts()).toHaveLength(1);
+    },
+  );
 });

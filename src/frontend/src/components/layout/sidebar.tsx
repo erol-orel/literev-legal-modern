@@ -1,8 +1,9 @@
 import { PanelLeftClose, PanelLeftOpen, X } from "lucide-react";
 import { Dialog as DialogPrimitive } from "radix-ui";
-import { useEffect } from "react";
+import { useEffect, useId } from "react";
 import { Link, useLocation } from "react-router";
 
+import { isResearchActive, useResearchList } from "@/api/research";
 import { Logo } from "@/components/layout/logo";
 import {
   isNavActive,
@@ -83,40 +84,101 @@ function NavEntry({
   );
 }
 
+/** Recent dossiers the rail lists at most. */
+const RECENT_COUNT = 5;
+
+/**
+ * « Récents »: the latest research dossiers, each a link, from the history
+ * list the dossier page and the command palette share (no request of its
+ * own once that list is loaded). Nothing while it loads or fails.
+ */
+function RecentDossiers() {
+  const t = useT(shellMessages);
+  const { pathname } = useLocation();
+  const headingId = useId();
+  const list = useResearchList();
+  const recent = (list.data?.pages[0]?.results ?? []).slice(0, RECENT_COUNT);
+  if (recent.length === 0) return null;
+  return (
+    <section aria-labelledby={headingId} className="mt-5">
+      <h2
+        id={headingId}
+        className="px-2.5 pb-1.5 text-[0.7rem] font-semibold uppercase tracking-wide text-sidebar-muted"
+      >
+        {t("recentDossiers")}
+      </h2>
+      <ul className="space-y-px">
+        {recent.map((entry) => {
+          const to = routes.dossier(entry.id);
+          const current = pathname === to || `${pathname}/` === to;
+          const title = entry.title || entry.question;
+          return (
+            <li key={entry.id}>
+              <Link
+                to={to}
+                title={title}
+                className={cn(
+                  "flex h-8 items-center gap-2 rounded-md px-2.5 text-[0.8125rem] transition-colors focus-visible:ring-offset-sidebar",
+                  current
+                    ? "bg-sidebar-accent text-sidebar-accent-foreground"
+                    : "text-sidebar-foreground/85 hover:bg-sidebar-accent/70 hover:text-sidebar-accent-foreground",
+                )}
+              >
+                {isResearchActive(entry.status) && (
+                  <span
+                    aria-hidden
+                    className="size-1.5 shrink-0 animate-pulse rounded-full bg-primary"
+                  />
+                )}
+                <span className="min-w-0 flex-1 truncate">{title}</span>
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
 /**
  * The main navigation: the dossiers, a new dossier and the coverage. Shared
- * by the desktop rail and the mobile drawer.
+ * by the desktop rail and the mobile drawer; the expanded rail adds the
+ * recent dossiers under it.
  */
 function SidebarNav({
   collapsed,
+  recent = false,
   onNavigate,
 }: {
   collapsed: boolean;
+  recent?: boolean;
   onNavigate?: () => void;
 }) {
   const t = useT(shellMessages);
   const { pathname } = useLocation();
   return (
-    <nav
-      aria-label={t("mainNavigation")}
+    <div
       className={cn(
         "flex-1 overflow-y-auto py-3",
         collapsed ? "px-2" : "px-3",
       )}
     >
-      <ul className="space-y-0.5">
-        {MAIN_NAV.map((item) => (
-          <li key={item.to}>
-            <NavEntry
-              item={item}
-              active={isNavActive(item, pathname)}
-              collapsed={collapsed}
-              onNavigate={onNavigate}
-            />
-          </li>
-        ))}
-      </ul>
-    </nav>
+      <nav aria-label={t("mainNavigation")}>
+        <ul className="space-y-0.5">
+          {MAIN_NAV.map((item) => (
+            <li key={item.to}>
+              <NavEntry
+                item={item}
+                active={isNavActive(item, pathname)}
+                collapsed={collapsed}
+                onNavigate={onNavigate}
+              />
+            </li>
+          ))}
+        </ul>
+      </nav>
+      {recent && !collapsed && <RecentDossiers />}
+    </div>
   );
 }
 
@@ -165,7 +227,7 @@ export function Sidebar({
         </Link>
       </div>
 
-      <SidebarNav collapsed={collapsed} />
+      <SidebarNav collapsed={collapsed} recent />
 
       <div
         className={cn(

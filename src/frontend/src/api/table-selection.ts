@@ -34,7 +34,10 @@ export interface TableSelectionRow {
 
 export interface TableSelectionIteration {
   id: number;
-  name: string;
+  /** Its rank among the refinement's steps, from 1. */
+  step: number;
+  /** How many documents it holds. */
+  documents: number;
   is_active: boolean;
   is_parent: boolean;
   is_root: boolean;

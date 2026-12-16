@@ -36,7 +36,8 @@ function useElapsed(start: string): number | null {
 /**
  * The running state: a six-step stepper driven by `stage`, the overall
  * `progress`, the time elapsed since the research was asked and the
- * engine's latest `message`. Every row has a fixed height and the message
+ * engine's latest `message`, and a line saying the lawyer can leave: the
+ * research goes on without the page. Every row has a fixed height and the message
  * is a single truncated line, so nothing moves while the research advances.
  * The stepper never moves backwards: an unknown stage falls back to the
  * stage matching the progress, and never below the last stage shown (the
@@ -84,6 +85,9 @@ export function ResearchProgress({ research }: { research: Research }) {
             </span>
           </div>
           <Progress value={percent} aria-label={t("progressLabel")} />
+          <p className="text-xs leading-relaxed text-muted-foreground">
+            {t("canLeave")}
+          </p>
         </div>
 
         <ol

@@ -61,7 +61,12 @@ function CitingArticleItem({ item }: { item: CitingDecision }) {
   );
 }
 
-function CitingArticleList({
+/**
+ * The decisions citing an article, a page at a time (most recent first),
+ * each with its outcome and the passage citing the article: the open list
+ * of « Décisions qui appliquent cet article » and the statute page.
+ */
+export function StatuteCitingList({
   act,
   article,
   lang,
@@ -300,7 +305,7 @@ export function StatuteCitedBy({
         hidden={!open}
         className="max-h-[26rem] overflow-y-auto overscroll-contain"
       >
-        {open && <CitingArticleList act={act} article={article} lang={lang} />}
+        {open && <StatuteCitingList act={act} article={article} lang={lang} />}
       </div>
     </section>
   );

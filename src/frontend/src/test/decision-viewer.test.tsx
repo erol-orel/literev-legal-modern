@@ -203,6 +203,9 @@ describe("DecisionPage links", () => {
     expect(fetchCalls(fetch)).toContain(
       "GET /api/project/statutes/312.0/429/?lang=fr",
     );
+    expect(
+      screen.getByRole("link", { name: "Ouvrir la page de l’article" }),
+    ).toHaveAttribute("href", "/statute/312.0/429/?lang=fr");
   });
 
   it("previews a Geneva article from silgeneve, without « cited by »", async () => {
@@ -245,6 +248,9 @@ describe("DecisionPage links", () => {
     expect(
       fetchCalls(fetch).filter((call) => call.includes("/statutes/")),
     ).toEqual(["GET /api/project/statutes/E%205%2010/62/?lang=fr"]);
+    expect(
+      screen.getByRole("link", { name: "Ouvrir la page de l’article" }),
+    ).toHaveAttribute("href", "/statute/E%205%2010/62/?lang=fr");
   });
 
   it("shows the commentaries on an article with their attribution", async () => {

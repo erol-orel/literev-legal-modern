@@ -5,7 +5,8 @@ import { researchMessages } from "@/i18n/messages/research";
  * The corpus workflow: project lists, a project's clusters and refinements,
  * the selection table, a project's decision and the questions over a
  * selection. Labels the server sends (step names, filter fields, sort
- * options, iteration names, status texts) stay as the server words them.
+ * options, status texts) stay as the server words them; the steps of a
+ * selection (« Étape 2 · 40 décisions ») are worded here.
  */
 export const corpusMessages = defineMessages({
   // Shared
@@ -108,7 +109,12 @@ export const corpusMessages = defineMessages({
     it: "Elaborati",
     en: "Processed",
   },
-  clusters: { fr: "Groupes", de: "Cluster", it: "Gruppi", en: "Clusters" },
+  clusters: {
+    fr: "Groupes",
+    de: "Themengruppen",
+    it: "Gruppi",
+    en: "Clusters",
+  },
   dateTo: {
     fr: "au {date}",
     de: "bis {date}",
@@ -117,7 +123,7 @@ export const corpusMessages = defineMessages({
   },
   clusterMap: {
     fr: "Carte des groupes",
-    de: "Cluster-Karte",
+    de: "Karte der Themengruppen",
     it: "Mappa dei gruppi",
     en: "Cluster map",
   },
@@ -129,25 +135,25 @@ export const corpusMessages = defineMessages({
   },
   clusterMapUnavailable: {
     fr: "Carte des groupes indisponible",
-    de: "Cluster-Karte nicht verfügbar",
+    de: "Karte der Themengruppen nicht verfügbar",
     it: "Mappa dei gruppi non disponibile",
     en: "Cluster plot unavailable",
   },
   clusterMapFailed: {
     fr: "La carte des groupes ne peut pas être affichée pour le moment.",
-    de: "Die Cluster-Karte kann im Moment nicht dargestellt werden.",
+    de: "Die Karte der Themengruppen kann im Moment nicht dargestellt werden.",
     it: "Al momento non è possibile visualizzare la mappa dei gruppi.",
     en: "The cluster plot could not be rendered right now.",
   },
   clusterMapRendering: {
     fr: "Affichage de la carte des groupes…",
-    de: "Cluster-Karte wird dargestellt…",
+    de: "Karte der Themengruppen wird dargestellt…",
     it: "Visualizzazione della mappa dei gruppi…",
     en: "Rendering cluster map…",
   },
   noClusters: {
     fr: "Ce projet n’a aucun groupe.",
-    de: "Dieses Projekt hat keine Cluster.",
+    de: "Dieses Projekt hat keine Themengruppen.",
     it: "Questo progetto non ha gruppi.",
     en: "This project has no clusters.",
   },
@@ -195,7 +201,12 @@ export const corpusMessages = defineMessages({
   },
 
   // Clusters
-  cluster: { fr: "Groupe", de: "Cluster", it: "Gruppo", en: "Cluster" },
+  cluster: {
+    fr: "Groupe",
+    de: "Themengruppe",
+    it: "Gruppo",
+    en: "Cluster",
+  },
   keywordsLabel: {
     fr: "Mots-clés :",
     de: "Stichwörter:",
@@ -366,10 +377,10 @@ export const corpusMessages = defineMessages({
     en: "Results table",
   },
   resultsDescription: {
-    fr: "Triez les décisions trouvées, puis itérez sur les voisines ou interrogez votre sélection.",
-    de: "Sichten Sie die gefundenen Entscheide, iterieren Sie dann über die Nachbarn oder befragen Sie Ihre Auswahl.",
-    it: "Esamini le decisioni trovate, poi iteri sulle vicine o interroghi la sua selezione.",
-    en: "Triage the retrieved decisions, then iterate on the neighbours or ask your selection.",
+    fr: "Triez les décisions trouvées, puis élargissez aux décisions proches ou interrogez votre sélection.",
+    de: "Sichten Sie die gefundenen Entscheide, weiten Sie dann auf ähnliche Entscheide aus oder befragen Sie Ihre Auswahl.",
+    it: "Esamini le decisioni trovate, poi estenda alle decisioni vicine o interroghi la sua selezione.",
+    en: "Triage the retrieved decisions, then expand to similar decisions or ask your selection.",
   },
   selection: {
     fr: "Sélection",
@@ -414,34 +425,34 @@ export const corpusMessages = defineMessages({
     en: "Could not update the selection",
   },
   iterationOpenFailed: {
-    fr: "Impossible d’ouvrir l’itération",
-    de: "Die Iteration konnte nicht geöffnet werden",
-    it: "Impossibile aprire l’iterazione",
-    en: "Could not open the iteration",
+    fr: "Impossible d’ouvrir l’étape",
+    de: "Der Schritt konnte nicht geöffnet werden",
+    it: "Impossibile aprire la fase",
+    en: "Could not open the step",
   },
   iterationRemoved: {
-    fr: "Itération supprimée",
-    de: "Iteration entfernt",
-    it: "Iterazione rimossa",
-    en: "Iteration removed",
+    fr: "Étape supprimée",
+    de: "Schritt entfernt",
+    it: "Fase rimossa",
+    en: "Step removed",
   },
   iterationRemoveFailed: {
-    fr: "Impossible de supprimer l’itération",
-    de: "Die Iteration konnte nicht entfernt werden",
-    it: "Impossibile rimuovere l’iterazione",
-    en: "Could not remove the iteration",
+    fr: "Impossible de supprimer l’étape",
+    de: "Der Schritt konnte nicht entfernt werden",
+    it: "Impossibile rimuovere la fase",
+    en: "Could not remove the step",
   },
   iterateFailed: {
-    fr: "Impossible d’itérer",
-    de: "Iteration nicht möglich",
-    it: "Impossibile iterare",
-    en: "Could not iterate",
+    fr: "Impossible d’élargir aux décisions proches",
+    de: "Ausweitung auf ähnliche Entscheide nicht möglich",
+    it: "Impossibile estendere alle decisioni vicine",
+    en: "Could not expand to similar decisions",
   },
   resetFailed: {
-    fr: "Impossible de réinitialiser les itérations",
-    de: "Die Iterationen konnten nicht zurückgesetzt werden",
-    it: "Impossibile reimpostare le iterazioni",
-    en: "Could not reset iterations",
+    fr: "Impossible de réinitialiser les étapes",
+    de: "Die Schritte konnten nicht zurückgesetzt werden",
+    it: "Impossibile reimpostare le fasi",
+    en: "Could not reset the steps",
   },
   prepareQuestionsFailed: {
     fr: "Impossible de préparer les questions",
@@ -455,7 +466,30 @@ export const corpusMessages = defineMessages({
     it: "Impossibile esportare la selezione",
     en: "Could not export the selection",
   },
-  iterate: { fr: "Itérer", de: "Iterieren", it: "Itera", en: "Iterate" },
+  iterate: {
+    fr: "Élargir aux décisions proches",
+    de: "Auf ähnliche Entscheide ausweiten",
+    it: "Estendi alle decisioni vicine",
+    en: "Expand to similar decisions",
+  },
+  stepName: {
+    fr: {
+      one: "Étape {step} · {count} décision",
+      other: "Étape {step} · {count} décisions",
+    },
+    de: {
+      one: "Schritt {step} · {count} Entscheid",
+      other: "Schritt {step} · {count} Entscheide",
+    },
+    it: {
+      one: "Fase {step} · {count} decisione",
+      other: "Fase {step} · {count} decisioni",
+    },
+    en: {
+      one: "Step {step} · {count} decision",
+      other: "Step {step} · {count} decisions",
+    },
+  },
   reset: {
     fr: "Réinitialiser",
     de: "Zurücksetzen",
@@ -831,10 +865,10 @@ export const corpusMessages = defineMessages({
     en: "Answer confidence",
   },
   meanFaithfulness: {
-    fr: "fidélité moyenne sur les décisions citées",
-    de: "durchschnittliche Quellentreue der zitierten Entscheide",
-    it: "fedeltà media sulle decisioni citate",
-    en: "mean faithfulness across cited decisions",
+    fr: "ancrage moyen dans le texte des décisions citées",
+    de: "durchschnittliche Verankerung im Text der zitierten Entscheide",
+    it: "ancoraggio medio nel testo delle decisioni citate",
+    en: "mean grounding in the text of the cited decisions",
   },
   confidencePercent: {
     fr: "Fiabilité {percent}",
@@ -911,10 +945,10 @@ export const corpusMessages = defineMessages({
     en: "Copy citation",
   },
   faithfulnessHint: {
-    fr: "Fidélité : dans quelle mesure cette réponse s’appuie sur le texte même de la décision (plus elle est élevée, moins il y a de place pour l’invention). Ouvrez la décision pour vérifier les passages cités.",
-    de: "Quellentreue: wie gut diese Antwort im Text des Entscheids selbst verankert ist (je höher, desto weniger Raum für Erfundenes). Öffnen Sie den Entscheid, um die zitierten Stellen zu prüfen.",
-    it: "Fedeltà: quanto questa risposta si fonda sul testo stesso della decisione (più è alta, meno spazio c’è per invenzioni). Apra la decisione per verificare i passaggi citati.",
-    en: "Faithfulness: how well this answer is grounded in the decision's own text (higher = less room for hallucination). Open the decision to verify the cited passages.",
+    fr: "Ancrage dans le texte : dans quelle mesure cette réponse s’appuie sur le texte même de la décision (plus elle est élevée, moins il y a de place pour l’invention). Ouvrez la décision pour vérifier les passages cités.",
+    de: "Verankerung im Text: wie gut diese Antwort im Text des Entscheids selbst verankert ist (je höher, desto weniger Raum für Erfundenes). Öffnen Sie den Entscheid, um die zitierten Stellen zu prüfen.",
+    it: "Ancoraggio nel testo: quanto questa risposta si fonda sul testo stesso della decisione (più è alta, meno spazio c’è per invenzioni). Apra la decisione per verificare i passaggi citati.",
+    en: "Grounding in the text: how well this answer is grounded in the decision's own text (higher = less room for hallucination). Open the decision to verify the cited passages.",
   },
   openHighlighted: {
     fr: "Ouvrir la décision avec ce passage surligné",

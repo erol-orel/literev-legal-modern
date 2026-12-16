@@ -31,14 +31,21 @@ export interface NavItem {
 
 /**
  * The dossiers, one list for research and corpus analysis: the first item.
- * A decision, a corpus project and its documents open from a dossier.
+ * A decision, a statute article, a corpus project and its documents open
+ * from a dossier.
  */
 export const DOSSIERS_NAV: NavItem = {
   to: routes.dossiers,
   label: "navDossiers",
   description: "navDossiersHint",
   icon: FolderOpen,
-  section: ["/dossiers/", "/decision/", "/project/", "/document/"],
+  section: [
+    "/dossiers/",
+    "/decision/",
+    "/statute/",
+    "/project/",
+    "/document/",
+  ],
   exclude: ["/dossiers/new/"],
   keywords: [
     "matters",
@@ -134,6 +141,9 @@ export function locationTrail(pathname: string): ShellKey[] {
   if (isNavActive(DOSSIERS_NAV, path)) {
     if (path.startsWith("/decision/")) {
       return ["navDossiers", "trailDecision"];
+    }
+    if (path.startsWith("/statute/")) {
+      return ["navDossiers", "trailStatute"];
     }
     if (path.startsWith("/document/")) {
       return ["navDossiers", "trailDocument"];

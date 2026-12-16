@@ -138,6 +138,39 @@ describe("App shell", () => {
     });
   });
 
+  it("lists the five most recent dossiers under the navigation, not when collapsed", async () => {
+    const results = Array.from({ length: 7 }, (_, index) => ({
+      id: 20 - index,
+      question: `Question ${20 - index}`,
+      title: index === 0 ? "Bail commercial : congé anticipé" : "",
+      status: index === 0 ? "running" : "completed",
+      stage: null,
+      progress: index === 0 ? 40 : 100,
+      created_at: `2026-11-${String(20 - index).padStart(2, "0")}T10:00:00Z`,
+      parent: null,
+    }));
+    mockFetch(
+      withProjectLists(() => ({
+        body: { count: 7, next: null, active: 1, results },
+      })),
+    );
+    const user = userEvent.setup();
+    renderApp();
+    await mainNav();
+    const recent = await screen.findByRole("region", { name: "Récents" });
+    const links = within(recent).getAllByRole("link");
+    expect(links).toHaveLength(5);
+    expect(links[0]).toHaveTextContent("Bail commercial : congé anticipé");
+    expect(links[0]).toHaveAttribute("href", routes.dossier(20));
+    expect(links[0]).toHaveAttribute("title", "Bail commercial : congé anticipé");
+    expect(links[4]).toHaveAttribute("href", routes.dossier(16));
+
+    await user.click(
+      screen.getByRole("button", { name: "Réduire la navigation" }),
+    );
+    expect(screen.queryByRole("region", { name: "Récents" })).toBeNull();
+  });
+
   it("offers a skip link to the page content", async () => {
     renderApp();
     await mainNav();

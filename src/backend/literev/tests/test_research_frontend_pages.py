@@ -61,6 +61,9 @@ class ResearchFrontendRouteTests(TestCase):
             ),
             # Record keys may contain slashes (``<path:record_key>``).
             reverse("decision-page", args=["echr", "001-12345/fr"]),
+            reverse("statute-page", args=["CPP", "429"]),
+            # A Geneva act's abbreviation holds a slash (``<path:act>``).
+            reverse("statute-page", args=["LPA/GE", "4"]),
             reverse("coverage-page"),
         ]
 
@@ -83,6 +86,8 @@ class ResearchFrontendRouteTests(TestCase):
                 "/dossiers/12/",
                 "/decision/bundesgericht/CH_BGer_006_6B-1234-2020_2021-03-01/",
                 "/decision/echr/001-12345/fr/",
+                "/statute/CPP/429/",
+                "/statute/LPA/GE/4/",
                 "/coverage/",
             ],
         )
@@ -126,6 +131,20 @@ class ResearchFrontendRouteTests(TestCase):
         self.assertEqual(api["researchBase"], "/api/project/research/")
         self.assertEqual(api["decisionsBase"], "/api/project/decisions/")
         self.assertEqual(api["statutesBase"], "/api/project/statutes/")
+
+    def test_statute_page_takes_the_last_part_as_the_article(self) -> None:
+        """An act with a slash, or encoded, still names the right article."""
+        match = resolve("/statute/LPA/GE/4/")
+        self.assertEqual(match.url_name, "statute-page")
+        self.assertEqual(match.kwargs, {"act": "LPA/GE", "article": "4"})
+
+        self.client.force_login(self.user)
+        with override_settings(
+            FRONTEND_ASSET_MANIFEST_PATH=self.manifest_path
+        ):
+            response = self.client.get("/statute/E%205%2010/4A/?lang=fr")
+        self.assertEqual(response.status_code, 200)
+        self.assertTemplateUsed(response, "generic.html")
 
     def test_detail_routes_without_trailing_slash_redirect(self) -> None:
         """Links typed without the trailing slash still land on the page."""

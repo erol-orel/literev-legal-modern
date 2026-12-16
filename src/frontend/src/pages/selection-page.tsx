@@ -228,10 +228,10 @@ export function SelectionPage() {
         iterationId: data?.current_iteration_id ?? null,
         mode,
       }),
-    onSuccess: (result) => {
+    onSuccess: () => {
       toast({
         variant: "success",
-        title: result.detail || t("selectionUpdated"),
+        title: t("selectionUpdated"),
       });
       invalidate();
     },
@@ -261,7 +261,7 @@ export function SelectionPage() {
     onSuccess: (result) => {
       toast({
         variant: "success",
-        title: result.detail || t("iterationRemoved"),
+        title: t("iterationRemoved"),
       });
       navigate(result.url);
     },
@@ -702,11 +702,15 @@ function IterationTrail({
     <div className="flex flex-wrap items-center gap-2">
       {iterations.map((iteration) => {
         const canDelete = !iteration.is_parent && !iteration.is_root;
+        const name = t("stepName", {
+          step: iteration.step,
+          count: iteration.documents,
+        });
         return (
           <div key={iteration.id} className="flex items-center gap-1">
             {iteration.is_active ? (
               <Badge variant="default" className="px-3 py-1">
-                {iteration.name}
+                {name}
               </Badge>
             ) : (
               <Button
@@ -715,7 +719,7 @@ function IterationTrail({
                 onClick={() => onActivate(iteration.id)}
                 disabled={busy}
               >
-                {iteration.name}
+                {name}
               </Button>
             )}
             {canDelete && (
@@ -725,7 +729,7 @@ function IterationTrail({
                 className="size-7 text-destructive-text hover:bg-destructive/10 hover:text-destructive-text"
                 onClick={() => onDelete(iteration.id)}
                 disabled={busy}
-                aria-label={t("deleteNamed", { name: iteration.name })}
+                aria-label={t("deleteNamed", { name })}
               >
                 <X className="size-3.5" />
               </Button>

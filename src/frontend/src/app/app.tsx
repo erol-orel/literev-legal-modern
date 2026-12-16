@@ -54,6 +54,9 @@ const DossierPage = lazy(() =>
 const DecisionPage = lazy(() =>
   import("@/pages/decision-page").then((m) => ({ default: m.DecisionPage })),
 );
+const StatutePage = lazy(() =>
+  import("@/pages/statute-page").then((m) => ({ default: m.StatutePage })),
+);
 const CoveragePage = lazy(() =>
   import("@/pages/coverage-page").then((m) => ({ default: m.CoveragePage })),
 );
@@ -183,6 +186,7 @@ export function App() {
               element={<CorpusDossierPage />}
             />
             <Route path="/decision/:source/*" element={<DecisionPage />} />
+            <Route path="/statute/*" element={<StatutePage />} />
             <Route path="/coverage" element={<CoveragePage />} />
             <Route path="/search" element={<LegacySearchRedirect />} />
             <Route

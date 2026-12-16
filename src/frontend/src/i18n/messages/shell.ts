@@ -22,6 +22,12 @@ export const shellMessages = defineMessages({
     it: "Ponga una domanda giuridica, ottenga un memo verificato",
     en: "Ask a legal question, get a verified memo",
   },
+  recentDossiers: {
+    fr: "Récents",
+    de: "Zuletzt geöffnet",
+    it: "Recenti",
+    en: "Recent",
+  },
   navCoverage: {
     fr: "Couverture des sources",
     de: "Abdeckung der Quellen",
@@ -36,6 +42,7 @@ export const shellMessages = defineMessages({
   },
   navAccount: { fr: "Compte", de: "Konto", it: "Account", en: "Account" },
   trailDecision: { fr: "Décision", de: "Entscheid", it: "Decisione", en: "Decision" },
+  trailStatute: { fr: "Article", de: "Artikel", it: "Articolo", en: "Article" },
   trailDossier: { fr: "Dossier", de: "Dossier", it: "Dossier", en: "Matter" },
   trailDocument: { fr: "Document", de: "Dokument", it: "Documento", en: "Document" },
   trailCorpusAnalysis: {

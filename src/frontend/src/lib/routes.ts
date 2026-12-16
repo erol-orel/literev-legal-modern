@@ -78,6 +78,16 @@ export const routes = {
       rag,
     }),
   // A case-law decision: `decisionPath` in `api/research.ts`.
+  /**
+   * A statute article: its text, its commentaries and the decisions
+   * applying it. `act` is an abbreviation (`CPP`), an SR number, or a Geneva
+   * act's rsGE number; `lang` the article's language (fr, de, it).
+   */
+  statute: (act: string, article: string, lang?: string) =>
+    withQuery(
+      `/statute/${encodeURIComponent(act)}/${encodeURIComponent(article)}/`,
+      { lang },
+    ),
   /** The courts, dates and statutes the search covers. */
   coverage: "/coverage/",
 
@@ -103,3 +113,32 @@ export const routes = {
   document: (id: number | string, answer?: number | string) =>
     withQuery(`/document/${id}/`, { answer }),
 } as const;
+
+function decodeSegment(segment: string): string | null {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Act and article of a statute page path (`/statute/<act>/<article>/`),
+ * each segment decoded once: an act written with a plain slash (`LPA/GE`)
+ * is accepted too, the article being the last segment.
+ */
+export function parseStatutePath(
+  pathname: string,
+): { act: string; article: string } | null {
+  const segments = pathname.split("/");
+  // ["", "statute", ...act segments, article, ""]
+  if (segments[1] !== "statute") return null;
+  const rest = segments.slice(2);
+  if (rest[rest.length - 1] === "") rest.pop();
+  if (rest.length < 2) return null;
+  const parts = rest.map(decodeSegment);
+  if (parts.some((part) => !part)) return null;
+  const article = parts[parts.length - 1] as string;
+  const act = parts.slice(0, -1).join("/");
+  return { act, article };
+}

@@ -201,8 +201,8 @@ src/
                            markdown renderer, utils
       pages/               Route pages (login, signup, password-reset, password-reset-key,
                            confirm-email and account pages the account; dossiers-page,
-                           new-dossier-page, dossier-page (tabs Réponse, Sources) and
-                           decision-page the dossiers; coverage-page the courts, dates
+                           new-dossier-page, dossier-page (tabs Réponse, Sources),
+                           decision-page and statute-page the dossiers; coverage-page the courts, dates
                            and statutes indexed;
                            project, selection, ask and document pages the corpus workflow)
       test/                Vitest setup and tests
@@ -379,7 +379,8 @@ All models live in
   `/accounts/confirm-email/<key>/` and `/accounts/`, `/dossiers/`,
   `/dossiers/new/[?q=]`, `/dossiers/<id>/[?tab=sources|caselaw|analysis&rag=]`,
   `/dossiers/corpus/<id>/[?tab=analysis&rag=]`,
-  `/decision/<source>/<record_key>/`, `/coverage/`, `/search/`,
+  `/decision/<source>/<record_key>/`, `/statute/<act>/<article>/[?lang=]`,
+  `/coverage/`, `/search/`,
   `/project/<id>/selection/<refinement_id>/?iteration=&page=&sort=`,
   `/project/<id>/ask/[<rag_id>/]`, `/document/<id>/[?answer=<id>]`); keep page
   data/build wiring outside the view functions. The pages of before the dossiers

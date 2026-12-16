@@ -44,6 +44,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useDocumentTitle } from "@/hooks/use-document-title";
+import { toast } from "@/hooks/use-toast";
 import { dossierMessages } from "@/i18n/messages/dossier";
 import { researchMessages } from "@/i18n/messages/research";
 import { useT } from "@/i18n/use-t";
@@ -241,7 +242,10 @@ function QuestionHeader({ research }: { research: Research }) {
             </Link>
           )}
         </div>
-        <h1 className="max-w-4xl font-serif text-[1.65rem] font-semibold leading-tight tracking-tight text-balance text-foreground sm:text-[2rem]">
+        <h1
+          title={title}
+          className="max-w-4xl line-clamp-3 font-serif text-[1.65rem] font-semibold leading-tight tracking-tight text-balance text-foreground sm:text-[2rem] print:line-clamp-none"
+        >
           {title}
         </h1>
         {memo ? (
@@ -380,7 +384,23 @@ function PageSkeleton() {
         </div>
         <Skeleton className="h-12 w-full rounded-xl" />
       </div>
+      <TabsSkeleton />
       <MemoSkeleton />
+    </div>
+  );
+}
+
+/** The tab bar's shape (four tabs) while the dossier loads. */
+function TabsSkeleton() {
+  return (
+    <div
+      className="mb-6 inline-flex h-9 items-center gap-1 rounded-lg border bg-muted/70 p-0.5"
+      data-testid="tabs-skeleton"
+      aria-hidden="true"
+    >
+      {["w-20", "w-20", "w-28", "w-20"].map((width, index) => (
+        <Skeleton key={index} className={`h-7 rounded-md ${width}`} />
+      ))}
     </div>
   );
 }
@@ -510,21 +530,36 @@ function Dossier() {
       : pageTitle,
   );
 
-  // Refresh the history list once this research finishes, so its status there
-  // is current without waiting for the list's own polling.
-  const previousStatus = useRef(data?.status);
+  // Once the research watched here finishes: refresh the history list, so
+  // its status there is current without waiting for the list's own polling,
+  // and say so in a toast (the lawyer may be reading another tab). Only a
+  // change of the same research counts, seen once: opening another dossier,
+  // or a finished one, says nothing.
+  const previous = useRef<{ id: number; status: Research["status"] } | null>(
+    null,
+  );
   useEffect(() => {
-    const before = previousStatus.current;
-    previousStatus.current = data?.status;
+    if (!data) return;
+    const before = previous.current;
+    previous.current = { id: data.id, status: data.status };
     if (
-      before &&
-      isResearchActive(before) &&
-      data &&
-      !isResearchActive(data.status)
+      before?.id !== data.id ||
+      !isResearchActive(before.status) ||
+      isResearchActive(data.status)
     ) {
-      void queryClient.invalidateQueries({ queryKey: researchKeys.lists() });
+      return;
     }
-  }, [data, queryClient]);
+    void queryClient.invalidateQueries({ queryKey: researchKeys.lists() });
+    if (data.status === "failed") {
+      toast({ variant: "destructive", title: t("failedTitle") });
+    } else if (data.status === "completed") {
+      toast({
+        variant: "success",
+        title: t("memoReadyToast"),
+        description: data.result?.title || data.title || data.question,
+      });
+    }
+  }, [data, queryClient, t]);
 
   if (id == null) {
     return (

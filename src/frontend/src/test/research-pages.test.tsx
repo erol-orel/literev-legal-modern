@@ -749,7 +749,9 @@ describe("research routes", () => {
     const more = await screen.findByRole("button", {
       name: "Afficher plus (5 plus anciens)",
     });
-    const list = screen
+    // The page's list (the sidebar's « Récents » repeats the newest five).
+    const main = screen.getByRole("main");
+    const list = within(main)
       .getByRole("link", {
         name: "Question numéro 1 sur la détention",
       })
@@ -766,11 +768,11 @@ describe("research routes", () => {
     await user.type(screen.getByLabelText("Filtrer les dossiers"), "délai");
     await act(() => vi.advanceTimersByTimeAsync(400));
     expect(
-      await screen.findByRole("link", { name: "Délai de congé" }),
+      await within(main).findByRole("link", { name: "Délai de congé" }),
     ).toBeInTheDocument();
     await waitFor(() =>
       expect(
-        screen.getAllByRole("link", { name: /Question numéro|Délai/ }),
+        within(main).getAllByRole("link", { name: /Question numéro|Délai/ }),
       ).toHaveLength(1),
     );
     expect(fetchCalls(fetch)).toContain(
@@ -807,15 +809,16 @@ describe("research routes", () => {
     expect(
       await screen.findByText("Les dossiers plus anciens n’ont pas pu être chargés."),
     ).toBeInTheDocument();
+    const main = screen.getByRole("main");
     expect(
-      screen.getAllByRole("link", { name: /Question numéro/ }),
+      within(main).getAllByRole("link", { name: /Question numéro/ }),
     ).toHaveLength(20);
 
     failing = false;
     await user.click(screen.getByRole("button", { name: /^Réessayer/ }));
     await waitFor(() =>
       expect(
-        screen.getAllByRole("link", { name: /Question numéro/ }),
+        within(main).getAllByRole("link", { name: /Question numéro/ }),
       ).toHaveLength(25),
     );
     expect(
@@ -833,7 +836,12 @@ describe("research routes", () => {
     const fetch = mockFetch(researchBackend({}));
     renderApp("/dossiers/abc/");
     expect(await screen.findByText("Lien invalide")).toBeInTheDocument();
-    expect(fetch).not.toHaveBeenCalled();
+    // Only the sidebar's recent dossiers (the list), no research asked for.
+    expect(
+      fetchCalls(fetch).filter(
+        (call) => !call.startsWith("GET /api/project/research/?"),
+      ),
+    ).toEqual([]);
   });
 
   it("pre-fills the composer from ?q=", async () => {
