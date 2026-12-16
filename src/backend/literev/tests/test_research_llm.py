@@ -368,14 +368,22 @@ class TestOpenAIResearchLLM:
             port.complete_json(system="json", user="u")
         assert str(raised.value) == llm.UNREACHABLE_ERROR
 
-    def test_exhausted_quota_is_not_retried(self) -> None:
+    @pytest.mark.parametrize(
+        "body",
+        [
+            {"code": "insufficient_quota"},
+            # A prepaid account whose balance is spent (production).
+            {"code": "credit_balance_exhausted", "type": "insufficient_quota"},
+            {"code": None, "type": "insufficient_quota"},
+        ],
+    )
+    def test_exhausted_quota_is_not_retried(self, body: dict) -> None:
         port, _, sleep = _openai_llm(
-            _status_error(
-                openai.RateLimitError, 429, {"code": "insufficient_quota"}
-            )
+            _status_error(openai.RateLimitError, 429, body)
         )
-        with pytest.raises(llm.LLMServiceError, match="quota"):
+        with pytest.raises(llm.LLMServiceError) as raised:
             port.complete_json(system="json", user="u")
+        assert str(raised.value) == llm.QUOTA_ERROR
         sleep.assert_not_called()
 
     def test_rejections_get_fixed_messages_without_details(self) -> None:

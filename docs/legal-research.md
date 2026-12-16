@@ -920,6 +920,27 @@ reading was done, and how many decisions it gave to `read`;
 `scripts/replay_retrieval.py` replays the case-law stage only: it leaves
 the searches after reading out, the reads having written them.
 
+**The forum's daily rate.** Then `lr_research.forum_rates` checks the daily
+rates read on a basis of `SAME_RATE_BASES` (the moral damages for a
+detention, through `content_rules._same_rate`: never an excess detention,
+art. 431 al. 2 CPP, alone or beside art. 429 al. 1 let. c). When the reads award one, the question states a duration and no
+decision of the forum canton's courts read gives a base rate for a
+comparable duration at least half the reference and below it (the low end
+of the range, `forum_rates.forum_rate_missing`), it runs one keyword search
+per language of the forum on its courts (`FORUM_RATE_QUERIES`, kind
+`after_reading`, most terms required; in French « 429 CPP tort moral
+détention injustifiée montant généralement admis Chambre », which ranks
+AARP/605/2013 and ACPR/434/2014 first and second of the Geneva decisions)
+and reads up to `FORUM_RATE_READS` (2) of the forum's decisions not read
+yet: those the search ranks first, then those the case-law stage found for
+the forum whose passages write a rate per day. No model call besides the
+reads; it fails open and is skipped when less than
+`AFTER_READING_RESERVE_S` of the time limit is left. Its search joins
+`search_trace.queries` as the round's do; `search_trace.forum_rates`
+records its `outcome` (`ran`, `off`, `time`, `no_forum`, `no_rate`,
+`no_duration`, `covered`, `nothing_found` or `failed:<error type>`), its
+`queries` and the citations it gave to `read`.
+
 **Progress.** The first reads report 55 to 70 %, the chained reads 70 to
 73 %, the authority reads 73 to 75 %, the round's searches 75 % and its
 reads 76 to 79 %; percents never go back.
@@ -2159,6 +2180,36 @@ for decisions; the frontend turns them into links to the corresponding item.
     ],
     "chooser": "model",
     "after_reading": { "outcome": "ran", "issues": ["I3"], "read": 2 },
+    "forum_rates": {
+      "outcome": "ran",
+      "queries": [
+        "429 CPP tort moral détention injustifiée montant généralement admis Chambre"
+      ],
+      "read": ["AARP/605/2013", "ACPR/434/2014"]
+    },
+    "candidates": {
+      "ranked": [
+        {
+          "citation": "ATF 143 IV 339",
+          "source": "atf",
+          "record_key": "143-IV-339",
+          "level": "federal",
+          "rank": 1,
+          "read": true
+        }
+      ],
+      "forum": [
+        {
+          "citation": "AARP/605/2013",
+          "source": "ge_cjp",
+          "record_key": "AARP-605-2013",
+          "level": "cantonal",
+          "rank": 412,
+          "read": false,
+          "forum_rank": 1
+        }
+      ]
+    },
     "llm_calls": {
       "planning": {
         "max_tokens": 12000,
@@ -2228,13 +2279,17 @@ citation (the reader's text names its own). When that decision awarded a
 daily rate (`verifying.awarded_daily_rates`: an `awarded` sum per day, or a
 total over its days, its computation steps left out,
 `quantum.without_calculation_steps`) and no rate written in the sentence is
-one it awarded (within `RATE_TOLERANCE`), each written rate is a warning,
+one it awarded nor the base rate it states it starts from (an `other` sum
+per day, `content_rules.is_base_rate`: AARP/605/2013's CHF 100 a day
+« généralement admis », before CHF 35; `verifying._stated_base_rates`)
+(within `RATE_TOLERANCE`), each written rate is a warning,
 in the memo's language: « Taux journalier à vérifier : CHF 120 par jour est
 attribué à AARP/167/2024 [S3], qui a alloué CHF 60 par jour (« … »). ». A
 sentence telling a step of the court's computation (« de base », « réduit »,
 « ramené », « moitié », « dégressif », « Grundbetrag », « herabgesetzt »,
 « ridotto », « base rate », « lowered »…), a rule or a reference rate
-(« en principe », « tarif », « barème », « grundsätzlich », « di regola »,
+(« en principe », « tarif », « barème », « montant de référence »,
+« grundsätzlich », « Referenzbetrag », « di regola », « di riferimento »,
 « as a rule »), a denial (« les 200 fr. par jour ne constituent pas un tarif
 acquis »), quoting the decision (its quotations are left out) or naming two
 decisions is not checked: it says no award, or whose rate it is cannot be
@@ -2402,7 +2457,11 @@ and a memo stored before has none of them (see "Older memos" below).
   decision was retained at all.
 - `next_steps`: what to do now, at most five, written by the model and
   ordered by the engine: the steps whose `forfeiture` is true (missing the
-  deadline loses a right, e.g. art. 429 al. 2 CPP, ATF 146 IV 332) first,
+  deadline can lose a right, e.g. art. 429 al. 2 CPP, ATF 146 IV 332;
+  the writer says in `action` on which conditions, and renderers flag the
+  step « droit pouvant être perdu si le délai est manqué », not « droit
+  perdu »: a waiver after an invitation to quantify is not retained in
+  every case) first,
   then those with a deadline, then the rest. Each step has `action`,
   `deadline`, `trigger` (the event the deadline runs from), `authority`
   (court or authority, named in full), `forfeiture` and `citations`. A
@@ -2551,7 +2610,18 @@ and a memo stored before has none of them (see "Older memos" below).
     read CHF 4'110 – 27'400); a total coming to another rate counts (CHF
     14'000 for 140 days beside CHF 50 a day for that detention's
     conditions is a base rate of CHF 100). Each decision counts for its
-    highest comparable rate, the base rate it starts from. A base rate
+    highest comparable rate, the base rate it starts from. A decision whose
+    comparable award is specific, or below the floor below, counts for the
+    base rate it states it started from (`content_rules._stated_base`), for
+    that award's days: the highest of its base rates (a sum per day the
+    reading gave as `other` on a basis of `SAME_RATE_BASES`, its context
+    not specific: `content_rules.is_base_rate`, « taux journalier
+    généralement admis par la Chambre ») and of the rates its verified
+    quote and points write per day, at least half the reference and below
+    it. G1: AARP/605/2013 allowed CHF 35 a day for 182 days and
+    ACPR/434/2014 CHF 30 for 123 days to claimants living abroad, both from
+    the chamber's CHF 100: each counts for CHF 100, and the range reads CHF
+    13'700 – 27'400. A base rate
     below `LOW_RATE_FLOOR` (half) of the reference
     (`content_rules.reference_top`: the highest rate the decisions read
     state per day on a basis of the line's rate, not specific, or the
@@ -2860,12 +2930,31 @@ and a memo stored before has none of them (see "Older memos" below).
   it runs from, and that it must be requested: the lawyer's review of the
   G1 draft found one interest for every head. When the question is not about money there is no
   `calculation`.
+- `amounts.comparables[].basis` and `case_law[].amounts[].basis`: the one
+  provision under which the court awarded the sum, as the excerpts cite
+  it; when the decision discusses several (art. 429 al. 1 let. c and
+  art. 431 al. 2 CPP), the reader gives the one applied to that sum,
+  never two joined (the lawyer's review of the G1 dossier of 12 December
+  2026: a decision's CHF 60 a day for excessive detention, art. 431 al. 2
+  CPP, showed both provisions in the comparables table). A sum whose
+  context compensates a detention beyond the sentence (« détention
+  excessive », « surdétention », « Überhaft », « detenzione eccessiva »,
+  not negated) read on art. 429 CPP (al. 1, let. c) alone becomes art. 431
+  al. 2 CPP when the decision cites art. 431
+  (`reading.excess_detention_basis`): its rate then never sets an
+  unjustified detention's line. Memos stored with both provisions keep
+  them, keyed together (`quantum.basis_key`: « CPP 429 1 c + CPP 431 2 »).
 - `amounts.comparables[].kind` and `case_law[].amounts[].kind`: what the sum
   is, as the reading stage classified it — `awarded` (allowed, fixed or
-  confirmed by the court), `claimed` (asked by a party and not awarded),
+  confirmed by the court; a sum a lower authority awarded and the court
+  upheld, the appeal dismissed, even when a party asked for its
+  confirmation), `claimed` (asked by a party and not awarded),
   `costs` (court costs, party costs, fees, VAT) or `other` (penalties and
   restitutions: day-fines and their daily rate, fines, restitution or
-  confiscation, sums in another head of claim). The first term of the
+  confiscation, sums in another head of claim; and the base daily rate a
+  court says it starts from before adapting it to the case, « montant
+  généralement admis », when it awarded another rate: the range reads it
+  as that decision's base rate, `content_rules.is_base_rate`). The first term of the
   sum's context decides, whatever the reader said: the costs of a
   proceeding (« frais de procédure », « dépens », « Gerichtskosten »,
   « Verfahrenskosten », « Parteikosten », « Anwaltskosten », « Kosten des
@@ -3303,6 +3392,14 @@ can be told from its sources alone:
   (`found`, before the reading stage's cap; read from
   `ReadDecision.amounts_found` when the reading stage records it) and how many
   the memo `kept`.
+- `forum_rates`: the reading of the forum's practice on a daily rate (see
+  « The forum's daily rate »): `outcome`, `queries`, `read` (citations).
+- `candidates`: where the decisions found stood, to tell why one was or was
+  not read: `ranked`, the first 60 decisions found, best first, and
+  `forum`, the forum canton's first 20 by forum score, each with its
+  `citation`, `source`, `record_key`, `level`, `rank` (its place among all
+  decisions found, from 1) and whether it was `read`; a forum decision also
+  with its `forum_rank`. `memo.candidate_records`.
 
 `assessment`, `case_law[].points`, `case_law[].cited`, the `days`/`basis` keys
 of amounts, `amounts.comparables`, `draft`, `gaps`, the per-decision
@@ -3513,7 +3610,14 @@ way, in the note and on the page:
   the reduction the case law makes for several months, an arithmetic
   reference and no ceiling the case law sets, so never « au plus »), else
   the figure; the calculation's `text` follows
-  on the next line with its sources, then the interest. The scenarios
+  on the next line, opened by `amountNote` (« Hypothèse conditionnelle,
+  non un montant prévisible : », on the page a line of its own under the
+  figure) and with its sources, then the interest. The sources the
+  interest line marks stay on it and are not repeated after the
+  calculation's text, where they would seem to support its last sentence.
+  The lawyer's review of the G1 dossier of 12 December 2026: the range is
+  a conditional working figure, not a predictable award, and « Art. 73
+  CO » (the interest) followed a sentence on reductions. The scenarios
   table and « À faire » on page 1 show no sources (no markers, no
   « Base » column, `bareText`): the answer above them and the body below
   cite them, and page 1 stays a summary. In the note they are lists, one
@@ -3612,7 +3716,13 @@ way, in the note and on the page:
   a range of them) becomes `figureReserved` with the range of its line as
   working basis (« [chiffrage réservé ; base de travail : CHF 13'700 –
   27'400] », `report.reserve_figures`), so the calculated amount is never
-  the main prayer; then `interestByHead` (« Intérêts par poste »), one
+  the main prayer. A conclusion with two different figures of one line (a
+  main prayer on the high end, a subsidiary one on the low end) keeps each
+  its own figure as its working basis, and the same figure or range
+  written again becomes `figureReservedAgain` (« [chiffrage réservé] »):
+  the lawyer's review found the same range twice, as the main and as the
+  subsidiary prayer; the writer is told a subsidiary prayer never repeats
+  the main one's figure. Then `interestByHead` (« Intérêts par poste »), one
   line per clause of `amounts.calculation.interest` (split at « ; »), a
   clause that names no head of claim under the label of the calculation's
   line when it has one. The lawyer's review of the G1 draft: it concluded

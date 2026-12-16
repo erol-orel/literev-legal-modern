@@ -323,7 +323,9 @@ lr_research.run_research(question, ports, options, on_progress, on_snapshot)
     ├── reading    LLM per decision, quotes/pinpoints/amounts verified against the full text;
     │              citation chaining to leading decisions the read decisions cite;
     │              search after reading: for the issues still without a source, one LLM call
-    │              writes new queries, up to RESEARCH_AFTER_READING_READS more decisions read
+    │              writes new queries, up to RESEARCH_AFTER_READING_READS more decisions read;
+    │              forum's daily rate: when no forum decision read gives the reduced rate for the
+    │              duration, one forum search, up to 2 more forum decisions read (no LLM call)
     ├── writing    LLM writes the memo citing only [L#]/[S#] it was given
     └── verifying  deterministic: drops invented citations, quotes, figures; flags deadlines
     │              (on_snapshot: checked partial results → LegalResearch.preview while running)

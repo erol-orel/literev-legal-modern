@@ -295,9 +295,13 @@ describe("Page 1, « L'essentiel »", () => {
     const page = screen.getByRole("region", { name: "L'essentiel" });
     const headline = within(page).getByTestId("memo-amount-headline");
     expect(headline).toHaveTextContent(/^CHF 13'700 – 27'400$/);
+    // A conditional hypothesis, never a predictable amount.
+    expect(within(page).getByTestId("memo-amount-note")).toHaveTextContent(
+      "Hypothèse conditionnelle, non un montant prévisible",
+    );
     // The calculation follows on its own line, then the scenarios.
     expect(page).toHaveTextContent(
-      /Réponse.*Montant\s*CHF 13'700 – 27'400\s*137 jours × CHF 100 à 200 par jour/,
+      /Réponse.*Montant\s*CHF 13'700 – 27'400\s*Hypothèse conditionnelle, non un montant prévisible\s*137 jours × CHF 100 à 200 par jour/,
     );
     const text = page.textContent ?? "";
     const scenarios = within(page).queryByRole("table", { name: "Scénarios" });
@@ -376,12 +380,12 @@ describe("Page 1, « L'essentiel »", () => {
     // The step whose deadline forfeits a right comes first, and says so;
     // what starts it and before whom are in « Procédure et délais ».
     expect(rows[0]).toHaveTextContent(
-      /Chiffrer et documenter les prétentions.*dans le délai fixé par le Ministère public.*droit perdu si le délai est manqué/,
+      /Chiffrer et documenter les prétentions.*dans le délai fixé par le Ministère public.*droit pouvant être perdu si le délai est manqué/,
     );
     expect(
       within(page).queryByText("Ministère public du canton de Genève"),
     ).toBeNull();
-    expect(rows[1]).not.toHaveTextContent(/droit perdu/);
+    expect(rows[1]).not.toHaveTextContent(/droit pouvant être perdu/);
     expect(page).toHaveTextContent(
       "Tous les délais, autorités et points de départ : voir « Procédure et délais ».",
     );
@@ -1615,7 +1619,7 @@ describe("Nothing left out of the page, the print or the copy", () => {
       FIXTURE_QUESTION,
     );
     expect(text).toMatch(
-      /- Chiffrer et documenter les prétentions[^\n]* — droit perdu si le délai est manqué/,
+      /- Chiffrer et documenter les prétentions[^\n]* — droit pouvant être perdu si le délai est manqué/,
     );
   });
 

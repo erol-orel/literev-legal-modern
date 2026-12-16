@@ -329,6 +329,7 @@
       "amount": "Montant",
       "amountUndetermined": "Montant non déterminé",
       "amountUnreduced": "{amount} avant réduction",
+      "amountNote": "Hypothèse conditionnelle, non un montant prévisible",
       "otherDecisionsCount": {
         "one": "{count} autre décision consultée, non citée : détail dans l’application.",
         "other": "{count} autres décisions consultées, non citées : détail dans l’application."
@@ -346,7 +347,7 @@
       "columnTrigger": "Point de départ",
       "columnAuthority": "Autorité",
       "columnBasis": "Base",
-      "forfeiture": "droit perdu si le délai est manqué",
+      "forfeiture": "droit pouvant être perdu si le délai est manqué",
       "mainRisk": "Risque principal",
       "chances": "Appréciation",
       "chancesRatings": {
@@ -635,6 +636,7 @@
       "conclusionWithConfidence": "Conclusion (degré de confiance : {level})",
       "draftWorkingBasis": "Base de travail, à adapter : chaque poste est conclu séparément et son chiffrage est réservé jusqu’à réception des pièces ; le calcul de « {section} » n’en donne qu’un ordre de grandeur.",
       "figureReserved": "[chiffrage réservé ; base de travail : {amount}]",
+      "figureReservedAgain": "[chiffrage réservé]",
       "interestByHead": "Intérêts par poste",
       "economicInfo": {
         "title": "Dommage économique : informations à réunir",
@@ -711,6 +713,7 @@
       "amount": "Betrag",
       "amountUndetermined": "Betrag nicht bestimmt",
       "amountUnreduced": "{amount} vor Kürzung",
+      "amountNote": "Bedingte Annahme, kein vorhersehbarer Betrag",
       "otherDecisionsCount": {
         "one": "{count} weiterer geprüfter, nicht zitierter Entscheid: Einzelheiten in der App.",
         "other": "{count} weitere geprüfte, nicht zitierte Entscheide: Einzelheiten in der App."
@@ -728,7 +731,7 @@
       "columnTrigger": "Fristbeginn",
       "columnAuthority": "Behörde",
       "columnBasis": "Grundlage",
-      "forfeiture": "Rechtsverlust bei Fristversäumnis",
+      "forfeiture": "Rechtsverlust bei Fristversäumnis möglich",
       "mainRisk": "Hauptrisiko",
       "chances": "Einschätzung",
       "chancesRatings": {
@@ -1017,6 +1020,7 @@
       "conclusionWithConfidence": "Ergebnis (Verlässlichkeit: {level})",
       "draftWorkingBasis": "Arbeitsgrundlage, anzupassen: Jede Position wird gesondert beantragt und ihre Bezifferung bis zum Eingang der Belege vorbehalten; die Berechnung unter «{section}» gibt nur eine Grössenordnung.",
       "figureReserved": "[Bezifferung vorbehalten; Arbeitsgrundlage: {amount}]",
+      "figureReservedAgain": "[Bezifferung vorbehalten]",
       "interestByHead": "Zins je Position",
       "economicInfo": {
         "title": "Wirtschaftlicher Schaden: zu beschaffende Angaben",
@@ -1093,6 +1097,7 @@
       "amount": "Importo",
       "amountUndetermined": "Importo non determinato",
       "amountUnreduced": "{amount} prima della riduzione",
+      "amountNote": "Ipotesi condizionata, non un importo prevedibile",
       "otherDecisionsCount": {
         "one": "{count} altra decisione consultata, non citata: dettagli nell'app.",
         "other": "{count} altre decisioni consultate, non citate: dettagli nell'app."
@@ -1110,7 +1115,7 @@
       "columnTrigger": "Decorrenza",
       "columnAuthority": "Autorità",
       "columnBasis": "Base",
-      "forfeiture": "diritto perso se il termine non è rispettato",
+      "forfeiture": "il diritto può andare perso se il termine non è rispettato",
       "mainRisk": "Rischio principale",
       "chances": "Valutazione",
       "chancesRatings": {
@@ -1399,6 +1404,7 @@
       "conclusionWithConfidence": "Conclusione (grado di affidabilità: {level})",
       "draftWorkingBasis": "Base di lavoro, da adattare: ogni voce è chiesta separatamente e la sua quantificazione è riservata fino alla ricezione dei documenti; il calcolo in «{section}» ne dà solo un ordine di grandezza.",
       "figureReserved": "[quantificazione riservata; base di lavoro: {amount}]",
+      "figureReservedAgain": "[quantificazione riservata]",
       "interestByHead": "Interessi per voce",
       "economicInfo": {
         "title": "Danno economico: informazioni da raccogliere",
@@ -1475,6 +1481,7 @@
       "amount": "Amount",
       "amountUndetermined": "Amount not determined",
       "amountUnreduced": "{amount} before reduction",
+      "amountNote": "A conditional hypothesis, not a predictable amount",
       "otherDecisionsCount": {
         "one": "{count} other decision consulted, not cited: details in the app.",
         "other": "{count} other decisions consulted, not cited: details in the app."
@@ -1492,7 +1499,7 @@
       "columnTrigger": "Starts from",
       "columnAuthority": "Authority",
       "columnBasis": "Basis",
-      "forfeiture": "right lost if the deadline is missed",
+      "forfeiture": "the right may be lost if the deadline is missed",
       "mainRisk": "Main risk",
       "chances": "Assessment",
       "chancesRatings": {
@@ -1781,6 +1788,7 @@
       "conclusionWithConfidence": "Conclusion (confidence: {level})",
       "draftWorkingBasis": "Working basis, to be adapted: each head of claim is pleaded separately and its figure reserved until the documents are in; the calculation in “{section}” gives only an order of magnitude.",
       "figureReserved": "[figure reserved; working basis: {amount}]",
+      "figureReservedAgain": "[figure reserved]",
       "interestByHead": "Interest by head of claim",
       "economicInfo": {
         "title": "Economic loss: information to gather",

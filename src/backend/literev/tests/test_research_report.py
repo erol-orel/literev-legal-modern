@@ -501,7 +501,7 @@ class TestPageOne:
         # The step whose deadline forfeits a right comes first, marked.
         assert (
             "Chiffrer et documenter les prétentions | dans le délai fixé par "
-            "le Ministère public — droit perdu si le délai est manqué"
+            "le Ministère public — droit pouvant être perdu si le délai est manqué"
         ) in page
         assert page.index("Chiffrer et documenter") < page.index(
             "Recourir contre une indemnité"
@@ -1258,6 +1258,33 @@ class TestComplete:
         page = _page_one(_document(memo))
         assert f"Montant\n{headline}\n" in page
 
+    def test_the_figure_is_a_conditional_hypothesis(self) -> None:
+        page = _page_one(_document(_v2()))
+        assert (
+            f"Montant\nCHF 13'700 {DASH} 27'400\nHypothèse conditionnelle, "
+            f"non un montant prévisible : 137 jours {TIMES} CHF 100"
+        ) in page
+
+    def test_the_interest_sources_stay_on_the_interest_line(self) -> None:
+        # The writer cites art. 73 CO (L3) for the calculation, and the
+        # interest line marks it: it never follows the text's last
+        # sentence (a reduction).
+        memo = _v2()
+        calculation = memo["amounts"]["calculation"]
+        calculation["citations"] = [*calculation["citations"], "L3"]
+        page = _page_one(_document(memo))
+        line = next(
+            row
+            for row in page.split("\n")
+            if row.startswith("Hypothèse conditionnelle")
+        )
+        assert "réduction pour une longue détention" in line
+        assert "Art. 73" not in line
+        interest = next(
+            row for row in page.split("\n") if row.startswith("Intérêts")
+        )
+        assert "Art. 73 al. 1 CO" in interest
+
     def test_a_scenario_range_shows_no_sources(self) -> None:
         memo = _v2()
         memo["assessment"]["scenarios"] = [
@@ -1279,7 +1306,7 @@ class TestComplete:
         memo = _v2()
         memo["next_steps"] = [{**memo["next_steps"][1], "deadline": ""}]
         page = _page_one(_document(memo))
-        assert "droit perdu si le délai est manqué" in page
+        assert "droit pouvant être perdu si le délai est manqué" in page
 
     def test_each_figure_an_old_memo_marked_is_counted_once(self) -> None:
         markers = memo_labels("fr")["unverifiedMarkers"]
@@ -1652,9 +1679,9 @@ class TestNote:
         todo = page.split("À faire\n", 1)[1]
         # One line each, no sources on page 1: the body cites them.
         assert todo.startswith(
-            "Recourir — 10 jours — droit perdu si le délai est manqué\n"
-            "Annoncer l'appel — dans les dix jours — droit perdu si le délai "
-            "est manqué\n"
+            "Recourir — 10 jours — droit pouvant être perdu si le délai est manqué\n"
+            "Annoncer l'appel — dans les dix jours — "
+            "droit pouvant être perdu si le délai est manqué\n"
             "Réunir les pièces — sans délai\n"
         )
         assert "Recours écrit motivé" not in page
@@ -1671,11 +1698,11 @@ class TestNote:
         assert (
             "Autres actions\n"
             "Recourir — 10 jours : Recours écrit motivé dans les dix jours "
-            "dès la notification (art. 396 al. 1 CPP) — droit perdu si le "
-            "délai est manqué · Point de départ : notification · Autorité : "
+            "dès la notification (art. 396 al. 1 CPP) — droit pouvant être "
+            "perdu si le délai est manqué · Point de départ : notification · Autorité : "
             "Chambre pénale de recours (Art. 396 al. 1 CPP)\n"
-            "Annoncer l'appel — dans les dix jours — droit perdu si le délai "
-            "est manqué\n"
+            "Annoncer l'appel — dans les dix jours — "
+            "droit pouvant être perdu si le délai est manqué\n"
             "Réunir les pièces — sans délai\n"
             "Consulter le dossier — sans délai : dès que possible · Point de "
             "départ : ouverture de l'instruction · Autorité : Ministère public"
@@ -1798,7 +1825,7 @@ class TestNote:
         page = _page_one(_note(memo))
         assert (
             "Chiffrer et documenter les prétentions — dans le délai fixé par "
-            "le Ministère public — droit perdu si le délai est manqué"
+            "le Ministère public — droit pouvant être perdu si le délai est manqué"
         ) in page
         procedure = _between(
             _note(memo), "Procédure et délais", "Limites de la recherche"
@@ -2401,7 +2428,7 @@ def test_the_note_lists_the_scenarios_and_the_steps_on_page_one() -> None:
     assert [text for text, bold in _runs(todo) if bold] == [
         "Chiffrer et documenter les prétentions (tort moral, perte de gain,"
         " frais de défense)",
-        "droit perdu si le délai est manqué",
+        "droit pouvant être perdu si le délai est manqué",
     ]
     # No table on the note's page 1.
     assert "Scénario | Condition" not in _text(document)
@@ -2468,6 +2495,23 @@ class TestDraftAct:
                 "Allouer CHF 5'000 pour les frais de défense.",
             ),
             ("Intérêts à 5 % dès le 15 mars 2024.", None),
+            # A main and a subsidiary prayer on the two ends of the line
+            # keep each its own figure, not the same range twice.
+            (
+                "Allouer CHF 27'400 pour la détention injustifiée ; "
+                "subsidiairement, CHF 13'700 pour la détention excessive.",
+                "Allouer [chiffrage réservé ; base de travail : CHF 27'400]"
+                " pour la détention injustifiée ; subsidiairement, "
+                "[chiffrage réservé ; base de travail : CHF 13'700] pour la"
+                " détention excessive.",
+            ),
+            # The same range written twice: its working basis once.
+            (
+                "Allouer CHF 13'700 à 27'400 ; subsidiairement, "
+                "CHF 13'700 à 27'400.",
+                "Allouer [chiffrage réservé ; base de travail : CHF 13'700"
+                f" {DASH} 27'400] ; subsidiairement, [chiffrage réservé].",
+            ),
         ],
     )
     def test_reserve_figures(self, text: str, expected: str | None) -> None:

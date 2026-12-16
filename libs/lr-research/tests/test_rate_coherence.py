@@ -188,6 +188,12 @@ def test_the_awarded_rate_and_the_courts_steps_are_not_reported() -> None:
         # A rule or a reference rate, not the award; a denial (research
         # of the eval account on art. 431 al. 2 CPP, December 2026).
         "La jurisprudence admet en principe CHF 120 par jour [S3].",
+        # A reference rate the decision states (G1 dossier, ACPR/5/2025:
+        # CHF 200 for a short detention, CHF 180 awarded).
+        "Selon [S3], le montant de référence de CHF 120 par jour concerne "
+        "la détention injustifiée de courte durée.",
+        "Laut [S3] gilt ein Referenzbetrag von CHF 120 pro Tag.",
+        "Secondo [S3], l'importo di riferimento è di CHF 120 al giorno.",
         "Selon [S3], les 120 fr. par jour ne constituent pas un tarif "
         "acquis lorsque seul l'excédent donne lieu à réparation.",
         # A range whose low end is the award, each end with its currency.
@@ -220,6 +226,36 @@ def test_what_the_reader_wrote_of_a_decision_is_checked() -> None:
     assert [m.decision for m in rate_mismatches(memo)] == [
         "AARP/167/2024 [S3]"
     ]
+
+
+def test_the_base_rate_a_decision_states_is_not_reported() -> None:
+    # G1, AARP/605/2013: CHF 35 a day for 182 days to a claimant living
+    # abroad, from the CHF 100 a day the chamber generally admits.
+    unjustified = "art. 429 al. 1 let. c CPP"
+    amounts = [
+        _amount(35, basis=unjustified, days=182),
+        _amount(
+            100,
+            basis=unjustified,
+            kind="other",
+            context="Taux journalier généralement admis par la Chambre "
+            "avant adaptation aux circonstances",
+        ),
+    ]
+    memo = _memo(
+        "AARP/605/2013 [S3] : taux généralement admis de CHF 100 par jour.",
+        citation="AARP/605/2013",
+        holding="",
+        amounts=amounts,
+    )
+    assert rate_mismatches(memo) == []
+    memo = _memo(
+        "AARP/605/2013 [S3] : CHF 150 par jour.",
+        citation="AARP/605/2013",
+        holding="",
+        amounts=amounts,
+    )
+    assert [m.written for m in rate_mismatches(memo)] == ["CHF 150"]
 
 
 def test_a_decision_without_a_daily_award_is_not_checked() -> None:

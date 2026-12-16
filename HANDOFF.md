@@ -1402,6 +1402,42 @@ No paid run was needed; the effect on a new G1 run is not measured yet.
     only. Check the page counts on real memos, whose texts run longer than the
     fixture's. On production (research 154): a 10-page note (19 before) and a
     21-page full dossier (82 before).
+62. **The low end of a daily-rate range: the forum's base rate.** G1 runs 76 and
+    77 (production, December 2026) gave CHF 27'400 alone where earlier runs gave
+    CHF 13'700 – 27'400. The low end comes from a decision read that awards a
+    base rate for a comparable duration, and the Geneva chambers' decisions that
+    do (AARP/605/2013, ACPR/434/2014: CHF 100 a day for several months) were
+    found but not read, or read with their CHF 35 / 30 awards (claimants abroad)
+    below the floor and the chamber's CHF 100 read as a sum of kind `other`.
+    Four changes ([docs/legal-research.md](docs/legal-research.md)): such a
+    decision now counts for the base rate it states
+    (`content_rules._stated_base`, `is_base_rate`); when no forum decision read
+    gives the reduced rate, `lr_research.forum_rates` runs one forum search and
+    reads up to two forum decisions; the reader is told that an upheld award is
+    `awarded` and the chamber's base rate `other` with its basis;
+    `search_trace.candidates` places the first 60 decisions found and the
+    forum's first 20, and `search_trace.forum_rates` records the new round.
+    Measure on G1 (low end, gold decisions read) before relying on it; the forum
+    queries for German and Italian are untested.
+
+63. **The lawyer's review of the G1 dossier of 12 December 2026.** Four
+    corrections, each now in the engine or the renderers
+    ([docs/legal-research.md](docs/legal-research.md)): an amount's `basis` is
+    one provision (a decision's CHF 60 a day for excessive detention showed art.
+    429 and 431 al. 2 CPP); a conclusion with a main and a subsidiary prayer on
+    two figures of one line keeps each its own figure, and the same range
+    written again becomes « [chiffrage réservé] » (`report.reserve_figures`); a
+    step that can forfeit a right reads « droit pouvant être perdu si le délai
+    est manqué », its conditions in `action`; page 1 opens the calculation with
+    « Hypothèse conditionnelle, non un montant prévisible » and leaves the
+    interest's sources (art. 73 CO) on the interest line instead of after the
+    calculation's last sentence. Measure on G1 that the comparables' bases are
+    single provisions. Merged with the daily rates by legal basis (#163): a sum
+    the reading finds for an excess detention on art. 429 CPP alone becomes art.
+    431 al. 2 CPP when the decision cites it (`reading.excess_detention_basis`),
+    the forum's daily rate leaves art. 431 al. 2 out of the line
+    (`forum_rates._family`), and a rate written for a decision may be the base
+    rate it states it starts from (`verifying.rate_mismatches`).
 
 ## Frontend contract (still applies)
 

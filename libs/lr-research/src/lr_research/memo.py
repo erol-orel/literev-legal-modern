@@ -14,7 +14,12 @@ from typing import Any
 
 from lr_contracts.research import COURT_LEVELS, MEMO_MAX_ISSUES
 
-from .case_law import CaseLawResult, canton_of, search_record
+from .case_law import (
+    CaseLawResult,
+    canton_of,
+    forum_decisions,
+    search_record,
+)
 from .i18n import canton_name, t
 from .markers import MARKER_RE
 from .mentions import is_queried, issue_queries, named_articles
@@ -238,6 +243,55 @@ def reader_amounts(decisions: list[ReadDecision]) -> list[dict[str, Any]]:
     return rows
 
 
+# The decisions found the trace lists with their place: the first
+# TRACE_RANKED by fused rank, and the forum canton's first TRACE_FORUM by
+# their forum score, so why a decision found was or was not read can be
+# told from the memo (G1: AARP/605/2013, first of the forum's search on the
+# daily rate, not read in runs 76 and 77).
+TRACE_RANKED = 60
+TRACE_FORUM = 20
+
+
+def candidate_records(
+    case_law: CaseLawResult, forum: str
+) -> dict[str, list[dict[str, Any]]]:
+    """The trace's ``candidates``: ``ranked``, the first
+    :data:`TRACE_RANKED` decisions found, best first, and ``forum``, the
+    forum canton's first :data:`TRACE_FORUM` by forum score
+    (:func:`~lr_research.case_law.forum_decisions`), each with its
+    ``citation``, ``source``, ``record_key``, ``level``, ``rank`` (its
+    place among all decisions found, from 1) and whether it was ``read``;
+    a forum decision also with its ``forum_rank``."""
+    read = {candidate.key for candidate in case_law.selected}
+    places = {
+        candidate.key: index
+        for index, candidate in enumerate(case_law.ranked, start=1)
+    }
+
+    def record(candidate: Candidate) -> dict[str, Any]:
+        return {
+            "citation": candidate.hit.citation,
+            "source": candidate.hit.source,
+            "record_key": candidate.hit.record_key,
+            "level": candidate.hit.level,
+            "rank": places.get(candidate.key),
+            "read": candidate.key in read,
+        }
+
+    return {
+        "ranked": [record(c) for c in case_law.ranked[:TRACE_RANKED]],
+        "forum": [
+            {**record(candidate), "forum_rank": index}
+            for index, candidate in enumerate(
+                forum_decisions(case_law.ranked, forum, skip=set())[
+                    :TRACE_FORUM
+                ],
+                start=1,
+            )
+        ],
+    }
+
+
 def search_trace(
     plan: Plan,
     case_law: CaseLawResult,
@@ -247,6 +301,7 @@ def search_trace(
     statutes_cut: Sequence[str] = (),
     llm_calls: dict[str, dict[str, Any]] | None = None,
     after_reading: dict[str, Any] | None = None,
+    forum_rates: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """The memo's ``search_trace``, with per-level coverage.
 
@@ -262,7 +317,9 @@ def search_trace(
     retrieval be replayed without the model
     (``scripts/replay_retrieval.py``, which leaves the ``after_reading``
     searches out). ``after_reading`` records the search after reading
-    (:meth:`lr_research.after_reading.AfterReading.record`), when given.
+    (:meth:`lr_research.after_reading.AfterReading.record`), when given,
+    and ``forum_rates`` the reading of the forum's practice on a daily rate
+    (:func:`lr_research.forum_rates.forum_rate_record`).
 
     What failed open is recorded too: ``plan`` (:func:`plan_record`),
     ``statutes_cut`` (the articles the statutes' cap left out),
@@ -270,7 +327,8 @@ def search_trace(
     :func:`lr_research.case_law.search_outcome`), ``chooser`` (who chose
     the decisions read), ``llm_calls`` (per stage, the model call's caps,
     repair retry and truncations: :class:`lr_research.llm.CallTrace`) and
-    ``reader_amounts`` (:func:`reader_amounts`).
+    ``reader_amounts`` (:func:`reader_amounts`). ``candidates`` places the
+    first decisions found and the forum's (:func:`candidate_records`).
     """
     levels = {
         level: {
@@ -315,9 +373,12 @@ def search_trace(
         "chooser": case_law.chooser,
         "llm_calls": dict(llm_calls or {}),
         "reader_amounts": reader_amounts(decisions),
+        "candidates": candidate_records(case_law, plan.forum_canton),
     }
     if after_reading is not None:
         trace["after_reading"] = dict(after_reading)
+    if forum_rates is not None:
+        trace["forum_rates"] = dict(forum_rates)
     return trace
 
 
@@ -752,6 +813,7 @@ def assemble_memo(
     statutes_cut: Sequence[str] = (),
     llm_calls: dict[str, dict[str, Any]] | None = None,
     after_reading: dict[str, Any] | None = None,
+    forum_rates: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Build the memo dict; ``verification`` is filled by the verifying stage.
 
@@ -773,7 +835,7 @@ def assemble_memo(
         Collects warnings raised while assembling.
     issue_status
         Per issue: ``retained``, ``not_read`` or ``none`` (for the gaps).
-    statutes_cut, llm_calls, after_reading
+    statutes_cut, llm_calls, after_reading, forum_rates
         For the ``search_trace`` (:func:`search_trace`).
 
     Returns
@@ -869,6 +931,7 @@ def assemble_memo(
             statutes_cut=statutes_cut,
             llm_calls=llm_calls,
             after_reading=after_reading,
+            forum_rates=forum_rates,
         ),
         "disclaimer": t("disclaimer", language),
     }

@@ -60,6 +60,7 @@ from .content_rules import (
     check_calculation,
     complete_triggers,
     date_day_spans,
+    is_base_rate,
     month_fractions,
     one_stance,
     per_day_rates,
@@ -2082,12 +2083,15 @@ _RATE_STEP_RE = re.compile(
 )
 # What tells a rule or a reference rate rather than an award, on folded text
 # (« la jurisprudence admet en principe 200 fr. par jour », « les 200 fr. par
-# jour ne constituent pas un tarif acquis », « grundsätzlich », « di
-# regola », « as a rule »).
+# jour ne constituent pas un tarif acquis », « le montant de référence de
+# CHF 200 par jour concerne la détention de courte durée » (G1 dossier,
+# ACPR/5/2025, which awarded CHF 180), « grundsätzlich », « Referenzbetrag »,
+# « di regola », « importo di riferimento », « as a rule »).
 _RATE_RULE_RE = re.compile(
     r"\ben principe\b|\ben regle generale\b|\btarifs?\b|\bbaremes?\b"
-    r"|\busuel\w*|\bgrundsatzlich\w*|\bin der regel\b|\brichtwert\w*"
-    r"|\bin linea di principio\b|\bdi (?:regola|norma)\b"
+    r"|\busuel\w*|\breferen\w*"
+    r"|\bgrundsatzlich\w*|\bin der regel\b|\brichtwert\w*"
+    r"|\bin linea di principio\b|\bdi (?:regola|norma)\b|\briferiment\w*"
     r"|\bas a rule\b|\bin principle\b|\bguideline\w*"
 )
 
@@ -2136,6 +2140,22 @@ def awarded_daily_rates(
         elif amount.get("unit") == "total" and value > 0 and days > 0:
             rates.append((round(value / days, 2), currency))
     return list(dict.fromkeys(rates))
+
+
+def _stated_base_rates(decision: Mapping[str, Any]) -> list[float]:
+    """The base daily rates a decision states it starts from
+    (:func:`~lr_research.content_rules.is_base_rate`): AARP/605/2013's
+    CHF 100 a day « généralement admis par la Chambre », before CHF 35 for
+    its claimant."""
+    rates: list[float] = []
+    for amount in decision.get("amounts") or []:
+        if not isinstance(amount, Mapping) or not is_base_rate(dict(amount)):
+            continue
+        try:
+            rates.append(float(amount.get("amount") or 0))
+        except (TypeError, ValueError):
+            continue
+    return rates
 
 
 # Sections of the memo that are no prose of the writer's.
@@ -2201,13 +2221,15 @@ def rate_mismatches(memo: Mapping[str, Any]) -> list[RateMismatch]:
     in a quotation) must then be one the decision awarded, per day or as a
     total over its days (:func:`awarded_daily_rates`), within
     :data:`~lr_research.quantum.RATE_TOLERANCE`. The sentence is left alone
-    when it also writes an awarded rate, tells a step of the court's
-    computation (a base rate, a rate before a reduction:
+    when it also writes an awarded rate or the base rate the decision
+    states it starts from (:func:`_stated_base_rates`), tells a step of the
+    court's computation (a base rate, a rate before a reduction:
     :data:`_RATE_STEP_RE`), a rule or a reference rate
     (:data:`_RATE_RULE_RE`: « en principe », « tarif ») or denies
     (:data:`~lr_research.content_rules.NEGATION_RE`: « ne constituent pas
-    un tarif acquis »), and so is a decision that awarded no daily rate. In the G1 dossier of 12 December 2026, AARP/167/2024 awarded CHF
-    60 a day while its row read CHF 120, the rate it halved.
+    un tarif acquis »), and so is a decision that awarded no daily rate. In
+    the G1 dossier of 12 December 2026, AARP/167/2024 awarded CHF 60 a day
+    while its row read CHF 120, the rate it halved.
     """
     decisions = {
         str(decision["id"]): decision
@@ -2247,10 +2269,12 @@ def rate_mismatches(memo: Mapping[str, Any]) -> list[RateMismatch]:
             ):
                 continue
             rates = awarded[ids[0]]
+            stated = [rate for rate, _ in rates]
+            stated += _stated_base_rates(decisions[ids[0]])
             if any(
                 abs(value - rate) <= RATE_TOLERANCE
                 for value in written
-                for rate, _ in rates
+                for rate in stated
             ):
                 continue
             decision = decisions[ids[0]]
@@ -2735,10 +2759,14 @@ def calculation_sources(
     quote and points and the sums awarded the reading checked (with the
     months of wages they amount to); per statute, its text; the question.
     The sums the reading found awarded or claimed in each decision protect
-    a figure citing it. The facts the writer states never ground."""
+    a figure citing it. A base daily rate a decision states it starts from
+    (:func:`~lr_research.content_rules.is_base_rate`) grounds a rate citing
+    it too, and gives the decision's base rate when its own award is its
+    claimant's case. The facts the writer states never ground."""
     texts: dict[str, list[str]] = {}
     amounts: dict[str, frozenset[float]] = {}
     daily: list[DailyRate] = []
+    bases: list[DailyRate] = []
     reducing: list[str] = []
     for decision in memo["case_law"]:
         own = [decision["quote"]] if decision.get("quote_verified") else []
@@ -2761,6 +2789,12 @@ def calculation_sources(
         for amount in decision.get("amounts", []):
             if is_award(amount) or amount.get("kind") == "claimed":
                 found.add(float(amount["amount"]))
+            if is_base_rate(amount):
+                bases.append(_base_rate(decision["id"], amount))
+                own.append(
+                    f"{amount.get('currency') or 'CHF'} {amount['amount']} "
+                    f"— {amount.get('context') or ''}"
+                )
             if not is_award(amount):
                 continue
             daily += _award_rate(decision["id"], amount)
@@ -2783,6 +2817,20 @@ def calculation_sources(
         },
         daily_rates=tuple(daily),
         length_reduction=tuple(reducing),
+        base_rates=tuple(bases),
+    )
+
+
+def _base_rate(source_id: str, amount: dict[str, Any]) -> DailyRate:
+    """The base daily rate a decision states it starts from
+    (:func:`~lr_research.content_rules.is_base_rate`)."""
+    return DailyRate(
+        source_id,
+        float(amount["amount"]),
+        amount.get("currency") or "CHF",
+        basis_key(amount.get("basis") or ""),
+        True,
+        base=True,
     )
 
 

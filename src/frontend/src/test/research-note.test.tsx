@@ -497,7 +497,9 @@ describe("page 1 and « Procédure et délais »", () => {
     expect(
       within(rows[0]).getByText("délai fixé par l'autorité").closest("strong"),
     ).not.toBeNull();
-    expect(rows[0]).toHaveTextContent(/droit perdu si le délai est manqué/);
+    expect(rows[0]).toHaveTextContent(
+      /droit pouvant être perdu si le délai est manqué/,
+    );
     // No sources on page 1: no « Base » column, no citation (L2 is cited in
     // « Procédure et délais »).
     expect(
@@ -550,7 +552,7 @@ describe("page 1 and « Procédure et délais »", () => {
         .closest("strong"),
     ).not.toBeNull();
     expect(otherRows[0]).toHaveTextContent(
-      /Chiffrer les prétentions.*délai fixé par l'autorité.*dans le délai fixé par le Ministère public.*droit perdu si le délai est manqué.*invitation du Ministère public.*Ministère public/,
+      /Chiffrer les prétentions.*délai fixé par l'autorité.*dans le délai fixé par le Ministère public.*droit pouvant être perdu si le délai est manqué.*invitation du Ministère public.*Ministère public/,
     );
     expect(otherRows[3]).toHaveTextContent(
       /Informer la cliente.*avant l'audience.*convocation.*Tribunal de police/,
@@ -656,7 +658,7 @@ describe("the copied text", () => {
       text.indexOf("\nFAITS : ÉTABLI ET À DÉMONTRER\n"),
     );
     expect(essentials).toContain(
-      "- Chiffrer les prétentions (Art. 429 al. 2 CPP) — Délai : délai fixé par l'autorité (droit perdu si le délai est manqué)\n",
+      "- Chiffrer les prétentions (Art. 429 al. 2 CPP) — Délai : délai fixé par l'autorité (droit pouvant être perdu si le délai est manqué)\n",
     );
     expect(essentials).toContain(
       "Tous les délais, autorités et points de départ : voir « Procédure et délais ».",
@@ -690,7 +692,7 @@ describe("the copied text", () => {
     expect(text).toContain(
       [
         "Autres actions",
-        "- Chiffrer les prétentions (Art. 429 al. 2 CPP) — Délai : délai fixé par l'autorité — dans le délai fixé par le Ministère public (Art. 429 al. 2 CPP) (droit perdu si le délai est manqué) — Point de départ : invitation du Ministère public — Autorité : Ministère public",
+        "- Chiffrer les prétentions (Art. 429 al. 2 CPP) — Délai : délai fixé par l'autorité — dans le délai fixé par le Ministère public (Art. 429 al. 2 CPP) (droit pouvant être perdu si le délai est manqué) — Point de départ : invitation du Ministère public — Autorité : Ministère public",
         "- Réunir les pièces",
         "- Demander le dossier — Délai : sans délai — Autorité : Ministère public",
         "- Informer la cliente — Délai : avant l'audience — Point de départ : convocation — Autorité : Tribunal de police",

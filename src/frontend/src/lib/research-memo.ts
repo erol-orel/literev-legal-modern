@@ -2148,7 +2148,14 @@ export function memoToText(
     calc &&
       `${labels.amount}${c}${
         calc.determined
-          ? [calculationRange(calc, labels), md(calc.text)]
+          ? [
+              calculationRange(calc, labels),
+              calculationRange(calc, labels) &&
+                [labels.amountNote, md(calc.text)]
+                  .filter(Boolean)
+                  .join(labels.colon),
+              !calculationRange(calc, labels) && md(calc.text),
+            ]
               .filter(Boolean)
               .join(" — ")
           : [labels.amountUndetermined, md(undeterminedReason(calc))]

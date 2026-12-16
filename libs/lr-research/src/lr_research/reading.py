@@ -57,7 +57,7 @@ from .model import (
     RegimeChange,
 )
 from .prompts import reading_messages
-from .quantum import calculation_steps
+from .quantum import basis_key, basis_members, calculation_steps
 from .references import (
     ArticleReference,
     find_references,
@@ -104,6 +104,28 @@ MAX_POINTS = 3
 MAX_CITED = 8
 # Characters of an ATF's budget read from the judgment it was published from.
 TWIN_READ_CHARS = 8000
+# A sum compensating a detention beyond the sentence, on folded text
+# (« détention excessive », « surdétention », « Überhaft », « detenzione
+# eccessiva »), and a negation just before it (« pas de détention
+# excessive »).
+_EXCESS_DETENTION_RE = re.compile(
+    r"\b(?:detention\s+excessive|surdetention|uber-?haft\w*|ueberhaft\w*"
+    r"|(?:detenzione|carcerazione)\s+eccessiva|sovradetenzione"
+    r"|excess(?:ive)?\s+detention)"
+)
+_EXCESS_NEGATION_RE = re.compile(
+    r"\b(?:pas|aucune?|ni|sans|nicht|kein\w*|ohne|non|nessun\w*|senza|not"
+    r"|no|without)\b[^.;]{0,25}$"
+)
+# The keys of an unjustified detention's moral damage, which an excess
+# detention is read on by mistake (not ``content_rules``: it imports this
+# module).
+_UNJUSTIFIED_DETENTION = frozenset({"CPP 429", "CPP 429 1", "CPP 429 1 c"})
+# The basis of an excess detention, in the decision's language.
+_EXCESS_BASIS = {
+    "de": "Art. 431 Abs. 2 StPO",
+    "it": "art. 431 cpv. 2 CPP",
+}
 _CURRENCIES = {
     "CHF": "CHF",
     "FR": "CHF",
@@ -483,6 +505,53 @@ def _parse_amount(value: object) -> float | None:
         return None
     values = number_values(match.group(0).strip())
     return max(values) if values else None
+
+
+def excess_detention_basis(
+    basis: str, context: str, evidence: _Evidence
+) -> str:
+    """An excess detention's basis: art. 431 al. 2 CPP.
+
+    The reader gives one provision per sum; a sum whose context compensates
+    a detention beyond the sentence (:data:`_EXCESS_DETENTION_RE`, not
+    negated) on art. 429 (al. 1 let. c) CPP alone becomes art. 431 al. 2
+    CPP when the decision cites art. 431 CPP; costs and lost earnings
+    (let. a and b) keep their basis. Its rate then never sets the line of an
+    unjustified detention (``content_rules.SAME_RATE_BASES``): AARP/167/2024
+    awarded CHF 60 a day for 425 days of excess detention, and its basis
+    read as art. 429 al. 1 let. c CPP would lower that line.
+
+    Parameters
+    ----------
+    basis
+        The basis kept by :meth:`_Evidence.basis`.
+    context
+        What the sum compensates, as the reader wrote it.
+    evidence
+        The decision read.
+
+    Returns
+    -------
+    str
+        ``basis``, or art. 431 al. 2 CPP in the decision's language.
+    """
+    members = basis_members(basis_key(basis))
+    if not members or not set(members) <= _UNJUSTIFIED_DETENTION:
+        return basis
+    folded = fold(context)
+    match = next(
+        (
+            found
+            for found in _EXCESS_DETENTION_RE.finditer(folded)
+            if not _EXCESS_NEGATION_RE.search(folded[: found.start()])
+        ),
+        None,
+    )
+    if match is None:
+        return basis
+    language = evidence.candidate.hit.language
+    excess = _EXCESS_BASIS.get(language, "art. 431 al. 2 CPP")
+    return evidence.basis(excess) or basis
 
 
 def _amounts(value: object) -> list[dict[str, Any]]:
@@ -1077,7 +1146,9 @@ def _read(
                 unit=entry["unit"],
                 context=entry["context"],
                 days=days,
-                basis=evidence.basis(entry["basis"]),
+                basis=excess_detention_basis(
+                    evidence.basis(entry["basis"]), entry["context"], evidence
+                ),
                 kind=entry["kind"],
                 months=entry["months"]
                 if entry["months"] is not None

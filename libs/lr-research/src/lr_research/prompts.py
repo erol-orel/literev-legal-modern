@@ -683,14 +683,23 @@ sum amounts to, as written in the excerpts: 4 for « vier Monatslöhne », 3 \
 for « trois mois de salaire »; null if not stated), "basis" (the provision \
 under which the court awarded it, as cited in the excerpts, for example \
 "art. 429 al. 1 let. c CPP", "art. 431 al. 2 CPP", "Art. 337c Abs. 3 OR"; \
-empty if not cited), \
+one provision: when the decision discusses several, the one it applied to \
+this sum — a detention beyond the sentence (« détention excessive », \
+« Überhaft ») is art. 431 al. 2 CPP, never art. 429 —, never two joined by \
+« et », « ou » or « / »; empty if not cited), \
 "kind" and "context" (what the sum compensates and any reduction, e.g. "tort \
 moral pour 70 jours de détention injustifiée, réduit de moitié pour faute"). \
 "kind": "awarded" for a sum the court awarded, fixed or confirmed on the \
-claim; "claimed" for a sum a party asked for and the court did not award; \
-"costs" for court costs, party costs, lawyers' fees and VAT; "other" \
+claim — a sum a lower authority awarded and the court upheld (appeal or \
+complaint dismissed) is "awarded", even when a party asked for its \
+confirmation; "claimed" for a sum a party asked for and the court did not \
+award; "costs" for court costs, party costs, lawyers' fees and VAT; "other" \
 otherwise — a day-fine rate (« jour-amende », « Tagessatz »), a \
-penalty, a restitution or a confiscation is "other", never "awarded". \
+penalty, a restitution or a confiscation is "other", never "awarded". The \
+base daily rate the court says it starts from before adapting it to the \
+case (« montant généralement admis », « indemnité de base ») is "other", \
+with its unit "per_day" and its basis, when the court awarded another \
+rate. \
 Never compute, convert or round. Empty list if none.{former_law}
 
 Never invent a decision, an article, a considérant number, a quotation or an \
@@ -943,11 +952,13 @@ when "deadline" is ""), "trigger" \
 (the event the time limit runs from, e.g. the notification of the \
 decision; never "" beside a time limit), \
 "authority" (the court or authority, named in full), "forfeiture" (true if \
-missing it loses the right), "citations" (the statute or decision the step \
+missing it can lose the right; "action" says on which conditions), \
+"citations" (the statute or decision the step \
 rests on: the article that sets its time limit, governs the filing or grants \
 the right it exercises)}].
 - "facts": {"established": [at most five facts the question states, in \
-its words, without computation or legal qualification], "summary": only \
+its words — keep its own terms, even where another term seems more \
+fitting —, without computation or legal qualification], "summary": only \
 facts the question does not state, "assumptions": [...]}.
 - "to_complete": [what the lawyer must still obtain, by theme, at most six \
 themes in the order the lawyer works them (e.g. the proceedings, the \
@@ -1000,7 +1011,8 @@ argument, in order]}.
 - "conclusions": [the prayers for relief to file, three to five, without \
 numbers, with markers: one per head of claim, its figure reserved \
 (« chiffrage réservé » in {language}: the calculation is a working basis, \
-never the main prayer), each with its interest and the date it runs from].
+never the main prayer), each with its interest and the date it runs from; \
+a subsidiary prayer never repeats the main one's figure].
 - "risks": [the main risk first, one or two sentences each, and how to \
 mitigate it, the risk and its mitigation with the marker of the source they \
 rest on, in the memo's language and without a label; do not repeat the \
