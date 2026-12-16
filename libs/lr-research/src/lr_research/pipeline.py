@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import logging
 
 from collections.abc import Callable
@@ -28,6 +29,7 @@ from .chaining import (
 )
 from .choosing import choose_decisions
 from .forum_rates import forum_rate_record, forum_rate_round
+from .grounding import Grounding, apply_grounding, ground_sentences
 from .i18n import SWISS_LANGUAGES, guess_language, t
 from .llm import RETRY_TOKEN_FACTOR, CallTrace
 from .memo import (
@@ -625,7 +627,13 @@ def _run(
     for decision in decisions:
         warnings += decision.warnings
 
-    def verify() -> dict[str, Any]:
+    def verify(
+        written: dict[str, Any], grounding: Grounding | None = None
+    ) -> dict[str, Any]:
+        """Assemble and verify a copy of ``written`` (assembling and
+        verifying edit the memo, and the warnings, in place)."""
+        written = copy.deepcopy(written)
+        run_warnings = list(warnings)
         memo = assemble_memo(
             question=text,
             plan=plan,
@@ -634,7 +642,7 @@ def _run(
             decisions=decisions,
             case_law=case_law,
             statutes_considered=statutes.considered,
-            warnings=warnings,
+            warnings=run_warnings,
             issue_status=issue_status,
             statutes_cut=statutes.cut,
             llm_calls={
@@ -645,10 +653,17 @@ def _run(
                     else {}
                 ),
                 "writing": writing_call.record(),
+                **(
+                    {"grounding": grounding.call.record()}
+                    if grounding is not None and grounding.call is not None
+                    else {}
+                ),
             },
             after_reading=after_reading.record(),
             forum_rates=forum_rate_record(forum_rates),
         )
+        if grounding is not None:
+            memo["search_trace"]["grounding"] = grounding.record()
         articles = [entry.article for entry in statutes.entries]
         index = SourceIndex(
             [decision_source(decision.id, decision) for decision in decisions],
@@ -665,7 +680,7 @@ def _run(
                 index=index,
                 issue_status=issue_status,
                 grounds=figure_grounds(text, articles, decisions, comparables),
-                warnings=warnings,
+                warnings=run_warnings,
                 statements=[t("statement.issue_not_analysed", lang)],
                 question=text,
                 forum_canton=plan.forum_canton,
@@ -680,6 +695,20 @@ def _run(
         mark_cited_in_body(memo)
         return memo
 
-    memo = _stage("verifying", lang, verify)
+    def verify_and_ground() -> dict[str, Any]:
+        """Verify the memo, ground the sentences it leaves without a
+        source (``lr_research.grounding``), and verify it again."""
+        memo = verify(written)
+        grounding = ground_sentences(ports.llm, memo, question=text)
+        if grounding.cite or grounding.drop:
+            return verify(apply_grounding(written, grounding), grounding)
+        memo["search_trace"]["grounding"] = grounding.record()
+        if grounding.call is not None:
+            memo["search_trace"]["llm_calls"]["grounding"] = (
+                grounding.call.record()
+            )
+        return memo
+
+    memo = _stage("verifying", lang, verify_and_ground)
     progress("verifying", 100, t("progress.verifying.done", lang))
     return memo

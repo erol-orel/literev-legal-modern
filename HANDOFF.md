@@ -1462,6 +1462,26 @@ No paid run was needed; the effect on a new G1 run is not measured yet.
     finished projects is gone with the projects page; its endpoint
     (`/api/project/historical/delete-all/`) stays until step 2 decides.
 
+65. **G1 levers: comparable awards, chaining by part, grounding pass.** Three
+    engine changes measured on G1 only
+    ([docs/legal-research.md](docs/legal-research.md)): the forum round of item
+    62 also runs when the base rate is read, with a second query per language,
+    and reads the first four forum decisions that award a daily rate for a
+    detention of half to twice the question's duration
+    (`forum_rates.comparable_award`, full texts fetched); citation chaining
+    follows first the ATF of the part of the collection the reads belong to,
+    then the most cited, then the most recent (`chaining.read_part`); after the
+    verification one model call cites (existing ids only), drops or keeps the
+    sentences left without a source, and the memo is verified again
+    (`lr_research.grounding`, `search_trace.grounding`). Measured on three G1
+    runs (evalb reps listed in the PR) against production reps 93 to 95. Not
+    measured on G2 to G8: the forum round there needs a daily rate on art. 429
+    CPP and does not run; the chaining order and the grounding pass run on every
+    question (watch the cases whose reads mix parts of the collection, and the
+    sentences the pass drops). The German and Italian second queries are
+    untested. Up to four more reads per detention question: watch the writing
+    brief's detail level (item 60).
+
 ## Frontend contract (still applies)
 
 `src/frontend/` is a Vite + React + TypeScript SPA that Django serves through

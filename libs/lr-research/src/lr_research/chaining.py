@@ -80,8 +80,16 @@ def cited_targets(
     -------
     list[tuple[str, str, list[str], list[str]]]
         ``(key, citation, issues, queries)`` best first: leading decisions
-        (ATF / BGE / DTF) before the others, then the most cited, ties in
-        order of first citation; at most ``MAX_CHAIN_LOOKUPS``.
+        (ATF / BGE / DTF) before the others, those of the part of the
+        official collection most of the leading decisions read belong to
+        (:func:`read_part`: IV, criminal law, for a detention) before the
+        other parts, then the most cited, then the most recent volume, ties
+        in order of first citation; at most ``MAX_CHAIN_LOOKUPS``. In the
+        production G1 runs, the four places went to ATF 125 II 554 (victim
+        support), 113 Ib 155 and 123 III 10, older decisions of other parts
+        cited twice or three times, while ATF 142 IV 237 (the proof of lost
+        earnings), cited by one to four decisions read in each run, was
+        read in one run of three.
     """
     counts: dict[str, int] = {}
     labels: dict[str, str] = {}
@@ -108,11 +116,14 @@ def cited_targets(
                 for query in read.candidate.queries:
                     if query not in queries[citation.key]:
                         queries[citation.key].append(query)
+    part = read_part(reads)
     ranked = sorted(
         order,
         key=lambda key: (
             not key.startswith("atf:"),
+            bool(part) and _atf_part(key) != part,
             -counts[key],
+            -_atf_volume(key),
             order.index(key),
         ),
     )
@@ -120,6 +131,43 @@ def cited_targets(
         (key, labels[key], issues[key], queries[key])
         for key in ranked[:MAX_CHAIN_LOOKUPS]
     ]
+
+
+def _atf_part(key: str) -> str:
+    """The part of an ATF key (``atf:142:IV:237``: ``IV``), else ``""``."""
+    fields = key.split(":")
+    return fields[2] if key.startswith("atf:") and len(fields) > 2 else ""
+
+
+def _atf_volume(key: str) -> int:
+    """The volume of an ATF key (``atf:142:IV:237``: 142), else 0."""
+    fields = key.split(":")
+    if key.startswith("atf:") and len(fields) > 1 and fields[1].isdigit():
+        return int(fields[1])
+    return 0
+
+
+def read_part(reads: list[ReadDecision]) -> str:
+    """The part of the official collection (I, Ia, II, III, IV, V…) most
+    of the leading decisions read belong to, ``""`` when none is read or
+    two parts tie. Each decision counts once (an ATF read twice, or under
+    its docket, too)."""
+    parts: dict[str, int] = {}
+    seen: set[str] = set()
+    for read in reads:
+        if not read.ok or read.relevance_level == "none":
+            continue
+        for key in read_keys(read):
+            part = _atf_part(key)
+            if part and key not in seen:
+                seen.add(key)
+                parts[part] = parts.get(part, 0) + 1
+    if not parts:
+        return ""
+    ranked = sorted(parts.values(), reverse=True)
+    if len(ranked) > 1 and ranked[0] == ranked[1]:
+        return ""
+    return max(parts, key=lambda name: parts[name])
 
 
 def authority_targets(

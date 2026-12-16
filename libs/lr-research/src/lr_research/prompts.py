@@ -1509,3 +1509,62 @@ def fit_writing_messages(
         if sum(len(part) for part in messages) <= budget_chars:
             break
     return messages
+
+
+# Grounding ---------------------------------------------------------------------
+
+GROUNDING_SYSTEM = """\
+You check the sources of a Swiss legal research memo before it goes to the \
+lawyer. Each numbered sentence below is in the memo and cites no source. The \
+memo's sources are listed after them: statutes [L1], [L2]… with their text, \
+decisions [S1], [S2]… with their holding and the rules they apply.
+
+For each sentence, give one action:
+- "cite": the sentence states law, practice, a condition or a risk that the \
+listed sources state. Give the ids ("L3", "S5") of at most three sources \
+whose text, as listed, says what the sentence says; a source on the same \
+subject that does not say it is not enough.
+- "drop": the sentence adds nothing the lawyer needs (a transition, a \
+restatement of what the memo says elsewhere, a general caveat), or it \
+states law, practice or a figure that no listed source states.
+- "keep": the sentence applies the sources to the client's facts as the \
+question gives them, or says what the question leaves open, and the memo \
+would lose a needed step without it.
+
+Never give an id that is not listed, and never change a sentence. Reply \
+with JSON only: {"sentences": [{"n": 1, "action": "cite", "ids": ["S3"]}, \
+{"n": 2, "action": "drop"}, {"n": 3, "action": "keep"}]}, one entry per \
+sentence."""
+
+
+def grounding_messages(
+    question: str,
+    *,
+    language: str,
+    sentences: list[str],
+    sources: str,
+) -> tuple[str, str]:
+    """Build the prompts that ground the memo's unsupported sentences
+    (:mod:`lr_research.grounding`).
+
+    Returns
+    -------
+    tuple[str, str]
+        ``(system, user)``: the question, the sentences numbered from 1,
+        then the memo's sources (:func:`~lr_research.grounding.
+        source_brief`).
+    """
+    name = LANGUAGE_NAMES.get(language, language)
+    lines = [
+        f"QUESTION ({name}): {question.strip()}",
+        "",
+        "SENTENCES WITHOUT A SOURCE",
+        *(
+            f"{number}. {sentence}"
+            for number, sentence in enumerate(sentences, 1)
+        ),
+        "",
+        "SOURCES",
+        sources,
+    ]
+    return GROUNDING_SYSTEM, "\n".join(lines)

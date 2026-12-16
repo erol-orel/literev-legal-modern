@@ -40,6 +40,11 @@ from lr_research.memo import candidate_records
 from lr_research.model import Amount, Candidate, Point, ReadDecision
 
 C_LINE = "art. 429 al. 1 let. c CPP"
+FRENCH_QUERIES = [
+    "429 CPP tort moral détention injustifiée montant généralement admis "
+    "Chambre",
+    "429 CPP réparation tort moral jours de détention indemnité journalière",
+]
 
 
 def _amount(
@@ -207,10 +212,7 @@ def test_the_round_searches_the_forum_in_its_language_and_reads_two() -> None:
     third = _geneva("ACPR/9/2019").hit
     port = _Port([read.hit, first, second, third])
     found = _round(port, [_federal_short(), _rated(read)])
-    assert [query for query, _ in port.calls] == [
-        "429 CPP tort moral détention injustifiée montant généralement "
-        "admis Chambre"
-    ]
+    assert [query for query, _ in port.calls] == FRENCH_QUERIES
     arguments = port.calls[0][1]
     assert arguments["cantons"] == ("GE",)
     assert arguments["require_most_terms"] is True
@@ -221,10 +223,7 @@ def test_the_round_searches_the_forum_in_its_language_and_reads_two() -> None:
     ]
     assert forum_rate_record(found) == {
         "outcome": "ran",
-        "queries": [
-            "429 CPP tort moral détention injustifiée montant généralement "
-            "admis Chambre"
-        ],
+        "queries": FRENCH_QUERIES,
         "read": ["AARP/605/2013", "ACPR/434/2014"],
     }
     assert {search.kind for search in found.searches} == {"after_reading"}
@@ -324,11 +323,162 @@ def test_the_pipeline_searches_the_forum_when_its_rate_is_not_read() -> None:
     trace = memo["search_trace"]
     assert trace["forum_rates"] == {
         "outcome": "nothing_found",
-        "queries": [
-            "429 CPP tort moral détention injustifiée montant généralement "
-            "admis Chambre"
-        ],
+        "queries": FRENCH_QUERIES,
         "read": [],
     }
     assert trace["queries"][-1]["kind"] == "after_reading"
     assert "ACPR/9001/2099" in [d["citation"] for d in memo["case_law"]]
+
+
+# The forum's comparable awards ----------------------------------------------
+
+# Trimmed from the Geneva chambers' texts (AARP/605/2013, AARP/328/2015,
+# ACPR/604/2022).
+AWARD_182_DAYS = (
+    "X______ a subi 182 jours de détention avant jugement. Le Tribunal "
+    "correctionnel l'a indemnisé pour la détention avant jugement à hauteur "
+    "de CHF 100.- par jour de détention, soit un montant total de "
+    "CHF 18'200.-."
+)
+AWARD_95_DAYS = (
+    "L'intimée a été détenue provisoirement durant 95 jours, ce qui lui "
+    "ouvre le droit à l'octroi d'une indemnité pour détention injustifiée. "
+    "L'indemnité journalière de base doit être fixée à CHF 200.- selon la "
+    "jurisprudence fédérale. En principe, un montant de CHF 200.- par jour "
+    "en cas de détention injustifiée de courte durée constitue une "
+    "indemnité appropriée."
+)
+AWARD_23_DAYS = (
+    "CHF 5'400.-, plus intérêts à 5% l'an, pour les 23 jours de détention "
+    "subis du 15 octobre au 7 novembre 2021 à raison de CHF 200.- par jour."
+)
+
+
+@pytest.mark.parametrize(
+    ("text", "comparable"),
+    [
+        (AWARD_182_DAYS, True),
+        (AWARD_95_DAYS, True),
+        (AWARD_23_DAYS, False),
+        # A duration of the right length but no rate per day.
+        ("Il a subi 120 jours de détention. Le recours est rejeté.", False),
+        # A rate per day and a comparable duration that is no detention.
+        (
+            "Le délai de 120 jours est échu. CHF 200.- par jour de "
+            "détention injustifiée constitue la règle.",
+            False,
+        ),
+    ],
+)
+def test_a_comparable_award_writes_a_rate_and_a_comparable_detention(
+    text: str, comparable: bool
+) -> None:
+    assert forum_rates.comparable_award(text, 137.0) is comparable
+
+
+class _TextPort(_Port):
+    def __init__(
+        self,
+        hits: list[CaseLawHit],
+        texts: dict[str, str],
+        missing: tuple[str, ...] = (),
+    ) -> None:
+        super().__init__(hits)
+        self.texts = texts
+        self.missing = missing
+        self.fetched: list[str] = []
+
+    def fetch_text(self, source: str, record_key: str) -> str:
+        self.fetched.append(record_key)
+        if record_key in self.missing:
+            raise KeyError(record_key)
+        return self.texts.get(record_key, "Le recours est rejeté.")
+
+
+def _covered() -> list[ReadDecision]:
+    # The forum's base rate for the duration is read already.
+    return [
+        _federal_short(),
+        _rated(_geneva("ACPR/1/2020"), _amount(100, days=140)),
+    ]
+
+
+def test_the_round_reads_the_forum_s_comparable_awards_when_covered() -> None:
+    short = _geneva("ACPR/604/2022").hit
+    first = _geneva("AARP/605/2013").hit
+    silent = _geneva("ACPR/9/2019").hit
+    second = _geneva("AARP/328/2015").hit
+    port = _TextPort(
+        [short, first, silent, second],
+        {
+            "ACPR_604_2022": AWARD_23_DAYS,
+            "AARP_605_2013": AWARD_182_DAYS,
+            "AARP_328_2015": AWARD_95_DAYS,
+        },
+    )
+    reads = _covered()
+    assert forum_rate_missing(reads, "GE", G1_QUESTION) == "covered"
+    found = _round(port, reads)
+    assert found.outcome == "ran"
+    assert [c.hit.citation for c in found.selected] == [
+        "AARP/605/2013",
+        "AARP/328/2015",
+    ]
+
+
+def test_comparable_awards_read_already_count_among_the_first(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(forum_rates, "COMPARABLE_AWARDS", 2)
+    first = _geneva("AARP/605/2013")
+    second = _geneva("AARP/328/2015").hit
+    third = _geneva("AARP/1/2016").hit
+    texts = {
+        "AARP_328_2015": AWARD_95_DAYS,
+        "AARP_1_2016": AWARD_95_DAYS,
+    }
+    port = _TextPort([first.hit, second, third], texts)
+    read = dataclasses.replace(
+        _rated(first, _amount(100, days=182)), source_text=AWARD_182_DAYS
+    )
+    found = _round(port, [*_covered(), read])
+    assert [c.hit.citation for c in found.selected] == ["AARP/328/2015"]
+    # The text read is not fetched again; the third is not needed.
+    assert port.fetched == ["AARP_328_2015"]
+
+
+def test_every_comparable_award_read_leaves_the_round_covered() -> None:
+    first = _geneva("AARP/605/2013")
+    port = _TextPort([first.hit], {})
+    read = dataclasses.replace(
+        _rated(first, _amount(100, days=182)), source_text=AWARD_182_DAYS
+    )
+    found = _round(port, [*_covered(), read])
+    assert found.outcome == "covered"
+    assert found.selected == []
+    assert len(port.calls) == 2
+
+
+def test_a_text_that_cannot_be_fetched_is_skipped() -> None:
+    lost = _geneva("AARP/1/2014").hit
+    award = _geneva("AARP/605/2013").hit
+    port = _TextPort(
+        [lost, award],
+        {"AARP_605_2013": AWARD_182_DAYS},
+        missing=("AARP_1_2014",),
+    )
+    found = _round(port, _covered())
+    assert [c.hit.citation for c in found.selected] == ["AARP/605/2013"]
+
+
+def test_the_comparable_awards_are_capped(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(forum_rates, "COMPARABLE_CHECKS", 1)
+    silent = _geneva("ACPR/9/2019").hit
+    award = _geneva("AARP/605/2013").hit
+    port = _TextPort([silent, award], {"AARP_605_2013": AWARD_182_DAYS})
+    found = _round(port, _covered())
+    # One text fetched, not an award: nothing comparable to read.
+    assert port.fetched == ["ACPR_9_2019"]
+    assert found.outcome == "covered"

@@ -32,6 +32,7 @@ from lr_research.chaining import (
     dedupe_reads,
     find_cited,
     read_keys,
+    read_part,
 )
 from lr_research.model import Candidate, ReadDecision
 from lr_research.preview import Preview
@@ -95,6 +96,63 @@ def test_leading_decisions_are_followed_first() -> None:
 
     many = [_read(geneva, cited=[f"ATF {n} IV 1" for n in range(120, 140)])]
     assert len(cited_targets(many, known=set())) == MAX_CHAIN_LOOKUPS
+
+
+def _atf(citation: str) -> CaseLawHit:
+    volume, part, page = citation.split()[1:]
+    return dataclasses.replace(
+        _stored("ACPR/9001/2099").hit,
+        source="atf",
+        record_key=f"CH_BGE_{volume}_{part}_{page}",
+        citation=citation,
+        level="federal",
+        canton="",
+    )
+
+
+def test_chaining_prefers_the_part_the_reads_belong_to_then_recent() -> None:
+    # G1 run 93: the reads, criminal-law ATF (part IV), cited the victim
+    # support ATF 125 II 554 three times and ATF 142 IV 237, the proof of
+    # lost earnings, once.
+    geneva = _stored("ACPR/9001/2099").hit
+    reads = [
+        _read(_atf("ATF 143 IV 339"), cited=["ATF 125 II 554"]),
+        _read(_atf("ATF 149 IV 289"), cited=["ATF 125 II 554"]),
+        _read(
+            geneva,
+            cited=[
+                "ATF 125 II 554",
+                "ATF 113 IV 93",
+                "ATF 142 IV 237 consid. 1.3.1",
+                "ATF 135 IV 43",
+                "ATF 135 IV 43",
+            ],
+        ),
+        _read(_atf("ATF 141 IV 236"), cited=["ATF 135 IV 43"]),
+    ]
+    assert read_part(reads) == "IV"
+    keys = [key for key, _, _, _ in cited_targets(reads, known=set())]
+    assert keys == [
+        "atf:135:IV:43",
+        "atf:142:IV:237",
+        "atf:113:IV:93",
+        "atf:125:II:554",
+    ]
+
+
+def test_no_part_prevails_without_leading_reads_or_on_a_tie() -> None:
+    geneva = _stored("ACPR/9001/2099").hit
+    assert read_part([_read(geneva, cited=["ATF 143 IV 339"])]) == ""
+    tie = [_read(_atf("ATF 143 IV 339")), _read(_atf("ATF 140 I 246"))]
+    assert read_part(tie) == ""
+    # Without a part, the most cited first, then the most recent.
+    reads = [
+        *tie,
+        _read(geneva, cited=["ATF 125 II 554", "ATF 142 IV 237"]),
+        _read(geneva, cited=["ATF 125 II 554"]),
+    ]
+    keys = [key for key, _, _, _ in cited_targets(reads, known=set())]
+    assert keys == ["atf:125:II:554", "atf:142:IV:237"]
 
 
 def test_a_lookup_is_accepted_only_for_the_cited_decision() -> None:

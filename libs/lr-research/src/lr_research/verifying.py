@@ -1270,6 +1270,12 @@ def _plain(sentence: str) -> str:
     return _MARKDOWN_RE.sub("", sentence).strip()
 
 
+def plain_sentence(sentence: str) -> str:
+    """``sentence`` without Markdown, as :func:`unsupported_statements`
+    lists it."""
+    return _plain(sentence)
+
+
 # Advice to the lawyer states no rule: « Il faut obtenir le détail des
 # frais », « Il est prudent de déposer un mémoire ventilé », « Pour le tort
 # moral, documenter les conditions », « Relever immédiatement l'échéance »,
@@ -1874,6 +1880,23 @@ def unsupported_statements(
         for scenario in assessment["scenarios"]:
             if not scenario["citations"] and scenario["outcome"]:
                 add([_plain(scenario["outcome"])])
+    return found
+
+
+def assessment_statements(memo: dict[str, Any]) -> list[str]:
+    """The legal assertions of the assessment's reasons (chances,
+    confidence) that cite no source, by the rules of
+    :func:`unsupported_statements`, which does not read them."""
+    assessment = memo.get("assessment") or {}
+    figures = _calculation_figures(memo)
+    found: list[str] = []
+    for name in ("chances", "confidence"):
+        part = assessment.get(name) or {}
+        reason = part.get("reason") if isinstance(part, dict) else ""
+        if isinstance(reason, str) and reason:
+            for sentence in _assertions(reason, set(), figures):
+                if sentence not in found:
+                    found.append(sentence)
     return found
 
 
