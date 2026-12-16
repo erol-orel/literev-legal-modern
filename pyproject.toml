@@ -27,7 +27,7 @@ dependencies = [
   "lr-fedlex",
   "lr-echr",
   "lr-commentary",
-  "elasticsearch >=8.12.1,<9.0.0",
+  "elasticsearch >=8.12.1,<10.0.0",
   "django >=5.0.3",
   "django-allauth[mfa] >=65.5.0", # MFA: TOTP + recovery codes (qrcode, fido2)
   "django-environ >=0.10.0",
