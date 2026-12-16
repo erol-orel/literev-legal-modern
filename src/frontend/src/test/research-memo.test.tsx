@@ -945,6 +945,14 @@ describe("Appendix", () => {
     );
   });
 
+  it("links each article to its page", () => {
+    renderMemoOpen(v2Memo());
+    const l1 = document.getElementById("memo-ref-L1") as HTMLElement;
+    expect(
+      within(l1).getByRole("link", { name: "Ouvrir la page de l’article" }),
+    ).toHaveAttribute("href", "/statute/CPP/429/?lang=fr");
+  });
+
   it("quotes the cited letter and collapses the rest of the article", () => {
     renderMemoOpen(v2Memo());
     const l1 = document.getElementById("memo-ref-L1") as HTMLElement;

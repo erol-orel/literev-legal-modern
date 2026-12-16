@@ -1,8 +1,9 @@
-import { ExternalLink } from "lucide-react";
+import { ArrowRight, ExternalLink } from "lucide-react";
 import type { ReactNode } from "react";
+import { Link } from "react-router";
 
 import type { DecisionLinkToStatute } from "@/api/decisions";
-import { useStatute } from "@/api/research";
+import { DECISION_LINK_STATE, useStatute } from "@/api/research";
 import { statuteLanguage } from "@/api/statutes";
 import { ArticleCommentaries } from "@/components/decision/article-commentaries";
 import { StatuteCitedBy } from "@/components/decision/statute-cited-by";
@@ -16,6 +17,7 @@ import { decisionMessages } from "@/i18n/messages/decision";
 import { useT } from "@/i18n/use-t";
 import { ApiError } from "@/lib/api-client";
 import { statuteSite } from "@/lib/research-memo";
+import { routes } from "@/lib/routes";
 import { cn, formatDate } from "@/lib/utils";
 
 function ArticlePreview({
@@ -84,6 +86,16 @@ function ArticlePreview({
         commentaries={article.commentaries}
         className="border-t pt-2"
       />
+      <p className="border-t pt-2 font-sans">
+        <Link
+          to={routes.statute(link.sr, link.article, lang)}
+          state={DECISION_LINK_STATE}
+          className="inline-flex items-center gap-1 text-xs font-medium text-primary-text hover:underline"
+        >
+          {t("openArticlePage")}
+          <ArrowRight className="size-3" aria-hidden />
+        </Link>
+      </p>
       {!link.canton && (
         // No « Décisions qui appliquent cet article » for Geneva yet.
         <StatuteCitedBy

@@ -314,6 +314,13 @@ urlpatterns: list[URL] = [
         authenticated_frontend_app,
         name="decision-page",
     ),
+    # A statute article: its text, commentaries and the decisions applying
+    # it. The act may hold a slash (``LPA/GE``): the article is the last part.
+    path(
+        "statute/<path:act>/<str:article>/",
+        authenticated_frontend_app,
+        name="statute-page",
+    ),
     # The courts, authorities and statutes searched, and how far back.
     path("coverage/", authenticated_frontend_app, name="coverage-page"),
     # The expert keyword search of before: now a dossier's keyword analysis.

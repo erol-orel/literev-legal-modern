@@ -1,14 +1,17 @@
-import { ChevronDown, ExternalLink } from "lucide-react";
+import { ArrowRight, ChevronDown, ExternalLink } from "lucide-react";
 import { useId, useState } from "react";
+import { Link } from "react-router";
 
 import {
+  DECISION_LINK_STATE,
   useStatute,
   type MemoLegalBasis,
   type ResearchMemo,
-  type StatuteArticle,
 } from "@/api/research";
+import { statuteLanguage } from "@/api/statutes";
 import { ArticleCommentaries } from "@/components/decision/article-commentaries";
 import { StatuteCitedBy } from "@/components/decision/statute-cited-by";
+import { StatuteParagraphs } from "@/components/decision/statute-paragraphs";
 import { Markdown } from "@/components/research/markdown";
 import {
   AnnexBody,
@@ -26,42 +29,10 @@ import {
   statutesAnnex,
   statuteSite,
 } from "@/lib/research-memo";
+import { decisionMessages } from "@/i18n/messages/decision";
+import { useT } from "@/i18n/use-t";
+import { routes } from "@/lib/routes";
 import { cn } from "@/lib/utils";
-
-/** Structured article text from the statute API (paragraphs and letters). */
-function StatuteParagraphs({ article }: { article: StatuteArticle }) {
-  if (article.paragraphs.length === 0) {
-    return <p className="whitespace-pre-line">{article.text}</p>;
-  }
-  return (
-    <div className="space-y-2">
-      {article.paragraphs.map((paragraph, index) => (
-        <div key={`${paragraph.number}-${index}`}>
-          <p>
-            {paragraph.number && (
-              <sup className="mr-1 font-sans text-[0.7rem] font-semibold text-muted-foreground">
-                {paragraph.number}
-              </sup>
-            )}
-            {paragraph.text}
-          </p>
-          {paragraph.letters.length > 0 && (
-            <ul className="mt-1 space-y-0.5 pl-5">
-              {paragraph.letters.map(([letter, text]) => (
-                <li key={letter} className="flex gap-1.5">
-                  <span className="shrink-0 font-sans text-xs font-semibold text-muted-foreground">
-                    {letter}.
-                  </span>
-                  <span>{text}</span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      ))}
-    </div>
-  );
-}
 
 /**
  * The text of an article the memo carries without it, fetched from the
@@ -146,8 +117,11 @@ function StatuteCard({
   language: string;
   labels: MemoLabels;
 }) {
+  const t = useT(decisionMessages);
   const target = useCitationTarget(basis.id);
   const { cited, partial } = statuteExcerpt(basis);
+  // A Geneva act is asked for by its rsGE number (as `FetchedArticle`).
+  const pageAct = basis.canton ? basis.sr : basis.act;
   const label = statuteLabel(basis);
   const site = statuteSite(basis.url);
   return (
@@ -223,6 +197,18 @@ function StatuteCard({
           language={language}
           countOnOpen
         />
+      )}
+      {pageAct && basis.article && (
+        <p className="print:hidden">
+          <Link
+            to={routes.statute(pageAct, basis.article, statuteLanguage(language))}
+            state={DECISION_LINK_STATE}
+            className="inline-flex items-center gap-1 text-xs font-medium text-primary-text hover:underline"
+          >
+            {t("openArticlePage")}
+            <ArrowRight className="size-3" aria-hidden />
+          </Link>
+        </p>
       )}
       {basis.url && (
         <p className="hidden break-all text-xs text-muted-foreground print:block">
