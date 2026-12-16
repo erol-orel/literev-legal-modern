@@ -9,7 +9,7 @@ from config import __version__
 def settings_context(request: HttpRequest) -> Dict[str, Any]:
     """Settings available by default to the templates context."""
     # Unused, and never logged: its URL can carry a client's question
-    # (``/research/?q=…``, login ``next=``), see docs/legal-research.md.
+    # (``/dossiers/new/?q=…``, login ``next=``), see docs/legal-research.md.
     del request
     # Note: intentionally do NOT expose the entire settings
     # to prevent accidental leaking of sensitive information

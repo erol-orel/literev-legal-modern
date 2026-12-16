@@ -117,22 +117,55 @@ build).
 
 The IA itself is done: the answer is the page.
 
-## The research assistant applies the same shape
+## One object: the dossier
 
-The legal research assistant ([legal-research](legal-research.md)) needs no
-project: it is the first item of the sidebar, and both `/` and the login
-redirect land on it. It follows the same three states.
+A lawyer works on a **dossier** (« Dossier » in French, German and Italian,
+« matter » in English), not on two products. Before, the app offered a
+« Recherche » (a question in plain language → a verified memo) beside a
+« Projet » (a Boolean query → a clustering map → selections → a question to
+each decision); now both are dossiers, in one list, under one navigation
+([ADR 0007](adr/0007-dossier-single-object.md)). The target dossier has four
+tabs:
 
-| Route                       | Page                             | Shows                                                                                                                                                                                                        |
-| --------------------------- | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `/research/`                | `pages/research-page.tsx`        | The composer (question box, Ctrl/⌘ + Enter, « Préciser les faits »: three to five key questions to answer before starting, example questions, language and source filters grouped by court level) and the previous research with status, relative date, a progress bar with percentage and stage while one is pending or running, and delete, paginated and filtered on the server, polled only while one is running. |
-| `/research/<id>/`           | `pages/research-detail-page.tsx` | While running, a six-step stepper (planning → verifying) with the elapsed time and the percentage in the tab title, then what it has found so far, polled every ~2 s: the research plan (issues and facts to establish, labelled as not checked against the sources), the provisions found and each decision once read, its holding checked like the memo's (citations, quotes, amounts) with the relevance badge and verified passage; when done, the memo with "Update" (a new run of the same question) and feedback; when failed, the error with retry and "edit the question". |
-| `/decision/<source>/<key>/` | `pages/decision-page.tsx`        | The full text of any case-law decision: court, level, citation, date, language, link to the original, copy citation, an accent-insensitive find-in-text (`?q=` highlights a memo quote and jumps to it), clickable cited decisions and statute articles, section jump links when known (the focus moves to the section), the subsequent history at the top (set aside, partly set aside or dismissed on appeal, with the operative words), a « Cited by (N) » tab (`?view=cited-by`, loaded once opened) and "Research from this decision". |
+| Tab              | Shows                                                                                                         | Step    |
+| ---------------- | ------------------------------------------------------------------------------------------------------------- | ------- |
+| **Réponse**      | The verified memo, its follow-ups, update, feedback and exports (note or full dossier, Word or PDF)           | 1, done |
+| **Sources**      | The statutes and decisions the memo cites, then the decisions it read: pinpoint, quote, outcome, « Cité par » | 1, done |
+| **Jurisprudence**| Every decision the searches found, with filters and the optional cluster map                                 | 2       |
+| **Analyse**      | One question asked to each selected decision                                                                  | 2       |
+
+Step 3 makes the keyword (Boolean) search an expert tool inside the dossier.
+
+**Information architecture (step 1).** The navigation has three entries:
+**Dossiers** (the list, the landing page after sign-in), **Nouveau dossier**
+and **Couverture** (the courts, dates and statutes indexed), plus the account
+menu. « Projets », « En cours » and « Nouvelle recherche / Nouveau projet »
+are gone as entries: the running items show their progress in the list, and
+the keyword search (`/search/`) is a discreet link « Recherche par mots-clés
+(expert) » under the list, on the new dossier page and in the command palette.
+A dossier is, for now, a presentation over the existing models: a research
+(`LegalResearch`) is a dossier; a corpus project (`Project`) is listed as a
+dossier with the badge « Analyse de corpus » and still opens its project page
+(step 2 brings it into the dossier's tabs). No model or API changed.
+
+The dossier pages follow the same three states as the questions page.
+
+| Route                       | Page                        | Shows                                                                                                                                                                                                        |
+| --------------------------- | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `/dossiers/`                | `pages/dossiers-page.tsx`   | Every dossier, newest first (`components/dossier/dossier-list.tsx`, merged by `lib/dossiers.ts`): the research (paginated and filtered on the server, `?q=`) and the corpus analyses (the running and historical project lists, filtered on screen by name or query), each with its status, relative date and delete; a running research shows a progress bar with percentage and stage, a running analysis its progress and a restart. While older research remains to load, only the analyses at least as recent as the oldest research shown are listed, so « Afficher plus » never inserts a row above one already shown. |
+| `/dossiers/new/`            | `pages/new-dossier-page.tsx`| The composer (question box, Ctrl/⌘ + Enter, « Préciser les faits »: three to five key questions to answer before starting, example questions, language and source filters grouped by court level); `?q=` pre-fills it. Its footer links the coverage and the expert keyword search. |
+| `/dossiers/<id>/`           | `pages/dossier-page.tsx`    | The question, status and the memo's actions, then a tab bar (Radix Tabs: arrow keys move between tabs; the tab is in `?tab=`, `answer` by default, so a reload or a shared link opens it). « Réponse »: while running, a six-step stepper (planning → verifying) with the elapsed time and the percentage in the tab title, then what it has found so far, polled every ~2 s: the research plan (issues and facts to establish, labelled as not checked against the sources), the provisions found and each decision once read, its holding checked like the memo's (citations, quotes, amounts) with the relevance badge and verified passage; when done, the memo with "Update" (a new run of the same question) and feedback; when failed, the error with retry and "edit the question". The tab stays mounted when hidden, so ticks and drafts survive a switch. « Sources » (`components/dossier/dossier-sources.tsx`, from the memo JSON, no request): the cited articles (heading, why they matter, link to Fedlex or SILGENEVE), the cited decisions, the decisions read but not cited (court, date, outcome, holding, the verified quote with its pinpoint, « Ouvrir la décision » at the passage and « Cité par », `?view=cited-by` of the decision viewer), then the articles found but not cited. « Jurisprudence » and « Analyse » are not shown until step 2. |
+| `/decision/<source>/<key>/` | `pages/decision-page.tsx`        | The full text of any case-law decision: court, level, citation, date, language, link to the original, copy citation, an accent-insensitive find-in-text (`?q=` highlights a memo quote and jumps to it), clickable cited decisions and statute articles, section jump links when known (the focus moves to the section), the subsequent history at the top (set aside, partly set aside or dismissed on appeal, with the operative words), a « Cited by (N) » tab (`?view=cited-by`, loaded once opened) and "Research from this decision" (the new dossier page, pre-filled). |
+
+The pages of before the dossiers redirect, in Django (302, for bookmarks and
+e-mailed links) and in the router: `/research/` to `/dossiers/` (with `?q=`,
+to `/dossiers/new/?q=…`), `/research/<id>/` to `/dossiers/<id>/` (query string
+kept), `/running/` and `/projects/` to `/dossiers/`.
 
 The memo (`components/research/memo-view.tsx`) has three parts, in the order of
 the note exported in Word and PDF (`literev/libs/research/report.py`), and shows
 everything: what the note leaves out is collapsed, printed and copied in full;
-the contract is in [legal-research.md](legal-research.md), `/research/:id` and «
+the contract is in [legal-research.md](legal-research.md), `/dossiers/:id` and «
 The note and the full dossier ». Page 1, « L'essentiel », is what a lawyer reads
 before a call: the answer, at most three scenarios, the amount (a range, or why
 it cannot be determined), what to do with its deadline: at most three steps,
@@ -189,13 +222,15 @@ the question.
 - **Navigation** (`components/layout/`). One list of pages
   (`components/layout/nav-items.ts`, built on `lib/routes.ts`) feeds the
   sidebar, the mobile drawer, the top bar's location trail and the command
-  palette. Research comes first, as a featured entry; "New project",
-  "Running" and "Projects" follow under a "Corpus review" group. On desktop
+  palette. Three entries: "Matters" (« Dossiers »), "New matter" (« Nouveau
+  dossier », also current on the keyword search page) and "Source coverage";
+  a decision, a corpus project and its documents keep "Matters" current. On
+  desktop
   the sidebar collapses to an icon rail (tooltips carry the labels; the
   choice is kept in `localStorage`, read and written defensively); on small
   screens it is a modal drawer that closes on navigation and when the window
   grows wide enough for the rail. The top bar is sticky and translucent:
-  where the page sits ("Research › Memo"), the palette button, the language
+  where the page sits ("Matters › Matter"), the palette button, the language
   menu, the theme switch and the account menu. A "Skip to content" link leads
   to `<main>`. (Labels are quoted here in English; the interface shows them in
   the chosen language.)
@@ -207,11 +242,11 @@ the question.
   shell: a brand panel beside the form), see
   [ADR 0003](adr/0003-account-pages-in-react.md).
 - **Command palette** (`components/command/command-palette.tsx`, ⌘K / Ctrl+K
-  or the top bar's button, loaded on first use). One box to jump to any page,
-  open a recent research (the list API, filtered on the server and accent-
-  and case-insensitively on screen), ask the typed text as a new question
-  (`/research/?q=…`, which opens the composer pre-filled even when already on
-  the page) or switch the theme. It is a Radix dialog with a WAI-ARIA
+  or the top bar's button, loaded on first use). One box to jump to any page
+  (the keyword search among them), open a recent dossier (the research list
+  API, filtered on the server and accent- and case-insensitively on screen),
+  ask the typed text as a new question (`/dossiers/new/?q=…`, which opens the
+  composer pre-filled even when already on the page) or switch the theme. It is a Radix dialog with a WAI-ARIA
   combobox and listbox: the focus stays in the box, the arrow keys move the
   active option (`aria-activedescendant`), Enter runs it, Escape closes.
 - **Landing page** (`pages/landing-page.tsx`, signed-out visitors): the
@@ -221,11 +256,11 @@ the question.
   research runs, what is verified, what the memo contains for practice, and
   corpus review as a secondary tool. No team, partners, testimonials or
   figures that the product cannot back.
-- **Research pages.** The composer is one box: the question, then a toolbar
+- **Dossier pages.** The composer is one box: the question, then a toolbar
   with the filters and "Start research"; the box lights up while the question
   has the focus. The question can be asked in French, German, Italian or
-  English, and the memo answers in its language. The history is a single
-  list with empty states for "no research yet" and "nothing matches". The memo
+  English, and the memo answers in its language. The dossier list is a single
+  list with empty states for "no dossier yet" and "nothing matches". The memo
   and decision pages open with a status line, a serif title, the question as
   a quote, and one toolbar for their actions; the decision's find-in-text bar
   floats under the top bar, and its text is set at a reading width.

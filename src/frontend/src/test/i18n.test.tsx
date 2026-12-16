@@ -21,6 +21,7 @@ import {
 } from "@/i18n/locale";
 import { common } from "@/i18n/messages/common";
 import { corpusMessages } from "@/i18n/messages/corpus";
+import { dossierMessages } from "@/i18n/messages/dossier";
 import { researchMessages } from "@/i18n/messages/research";
 import { __setAppContextForTests } from "@/lib/context";
 import { formatDate, formatNumber, formatPercent } from "@/lib/utils";
@@ -152,11 +153,11 @@ describe("catalogs", () => {
 describe("translate", () => {
   it("fills placeholders and formats numbers per language", () => {
     expect(
-      translate(corpusMessages, "processedOf", { processed: 1234, total: 5000 }, "en"),
-    ).toBe("1,234 / 5,000 documents");
+      translate(researchMessages, "characterCount", { length: 1234, max: 5000 }, "en"),
+    ).toBe("1,234 / 5,000 characters");
     expect(
-      translate(corpusMessages, "processedOf", { processed: 1234, total: 5000 }, "de"),
-    ).toBe(`${formatNumber(1234, "de")} / ${formatNumber(5000, "de")} Dokumente`);
+      translate(researchMessages, "characterCount", { length: 1234, max: 5000 }, "de"),
+    ).toBe(`${formatNumber(1234, "de")} / ${formatNumber(5000, "de")} Zeichen`);
     // A placeholder without a value stays, for `rich` to fill.
     expect(translate(common, "quoted", {}, "fr")).toBe("« {text} »");
   });
@@ -181,8 +182,8 @@ describe("translate", () => {
     expect(read(1, "it")).toBe("1 su 3 letta");
     expect(read(2, "it")).toBe("2 su 3 lette");
     expect(
-      translate(researchMessages, "olderCount", { count: 1 }, "fr"),
-    ).toBe(" (1 plus ancienne)");
+      translate(dossierMessages, "olderDossiers", { count: 1 }, "fr"),
+    ).toBe(" (1 plus ancien)");
   });
 
   it("places elements in a message with rich()", () => {

@@ -12,9 +12,9 @@ roots:
   Celery tasks, app-local helpers under `literev/libs/`, static files, and
   configuration.
 - `src/frontend/`: the React single-page app. Its pages
-  (`src/frontend/src/lib/routes.ts`: the landing page `/`, the research
-  assistant under `/research/` and `/decision/`, and the corpus workflow
-  `/search/`, `/running/`, `/projects/`, `/project/<id>/` with its
+  (`src/frontend/src/lib/routes.ts`: the landing page `/`, the dossiers under
+  `/dossiers/` (research and corpus analyses in one list), `/decision/` and
+  `/coverage/`, and the corpus workflow `/search/`, `/project/<id>/` with its
   `selection/<refinement_id>/` and `ask/` pages, and `/document/<id>/`) render
   through a minimal Django generic template that serves the same paths. The
   shared navbar and shell live in React, and so do the account pages (sign-in,

@@ -30,7 +30,7 @@ endpoint paths and JSON keys below are binding; change them here first.
 | Doctrine           | `libs/lr-commentary/`, `manage.py import_commentaries`, `literev/libs/commentaries.py` | Onlinekommentar.ch commentaries (CC BY 4.0), one ES document per margin paragraph and language ([doctrine.md](doctrine.md)) |
 | Research engine    | `libs/lr-research/`                                                  | Framework-free pipeline: plan, retrieve, read, write, verify       |
 | Django integration | `literev/libs/research/`, `literev/api/research.py`, `LegalResearch` | Adapters for the ports, model, Celery task, REST API, Word export  |
-| Frontend           | `src/frontend/src/pages/research-*.tsx`, `components/research/`      | Question composer, progress, memo, sources, history                |
+| Frontend           | `src/frontend/src/pages/*dossier*.tsx`, `components/research/`, `components/dossier/` | Dossier list, question composer, progress, memo, Sources tab |
 
 Shared types and ports live in `lr_contracts.research`: `CaseLawHit`,
 `StatuteArticle`, `StatuteParagraph`, `CaseLawSearchPort`, `StatutePort`,
@@ -3531,7 +3531,7 @@ the statutes stage.
 
 ### What the renderers must show
 
-The web page (`/research/<id>/`) and the Word memo render what the engine
+The web page (`/dossiers/<id>/`) and the Word memo render what the engine
 checked; a field they leave out hides a checked result from the lawyer. When
 a memo has them, both renderers must show: `next_steps` (each step's action,
 deadline, trigger, authority and whether missing it forfeits a right),
@@ -3920,7 +3920,7 @@ secrecy (art. 321 CP). What leaves the server, and what stays in it:
   but treat those logs as holding client data. Code that logs or raises must
   keep it that way: user content goes neither in a log format string nor in
   the message of an application exception. Vendor usage telemetry (ragas) is
-  off. Page URLs can hold the question (`/research/?q=…` prefills
+  off. Page URLs can hold the question (`/dossiers/new/?q=…` prefills
   the composer for an edit or after a login, the login page's `next=` after
   the session ran out): the app does not log request paths, but a reverse
   proxy's access log (nginx's default) records them, so treat it as holding

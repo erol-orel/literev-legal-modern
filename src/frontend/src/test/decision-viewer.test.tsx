@@ -562,7 +562,7 @@ describe("DecisionPage links", () => {
       name: /Rechercher à partir de cette décision/,
     });
     const url = new URL(link.getAttribute("href") ?? "", "http://x");
-    expect(url.pathname).toBe("/research/");
+    expect(url.pathname).toBe("/dossiers/new/");
     expect(url.searchParams.get("q")).toBe(
       "Tribunal fédéral, 6B_1234/2020, 1 mars 2021 — Indemnisation pour détention injustifiée (fixture)\n\n",
     );

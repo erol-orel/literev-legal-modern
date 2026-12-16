@@ -1,6 +1,5 @@
 import { defineMessages } from "@/i18n/catalog";
 import { researchMessages } from "@/i18n/messages/research";
-import { shellMessages } from "@/i18n/messages/shell";
 
 /**
  * The corpus workflow: project lists, a project's clusters and refinements,
@@ -10,12 +9,6 @@ import { shellMessages } from "@/i18n/messages/shell";
  */
 export const corpusMessages = defineMessages({
   // Shared
-  actionFailed: {
-    fr: "L’action a échoué",
-    de: "Aktion fehlgeschlagen",
-    it: "Azione non riuscita",
-    en: "Action failed",
-  },
   unexpectedError: {
     fr: "Erreur inattendue.",
     de: "Unerwarteter Fehler.",
@@ -44,7 +37,6 @@ export const corpusMessages = defineMessages({
     it: "Rimuovi {name}",
     en: "Remove {name}",
   },
-  shared: { fr: "Partagé", de: "Geteilt", it: "Condiviso", en: "Shared" },
   documentCount: {
     fr: { one: "{count} document", other: "{count} documents" },
     de: { one: "{count} Dokument", other: "{count} Dokumente" },
@@ -58,7 +50,6 @@ export const corpusMessages = defineMessages({
     en: "Documents",
   },
   project: { fr: "Projet", de: "Projekt", it: "Progetto", en: "Project" },
-  newProject: shellMessages.navNewProject,
   backToProject: {
     fr: "Retour au projet",
     de: "Zurück zum Projekt",
@@ -92,155 +83,6 @@ export const corpusMessages = defineMessages({
   },
   normsLabel: { fr: "Normes :", de: "Normen:", it: "Norme:", en: "Norms:" },
 
-  // Projects and running projects
-  projectsTitle: {
-    fr: "Projets",
-    de: "Projekte",
-    it: "Progetti",
-    en: "Projects",
-  },
-  projectsDescription: {
-    fr: "Retrouvez les analyses terminées. Cherchez par nom ou par requête et rouvrez n’importe quel projet.",
-    de: "Rufen Sie abgeschlossene Analysen wieder auf. Suchen Sie nach Name oder Abfrage und öffnen Sie jedes Projekt erneut.",
-    it: "Ritrovi le analisi concluse. Cerchi per nome o per query e riapra qualsiasi progetto.",
-    en: "Revisit completed analyses. Search by name or query and reopen any project.",
-  },
-  deleteAll: {
-    fr: "Tout supprimer",
-    de: "Alle löschen",
-    it: "Elimina tutto",
-    en: "Delete all",
-  },
-  searchProjects: {
-    fr: "Rechercher des projets…",
-    de: "Projekte durchsuchen…",
-    it: "Cerca progetti…",
-    en: "Search projects…",
-  },
-  mostDocumentsFirst: {
-    fr: "Plus de documents d’abord",
-    de: "Meiste Dokumente zuerst",
-    it: "Prima quelli con più documenti",
-    en: "Most documents first",
-  },
-  fewestDocumentsFirst: {
-    fr: "Moins de documents d’abord",
-    de: "Wenigste Dokumente zuerst",
-    it: "Prima quelli con meno documenti",
-    en: "Fewest documents first",
-  },
-  noMatchingProjects: {
-    fr: "Aucun projet correspondant",
-    de: "Keine passenden Projekte",
-    it: "Nessun progetto corrispondente",
-    en: "No matching projects",
-  },
-  noCompletedProjects: {
-    fr: "Aucun projet terminé pour l’instant",
-    de: "Noch keine abgeschlossenen Projekte",
-    it: "Ancora nessun progetto concluso",
-    en: "No completed projects yet",
-  },
-  tryDifferentSearch: {
-    fr: "Essayez un autre terme de recherche.",
-    de: "Versuchen Sie einen anderen Suchbegriff.",
-    it: "Provi un altro termine di ricerca.",
-    en: "Try a different search term.",
-  },
-  completedArchived: {
-    fr: "Les analyses terminées seront archivées ici.",
-    de: "Abgeschlossene Analysen werden hier archiviert.",
-    it: "Le analisi concluse saranno archiviate qui.",
-    en: "Completed analyses will be archived here.",
-  },
-  projectDeleted: {
-    fr: "Projet supprimé",
-    de: "Projekt gelöscht",
-    it: "Progetto eliminato",
-    en: "Project deleted",
-  },
-  projectsDeleted: {
-    fr: { one: "{count} projet supprimé", other: "{count} projets supprimés" },
-    de: { one: "{count} Projekt gelöscht", other: "{count} Projekte gelöscht" },
-    it: {
-      one: "{count} progetto eliminato",
-      other: "{count} progetti eliminati",
-    },
-    en: { one: "Deleted {count} project", other: "Deleted {count} projects" },
-  },
-  deleteProjectTitle: {
-    fr: "Supprimer ce projet ?",
-    de: "Dieses Projekt löschen?",
-    it: "Eliminare questo progetto?",
-    en: "Delete this project?",
-  },
-  deleteProjectBody: {
-    fr: "« {name} » et toutes ses données seront définitivement supprimés.",
-    de: "«{name}» und alle zugehörigen Daten werden endgültig gelöscht.",
-    it: "«{name}» e tutti i suoi dati saranno eliminati definitivamente.",
-    en: "“{name}” and all its data will be permanently removed.",
-  },
-  deleteAllTitle: {
-    fr: "Supprimer tous les projets terminés ?",
-    de: "Alle abgeschlossenen Projekte löschen?",
-    it: "Eliminare tutti i progetti conclusi?",
-    en: "Delete all completed projects?",
-  },
-  deleteAllBody: {
-    fr: "Tous vos projets terminés seront définitivement supprimés. Cette action est irréversible.",
-    de: "Alle Ihre abgeschlossenen Projekte werden endgültig gelöscht. Dies kann nicht rückgängig gemacht werden.",
-    it: "Tutti i suoi progetti conclusi saranno eliminati definitivamente. L’operazione è irreversibile.",
-    en: "Every completed project you own will be permanently removed. This cannot be undone.",
-  },
-  runningTitle: {
-    fr: "Projets en cours",
-    de: "Laufende Projekte",
-    it: "Progetti in corso",
-    en: "Running projects",
-  },
-  runningDescription: {
-    fr: "État en direct de la collecte, du regroupement et des réponses aux questions. Mise à jour automatique.",
-    de: "Aktueller Stand von Sammlung, Clustering und Beantwortung der Fragen. Wird automatisch aktualisiert.",
-    it: "Stato in tempo reale di raccolta, raggruppamento e risposte alle domande. Aggiornamento automatico.",
-    en: "Live status of collection, clustering and question-answering jobs. Refreshes automatically.",
-  },
-  runningFailed: {
-    fr: "Impossible de charger les projets en cours",
-    de: "Laufende Projekte konnten nicht geladen werden",
-    it: "Impossibile caricare i progetti in corso",
-    en: "Could not load the running projects",
-  },
-  nothingRunning: {
-    fr: "Rien en cours",
-    de: "Nichts in Bearbeitung",
-    it: "Niente in corso",
-    en: "Nothing running",
-  },
-  nothingRunningBody: {
-    fr: "Créez un nouveau projet pour lancer une analyse. Les traitements en cours apparaîtront ici.",
-    de: "Erstellen Sie ein neues Projekt, um eine Analyse zu starten. Laufende Aufträge erscheinen hier.",
-    it: "Crei un nuovo progetto per avviare un’analisi. Le elaborazioni in corso appariranno qui.",
-    en: "Start a new project to launch an analysis. Running jobs will appear here.",
-  },
-  processedOf: {
-    fr: "{processed} / {total} documents",
-    de: "{processed} / {total} Dokumente",
-    it: "{processed} / {total} documenti",
-    en: "{processed} / {total} documents",
-  },
-  restart: {
-    fr: "Redémarrer",
-    de: "Neu starten",
-    it: "Riavvia",
-    en: "Restart",
-  },
-  restartRequested: {
-    fr: "Redémarrage demandé",
-    de: "Neustart angefordert",
-    it: "Riavvio richiesto",
-    en: "Restart requested",
-  },
-
   // A project
   stillCollecting: {
     fr: "Ce projet collecte encore des documents…",
@@ -254,11 +96,11 @@ export const corpusMessages = defineMessages({
     it: "Non è stato possibile caricare questo progetto.",
     en: "This project could not be loaded.",
   },
-  backToProjects: {
-    fr: "Retour aux projets",
-    de: "Zurück zu den Projekten",
-    it: "Torna ai progetti",
-    en: "Back to projects",
+  backToDossiers: {
+    fr: "Retour aux dossiers",
+    de: "Zurück zu den Dossiers",
+    it: "Torna ai dossier",
+    en: "Back to matters",
   },
   processed: {
     fr: "Traités",

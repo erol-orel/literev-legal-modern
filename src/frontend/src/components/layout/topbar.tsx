@@ -20,7 +20,7 @@ const SHORTCUT =
     ? "⌘K"
     : "Ctrl K";
 
-/** Where the current page sits: "Corpus review › Projects". */
+/** Where the current page sits: "Matters › Corpus review". */
 function LocationTrail() {
   const t = useT(shellMessages);
   const { pathname } = useLocation();
@@ -78,7 +78,7 @@ export function Topbar({
         <Menu className="size-5" />
       </Button>
       <Link
-        to={routes.research}
+        to={routes.dossiers}
         className="rounded-lg lg:hidden"
         aria-label={t("homeLink")}
       >

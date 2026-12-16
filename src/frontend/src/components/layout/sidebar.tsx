@@ -1,15 +1,12 @@
 import { PanelLeftClose, PanelLeftOpen, X } from "lucide-react";
 import { Dialog as DialogPrimitive } from "radix-ui";
-import { useEffect, useId } from "react";
+import { useEffect } from "react";
 import { Link, useLocation } from "react-router";
 
 import { Logo } from "@/components/layout/logo";
 import {
-  CORPUS_GROUP_LABEL,
-  CORPUS_NAV,
-  COVERAGE_NAV,
   isNavActive,
-  RESEARCH_NAV,
+  MAIN_NAV,
   type NavItem,
 } from "@/components/layout/nav-items";
 import {
@@ -27,13 +24,11 @@ function NavEntry({
   item,
   active,
   collapsed,
-  featured = false,
   onNavigate,
 }: {
   item: NavItem;
   active: boolean;
   collapsed: boolean;
-  featured?: boolean;
   onNavigate?: () => void;
 }) {
   const t = useT(shellMessages);
@@ -45,8 +40,7 @@ function NavEntry({
       aria-current={active ? "page" : undefined}
       className={cn(
         "group relative flex items-center gap-3 rounded-lg text-sm font-medium transition-colors focus-visible:ring-offset-sidebar",
-        collapsed ? "mx-auto size-10 justify-center" : "px-2.5",
-        !collapsed && (featured ? "py-2" : "h-9"),
+        collapsed ? "mx-auto size-10 justify-center" : "h-9 px-2.5",
         active
           ? "bg-sidebar-accent text-sidebar-accent-foreground shadow-soft ring-1 ring-sidebar-border"
           : "text-sidebar-foreground hover:bg-sidebar-accent/70 hover:text-sidebar-accent-foreground",
@@ -64,26 +58,16 @@ function NavEntry({
       <span
         aria-hidden
         className={cn(
-          "flex shrink-0 items-center justify-center transition-colors",
-          featured
-            ? "size-7 rounded-md bg-primary/15 text-primary-text ring-1 ring-inset ring-primary/25"
-            : cn(
-                "size-5",
-                active
-                  ? "text-primary-text"
-                  : "text-sidebar-muted group-hover:text-sidebar-accent-foreground",
-              ),
+          "flex size-5 shrink-0 items-center justify-center transition-colors",
+          active
+            ? "text-primary-text"
+            : "text-sidebar-muted group-hover:text-sidebar-accent-foreground",
         )}
       >
         <Icon className="size-[1.05rem]" />
       </span>
-      <span className={collapsed ? "sr-only" : "min-w-0 flex-1"}>
-        <span className="block truncate">{t(item.label)}</span>
-        {featured && !collapsed && (
-          <span className="block truncate text-xs font-normal text-sidebar-muted">
-            {t(item.description)}
-          </span>
-        )}
+      <span className={collapsed ? "sr-only" : "min-w-0 flex-1 truncate"}>
+        {t(item.label)}
       </span>
     </Link>
   );
@@ -100,8 +84,8 @@ function NavEntry({
 }
 
 /**
- * The main navigation: Research first and prominent, then the corpus-review
- * workflow as a group. Shared by the desktop rail and the mobile drawer.
+ * The main navigation: the dossiers, a new dossier and the coverage. Shared
+ * by the desktop rail and the mobile drawer.
  */
 function SidebarNav({
   collapsed,
@@ -112,7 +96,6 @@ function SidebarNav({
 }) {
   const t = useT(shellMessages);
   const { pathname } = useLocation();
-  const groupId = useId();
   return (
     <nav
       aria-label={t("mainNavigation")}
@@ -121,51 +104,18 @@ function SidebarNav({
         collapsed ? "px-2" : "px-3",
       )}
     >
-      <NavEntry
-        item={RESEARCH_NAV}
-        active={isNavActive(RESEARCH_NAV, pathname)}
-        collapsed={collapsed}
-        featured
-        onNavigate={onNavigate}
-      />
-      <div className="mt-6">
-        <p
-          id={groupId}
-          className={
-            collapsed
-              ? "sr-only"
-              : "px-2.5 pb-1.5 text-[0.68rem] font-semibold uppercase tracking-[0.12em] text-sidebar-muted"
-          }
-        >
-          {t(CORPUS_GROUP_LABEL)}
-        </p>
-        {collapsed && (
-          <div aria-hidden className="mx-3 mb-2 h-px bg-sidebar-border" />
-        )}
-        <ul aria-labelledby={groupId} className="space-y-0.5">
-          {CORPUS_NAV.map((item) => (
-            <li key={item.to}>
-              <NavEntry
-                item={item}
-                active={isNavActive(item, pathname)}
-                collapsed={collapsed}
-                onNavigate={onNavigate}
-              />
-            </li>
-          ))}
-        </ul>
-      </div>
-      <div className="mt-6">
-        {collapsed && (
-          <div aria-hidden className="mx-3 mb-2 h-px bg-sidebar-border" />
-        )}
-        <NavEntry
-          item={COVERAGE_NAV}
-          active={isNavActive(COVERAGE_NAV, pathname)}
-          collapsed={collapsed}
-          onNavigate={onNavigate}
-        />
-      </div>
+      <ul className="space-y-0.5">
+        {MAIN_NAV.map((item) => (
+          <li key={item.to}>
+            <NavEntry
+              item={item}
+              active={isNavActive(item, pathname)}
+              collapsed={collapsed}
+              onNavigate={onNavigate}
+            />
+          </li>
+        ))}
+      </ul>
     </nav>
   );
 }
@@ -208,7 +158,7 @@ export function Sidebar({
         )}
       >
         <Link
-          to={routes.research}
+          to={routes.dossiers}
           className="rounded-lg focus-visible:ring-offset-sidebar"
         >
           <Logo compact={collapsed} />
@@ -282,7 +232,7 @@ export function MobileNav({
           </DialogPrimitive.Title>
           <div className="flex h-14 shrink-0 items-center justify-between px-4">
             <Link
-              to={routes.research}
+              to={routes.dossiers}
               onClick={onClose}
               className="rounded-lg focus-visible:ring-offset-sidebar"
             >

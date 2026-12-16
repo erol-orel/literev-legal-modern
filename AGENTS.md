@@ -26,13 +26,20 @@ Italian. Its core workflow:
 Users iteratively refine document sets, ask open-ended or closed-ended questions
 against their corpus, and can export the analysis as a Word memo.
 
-The **legal research assistant** (`/research/`, the landing page for signed-in
-users) needs no project: a lawyer asks a question in plain language and gets a
-verified research memo — scenarios, statutes with their text (Fedlex), federal,
-cantonal and ECtHR case law with pinpoint quotes, comparable awards, procedure
-and deadlines, court preparation and a draft outline. Every citation, quote and
+The **legal research assistant** (« Nouveau dossier », `/dossiers/new/`) needs
+no project: a lawyer asks a question in plain language and gets a verified
+research memo — scenarios, statutes with their text (Fedlex), federal, cantonal
+and ECtHR case law with pinpoint quotes, comparable awards, procedure and
+deadlines, court preparation and a draft outline. Every citation, quote and
 figure is checked against the retrieved sources. The contract is
 [docs/legal-research.md](docs/legal-research.md).
+
+Both workflows meet in one object, the **dossier**
+([ADR 0007](docs/adr/0007-dossier-single-object.md)): the list `/dossiers/` (the
+landing page for signed-in users) holds the research and the corpus projects,
+and a dossier `/dossiers/<id>/` has the tabs « Réponse » (the memo) and «
+Sources » (what it cites and read); « Jurisprudence » and « Analyse » come in
+step 2. The navigation has three entries: Dossiers, Nouveau dossier, Couverture.
 
 For the current state of the work and open items, read [HANDOFF.md](HANDOFF.md).
 
@@ -181,6 +188,7 @@ src/
       api/                 Typed API modules, one per backend domain (auth.ts: allauth's headless API)
       components/          ui/, layout/, auth/ (sign-in page layout, form fields), account/
                            (account page sections), common/, project/, rag/, research/, search/,
+                           dossier/ (dossier list, Sources tab),
                            decision/ (decision viewer: text links, « Cited by », sections)
       hooks/               Theme, toast, and app-context hooks
       i18n/                Interface languages (French default, German, Italian, English): locale
@@ -189,11 +197,11 @@ src/
       lib/                 api-client, context, routes (every page path), query client,
                            markdown renderer, utils
       pages/               Route pages (login, signup, password-reset, password-reset-key,
-                           confirm-email and account pages the account; research-page,
-                           research-detail-page and decision-page the research assistant;
-                           coverage-page the courts, dates and statutes indexed;
-                           search, running, projects, project, selection, ask and document
-                           pages the corpus workflow)
+                           confirm-email and account pages the account; dossiers-page,
+                           new-dossier-page, dossier-page (tabs Réponse, Sources) and
+                           decision-page the dossiers; coverage-page the courts, dates
+                           and statutes indexed; search (the expert keyword search),
+                           project, selection, ask and document pages the corpus workflow)
       test/                Vitest setup and tests
 
 libs/                      Framework-free packages (no Django imports), installed as a uv workspace
@@ -241,7 +249,7 @@ docs/
   federal-court-integration.md  Federal court import (DE/FR/IT)
   geneva-corpus.md         Geneva chambers: rebuild from the court export, recovery
   adverse-authority.md     Citation graph and "still good law?" signals
-  frontend-question-first.md  Answer-first research UI
+  frontend-question-first.md  Answer-first research UI, the dossier and its tabs
   performance.md           Response cache and other speed/cost levers
   infrastructure.md        Hosts and topology
   deployment-hetzner.md    Standalone Hetzner deployment runbook
@@ -365,12 +373,16 @@ All models live in
   [src/frontend/src/lib/routes.ts](src/frontend/src/lib/routes.ts) lists
   (`literev/urls.py` serves the same: `/`, the account pages `/accounts/login/`,
   `/accounts/signup/`, `/accounts/password/reset/[key/<key>/]`,
-  `/accounts/confirm-email/<key>/` and `/accounts/`, `/research/`,
-  `/research/<id>/`, `/decision/<source>/<record_key>/`, `/coverage/`,
-  `/search/`, `/running/`, `/projects/`, `/project/<id>/`,
+  `/accounts/confirm-email/<key>/` and `/accounts/`, `/dossiers/`,
+  `/dossiers/new/[?q=]`, `/dossiers/<id>/[?tab=sources]`,
+  `/decision/<source>/<record_key>/`, `/coverage/`, `/search/`,
+  `/project/<id>/`,
   `/project/<id>/selection/<refinement_id>/?iteration=&page=&sort=`,
   `/project/<id>/ask/[<rag_id>/]`, `/document/<id>/[?answer=<id>]`); keep page
-  data/build wiring outside the view functions. The bootstrap context
+  data/build wiring outside the view functions. The pages of before the dossiers
+  redirect (302): `/research/` to `/dossiers/` (with `?q=`, to
+  `/dossiers/new/`), `/research/<id>/` to `/dossiers/<id>/`, `/running/` and
+  `/projects/` to `/dossiers/`. The bootstrap context
   (`views_public.build_frontend_context`) carries `appVersion`, `messages`
   (shown once as toasts), `user`, `auth.signupOpen`, the `api` endpoint map
   (with `authBase`, allauth's headless API) and `search.sources`
@@ -847,32 +859,32 @@ component. **When you change code, update the corresponding doc file.**
 
 Start at [docs/index.md](docs/index.md).
 
-| Doc file                                                               | Covers                                                                | Update when you change                                           |
-| ---------------------------------------------------------------------- | --------------------------------------------------------------------- | ---------------------------------------------------------------- |
-| [docs/architecture.md](docs/architecture.md)                           | Source roots, dependency direction, runtime architecture, data flow   | Overall architecture, new services, new major components, models |
-| [docs/adr/](docs/adr/README.md)                                        | Architecture Decision Records                                         | Any expensive-to-reverse decision (add a new ADR)                |
-| [docs/services/django.md](docs/services/django.md)                     | App-layer structure, API surface, management commands, test commands  | Endpoints, app helpers, management commands, test suites         |
-| [docs/services/configuration.md](docs/services/configuration.md)       | Environment variables, settings modules, library installation         | New env variables or settings modules                            |
-| [docs/services/celery.md](docs/services/celery.md)                     | Celery workers, async tasks, Redis wiring                             | New tasks, task chains, Redis configuration                      |
-| [docs/services/containers.md](docs/services/containers.md)             | Docker Compose, sugar, container lifecycle                            | Compose files, services, sugar profiles                          |
-| [docs/services/elasticsearch.md](docs/services/elasticsearch.md)       | Elasticsearch indexing and search infrastructure                      | Index mappings, ES queries, indexing jobs                        |
-| [docs/services/deployment.md](docs/services/deployment.md)             | Production deployment and operational concerns                        | Deployment process                                               |
-| [docs/legal-research.md](docs/legal-research.md)                       | Research assistant contract: indexes, pipeline, REST API, memo JSON   | Anything in the research assistant (change the contract first)   |
-| [docs/statutes.md](docs/statutes.md)                                   | Fedlex statute index, import, versions, citation parser               | Statute parsing, catalogue, statute index or API                 |
-| [docs/echr-integration.md](docs/echr-integration.md)                   | HUDOC import, ECtHR citations, licence                                | ECHR importer, mapping, citations                                |
-| [docs/doctrine.md](docs/doctrine.md)                                   | Onlinekommentar.ch doctrine: licence, attribution, index, import      | Commentary importer, mapping, index, statute API commentaries    |
-| [docs/hybrid-retrieval.md](docs/hybrid-retrieval.md)                   | ES section retrieval, hybrid search plan, rollout, benchmark          | Section retrieval, ES section indexes, embedding engines         |
-| [docs/reranking.md](docs/reranking.md)                                 | Cross-encoder reranking: providers and enabling it                    | Reranking logic or settings                                      |
-| [docs/rag-evaluation.md](docs/rag-evaluation.md)                       | Offline RAG quality harness and metrics                               | RAG prompts, scoring, evaluation scripts                         |
-| [docs/federal-court-integration.md](docs/federal-court-integration.md) | Federal court sources, ES schema, multilingual steps                  | Sources, importer, language handling                             |
-| [docs/geneva-corpus.md](docs/geneva-corpus.md)                         | Geneva chambers: origin, rebuild from the export, image recovery      | Geneva import, chamber series                                    |
-| [docs/adverse-authority.md](docs/adverse-authority.md)                 | Citation graph and "still good law?" signals                          | Citation extraction or treatment                                 |
-| [docs/frontend-question-first.md](docs/frontend-question-first.md)     | Answer-first research UI: information architecture and what's shipped | RAG result UI and research flow                                  |
-| [docs/performance.md](docs/performance.md)                             | Response cache and other speed/cost levers                            | Caching, performance flags                                       |
-| [docs/infrastructure.md](docs/infrastructure.md)                       | Where the deployment runs, read-only inspection checklist             | Hosts, topology                                                  |
-| [docs/deployment-hetzner.md](docs/deployment-hetzner.md)               | Standalone Hetzner VM runbook                                         | `scripts/deploy_now.sh`, VM setup                                |
-| [docs/contributing.md](docs/contributing.md)                           | Local setup, workflow, contribution checklist                         | Developer setup steps                                            |
-| [HANDOFF.md](HANDOFF.md)                                               | Current state of the work, deployment unknowns, open items            | Finishing or starting a body of work; resolving an open item     |
+| Doc file                                                               | Covers                                                                 | Update when you change                                           |
+| ---------------------------------------------------------------------- | ---------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| [docs/architecture.md](docs/architecture.md)                           | Source roots, dependency direction, runtime architecture, data flow    | Overall architecture, new services, new major components, models |
+| [docs/adr/](docs/adr/README.md)                                        | Architecture Decision Records                                          | Any expensive-to-reverse decision (add a new ADR)                |
+| [docs/services/django.md](docs/services/django.md)                     | App-layer structure, API surface, management commands, test commands   | Endpoints, app helpers, management commands, test suites         |
+| [docs/services/configuration.md](docs/services/configuration.md)       | Environment variables, settings modules, library installation          | New env variables or settings modules                            |
+| [docs/services/celery.md](docs/services/celery.md)                     | Celery workers, async tasks, Redis wiring                              | New tasks, task chains, Redis configuration                      |
+| [docs/services/containers.md](docs/services/containers.md)             | Docker Compose, sugar, container lifecycle                             | Compose files, services, sugar profiles                          |
+| [docs/services/elasticsearch.md](docs/services/elasticsearch.md)       | Elasticsearch indexing and search infrastructure                       | Index mappings, ES queries, indexing jobs                        |
+| [docs/services/deployment.md](docs/services/deployment.md)             | Production deployment and operational concerns                         | Deployment process                                               |
+| [docs/legal-research.md](docs/legal-research.md)                       | Research assistant contract: indexes, pipeline, REST API, memo JSON    | Anything in the research assistant (change the contract first)   |
+| [docs/statutes.md](docs/statutes.md)                                   | Fedlex statute index, import, versions, citation parser                | Statute parsing, catalogue, statute index or API                 |
+| [docs/echr-integration.md](docs/echr-integration.md)                   | HUDOC import, ECtHR citations, licence                                 | ECHR importer, mapping, citations                                |
+| [docs/doctrine.md](docs/doctrine.md)                                   | Onlinekommentar.ch doctrine: licence, attribution, index, import       | Commentary importer, mapping, index, statute API commentaries    |
+| [docs/hybrid-retrieval.md](docs/hybrid-retrieval.md)                   | ES section retrieval, hybrid search plan, rollout, benchmark           | Section retrieval, ES section indexes, embedding engines         |
+| [docs/reranking.md](docs/reranking.md)                                 | Cross-encoder reranking: providers and enabling it                     | Reranking logic or settings                                      |
+| [docs/rag-evaluation.md](docs/rag-evaluation.md)                       | Offline RAG quality harness and metrics                                | RAG prompts, scoring, evaluation scripts                         |
+| [docs/federal-court-integration.md](docs/federal-court-integration.md) | Federal court sources, ES schema, multilingual steps                   | Sources, importer, language handling                             |
+| [docs/geneva-corpus.md](docs/geneva-corpus.md)                         | Geneva chambers: origin, rebuild from the export, image recovery       | Geneva import, chamber series                                    |
+| [docs/adverse-authority.md](docs/adverse-authority.md)                 | Citation graph and "still good law?" signals                           | Citation extraction or treatment                                 |
+| [docs/frontend-question-first.md](docs/frontend-question-first.md)     | Answer-first UI, dossiers: information architecture and what's shipped | RAG result UI, research flow, dossier pages and navigation       |
+| [docs/performance.md](docs/performance.md)                             | Response cache and other speed/cost levers                             | Caching, performance flags                                       |
+| [docs/infrastructure.md](docs/infrastructure.md)                       | Where the deployment runs, read-only inspection checklist              | Hosts, topology                                                  |
+| [docs/deployment-hetzner.md](docs/deployment-hetzner.md)               | Standalone Hetzner VM runbook                                          | `scripts/deploy_now.sh`, VM setup                                |
+| [docs/contributing.md](docs/contributing.md)                           | Local setup, workflow, contribution checklist                          | Developer setup steps                                            |
+| [HANDOFF.md](HANDOFF.md)                                               | Current state of the work, deployment unknowns, open items             | Finishing or starting a body of work; resolving an open item     |
 
 ### Documentation update rules
 

@@ -8,15 +8,16 @@ import { ThemeProvider } from "@/hooks/use-theme";
 import { __setAppContextForTests } from "@/lib/context";
 import { assignLocation } from "@/lib/navigation";
 import { mockFetch } from "@/test/mock-fetch";
+import { withProjectLists } from "@/test/fixtures/projects";
 import { researchSummariesFixture } from "@/test/fixtures/research-memo";
 import { TestProviders } from "@/test/research-test-utils";
 
 vi.mock("@/lib/navigation", () => ({
   assignLocation: vi.fn(),
-  currentPath: () => "/research/",
+  currentPath: () => "/dossiers/",
 }));
 
-function renderApp(path = "/research/") {
+function renderApp(path = "/dossiers/") {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
@@ -37,21 +38,25 @@ const fold = (text: string) =>
 
 /** The research list endpoint, filtered by `?q=` like the server. */
 function researchList() {
-  return mockFetch((url) => {
-    const [path, search = ""] = url.split("?");
-    if (path !== "/api/project/research/") {
-      return { status: 599, body: { detail: `Unexpected ${url}` } };
-    }
-    const q = fold(new URLSearchParams(search).get("q") ?? "");
-    const results = researchSummariesFixture.filter((entry) =>
-      fold(`${entry.title} ${entry.question}`).includes(q),
-    );
-    return { body: { count: results.length, next: null, active: 0, results } };
-  });
+  return mockFetch(
+    withProjectLists((url) => {
+      const [path, search = ""] = url.split("?");
+      if (path !== "/api/project/research/") {
+        return { status: 599, body: { detail: `Unexpected ${url}` } };
+      }
+      const q = fold(new URLSearchParams(search).get("q") ?? "");
+      const results = researchSummariesFixture.filter((entry) =>
+        fold(`${entry.title} ${entry.question}`).includes(q),
+      );
+      return {
+        body: { count: results.length, next: null, active: 0, results },
+      };
+    }),
+  );
 }
 
 async function openPalette(user: ReturnType<typeof userEvent.setup>) {
-  await screen.findByRole("heading", { name: "Recherche juridique" });
+  await screen.findByRole("heading", { level: 1, name: "Dossiers" });
   await user.keyboard("{Control>}k{/Control}");
   const dialog = await screen.findByRole("dialog", {
     name: "Palette de commandes",
@@ -107,15 +112,14 @@ describe("CommandPalette", () => {
         .getAllByRole("option")
         .map((option) => option.textContent),
     ).toEqual([
-      expect.stringContaining("Recherche"),
-      expect.stringContaining("Nouveau projet"),
-      expect.stringContaining("En cours"),
-      expect.stringContaining("Projets"),
+      expect.stringContaining("Dossiers"),
+      expect.stringContaining("Nouveau dossier"),
       expect.stringContaining("Couverture des sources"),
+      expect.stringContaining("Recherche par mots-clés (expert)"),
       expect.stringContaining("Compte"),
     ]);
     const recent = await within(listbox).findByRole("group", {
-      name: "Recherches récentes",
+      name: "Dossiers récents",
     });
     expect(
       within(recent).getByRole("option", {
@@ -150,28 +154,28 @@ describe("CommandPalette", () => {
     renderApp();
     const { dialog, input } = await openPalette(user);
 
-    await user.type(input, "cours");
+    await user.type(input, "booleenne");
     const listbox = within(dialog).getByRole("listbox");
     const options = within(listbox).getAllByRole("option");
     // The page, then "Ask: …" (always offered for typed text).
     expect(options.map((option) => option.textContent)).toEqual([
-      expect.stringContaining("En cours"),
-      expect.stringContaining("Demander : « cours »"),
+      expect.stringContaining("Recherche par mots-clés (expert)"),
+      expect.stringContaining("Demander : « booleenne »"),
     ]);
-    expect(activeOption(input)).toHaveTextContent("En cours");
+    expect(activeOption(input)).toHaveTextContent("Recherche par mots-clés");
     expect(activeOption(input)).toHaveAttribute("aria-selected", "true");
 
     await user.keyboard("{ArrowDown}");
-    expect(activeOption(input)).toHaveTextContent("Demander : « cours »");
+    expect(activeOption(input)).toHaveTextContent("Demander : « booleenne »");
     await user.keyboard("{ArrowDown}");
     // Wraps around to the first option.
-    expect(activeOption(input)).toHaveTextContent("En cours");
+    expect(activeOption(input)).toHaveTextContent("Recherche par mots-clés");
     await user.keyboard("{ArrowUp}");
-    expect(activeOption(input)).toHaveTextContent("Demander : « cours »");
+    expect(activeOption(input)).toHaveTextContent("Demander : « booleenne »");
     await user.keyboard("{ArrowUp}");
 
     await user.keyboard("{Enter}");
-    await waitFor(() => expect(location()).toBe("/running/"));
+    await waitFor(() => expect(location()).toBe("/search/"));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
@@ -190,12 +194,12 @@ describe("CommandPalette", () => {
     await user.keyboard("{Enter}");
     await waitFor(() =>
       expect(location()).toBe(
-        `/research/?${new URLSearchParams({
+        `/dossiers/new/?${new URLSearchParams({
           q: "Délai de résiliation du bail",
         }).toString()}`,
       ),
     );
-    // Already on the research page: the composer takes the new question.
+    // The new dossier page opens with the question in its composer.
     expect(
       await screen.findByLabelText("Votre question juridique"),
     ).toHaveValue("Délai de résiliation du bail");
@@ -223,7 +227,7 @@ describe("CommandPalette", () => {
       within(dialog).getByRole("option", { name: /Délai pour contester/ }),
     );
     // The memo page is a lazily loaded chunk: give it time to arrive.
-    await waitFor(() => expect(location()).toBe("/research/11/"), {
+    await waitFor(() => expect(location()).toBe("/dossiers/11/"), {
       timeout: 5000,
     });
   }, 15_000);

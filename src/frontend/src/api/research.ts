@@ -550,7 +550,7 @@ export interface ResearchPreview {
   decisions: PreviewDecision[];
 }
 
-/** The lawyer's feedback on a memo (`/research/<id>/feedback/`). */
+/** The lawyer's feedback on a memo (`/api/project/research/<id>/feedback/`). */
 export interface ResearchFeedback {
   /** 1 useful, -1 not useful, null not rated. */
   rating: 1 | -1 | null;
@@ -1473,7 +1473,7 @@ export async function createResearch(
     .filter((fact) => fact.answer);
   if (facts.length) body.facts = facts;
   // After logging in again, come back to the composer with the question.
-  const next = `/research/?${new URLSearchParams({ q: question }).toString()}`;
+  const next = routes.newDossier(question);
   return normalizeResearch(
     await withSession(api.post<unknown>(apiUrls.researchBase, body), next),
   );

@@ -3,39 +3,24 @@ import { defineMessages } from "@/i18n/catalog";
 /** The application shell: navigation, top bar, account menu. */
 export const shellMessages = defineMessages({
   // Pages, as the sidebar, the top bar and the palette name them
-  navResearch: { fr: "Recherche", de: "Recherche", it: "Ricerca", en: "Research" },
-  navResearchHint: {
+  navDossiers: { fr: "Dossiers", de: "Dossiers", it: "Dossier", en: "Matters" },
+  navDossiersHint: {
+    fr: "Vos recherches et analyses, avec leur avancement",
+    de: "Ihre Recherchen und Analysen, mit ihrem Stand",
+    it: "Le sue ricerche e analisi, con il loro avanzamento",
+    en: "Your research and reviews, with their progress",
+  },
+  navNewDossier: {
+    fr: "Nouveau dossier",
+    de: "Neues Dossier",
+    it: "Nuovo dossier",
+    en: "New matter",
+  },
+  navNewDossierHint: {
     fr: "Posez une question juridique, obtenez un mémo vérifié",
     de: "Rechtsfrage stellen, geprüftes Memo erhalten",
     it: "Ponga una domanda giuridica, ottenga un memo verificato",
     en: "Ask a legal question, get a verified memo",
-  },
-  navNewProject: { fr: "Nouveau projet", de: "Neues Projekt", it: "Nuovo progetto", en: "New project" },
-  navNewProjectHint: {
-    fr: "Recherche booléenne dans la jurisprudence",
-    de: "Boolesche Suche in der Rechtsprechung",
-    it: "Ricerca booleana nella giurisprudenza",
-    en: "Boolean search over the case law",
-  },
-  navRunning: { fr: "En cours", de: "In Bearbeitung", it: "In corso", en: "Running" },
-  navRunningHint: {
-    fr: "Projets en cours de traitement",
-    de: "Projekte, die gerade verarbeitet werden",
-    it: "Progetti in elaborazione",
-    en: "Projects being processed",
-  },
-  navProjects: { fr: "Projets", de: "Projekte", it: "Progetti", en: "Projects" },
-  navProjectsHint: {
-    fr: "Vos analyses de corpus",
-    de: "Ihre Korpusanalysen",
-    it: "Le sue analisi di corpus",
-    en: "Your corpus reviews",
-  },
-  navCorpusGroup: {
-    fr: "Analyse de corpus",
-    de: "Korpusanalyse",
-    it: "Analisi di corpus",
-    en: "Corpus review",
   },
   navCoverage: {
     fr: "Couverture des sources",
@@ -51,9 +36,20 @@ export const shellMessages = defineMessages({
   },
   navAccount: { fr: "Compte", de: "Konto", it: "Account", en: "Account" },
   trailDecision: { fr: "Décision", de: "Entscheid", it: "Decisione", en: "Decision" },
-  trailMemo: { fr: "Mémo", de: "Memo", it: "Memo", en: "Memo" },
+  trailDossier: { fr: "Dossier", de: "Dossier", it: "Dossier", en: "Matter" },
   trailDocument: { fr: "Document", de: "Dokument", it: "Documento", en: "Document" },
-  trailProject: { fr: "Projet", de: "Projekt", it: "Progetto", en: "Project" },
+  trailCorpusAnalysis: {
+    fr: "Analyse de corpus",
+    de: "Korpusanalyse",
+    it: "Analisi di corpus",
+    en: "Corpus review",
+  },
+  trailKeywordSearch: {
+    fr: "Recherche par mots-clés",
+    de: "Stichwortsuche",
+    it: "Ricerca per parole chiave",
+    en: "Keyword search",
+  },
 
   // Shell
   skipToContent: {
@@ -94,10 +90,10 @@ export const shellMessages = defineMessages({
     en: "Collapse navigation",
   },
   homeLink: {
-    fr: "LiteRev Legal – recherche",
-    de: "LiteRev Legal – Recherche",
-    it: "LiteRev Legal – ricerca",
-    en: "LiteRev Legal research",
+    fr: "LiteRev Legal – dossiers",
+    de: "LiteRev Legal – Dossiers",
+    it: "LiteRev Legal – dossier",
+    en: "LiteRev Legal matters",
   },
   openPalette: {
     fr: "Ouvrir la palette de commandes",

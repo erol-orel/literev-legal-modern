@@ -1,5 +1,12 @@
 import { lazy, Suspense } from "react";
-import { Navigate, Route, Routes } from "react-router";
+import {
+  Navigate,
+  Route,
+  Routes,
+  useLocation,
+  useParams,
+  useSearchParams,
+} from "react-router";
 
 import { ServerMessages } from "@/components/common/server-messages";
 import { AppShell } from "@/components/layout/app-shell";
@@ -20,12 +27,6 @@ const LandingPage = lazy(() =>
 const SearchPage = lazy(() =>
   import("@/pages/search-page").then((m) => ({ default: m.SearchPage })),
 );
-const RunningPage = lazy(() =>
-  import("@/pages/running-page").then((m) => ({ default: m.RunningPage })),
-);
-const ProjectsPage = lazy(() =>
-  import("@/pages/projects-page").then((m) => ({ default: m.ProjectsPage })),
-);
 const ProjectPage = lazy(() =>
   import("@/pages/project-page").then((m) => ({ default: m.ProjectPage })),
 );
@@ -40,13 +41,16 @@ const DocumentPage = lazy(() =>
 const AskPage = lazy(() =>
   import("@/pages/ask-page").then((m) => ({ default: m.AskPage })),
 );
-const ResearchPage = lazy(() =>
-  import("@/pages/research-page").then((m) => ({ default: m.ResearchPage })),
+const DossiersPage = lazy(() =>
+  import("@/pages/dossiers-page").then((m) => ({ default: m.DossiersPage })),
 );
-const ResearchDetailPage = lazy(() =>
-  import("@/pages/research-detail-page").then((m) => ({
-    default: m.ResearchDetailPage,
+const NewDossierPage = lazy(() =>
+  import("@/pages/new-dossier-page").then((m) => ({
+    default: m.NewDossierPage,
   })),
+);
+const DossierPage = lazy(() =>
+  import("@/pages/dossier-page").then((m) => ({ default: m.DossierPage })),
 );
 const DecisionPage = lazy(() =>
   import("@/pages/decision-page").then((m) => ({ default: m.DecisionPage })),
@@ -95,6 +99,26 @@ function RouteFallback() {
 }
 
 /**
+ * `/research/` before the dossiers: with `?q=` (a question to start) the new
+ * dossier page, else the dossier list. Django redirects the same way; this
+ * covers in-app navigation to an old link.
+ */
+function LegacyResearchRedirect() {
+  const [searchParams] = useSearchParams();
+  const q = searchParams.get("q");
+  return (
+    <Navigate to={q ? routes.newDossier(q) : routes.dossiers} replace />
+  );
+}
+
+/** `/research/<id>/` before the dossiers: the dossier, same query string. */
+function LegacyResearchDetailRedirect() {
+  const { researchId = "" } = useParams();
+  const { search } = useLocation();
+  return <Navigate to={`/dossiers/${researchId}/${search}`} replace />;
+}
+
+/**
  * Client-side routes: the paths of `routes.ts`, which Django also serves
  * (`literev/urls.py`), so the app works whichever page rendered the shell.
  */
@@ -110,7 +134,7 @@ export function App() {
             path={routes.home}
             element={
               user.isAuthenticated ? (
-                <Navigate to={routes.research} replace />
+                <Navigate to={routes.dossiers} replace />
               ) : (
                 <LandingPage />
               )
@@ -136,16 +160,12 @@ export function App() {
           {/* Authenticated application shell */}
           <Route element={<AppShell />}>
             <Route path="/accounts" element={<AccountPage />} />
-            <Route path="/research" element={<ResearchPage />} />
-            <Route
-              path="/research/:researchId"
-              element={<ResearchDetailPage />}
-            />
+            <Route path="/dossiers" element={<DossiersPage />} />
+            <Route path="/dossiers/new" element={<NewDossierPage />} />
+            <Route path="/dossiers/:researchId" element={<DossierPage />} />
             <Route path="/decision/:source/*" element={<DecisionPage />} />
             <Route path="/coverage" element={<CoveragePage />} />
             <Route path="/search" element={<SearchPage />} />
-            <Route path="/running" element={<RunningPage />} />
-            <Route path="/projects" element={<ProjectsPage />} />
             <Route path="/project/:projectId" element={<ProjectPage />} />
             <Route
               path="/project/:projectId/selection/:refinementId"
@@ -155,6 +175,21 @@ export function App() {
             <Route path="/project/:projectId/ask/:ragId" element={<AskPage />} />
             <Route path="/document/:documentId" element={<DocumentPage />} />
           </Route>
+
+          {/* Pages of before the dossiers (Django redirects them too) */}
+          <Route path="/research" element={<LegacyResearchRedirect />} />
+          <Route
+            path="/research/:researchId"
+            element={<LegacyResearchDetailRedirect />}
+          />
+          <Route
+            path="/running"
+            element={<Navigate to={routes.dossiers} replace />}
+          />
+          <Route
+            path="/projects"
+            element={<Navigate to={routes.dossiers} replace />}
+          />
 
           <Route path="*" element={<Navigate to={routes.home} replace />} />
         </Routes>

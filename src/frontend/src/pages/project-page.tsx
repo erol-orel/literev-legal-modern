@@ -68,7 +68,7 @@ export function ProjectPage() {
     overview.data && isOverviewRedirect(overview.data) ? overview.data : null;
 
   useEffect(() => {
-    if (redirect) navigate(routes.running);
+    if (redirect) navigate(routes.dossiers);
   }, [redirect, navigate]);
 
   const loaded =
@@ -100,8 +100,8 @@ export function ProjectPage() {
       <PageHeader
         breadcrumb={
           <Button asChild variant="ghost" size="sm" className="-ml-2 h-7">
-            <Link to={routes.projects}>
-              <ArrowLeft className="size-4" /> {t("backToProjects")}
+            <Link to={routes.dossiers}>
+              <ArrowLeft className="size-4" /> {t("backToDossiers")}
             </Link>
           </Button>
         }

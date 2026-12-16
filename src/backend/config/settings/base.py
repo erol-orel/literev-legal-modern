@@ -599,7 +599,7 @@ SITE_ID = 1
 
 # The React sign-in page (literev/urls.py); `?next=` brings the user back.
 LOGIN_URL = "/accounts/login/"
-LOGIN_REDIRECT_URL = "/research/"
+LOGIN_REDIRECT_URL = "/dossiers/"
 LOGOUT_REDIRECT_URL = "/"
 
 # Allauth configuration

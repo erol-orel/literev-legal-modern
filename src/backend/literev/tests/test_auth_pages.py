@@ -187,7 +187,7 @@ class HeadlessSignInTests(BrowserTestCase):
                 self.assertEqual(status, 200)
                 self.assertEqual(self.signed_in_user_id(), str(user.pk))
                 # The app reloads after signing in: a fresh token.
-                self.open("/research/")
+                self.open("/dossiers/")
                 status, _ = self.call("DELETE", "auth/session")
                 self.assertEqual(status, 401)
                 self.assertIsNone(self.signed_in_user_id())
@@ -476,7 +476,7 @@ class HeadlessTwoFactorTests(BrowserTestCase):
         recovery_code = data["unused_codes"][0]
 
         # Signing in now stops at the second step until a code is given.
-        self.open("/research/")
+        self.open("/dossiers/")
         self.call("DELETE", "auth/session")
         status, reply = self._sign_in()
         self.assertEqual(status, 401)

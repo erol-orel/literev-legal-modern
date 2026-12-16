@@ -29,7 +29,7 @@ export interface CreatedProject {
   name: string;
   total_documents: number;
   detail: string;
-  urls: { running: string; project: string };
+  urls: { dossiers: string; project: string };
 }
 
 /** The size and freshness of a source (`GET search/sources/`). */

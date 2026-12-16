@@ -142,9 +142,9 @@ describe("DecisionPage", () => {
     mockFetch(() => ({ status: 404, body: { detail: "Not found." } }));
     renderDecision("/decision/atf/147-IV-73/");
     expect(await screen.findByText("Décision introuvable")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Recherche" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Dossiers" })).toHaveAttribute(
       "href",
-      "/research/",
+      "/dossiers/",
     );
   });
 
@@ -163,7 +163,7 @@ describe("DecisionPage navigation and hostile data", () => {
     render(
       <TestProviders
         initialEntries={[
-          "/research/12/",
+          "/dossiers/12/",
           {
             pathname: "/decision/bundesgericht/FIXTURE_CH_BGer_6B-1234-2020/",
             state: { fromApp: true },
@@ -183,17 +183,17 @@ describe("DecisionPage navigation and hostile data", () => {
     );
     await user.click(screen.getByRole("button", { name: "Retour" }));
     expect(screen.getByTestId("location")).toHaveTextContent(
-      /^\/research\/12\/$/,
+      /^\/dossiers\/12\/$/,
     );
     expect(screen.getByText("Memo page")).toBeInTheDocument();
   });
 
-  it("offers the research page, not history, when opened directly", async () => {
+  it("offers the dossier list, not history, when opened directly", async () => {
     mockFetch(decisionBackend(decisionFixture));
     renderDecision("/decision/bundesgericht/FIXTURE_CH_BGer_6B-1234-2020/");
     expect(
-      await screen.findByRole("link", { name: "Recherche" }),
-    ).toHaveAttribute("href", "/research/");
+      await screen.findByRole("link", { name: "Dossiers" }),
+    ).toHaveAttribute("href", "/dossiers/");
   });
 
   it.each([["ACPR/12/2021 #5?a=b%2Fc"], ["../../research/1/?x="]])(

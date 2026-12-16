@@ -10,6 +10,7 @@ import { ThemeProvider } from "@/hooks/use-theme";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { __setAppContextForTests } from "@/lib/context";
 import { routes } from "@/lib/routes";
+import { withProjectLists } from "@/test/fixtures/projects";
 import { mockFetch } from "@/test/mock-fetch";
 
 function renderApp(initialPath: string) {
@@ -64,16 +65,21 @@ describe("App routing", () => {
     expect(screen.getByLabelText(/Nom du projet/i)).toBeInTheDocument();
   });
 
-  it("serves the projects page at /projects/", async () => {
-    __setAppContextForTests(SIGNED_IN);
-    mockFetch(() => ({
-      body: { projects: [], query_filter: "", sort_type: "more_documents_first" },
-    }));
-    renderApp(routes.projects);
-    expect(
-      await screen.findByRole("heading", { name: "Projets" }),
-    ).toBeInTheDocument();
-  });
+  it.each(["/projects/", "/running/", "/research/"])(
+    "sends %s, a page of before the dossiers, to the dossier list",
+    async (path) => {
+      __setAppContextForTests(SIGNED_IN);
+      mockFetch(
+        withProjectLists(() => ({
+          body: { count: 0, next: null, active: 0, results: [] },
+        })),
+      );
+      renderApp(path);
+      expect(
+        await screen.findByRole("heading", { level: 1, name: "Dossiers" }),
+      ).toBeInTheDocument();
+    },
+  );
 
   it("guards the selection route against malformed links", async () => {
     __setAppContextForTests(SIGNED_IN);

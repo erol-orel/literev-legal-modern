@@ -3,25 +3,28 @@ import { Link, useNavigate, useSearchParams } from "react-router";
 import { useCreateResearch } from "@/api/research";
 import { PageTransition } from "@/components/layout/page-transition";
 import { QuestionComposer } from "@/components/research/question-composer";
-import { ResearchHistory } from "@/components/research/research-history";
+import { useDocumentTitle } from "@/hooks/use-document-title";
 import { rich } from "@/i18n/catalog";
-import { researchMessages } from "@/i18n/messages/research";
+import { dossierMessages } from "@/i18n/messages/dossier";
 import { useT } from "@/i18n/use-t";
 import { routes } from "@/lib/routes";
 
 /**
- * `/research` — the starting point of a signed-in lawyer's day: ask a
- * question in plain language, and find previous research below.
- * `?q=` pre-fills the question (used by "Edit question" on a failed run and
- * by the command palette); a new `?q=` starts a fresh composer.
+ * `/dossiers/new/` — open a dossier: a question in plain language, the key
+ * facts to make precise, the sources and languages. The dossier opens on its
+ * answer while the research runs. `?q=` pre-fills the question (« Edit the
+ * question » on a failed run, the command palette, a decision's « Ask about
+ * this decision »); a new `?q=` starts a fresh composer.
  */
-export function ResearchPage() {
-  const t = useT(researchMessages);
+export function NewDossierPage() {
+  const t = useT(dossierMessages);
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const create = useCreateResearch();
   const initialQuestion = searchParams.get("q") ?? "";
+  useDocumentTitle(t("navNewDossier"));
 
+  const footerLink = "font-medium text-primary-text hover:underline";
   return (
     <PageTransition>
       <div className="mx-auto max-w-3xl space-y-10 pb-8">
@@ -30,7 +33,7 @@ export function ResearchPage() {
             {t("eyebrow")}
           </p>
           <h1 className="text-3xl font-semibold tracking-tight text-foreground sm:text-[2.1rem]">
-            {t("pageTitle")}
+            {t("navNewDossier")}
           </h1>
           <p className="max-w-2xl text-pretty text-muted-foreground">
             {t("pageLead")}
@@ -44,22 +47,29 @@ export function ResearchPage() {
           onEdit={create.reset}
           onSubmit={(submission) =>
             create.start(submission, (research) =>
-              navigate(routes.researchDetail(research.id)),
+              navigate(routes.dossier(research.id)),
             )
           }
         />
-        <ResearchHistory />
-        <footer className="border-t pt-4 text-xs text-muted-foreground">
-          {rich(t("coverageFooter"), {
-            link: (
-              <Link
-                to={routes.coverage}
-                className="font-medium text-primary-text hover:underline"
-              >
-                {t("coverageLink")}
-              </Link>
-            ),
-          })}
+        <footer className="space-y-1.5 border-t pt-4 text-xs text-muted-foreground">
+          <p>
+            {rich(t("coverageFooter"), {
+              link: (
+                <Link to={routes.coverage} className={footerLink}>
+                  {t("coverageLink")}
+                </Link>
+              ),
+            })}
+          </p>
+          <p>
+            {rich(t("keywordSearchFooter"), {
+              link: (
+                <Link to={routes.newProject} className={footerLink}>
+                  {t("keywordSearch")}
+                </Link>
+              ),
+            })}
+          </p>
         </footer>
       </div>
     </PageTransition>

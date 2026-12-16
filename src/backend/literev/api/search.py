@@ -216,7 +216,7 @@ class SearchProjectAPIView(APIView):
                 "total_documents": preview["total_documents"],
                 "detail": "Your project has been created and is running.",
                 "urls": {
-                    "running": reverse("running-page"),
+                    "dossiers": reverse("dossiers-page"),
                     "project": reverse("project-page", args=[project.id]),
                 },
             },

@@ -13,6 +13,15 @@ export interface SelectionQuery {
   sort?: string;
 }
 
+/** The tabs of a dossier page, in the `?tab=` of its URL. */
+export const DOSSIER_TABS = ["answer", "sources"] as const;
+export type DossierTab = (typeof DOSSIER_TABS)[number];
+
+/** The tab a `?tab=` value names; the answer for anything else. */
+export function dossierTab(value: string | null): DossierTab {
+  return DOSSIER_TABS.find((tab) => tab === value) ?? "answer";
+}
+
 function withQuery(path: string, query: Record<string, unknown>): string {
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries(query)) {
@@ -39,17 +48,23 @@ export const routes = {
   /** E-mail addresses, password and two-factor authentication. */
   account: "/accounts/",
 
-  // Legal research assistant.
-  research: "/research/",
-  researchDetail: (id: number | string) => `/research/${id}/`,
+  // Dossiers: one object for a research question (its memo, sources and,
+  // later, case law and analysis) and, for now, the corpus projects.
+  dossiers: "/dossiers/",
+  /** Start a dossier; `q` pre-fills the question. */
+  newDossier: (q?: string) => withQuery("/dossiers/new/", { q }),
+  /** A dossier; `tab` is the open tab (the answer when absent). */
+  dossier: (id: number | string, tab?: DossierTab) =>
+    withQuery(`/dossiers/${id}/`, {
+      tab: tab === "answer" ? undefined : tab,
+    }),
   // A case-law decision: `decisionPath` in `api/research.ts`.
   /** The courts, dates and statutes the search covers. */
   coverage: "/coverage/",
 
-  // Corpus review: Boolean search, clustering, questions over a selection.
+  // Corpus review: Boolean search (the expert keyword search), clustering,
+  // questions over a selection. Projects are listed among the dossiers.
   newProject: "/search/",
-  running: "/running/",
-  projects: "/projects/",
   project: (id: number | string) => `/project/${id}/`,
   selection: (
     projectId: number | string,

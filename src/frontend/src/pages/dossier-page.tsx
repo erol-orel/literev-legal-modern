@@ -9,7 +9,7 @@ import {
   SearchX,
 } from "lucide-react";
 import { Fragment, useEffect, useRef, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 
 import {
   cachedResearchSummary,
@@ -23,6 +23,7 @@ import {
   type ResearchMemo,
 } from "@/api/research";
 import { ConfirmDialog } from "@/components/common/confirm-dialog";
+import { DossierSources } from "@/components/dossier/dossier-sources";
 import { PageTransition } from "@/components/layout/page-transition";
 import { FollowUpBox } from "@/components/research/follow-up-box";
 import { MemoActions } from "@/components/research/memo-actions";
@@ -40,7 +41,9 @@ import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useDocumentTitle } from "@/hooks/use-document-title";
+import { dossierMessages } from "@/i18n/messages/dossier";
 import { researchMessages } from "@/i18n/messages/research";
 import { useT } from "@/i18n/use-t";
 import { MemoFeedbackProvider } from "@/hooks/use-memo-feedback";
@@ -49,7 +52,7 @@ import { ApiError } from "@/lib/api-client";
 import { errorMessage, isSessionError } from "@/lib/errors";
 import { memoLabels } from "@/lib/research-labels";
 import { headerFacts } from "@/lib/research-memo";
-import { routes } from "@/lib/routes";
+import { dossierTab, routes, type DossierTab } from "@/lib/routes";
 import { formatRelativeTime } from "@/lib/relative-time";
 import { clampPercent, formatDate } from "@/lib/utils";
 
@@ -66,8 +69,8 @@ function BackLink() {
       size="sm"
       className="-ml-2.5 h-7 text-muted-foreground hover:text-foreground print:hidden"
     >
-      <Link to={routes.research}>
-        <ArrowLeft className="size-4" aria-hidden /> {t("allResearch")}
+      <Link to={routes.dossiers}>
+        <ArrowLeft className="size-4" aria-hidden /> {t("allDossiers")}
       </Link>
     </Button>
   );
@@ -117,7 +120,7 @@ function RerunButton({ research }: { research: Research }) {
         onConfirm={() =>
           rerun.start(research.id, (next) => {
             setConfirming(false);
-            navigate(routes.researchDetail(next.id));
+            navigate(routes.dossier(next.id));
           })
         }
       />
@@ -223,7 +226,7 @@ function QuestionHeader({ research }: { research: Research }) {
           </time>
           {research.parent != null && (
             <Link
-              to={routes.researchDetail(research.parent)}
+              to={routes.dossier(research.parent)}
               className="inline-flex min-w-0 items-center gap-1 text-primary-text hover:underline print:hidden"
             >
               <CornerDownRight className="size-3 shrink-0" aria-hidden />
@@ -269,8 +272,8 @@ function QuestionHeader({ research }: { research: Research }) {
               <RerunButton research={research} />
             )}
             <Button asChild size="sm">
-              <Link to={routes.research}>
-                <Plus aria-hidden /> {t("newResearch")}
+              <Link to={routes.newDossier()}>
+                <Plus aria-hidden /> {t("newDossier")}
               </Link>
             </Button>
           </div>
@@ -284,7 +287,6 @@ function FailedState({ research }: { research: Research }) {
   const t = useT(researchMessages);
   const navigate = useNavigate();
   const retry = useRerunResearch();
-  const editParams = new URLSearchParams({ q: research.question });
 
   return (
     <Alert variant="destructive" className="space-y-3">
@@ -304,7 +306,7 @@ function FailedState({ research }: { research: Research }) {
             disabled={retry.isPending}
             onClick={() =>
               retry.start(research.id, (next) =>
-                navigate(routes.researchDetail(next.id)),
+                navigate(routes.dossier(next.id)),
               )
             }
           >
@@ -316,7 +318,7 @@ function FailedState({ research }: { research: Research }) {
             {t("retry")}
           </Button>
           <Button asChild variant="outline" size="sm">
-            <Link to={`${routes.research}?${editParams.toString()}`}>
+            <Link to={routes.newDossier(research.question)}>
               <Pencil aria-hidden /> {t("editQuestion")}
             </Link>
           </Button>
@@ -360,7 +362,7 @@ function CompletedState({ research }: { research: Research }) {
                 languages: research.options.languages,
                 parent: research.id,
               },
-              (next) => navigate(routes.researchDetail(next.id)),
+              (next) => navigate(routes.dossier(next.id)),
             )
           }
         />
@@ -388,18 +390,86 @@ function PageSkeleton() {
 }
 
 /**
- * `/research/:id` — progress while the research runs (polled every ~2 s),
- * then the memo, answer first.
+ * `/dossiers/:id` — a dossier: its question and the memo's actions, then
+ * its tabs. « Réponse »: progress while the research runs (polled every
+ * ~2 s), then the memo, answer first. « Sources »: the statutes and
+ * decisions the memo cites and the decisions it read. The open tab is in
+ * `?tab=`, so a reload or a shared link opens the same one.
  */
-export function ResearchDetailPage() {
+export function DossierPage() {
   return (
     <PageTransition>
-      <ResearchDetail />
+      <Dossier />
     </PageTransition>
   );
 }
 
-function ResearchDetail() {
+/** The tab bar and the open tab, kept in `?tab=` without new history. */
+function DossierTabs({ research }: { research: Research }) {
+  const t = useT(dossierMessages);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const tab = dossierTab(searchParams.get("tab"));
+  const setTab = (value: string) => {
+    const next = new URLSearchParams(searchParams);
+    if (value === "answer") next.delete("tab");
+    else next.set("tab", value as DossierTab);
+    setSearchParams(next, { replace: true });
+  };
+  const memo = research.result;
+  const sourceCount = memo
+    ? memo.legal_bases.length + memo.case_law.length
+    : null;
+
+  return (
+    <Tabs value={tab} onValueChange={setTab}>
+      <TabsList aria-label={t("dossierTabs")} className="mb-2 print:hidden">
+        <TabsTrigger value="answer">{t("tabAnswer")}</TabsTrigger>
+        <TabsTrigger value="sources">
+          {t("tabSources")}
+          {sourceCount !== null && sourceCount > 0 && (
+            <span className="tabular-nums text-muted-foreground">
+              {sourceCount}
+            </span>
+          )}
+        </TabsTrigger>
+      </TabsList>
+      {/* Kept mounted: the memo's ticks, drafts and scroll survive a switch. */}
+      <TabsContent
+        value="answer"
+        forceMount
+        className="data-[state=inactive]:hidden"
+      >
+        <AnswerTab research={research} />
+      </TabsContent>
+      <TabsContent value="sources">
+        <DossierSources research={research} />
+      </TabsContent>
+    </Tabs>
+  );
+}
+
+/** « Réponse »: the research's progress, its failure or its memo. */
+function AnswerTab({ research }: { research: Research }) {
+  if (isResearchActive(research.status)) {
+    return (
+      <MemoLayout>
+        <ResearchProgress research={research} />
+        {research.preview ? (
+          <ResearchPreview preview={research.preview} />
+        ) : (
+          <MemoSkeleton />
+        )}
+      </MemoLayout>
+    );
+  }
+  return research.status === "failed" ? (
+    <FailedState research={research} />
+  ) : (
+    <CompletedState research={research} />
+  );
+}
+
+function Dossier() {
   const t = useT(researchMessages);
   const { researchId } = useParams();
   const id = parseId(researchId);
@@ -444,7 +514,7 @@ function ResearchDetail() {
           description={t("invalidLinkBody")}
           action={
             <Button asChild>
-              <Link to={routes.research}>{t("goToResearch")}</Link>
+              <Link to={routes.dossiers}>{t("goToDossiers")}</Link>
             </Button>
           }
           className="mt-4"
@@ -477,7 +547,7 @@ function ResearchDetail() {
           description={t("notFoundBody")}
           action={
             <Button asChild>
-              <Link to={routes.research}>{t("goToResearch")}</Link>
+              <Link to={routes.dossiers}>{t("goToDossiers")}</Link>
             </Button>
           }
           className="mt-4"
@@ -536,20 +606,7 @@ function ResearchDetail() {
           </AlertDescription>
         </Alert>
       )}
-      {isResearchActive(data.status) ? (
-        <MemoLayout>
-          <ResearchProgress research={data} />
-          {data.preview ? (
-            <ResearchPreview preview={data.preview} />
-          ) : (
-            <MemoSkeleton />
-          )}
-        </MemoLayout>
-      ) : data.status === "failed" ? (
-        <FailedState research={data} />
-      ) : (
-        <CompletedState research={data} />
-      )}
+      <DossierTabs research={data} />
     </Fragment>
   );
 }

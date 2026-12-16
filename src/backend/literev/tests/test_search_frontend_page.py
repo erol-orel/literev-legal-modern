@@ -64,8 +64,6 @@ class AuthenticatedFrontendRouteTests(TestCase):
     def _page_paths(self) -> list[str]:
         return [
             reverse("new-project-page"),
-            reverse("running-page"),
-            reverse("projects-page"),
             reverse("project-page", args=[self.project.id]),
             reverse(
                 "selection-page",
@@ -84,8 +82,6 @@ class AuthenticatedFrontendRouteTests(TestCase):
             self._page_paths(),
             [
                 "/search/",
-                "/running/",
-                "/projects/",
                 f"/project/{self.project.id}/",
                 f"/project/{self.project.id}/selection/{self.refinement.id}/",
                 f"/project/{self.project.id}/ask/",

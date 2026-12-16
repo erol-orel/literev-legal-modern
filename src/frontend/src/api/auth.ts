@@ -199,22 +199,22 @@ function readUser(value: unknown): AuthUser {
 
 /**
  * Where a sign-in sends the user: `next` when it is a page of this site,
- * else the research page. A link to another site (`https://…`, `//host`,
+ * else the dossier list. A link to another site (`https://…`, `//host`,
  * or a path a browser would read as one) falls back too, so a crafted
  * sign-in link cannot send the user away.
  */
 export function safeNext(next: string | null | undefined): string {
-  if (!next?.startsWith("/")) return routes.research;
+  if (!next?.startsWith("/")) return routes.dossiers;
   let url: URL;
   try {
     url = new URL(next, window.location.origin);
   } catch {
-    return routes.research;
+    return routes.dossiers;
   }
-  if (url.origin !== window.location.origin) return routes.research;
+  if (url.origin !== window.location.origin) return routes.dossiers;
   // Back to the sign-in or sign-up page would loop.
   if (url.pathname === "/accounts/login/" || url.pathname === "/accounts/signup/") {
-    return routes.research;
+    return routes.dossiers;
   }
   return url.pathname + url.search + url.hash;
 }
