@@ -15,22 +15,23 @@ Keep these concerns in `src/backend/`:
 - App-only adapters that translate between Django models and framework-free
   contracts.
 
-The `src/frontend/` folder powers every page, through a minimal Django generic
-template (`generic.html`) and React Router: the public landing page `/`, the
-account pages (below), the authenticated `/dossiers/` (every dossier: research
-and corpus analyses), `/dossiers/new/` (a new dossier), `/dossiers/<id>/` (a
-dossier, `?tab=` its open tab), `/decision/<source>/<record_key>/` (research
-assistant and case-law viewer, see [legal-research](../legal-research.md) and
+The `src/frontend/` folder powers every page, through a minimal Django
+generic template (`generic.html`) and React Router: the public landing page
+`/`, the account pages (below), the authenticated `/dossiers/` (every
+dossier: research and corpus analyses), `/dossiers/new/` (a new dossier),
+`/dossiers/<id>/` (a dossier, `?tab=` its open tab),
+`/decision/<source>/<record_key>/` (research assistant and case-law viewer, see
+[legal-research](../legal-research.md) and
 [frontend-question-first](../frontend-question-first.md)), `/coverage/` (each
 court's decisions and dates, and the statute index), and the corpus workflow:
-`/search/` (the expert keyword search, which starts a project),
-`/project/<id>/`, `/project/<id>/selection/<refinement_id>/` (iteration, page
-and sort order in the query string: `?iteration=<id>&page=<n>&sort=<order>`),
-`/project/<id>/ask/` and `/project/<id>/ask/<rag_id>/` (questions over the
-selection), and `/document/<id>/` (`?answer=<project_document_rag_id>`
-highlights the passages one answer cited). `src/frontend/src/lib/routes.ts`
-lists these paths and `literev/urls.py` serves the same ones (URL names `home`,
-`login-page`, `signup-page`, `password-reset-page`, `password-reset-key-page`,
+`/search/` (the expert keyword search, which starts a project), `/project/<id>/`,
+`/project/<id>/selection/<refinement_id>/` (iteration, page and sort order in
+the query string: `?iteration=<id>&page=<n>&sort=<order>`), `/project/<id>/ask/`
+and `/project/<id>/ask/<rag_id>/` (questions over the selection), and
+`/document/<id>/` (`?answer=<project_document_rag_id>` highlights the passages
+one answer cited). `src/frontend/src/lib/routes.ts` lists these paths and
+`literev/urls.py` serves the same ones (URL names `home`, `login-page`,
+`signup-page`, `password-reset-page`, `password-reset-key-page`,
 `confirm-email-page`, `account-page`, `dossiers-page`, `new-dossier-page`,
 `dossier-page`, `decision-page`, `coverage-page`, `new-project-page`,
 `project-page`, `selection-page`, `ask-page`, `ask-detail-page`,
@@ -39,49 +40,49 @@ lists these paths and `literev/urls.py` serves the same ones (URL names `home`,
 `redirect_url` while a project collects documents point at `/dossiers/`) use
 them. Signed-in users land on `/dossiers/`: `LOGIN_REDIRECT_URL` points there
 and the home route redirects authenticated visitors to it. The pages of before
-the dossiers redirect (302, `views_public.py`, query string kept): `/research/`
-to `/dossiers/`, or to `/dossiers/new/` when it carries `?q=`; `/research/<id>/`
-to `/dossiers/<id>/`; `/running/` and `/projects/` to `/dossiers/` (URL names
-`legacy-research`, `legacy-research-detail`, `legacy-running`,
-`legacy-projects`). Shared layout chrome and navbar behavior live in React.
+the dossiers redirect (302, `views_public.py`, query string kept):
+`/research/` to `/dossiers/`, or to `/dossiers/new/` when it carries `?q=`;
+`/research/<id>/` to `/dossiers/<id>/`; `/running/` and `/projects/` to
+`/dossiers/` (URL names `legacy-research`, `legacy-research-detail`,
+`legacy-running`, `legacy-projects`). Shared layout chrome and navbar behavior live in React.
 `head.html` sets the favicon and applies the saved `literev-theme` choice (else
 the system preference) before the first paint. No Bootstrap, Font Awesome or
 `static/css/main.css` is left: `generic.html` styles its missing-bundle notice
 inline. The fonts (Inter and Lora, self-hosted through `@fontsource-variable`)
 and the favicon (`src/frontend/public/static/favicon.svg`) are part of the Vite
 build and served at `/static/`. The LiteRev gold lives on as the Tailwind
-`primary` tokens in `src/frontend/src/index.css`. `generic.html` and `head.html`
-are the only Django templates left.
+`primary` tokens in `src/frontend/src/index.css`. `generic.html` and
+`head.html` are the only Django templates left.
 
 ### Account pages
 
 The account pages are React pages on django-allauth's headless API
 (`allauth.headless`, `HEADLESS_ONLY = True`, mounted at `/_allauth/`; the
-browser client lives at `/_allauth/browser/v1/`, `api.authBase` in the bootstrap
-context). allauth serves no HTML page. The API runs on the session cookie and
-the CSRF token of the React shell, like the rest of the API, and
+browser client lives at `/_allauth/browser/v1/`, `api.authBase` in the
+bootstrap context). allauth serves no HTML page. The API runs on the session
+cookie and the CSRF token of the React shell, like the rest of the API, and
 `src/frontend/src/api/auth.ts` is its client. See
 [ADR 0003](../adr/0003-account-pages-in-react.md).
 
-| Page                                  | Who       | What                                                                                                                                                 |
-| ------------------------------------- | --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `/accounts/login/?next=`              | anyone    | e-mail or username and password, then the authenticator code (or a recovery code) when the account has one; opens `next` (a path of this site) after |
-| `/accounts/signup/`                   | anyone    | sign-up with the `SIGNUP_SECRET_CODE` (`literev/signup_forms.py`); says sign-up is closed while it is unset                                          |
-| `/accounts/password/reset/`           | anyone    | asks for a reset link by e-mail (same answer whether or not the address has an account)                                                              |
-| `/accounts/password/reset/key/<key>/` | anyone    | the e-mailed reset link: checks the key, sets the new password                                                                                       |
-| `/accounts/confirm-email/<key>/`      | anyone    | the e-mailed confirmation link: confirms the address on a click (not on opening the link)                                                            |
-| `/accounts/`                          | signed in | e-mail addresses (add, confirm, make primary, remove), password, two-factor authentication (QR code, recovery codes, turn off)                       |
+| Page                                   | Who                | What                                                                                                                                                  |
+| -------------------------------------- | ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/accounts/login/?next=`               | anyone             | e-mail or username and password, then the authenticator code (or a recovery code) when the account has one; opens `next` (a path of this site) after |
+| `/accounts/signup/`                    | anyone             | sign-up with the `SIGNUP_SECRET_CODE` (`literev/signup_forms.py`); says sign-up is closed while it is unset                                                                       |
+| `/accounts/password/reset/`            | anyone             | asks for a reset link by e-mail (same answer whether or not the address has an account)                                                               |
+| `/accounts/password/reset/key/<key>/`  | anyone             | the e-mailed reset link: checks the key, sets the new password                                                                                        |
+| `/accounts/confirm-email/<key>/`       | anyone             | the e-mailed confirmation link: confirms the address on a click (not on opening the link)                                                             |
+| `/accounts/`                           | signed in          | e-mail addresses (add, confirm, make primary, remove), password, two-factor authentication (QR code, recovery codes, turn off)                       |
 
-`LOGIN_URL` is `/accounts/login/`, so `AuthenticatedFrontendView` and the Django
-admin (`secure_admin_login`) send signed-out visitors there with `?next=`.
-`HEADLESS_FRONTEND_URLS` makes the links allauth e-mails point at the React
-pages. Setting up or turning off two-factor authentication, and showing or
+`LOGIN_URL` is `/accounts/login/`, so `AuthenticatedFrontendView` and the
+Django admin (`secure_admin_login`) send signed-out visitors there with
+`?next=`. `HEADLESS_FRONTEND_URLS` makes the links allauth e-mails point at the
+React pages. Setting up or turning off two-factor authentication, and showing or
 renewing recovery codes, needs the password typed again within the last five
 minutes (allauth answers 401 with a `reauthenticate` flow; the account page asks
-for the password and retries). Two-factor authentication cannot be set up while
-an e-mail address of the account is unconfirmed (409). Users created outside
-allauth (`createsuperuser`, the admin) have `User.email` only; their address is
-recorded as an `EmailAddress` at sign-in, unconfirmed
+for the password and retries). Two-factor authentication cannot be set up
+while an e-mail address of the account is unconfirmed (409). Users created
+outside allauth (`createsuperuser`, the admin) have `User.email` only; their
+address is recorded as an `EmailAddress` at sign-in, unconfirmed
 (`literev/libs/account_emails.py`). Signing out is
 `DELETE /_allauth/browser/v1/auth/session` from the account menu.
 
@@ -114,18 +115,18 @@ startup. Frontend asset resolution now happens through
 bootstrap context for the React app (`build_frontend_context`: `appVersion`,
 `messages` — the pending Django messages as `{level, text}`, shown once as
 toasts —, `user`, `auth.signupOpen`, the `api` endpoint map with allauth's
-`authBase`, and `search.sources`), and Django still enforces the primary login
-boundary through `AuthenticatedFrontendView` while the React router mirrors that
-boundary for in-app navigation. The search workflow exposes dedicated DRF
-endpoints under `/api/project/search/` (including `search/sources/`: the source
-options with each source's `documents`, `earliest_decision_date` and
-`latest_decision_date` (dates from 1848 to today only, so a misdated decision
-does not set them; the coverage page shows them), from one `msearch` cached an
-hour in the default cache (Redis, shared by every process); the `msearch` times
-out after 1 s and a failure is remembered for a minute, with `null` values; the
-source picker loads it lazily so no page render waits on it), the
-running/historical workflow exposes dedicated DRF endpoints under
-`/api/project/running/`, `/api/project/historical/`, and
+`authBase`, and `search.sources`), and
+Django still enforces the primary login boundary through
+`AuthenticatedFrontendView` while the React router mirrors that boundary for
+in-app navigation. The search workflow exposes dedicated DRF endpoints under
+`/api/project/search/` (including `search/sources/`: the source options with
+each source's `documents`, `earliest_decision_date` and `latest_decision_date`
+(dates from 1848 to today only, so a misdated decision does not set them; the
+coverage page shows them), from one `msearch` cached
+an hour in the default cache (Redis, shared by every process); the `msearch` times out after 1 s and a failure is remembered for a
+minute, with `null` values; the source picker loads it lazily so no page render
+waits on it), the running/historical workflow exposes dedicated DRF endpoints
+under `/api/project/running/`, `/api/project/historical/`, and
 `/api/project/projects/<id>/`, the project overview/refinement workflow exposes
 dedicated DRF endpoints under `/api/project/projects/<id>/overview/`,
 `/filters/preview/`, `/refinements/`, `/clusters/<cluster_id>/summary/`, and
@@ -192,8 +193,8 @@ A project keeps one document per decision. The collection tasks
 index's documents through `libs/project_documents.ProjectDocuments`, which
 remembers each document's identity (`lr_legal.identity_keys` over
 `decision_type` and `procedure_type`, with the source's canton and level); once
-every index is saved, `finish()` deletes from the project the poorer copies of a
-decision two sources hold (the Geneva ATAS in `chambre_administrative` and
+every index is saved, `finish()` deletes from the project the poorer copies of
+a decision two sources hold (the Geneva ATAS in `chambre_administrative` and
 `ge_cj_014`), keeping the document with most of HTML, summary, descriptors,
 provisions, outcome, language and date, and writes the Elasticsearch scores of
 the rest. The indexes are not changed. See
@@ -259,8 +260,8 @@ Django by:
   decision viewer's « Cited by » and history endpoints.
 - `libs/research/`: everything else. `case_law.py` implements
   `CaseLawSearchPort` over the per-source indexes and the decision lookup
-  (`level_searches` gives the sub-searches one query sends), `gold_probe.py`
-  probes those sub-searches for one decision, read-only, for
+  (`level_searches` gives the sub-searches one query sends),
+  `gold_probe.py` probes those sub-searches for one decision, read-only, for
   `scripts/diagnose_gold.py` (is the decision indexed, which searches match it
   and at what rank, which clause excludes it: language filter, most terms),
   `similar.py` implements `SimilarCaseLawPort` (the dense leg, behind
@@ -271,16 +272,16 @@ Django by:
   bodies of `lr_search.citing`, `llm.py` implements `LLMPort` (OpenAI JSON mode
   or Hactar), `statutes.py` builds the `StatutePort` over `FEDLEX_INDEX` and
   `RSGE_INDEX` (`literev/libs/commentaries.py` the `DoctrinePort` over
-  `COMMENTARY_INDEX`, not used by the engine yet), `runner.py` is the body of
-  the `run_legal_research` Celery task (progress and preview writes),
-  `service.py` validates, creates, lists (filtered, accent-insensitive), reruns
-  and deletes research, `feedback.py` reads, saves and exports feedback,
-  `report.py` renders the Word memo (the note or the full dossier),
-  `report_pdf.py` converts it to PDF with LibreOffice (`soffice` headless, a
-  fresh profile and directory per call, stopped after 60 seconds, one at a time
-  per container: `MAX_CONVERSIONS` slot files locked with `flock`, a further
-  request refused at once), and `access_log.py` records who accessed which
-  research and purges what is past retention.
+  `COMMENTARY_INDEX`, not used by the engine yet),
+  `runner.py` is the body of the `run_legal_research` Celery task (progress and
+  preview writes), `service.py` validates, creates, lists (filtered,
+  accent-insensitive), reruns and deletes research, `feedback.py` reads, saves
+  and exports feedback, `report.py` renders the Word memo (the note or the full
+  dossier), `report_pdf.py` converts it to PDF with LibreOffice (`soffice`
+  headless, a fresh profile and directory per call, stopped after 60 seconds,
+  one at a time per container: `MAX_CONVERSIONS` slot files locked with
+  `flock`, a further request refused at once), and `access_log.py` records who accessed which research and purges what is
+  past retention.
 - `models.ResearchAccessLog`: one row per access, never the question: who acted
   (`user`, empty for the system, and `username`, kept when the account is
   deleted), whose research it was (`owner_user_id`, `owner_username`, plain
@@ -294,25 +295,25 @@ Django by:
   API. Deleting one, or a user account with its research, is logged by the
   deletion signal below.
 
-| Method | Path                                                                | Behaviour                                                                                                                                                                                                                                                                                                                                            |
-| ------ | ------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| POST   | `/api/project/research/`                                            | `201` with the research object (`pending`) and queues the job; `400` on validation errors; `429` above the per-user limit                                                                                                                                                                                                                            |
-| POST   | `/api/project/research/intake/`                                     | `{"questions": [{"question", "why"}]}`: three to five key facts to ask before the research (one synchronous model call, `libs/research/intake.py`, nothing stored); `400` on an invalid question, `429` after 30 an hour, `502` when the model gives no usable questions                                                                             |
-| GET    | `/api/project/research/`                                            | a page (`?before=<id>`, `?page_size=` ≤ 100, `?q=`) of the user's research summaries, newest first, with `next` and `active`; `400` on bad parameters                                                                                                                                                                                                |
-| GET    | `/api/project/research/<id>/`                                       | the research object (`preview` only while running)                                                                                                                                                                                                                                                                                                   |
-| DELETE | `/api/project/research/<id>/`                                       | `204`; a running job stops at its next progress update                                                                                                                                                                                                                                                                                               |
-| POST   | `/api/project/research/<id>/rerun/`                                 | `201` with a new research (same question, options, parent and facts); `409` while the original is active; `429` like creation                                                                                                                                                                                                                        |
-| GET    | `/api/project/research/<id>/analysis/`                              | `{"analysis": …}`: the research's corpus analysis (`libs/research/analysis.py`, ADR 0008), `null` until one is started                                                                                                                                                                                                                               |
-| POST   | `/api/project/research/<id>/analysis/`                              | starts it (`201`) or returns the one there is (`200`): a project linked to the research collects the decisions found by `record_key` and runs the project pipeline; `409` when the research is not completed or found under 2 decisions                                                                                                              |
-| GET    | `/api/project/research/<id>/feedback/`                              | the user's feedback object (empty when none); `409` until the research is completed                                                                                                                                                                                                                                                                  |
-| PUT    | `/api/project/research/<id>/feedback/`                              | replaces the feedback; `400` for an unknown rating, a comment over 2,000 characters or ids not in the memo's case law                                                                                                                                                                                                                                |
-| GET    | `/api/project/research/<id>/report.docx/?mode=`                     | the memo as a Word file: `?mode=note` (the default, the note) or `?mode=full` (the full dossier, file name ending `-dossier-complet`); `400` for another mode, `409` until the research is completed                                                                                                                                                 |
-| GET    | `/api/project/research/<id>/report.pdf/?mode=`                      | the same memo as PDF (the Word file converted by LibreOffice); `400` and `409` as above, `503` when the converter is missing, fails or takes over 60 seconds, and `503` with `Retry-After: 10` when a conversion already runs                                                                                                                        |
-| GET    | `/api/project/decisions/<source>/<path:record_key>/`                | the decision object (metadata, full text, the `sections` offsets of its parts and its `links`); `404` for unregistered sources and missing decisions, `503` when ES is unreachable                                                                                                                                                                   |
-| GET    | `/api/project/decisions/<source>/<path:record_key>/cited-by/?page=` | the decisions citing it, 20 per page (one `msearch`); `400` for a page outside 1–50, `404` as above, `503` when ES is unreachable                                                                                                                                                                                                                    |
-| GET    | `/api/project/decisions/<source>/<path:record_key>/history/`        | its subsequent history (appeal rulings) and how many decisions cite it (one `msearch`); `404` as above, `503` when ES is unreachable                                                                                                                                                                                                                 |
+| Method | Path                                                                | Behaviour                                                                                                                                                                          |
+| ------ | ------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| POST   | `/api/project/research/`                                            | `201` with the research object (`pending`) and queues the job; `400` on validation errors; `429` above the per-user limit                                                          |
+| POST   | `/api/project/research/intake/`                                     | `{"questions": [{"question", "why"}]}`: three to five key facts to ask before the research (one synchronous model call, `libs/research/intake.py`, nothing stored); `400` on an invalid question, `429` after 30 an hour, `502` when the model gives no usable questions |
+| GET    | `/api/project/research/`                                            | a page (`?before=<id>`, `?page_size=` ≤ 100, `?q=`) of the user's research summaries, newest first, with `next` and `active`; `400` on bad parameters                              |
+| GET    | `/api/project/research/<id>/`                                       | the research object (`preview` only while running)                                                                                                                                 |
+| DELETE | `/api/project/research/<id>/`                                       | `204`; a running job stops at its next progress update                                                                                                                             |
+| POST   | `/api/project/research/<id>/rerun/`                                 | `201` with a new research (same question, options, parent and facts); `409` while the original is active; `429` like creation                                                             |
+| GET    | `/api/project/research/<id>/analysis/`                              | `{"analysis": …}`: the research's corpus analysis (`libs/research/analysis.py`, ADR 0008), `null` until one is started                                                               |
+| POST   | `/api/project/research/<id>/analysis/`                              | starts it (`201`) or returns the one there is (`200`): a project linked to the research collects the decisions found by `record_key` and runs the project pipeline; `409` when the research is not completed or found under 2 decisions |
+| GET    | `/api/project/research/<id>/feedback/`                              | the user's feedback object (empty when none); `409` until the research is completed                                                                                                |
+| PUT    | `/api/project/research/<id>/feedback/`                              | replaces the feedback; `400` for an unknown rating, a comment over 2,000 characters or ids not in the memo's case law                                                              |
+| GET    | `/api/project/research/<id>/report.docx/?mode=`                     | the memo as a Word file: `?mode=note` (the default, the note) or `?mode=full` (the full dossier, file name ending `-dossier-complet`); `400` for another mode, `409` until the research is completed |
+| GET    | `/api/project/research/<id>/report.pdf/?mode=`                      | the same memo as PDF (the Word file converted by LibreOffice); `400` and `409` as above, `503` when the converter is missing, fails or takes over 60 seconds, and `503` with `Retry-After: 10` when a conversion already runs |
+| GET    | `/api/project/decisions/<source>/<path:record_key>/`                | the decision object (metadata, full text, the `sections` offsets of its parts and its `links`); `404` for unregistered sources and missing decisions, `503` when ES is unreachable |
+| GET    | `/api/project/decisions/<source>/<path:record_key>/cited-by/?page=` | the decisions citing it, 20 per page (one `msearch`); `400` for a page outside 1–50, `404` as above, `503` when ES is unreachable                                                  |
+| GET    | `/api/project/decisions/<source>/<path:record_key>/history/`        | its subsequent history (appeal rulings) and how many decisions cite it (one `msearch`); `404` as above, `503` when ES is unreachable                                               |
 | GET    | `/api/project/statutes/<act>/<article>/cited-by/?lang=&page=`       | « Décisions qui appliquent cet article »: the decisions citing the article, 20 per page, with their outcome (one `msearch`); `?count=1` counts only; counts and pages cached an hour; `400` for a `lang` other than fr/de/it or a page outside 1–50, `404` for an article not in the statute index or a Geneva article, `503` when ES is unreachable |
-| GET    | `/api/project/statutes/coverage/`                                   | the statute indexes' acts, articles and build date, federal (`statutes`) and Geneva (`geneva_statutes`), and the commentaries indexed (`commentaries`), for the coverage page, each `null` when its index is missing, cached a day and counted again when `import_fedlex`, `import_silgeneve` or `import_commentaries` ends                          |
+| GET    | `/api/project/statutes/coverage/`                                   | the statute indexes' acts, articles and build date, federal (`statutes`) and Geneva (`geneva_statutes`), and the commentaries indexed (`commentaries`), for the coverage page, each `null` when its index is missing, cached a day and counted again when `import_fedlex`, `import_silgeneve` or `import_commentaries` ends |
 
 Rules the endpoints enforce:
 
@@ -320,9 +321,9 @@ Rules the endpoints enforce:
   `404`, like a missing one. The decision and statute endpoints only need a
   login.
 - The decision object and each citing decision carry an `outcome` (admitted,
-  partly admitted, dismissed, inadmissible, moot) read at request time from the
-  decision's operative part (`lr_legal.decision_outcome`), else from the court's
-  own `result` label; `null` when neither says it.
+  partly admitted, dismissed, inadmissible, moot) read at request time from
+  the decision's operative part (`lr_legal.decision_outcome`), else from the
+  court's own `result` label; `null` when neither says it.
 - `question` is 10 to 2,000 characters (control characters removed, whitespace
   collapsed; DRF rejects NUL); `sources` must be registered keys from
   `libs/sources.py` (at most 200) and `languages` a subset of `fr`, `de`, `it`
@@ -341,11 +342,10 @@ Rules the endpoints enforce:
 - Each access is logged with one `record_access(user, research_id, action)` call
   in the view, after the action succeeded: `create` (POST), `list` (GET list,
   which returns the titles and questions), `view` (GET detail), `export` (each
-  `report.docx` or `report.pdf` download, either mode) and, from the memo
-  stream, `feedback` and `rerun`. Repeated `list` or `view` reads by the same
-  user (and research) within 10 minutes count once, because the page polls while
-  a job runs and refetches on focus. Requests answered `404` (another user's
-  research) are not logged.
+  `report.docx` or `report.pdf` download, either mode) and, from the memo stream, `feedback` and `rerun`.
+  Repeated `list` or `view` reads by the same user (and research) within 10
+  minutes count once, because the page polls while a job runs and refetches on
+  focus. Requests answered `404` (another user's research) are not logged.
 - Every deletion of a research is logged by a `pre_delete` signal on
   `LegalResearch` (`access_log.log_research_deletion`, connected in
   `LiterevConfig.ready`), whatever deletes it: the API, the admin, deleting the
@@ -372,20 +372,20 @@ query on its subject are common, scores its leading decisions below those of the
 larger `bundesgericht` index. Every sub-search of a query carries the same
 `preference` (`lr-` and a hash of the query, `search_preference`), so a query is
 served by the same shard copies on every run and ranks its decisions the same
-way each time. Sub-searches the cluster rejects for load (HTTP 429) are retried;
-when every sub-search fails, the search raises, so an outage is never reported
-as "no case law". A partial failure (one level failing, or failed shards) keeps
-the healthy results and is added to the memo's `verification.warnings`.
-Languages are a preference: decisions in a requested language are boosted, and
-only decisions tagged with another known language (`de`, `fr`, `it`, `en`) are
-excluded, because upstream language tags are unreliable or missing. A hit's
-`passages` are the highlighted matches in the full text, or nothing (never the
-opening of the decision). With `RERANK_ENABLED`, each level is reranked by the
-cross-encoder (failing open to the BM25 order). The practice levels
-(`administrative`: governments and administrative authorities; `arbitration`:
-the sports tribunals) have their own sub-searches; their decisions come after
-the `size` court decisions, at most a quarter of `size` more, so they never take
-a court decision's place.
+way each time. Sub-searches the cluster rejects for load
+(HTTP 429) are retried; when every sub-search fails, the search raises, so an
+outage is never reported as "no case law". A partial failure (one level failing,
+or failed shards) keeps the healthy results and is added to the memo's
+`verification.warnings`. Languages are a preference: decisions in a requested
+language are boosted, and only decisions tagged with another known language
+(`de`, `fr`, `it`, `en`) are excluded, because upstream language tags are
+unreliable or missing. A hit's `passages` are the highlighted matches in the
+full text, or nothing (never the opening of the decision). With
+`RERANK_ENABLED`, each level is reranked by the cross-encoder (failing open to
+the BM25 order). The practice levels (`administrative`: governments and
+administrative authorities; `arbitration`: the sports tribunals) have their own
+sub-searches; their decisions come after the `size` court decisions, at most a
+quarter of `size` more, so they never take a court decision's place.
 
 ## Management Commands
 
@@ -417,92 +417,94 @@ high-water mark less `--overlap-days` (14). The mark (`scraped_through` in the
 index mapping's `_meta`, `lr_entscheidsuche_update`) is seeded once from the
 index's newest real `scraped_at` and then moved only by runs from the default
 start or earlier, never back, so neither a later `--since`, nor `--limit`, nor
-an import moves it, nor a listing that ends before the count entscheidsuche gave
-(which fails the source). Records a run could not write (rejected, or listed but
-not returned) are kept by id with their scrape date (`retries`) and read again
-by id by the next runs, never by widening the window; after three more failing
-runs they are given up (named with the `--since` that lists them again, kept in
-`given_up`, no longer counted nor read, unless scraped again since or indexed
-whole meanwhile); beyond 100 in one run the others hold the listing back by date
-(a floor, `dropped_since` / `dropped_decided_since`) until a run from it reads
-them all; a read by id that ends short fails the source without counting a
-failed run against its records; `--forget-retries` (with `--dry-run`) clears the
-retries, the given-up list and the floor. Every run that writes takes an
-exclusive, non-blocking `flock` on
-`$LITEREV_CACHE_DIR/locks/update_entscheidsuche.lock` and exits non-zero, naming
-the lock file and its holder, while another run holds it (a dry run reads
-without it); each save also re-reads `_meta` and keeps the entries the run did
-not touch. The first run on a deployment is
-`update_entscheidsuche --all --since 2023-01-01`, a baseline (about 1.5 hours,
-mostly the originals of the texts the imports left cut); a source records
-`baseline_completed` only when its baseline run finished, and the summary names
-the sources without one. `reindex_case_law` and
+an import moves it, nor a listing that ends before the count entscheidsuche
+gave (which fails the source). Records a run could not write (rejected, or
+listed but not returned) are kept by id with their scrape date (`retries`) and
+read again by id by the next runs, never by widening the window; after three
+more failing runs they are given up (named with the `--since` that lists them
+again, kept in `given_up`, no longer counted nor read, unless scraped again
+since or indexed whole meanwhile); beyond 100 in one run the others hold the
+listing back by date (a floor, `dropped_since` / `dropped_decided_since`) until
+a run from it reads them all; a read by id that ends short fails the source
+without counting a failed run against its records; `--forget-retries` (with
+`--dry-run`) clears the retries, the given-up list and the floor. Every run that
+writes takes an exclusive, non-blocking `flock` on
+`$LITEREV_CACHE_DIR/locks/update_entscheidsuche.lock` and exits non-zero,
+naming the lock file and its holder, while another run holds it (a dry run
+reads without it); each save also re-reads `_meta` and keeps the entries the
+run did not touch. The first run on a
+deployment is `update_entscheidsuche --all --since 2023-01-01`, a baseline
+(about 1.5 hours, mostly the originals of the texts the imports left cut); a
+source records `baseline_completed` only when its baseline run finished, and
+the summary names the sources without one. `reindex_case_law` and
 `import_entscheidsuche --recreate-index` carry this state into the new index (a
-partial rebuild starts without it), a whole-court import that wrote every record
-records the baseline, and an import into a source's index keeps the documents it
-had rejected in `retries`. Records decided since the newest decision held (less
-the overlap) are listed too, for the placeholder scrape date `2023-01-01`, which
-never counts as a scrape date. It lists ids, scrape and decision dates only
-(1,000 per request), looks them up in the index (a partial answer fails the
-source), and fetches by id (`--batch-size`, 100) only the new records, those
-indexed `truncated` whose original is due (every 28 days, three tries in all:
-`full_text_attempts`, `full_text_attempted`) and, with `--refresh-rescraped`,
-those scraped again, never writing a cut text over a full one; it writes them
-with `map_hit` under `record_key` through the alias with `require_alias`
-(lifting a write block), so a rebuild during the run fails the source instead of
-creating an index, oldest scraped first, and moves the mark only at the end, so
-an interrupted run resumes. A source without an index is skipped, never created.
-One pace (`--delay`, 0.5 s) spaces every request of the run; three sources
-failing upstream in a row stop it. It prints a line per source (new, updated,
-skipped without text, full texts, failed, not returned) and a summary with the
-number of requests, and exits non-zero when failed sources, short listings or
-reads, rejected documents and records not returned exceed `--max-failures` (0;
-given-up records are not counted). `--limit` and `--dry-run` (per-source counts
-of what would be read) preview it; the machinery is in
+partial rebuild starts without it), a whole-court import that wrote every
+record records the baseline, and an import into a source's index keeps the
+documents it had rejected in `retries`. Records decided
+since the newest decision held (less the overlap) are listed too, for the
+placeholder scrape date `2023-01-01`, which never counts as a scrape date. It
+lists ids, scrape and decision dates only (1,000 per request), looks them up in
+the index (a partial answer fails the source), and fetches by id
+(`--batch-size`, 100) only the new records, those indexed `truncated` whose
+original is due (every 28 days, three tries in all: `full_text_attempts`,
+`full_text_attempted`) and, with `--refresh-rescraped`, those scraped again,
+never writing a cut text over a full one; it writes them with `map_hit` under
+`record_key` through the alias with `require_alias` (lifting a write block), so
+a rebuild during the run fails the source instead of creating an index, oldest
+scraped first, and moves the mark only at the end, so an interrupted run
+resumes. A source without an index is skipped, never created. One pace
+(`--delay`, 0.5 s) spaces every request of the run; three sources failing
+upstream in a row stop it. It prints a line per source (new, updated, skipped
+without text, full texts, failed, not returned) and a summary with the number
+of requests, and exits non-zero when failed sources, short listings or reads,
+rejected documents and records not returned exceed `--max-failures` (0; given-up
+records are not counted). `--limit` and `--dry-run`
+(per-source counts of what would be read) preview it; the machinery is in
 `libs/entscheidsuche_update.py`, shared with `update_geneva_chambers`. See
 [federal-court-integration.md](../federal-court-integration.md#keeping-the-sources-current-managepy-update_entscheidsuche).
 
 `import_fedlex` imports the current consolidated text of the federal acts of the
 `lr_fedlex` catalogue (the curated acts and every act in force listed in the
-catalogue file `settings.FEDLEX_CATALOGUE_PATH`) into the statute index (the
-alias `settings.FEDLEX_INDEX`), one document per article and language; `--acts`,
+catalogue file `settings.FEDLEX_CATALOGUE_PATH`) into the statute index (the alias
+`settings.FEDLEX_INDEX`), one document per article and language; `--acts`,
 `--languages`, `--index` and `--dry-run` narrow or preview it. A run skips the
 versions already indexed whole (`--force` re-imports them), so an interrupted
 run resumes when started again; a failed act never stops it, and a run over the
 whole catalogue prunes the acts that left it (at most `--max-pruned`, default
-25). `--stale` imports only what is missing, incomplete or expired, and the acts
-Fedlex has a newer version of. `--recreate` rebuilds the whole catalogue into a
-new index and swaps the alias when every curated act imported, at most
+25). `--stale` imports only what is missing, incomplete or expired, and the
+acts Fedlex has a newer version of. `--recreate` rebuilds the whole catalogue
+into a new index and swaps the alias when every curated act imported, at most
 `--max-failures` percent of the imports failed, the mapping is current and the
-new index holds at least 90% of the served acts and articles (`--allow-shrink`
-overrides that); `--recreate --resume` continues a rebuild that stopped, and a
-lock in the new index's `_meta` keeps two rebuilds from running at once
-(`makim django.import-fedlex`). An act and language Fedlex publishes no Akoma
-Ntoso version of (confirmed by a second SPARQL query that answered; a failed
-query is a failure) is "not published", not a failure: the summary counts it
-apart with a few examples, the index's mapping records it
+new index holds at least 90% of the served acts and articles
+(`--allow-shrink` overrides that); `--recreate --resume` continues a rebuild
+that stopped, and a lock in the new index's `_meta` keeps two rebuilds from
+running at once (`makim django.import-fedlex`). An act and language Fedlex
+publishes no Akoma Ntoso version of (confirmed by a second SPARQL query that
+answered; a failed query is a failure) is "not published", not a failure: the
+summary counts it apart with a few examples, the index's mapping records it
 (`_meta.lr_fedlex_unpublished`) and `--stale` does not ask again until Fedlex
 has a newer version of the act; a curated act must be published. A
 whole-catalogue run exits non-zero only when more than `--max-failures` percent
-of the act/language pairs it considered failed (with `--stale`, those up to date
-included; the pairs not published left out) or a curated act failed, and lists
-the failures either way; an `--acts` run fails on any failure. `fedlex_status`
-lists the indexed versions that expired or expire within `--days` and exits
-non-zero when one expired, an act is missing or incomplete, or the index holds
-acts that left the catalogue (`makim django.fedlex-status`), for a scheduled
-re-import; the pairs recorded as not published are counted as such, not as
-missing. `build_fedlex_catalogue` (`makim django.build-fedlex-catalogue`, run in
-the app container) lists the acts in force from Fedlex (`--on`, `--fine`,
-`--min-acts`, `--output`) and replaces the catalogue file atomically; nothing is
-written when a query fails, fewer than `--min-acts` acts are listed, or the list
-looks partial (an SR prefix without rows, a curated act missing, 10% fewer acts
-than the file it replaces) unless `--force`. Running processes read the new file
+of the act/language pairs it considered failed (with `--stale`, those up to
+date included; the pairs not published left out) or a curated act failed, and
+lists
+the failures either way; an `--acts` run fails on any failure. `fedlex_status` lists
+the indexed versions that expired or expire within `--days` and exits non-zero
+when one expired, an act is missing or incomplete, or the index holds acts that
+left the catalogue (`makim django.fedlex-status`), for a scheduled re-import;
+the pairs recorded as not published are counted as such, not as missing.
+`build_fedlex_catalogue` (`makim django.build-fedlex-catalogue`, run in the app
+container) lists the acts in force from Fedlex (`--on`, `--fine`, `--min-acts`,
+`--output`) and replaces the catalogue file atomically; nothing is written when
+a query fails, fewer than `--min-acts` acts are listed, or the list looks
+partial (an SR prefix without rows, a curated act missing, 10% fewer acts than
+the file it replaces) unless `--force`. Running processes read the new file
 within 30 seconds, and keep the catalogue they read when it becomes unusable.
 `fedlex_status` and `import_fedlex` first print the catalogue in use (file, act
 count, reference date, SHA-256), and fail when the file is unusable (a
 whole-catalogue import also refuses to start while it is missing). The statute
-API `GET /api/project/statutes/<act>/<article>/?lang=fr` serves one article from
-that index, `…/cited-by/?lang=fr&page=1` the decisions applying it
+API `GET /api/project/statutes/<act>/<article>/?lang=fr` serves one article
+from that index, `…/cited-by/?lang=fr&page=1` the decisions applying it
 (`libs/research/statute_cited_by.py`), and `GET /api/project/statutes/coverage/`
 the size of the index (`libs/coverage.py`). See [statutes.md](../statutes.md).
 
@@ -534,28 +536,28 @@ hold client facts: treat the export as confidential.
 commentaries of Onlinekommentar.ch (legal doctrine, CC BY 4.0) into
 `settings.COMMENTARY_INDEX` (`libs/commentaries.py` over `libs/lr-commentary`):
 every run lists the commentaries in German, French, Italian and English, copies
-from the served index the versions it holds with the same date (`--no-reuse`
-fetches everything again), fetches the others one request every 1.5 s
-(`--min-interval`), maps each work to the SR number of the statute catalogue,
-fills a new index and swaps the alias, unless Elasticsearch refused a paragraph,
-more than `--max-failed` (0.02) of the versions failed or the new index holds
-fewer paragraphs than `--min-ratio` (0.9) of the served one. `--dry-run` (with
-`--limit N`) fetches and parses without writing. The log lists the unmapped
-acts. The statute article API adds the commentaries on the article
+from the served index the versions it holds with the same date
+(`--no-reuse` fetches everything again), fetches the others one request every
+1.5 s (`--min-interval`), maps each work to the SR number of the statute
+catalogue, fills a new index and swaps the alias, unless Elasticsearch refused
+a paragraph, more than `--max-failed` (0.02) of the versions failed or the new
+index holds fewer paragraphs than `--min-ratio` (0.9) of the served one.
+`--dry-run` (with `--limit N`) fetches and parses without writing. The log lists
+the unmapped acts. The statute article API adds the commentaries on the article
 (`commentaries`, empty when the index is unavailable); see
 [../doctrine.md](../doctrine.md).
 
 `import_echr` (`makim echr.import`) imports European Court of Human Rights
-judgments, decisions and Commission reports from HUDOC into the `echr` index: by
-default every Swiss case; with `--scope leading` also the Court's leading case
-law against every State (`--count-only` prints HUDOC's counts first,
+judgments, decisions and Commission reports from HUDOC into the `echr` index:
+by default every Swiss case; with `--scope leading` also the Court's leading
+case law against every State (`--count-only` prints HUDOC's counts first,
 `--skip-existing` resumes, also written `--skip-existing true`; `--since-days N`
 reads the documents dated in the last N days, for the weekly cron
 `--since-days 45 --skip-existing true`, beside a monthly
-`--scope leading --skip-existing true`). A failing document or search does not
-stop the run; the command exits with an error at the end when a document or a
-search failed, when documents HUDOC lists were not read, or as soon as HUDOC
-keeps refusing requests. The search preview reports
+`--scope leading --skip-existing true`). A failing document or search does not stop the
+run; the command exits with an error at the end when a document or a search
+failed, when documents HUDOC lists were not read, or as soon as HUDOC keeps
+refusing requests. The search preview reports
 `unsupported_language_documents` (English matches the project pipeline
 discards); see [../echr-integration.md](../echr-integration.md).
 
@@ -571,9 +573,9 @@ created before the case-law text analyzer (`--source a,b` or `--all`,
 `--dry-run`, which also lists the sources that need the flag): it copies each
 index inside Elasticsearch into a new version with
 `lr_search.case_law_index_body` (its `_meta` carrying over the state of
-`update_entscheidsuche`), checks that the alias is unchanged and the document
-count, and swaps the alias; on a failure or Ctrl-C it cancels the copy task
-before deleting the new index. See
+`update_entscheidsuche`), checks that the alias is unchanged and the
+document count, and swaps the alias; on a failure or Ctrl-C it cancels the copy
+task before deleting the new index. See
 [elasticsearch.md](elasticsearch.md#case-law-text-analyzer).
 
 `embed_sections_to_es` (`makim django.embed-sections`) writes a source's section
@@ -582,17 +584,17 @@ version `<source>_sections-<timestamp>` behind it with the compact section
 mapping (the vector indexed, not in `_source`). `--recreate` deletes the
 index(es) behind the alias by name and starts a new version; it refuses an alias
 that names an index which is not one of its versions. `reindex_sections`
-(`makim django.reindex-sections`) compacts the section indexes built before that
-mapping: same options as `reindex_case_law`, the same copy, checks and swap,
+(`makim django.reindex-sections`) compacts the section indexes built before
+that mapping: same options as `reindex_case_law`, the same copy, checks and swap,
 plus a vector check before the swap and a force merge after it, into one segment
 per shard by default. `--max-segments N` merges into at most N per shard (only
 the smallest segments are rewritten: cheaper, but the others keep their recovery
 source; 10 for the indexes above about 500,000 chunks on a 15 GB host) and
-`--no-merge` skips the merge; running the command again later (off-hours) merges
-what is left. A compact index with more segments per shard than the merge leaves
-is only merged. Its `--dry-run` prints each index's size, the merge and its cost
-(for a compact index, the chunks and bytes it rewrites), the disk used during
-and after, and the watermarks. See
+`--no-merge` skips the merge; running the command again later (off-hours)
+merges what is left. A compact index with more segments per shard than the merge
+leaves is only merged. Its `--dry-run` prints each index's size, the merge and
+its cost (for a compact index, the chunks and bytes it rewrites), the disk used
+during and after, and the watermarks. See
 [../hybrid-retrieval.md](../hybrid-retrieval.md#choosing-the-merge).
 
 `import_geneva_export <export> [--chamber a,b] [--min-ratio 0.95] [--migrate-concrete-index] [--dry-run]`
@@ -618,11 +620,10 @@ record it wrote with a cut text or another decision number, fetches the full
 text of truncated records, and writes the rest in the chamber's document shape
 through its alias, lifting the write block for the writing only. `--dry-run`
 prints, per entscheidsuche chamber, what is present (and in which collection),
-what would be added or refreshed and how many lack a decision number.
-`--batch-size`, `--delay`, `--max-failures` and `--source-url` work as in
-`import_entscheidsuche`. Its scrape-date query, start date and writing are the
-helpers of `libs/entscheidsuche_update.py`, shared with `update_entscheidsuche`.
-See
+what would be added or refreshed and how many lack a decision number. `--batch-size`, `--delay`,
+`--max-failures` and `--source-url` work as in `import_entscheidsuche`. Its
+scrape-date query, start date and writing are the helpers of
+`libs/entscheidsuche_update.py`, shared with `update_entscheidsuche`. See
 [../geneva-corpus.md](../geneva-corpus.md#keeping-the-chambers-current-from-entscheidsuchech).
 
 ### Research retention
