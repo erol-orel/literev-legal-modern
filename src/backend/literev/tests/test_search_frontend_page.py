@@ -82,7 +82,7 @@ class AuthenticatedFrontendRouteTests(TestCase):
             self._page_paths(),
             [
                 "/search/",
-                f"/project/{self.project.id}/",
+                f"/dossiers/corpus/{self.project.id}/",
                 f"/project/{self.project.id}/selection/{self.refinement.id}/",
                 f"/project/{self.project.id}/ask/",
                 f"/project/{self.project.id}/ask/1/",

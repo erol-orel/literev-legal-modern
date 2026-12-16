@@ -129,7 +129,7 @@ class SearchApiTests(APITestCase):
             response.json()["urls"],
             {
                 "dossiers": "/dossiers/",
-                "project": f"/project/{project.id}/",
+                "project": f"/dossiers/corpus/{project.id}/",
             },
         )
         mocked_get_number_documents.assert_called_once()
