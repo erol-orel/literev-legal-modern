@@ -2,6 +2,12 @@ Release Notes
 ---
 
 
+## [1.2.0](https://github.com/erol-orel/literev-legal-modern/compare/1.1.0...1.2.0) (2026-12-16)
+
+### Features
+
+* **dossier:** keyword search inside the dossier and frontend audit fixes ([#176](https://github.com/erol-orel/literev-legal-modern/issues/176)) ([b66a8ff](https://github.com/erol-orel/literev-legal-modern/commit/b66a8ffa790851fc919c98fdfc5f5e0cb8b8e5a3))
+
 ## [1.1.0](https://github.com/erol-orel/literev-legal-modern/compare/1.0.0...1.1.0) (2026-12-16)
 
 ### Features
