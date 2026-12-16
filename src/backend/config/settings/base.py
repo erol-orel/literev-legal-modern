@@ -45,11 +45,10 @@ os.environ["NUMBA_CACHE_DIR"] = (
 NUMBA_CACHE_DIR = Path(os.environ["NUMBA_CACHE_DIR"])
 NUMBA_CACHE_DIR.mkdir(parents=True, exist_ok=True)
 
-# Vendor usage telemetry is off: ragas and Chroma would otherwise report usage
-# metadata (metric and model names, counts; no text) to their vendors. Set
-# before either library is imported.
+# Vendor usage telemetry is off: ragas would otherwise report usage metadata
+# (metric and model names, counts; no text) to its vendor. Set before the
+# library is imported.
 os.environ.setdefault("RAGAS_DO_NOT_TRACK", "true")
-os.environ.setdefault("ANONYMIZED_TELEMETRY", "False")
 
 # HTTP redirect is issued to the same URL
 APPEND_SLASH = True
@@ -89,32 +88,11 @@ HACTAR_BOOLEAN_QUERY_MODEL = os.environ.get(
 # Hactar embedding model served by the Ollama gateway
 # (``{HACTAR_BASE_URL}/ollama/api/embed``). ``mxbai-embed-large`` returns
 # ~1024-dim vectors — a different vector space than OpenAI
-# ``text-embedding-3-large`` (3072-dim), so a Chroma collection embedded with
-# Hactar must also be *queried* with Hactar (see ``SECTION_EMBED_ENGINE``).
+# ``text-embedding-3-large`` (3072-dim), so a section index embedded with
+# Hactar must also be *queried* with Hactar (see ``HYBRID_EMBED_ENGINE``).
 HACTAR_EMBED_MODEL = os.environ.get(
     "HACTAR_EMBED_MODEL", "mxbai-embed-large:latest"
 )
-
-# Default embedding engine for the federal section collections. Defaults to
-# "openai" so the federal courts are embedded with the *exact same* pipeline as
-# the Geneva chambers (``text-embedding-3-large``, 3072-dim, one shared vector
-# space). Set ``FEDERAL_EMBED_ENGINE=hactar`` to embed them near-free with
-# Hactar (``mxbai-embed-large``, ~1024-dim) instead — build
-# (``run_chromadb_embeddings``) and query time both read ``SECTION_EMBED_ENGINE``
-# below, so switching the engine keeps them consistent.
-FEDERAL_EMBED_ENGINE = os.environ.get("FEDERAL_EMBED_ENGINE", "openai")
-
-# Per-source embedding engine ("openai" | "hactar") for section-based Chroma
-# collections. Anything not listed defaults to "openai" (see
-# ``literev.libs.chroma_utils.get_section_embed_engine``).
-SECTION_EMBED_ENGINE = {
-    "chambre_administrative": "openai",
-    "chambre_penale": "openai",
-    "chambre_civile": "openai",
-    "bundesgericht": FEDERAL_EMBED_ENGINE,
-    "bundesverwaltungsgericht": FEDERAL_EMBED_ENGINE,
-    "bundesstrafgericht": FEDERAL_EMBED_ENGINE,
-}
 
 # --- OpenAI chat models ------------------------------------------------------
 # Every OpenAI chat call builds its model-dependent options with
@@ -188,17 +166,13 @@ RERANK_TOP_K = _env_int("RERANK_TOP_K", 50)
 RERANK_MAX_CHARS = _env_int("RERANK_MAX_CHARS", 2000)
 RERANKER_TIMEOUT_S = _env_int("RERANKER_TIMEOUT_S", 20)
 
-# --- Hybrid section retrieval (ES BM25 + dense kNN, RRF) ---------------------
-# Opt-in: retrieve per-decision section chunks from the ``<source>_sections``
-# Elasticsearch index via a single hybrid RRF query (embedded through Hactar)
-# instead of the ChromaDB vector store. Default off, so the Chroma path is used
-# unchanged until a section index has been built on the target
-# (``manage.py embed_sections_to_es``). Empty-string-safe like RERANK_* above,
-# because the deployment renders ``.env`` from a template (unset -> "").
-HYBRID_RETRIEVAL_ENABLED = os.environ.get(
-    "HYBRID_RETRIEVAL_ENABLED", ""
-).strip().lower() in ("1", "true", "yes", "on")
-# Chunks kept per section, and the RRF candidate pool size per per-decision query.
+# --- Section retrieval (ES dense kNN) ----------------------------------------
+# The section RAG pipeline reads each decision's section chunks from the
+# ``<source>_sections`` Elasticsearch index with a dense ``knn`` query
+# (``literev.libs.es_section_retrieval``); a source without one uses the
+# generic pipeline. Build the indexes with ``manage.py embed_sections_to_es``.
+#
+# Chunks kept per section, and the kNN candidate pool size per decision query.
 HYBRID_TOP_K_PER_SECTION = _env_int("HYBRID_TOP_K_PER_SECTION", 8)
 HYBRID_SEARCH_SIZE = _env_int("HYBRID_SEARCH_SIZE", 40)
 # Embedding engine for the section index — used for BOTH the one-time build

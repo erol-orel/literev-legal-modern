@@ -438,13 +438,18 @@ add a daily cron line running `manage.py purge_research` (or
 
 ## Deployment state the repo cannot tell you
 
-1. **Has the Chroma → ES section migration finished?** To resume, run
+1. **Which sources have a section index?** Section RAG reads Elasticsearch
+   `<source>_sections` only (ChromaDB was removed in December 2026, ADR 0001);
+   `manage.py rag_section_status` lists each section source's index, its chunk
+   count and the pipeline it gets. A source without one uses the generic
+   pipeline. To resume a build, run
    `python manage.py embed_sections_to_es --skip-existing` directly
    (`makim django.embed-sections` does not pass that flag).
-   `manage.py rag_section_status` shows which sources have a usable Chroma
-   section collection.
-2. **Is `HYBRID_RETRIEVAL_ENABLED=true` on the VM**, and was parity with the
-   Chroma path checked? See `docs/hybrid-retrieval.md`.
+2. **Is the old Chroma store still on the VM?** The app no longer reads
+   `$LITEREV_CACHE_DIR/chroma_db`; once the section indexes are confirmed
+   (item 1) and an Elasticsearch snapshot holds them, it can be archived and
+   deleted. `HYBRID_RETRIEVAL_ENABLED` and `FEDERAL_EMBED_ENGINE` are no longer
+   read: remove them from `.env`.
 3. **Is `RERANK_ENABLED` on, and with which provider?** The research assistant
    uses it too when enabled.
 4. **Have the section indexes been compacted?** On 2026-12-08 the four
@@ -565,10 +570,10 @@ October 2025; entscheidsuche.ch publishes the same court chamber by chamber.
   another decision number is written again. Resumable, safe weekly; it lifts the
   chambers' write block for the writing only
   ([docs/geneva-corpus.md](docs/geneva-corpus.md#keeping-the-chambers-current-from-entscheidsuchech)).
-- **Section RAG on the added decisions**: they are in neither the chambers'
-  Chroma collections nor `<source>_sections`; a single-chamber project answers
-  them from their own text cut into sections
-  (`lr_legal.question_section_chunks`, in `rag_pdf.get_answer_document_worker`).
+- **Section RAG on the added decisions**: they are not in the chambers'
+  `<source>_sections`; a single-chamber project answers them from their own text
+  cut into sections (`lr_legal.question_section_chunks`, in
+  `rag_pdf.get_answer_document_worker`).
 - **One decision per source**: research (`lr_research.duplicates`, one call in
   `merge_hits`) and project collections (`libs/project_documents.py`) merge the
   copies of one decision two sources hold, by `lr_legal.decision_identity`
@@ -634,9 +639,9 @@ Open: a case number decided twice by one court on one day, where one record has
 no decision number, is taken for one decision (rare; the dry run counts records
 without a number). The chamber of `GE_CJ_005` (legal aid, DAAJ) is in no source.
 Section indexes are not built for the added decisions (the section RAG cuts
-their text at question time): `embed_sections_to_es --reader es --skip-existing`
-over a chamber would cut the export's decisions again too, and add chunks beside
-those migrated from Chroma wherever the two cuttings differ.
+their text at question time): `embed_sections_to_es --skip-existing` over a
+chamber would cut the export's decisions again too, and add chunks beside those
+migrated from ChromaDB wherever the two cuttings differ.
 
 ## Geneva statutes (silgeneve)
 
@@ -702,7 +707,13 @@ No paid run was needed; the effect on a new G1 run is not measured yet.
 4. **RRF is not usable on the current ES license.** The unused RRF builder
    (`build_hybrid_search_body`) was removed from `lr_search.hybrid`; hybrid
    candidate generation would need client-side fusion or a licence decision.
-5. **Retire ChromaDB** once the ES path has parity.
+5. **The sentence-classification pipeline has no consumer any more.**
+   `prepare_input`, `classify_document_sentences`,
+   `prepare_classified_documents` and `extract_mineur_majeur` (makim
+   `django.prepare-input`, `classify-documents`, `prepare-structured-documents`,
+   `extract-chunks`) wrote the JSON files the removed ChromaDB embedding command
+   read; the section indexes are now cut by `embed_sections_to_es`. Remove them,
+   or point them at the section indexes.
 6. **Native cluster map** instead of the Bokeh embed on `/project/:id`.
 7. **`MIN_CONFIDENCE` has no effect** (`rag_pdf.py` reads `RAG_MIN_CONFIDENCE`,
    which is never defined). Decide which name wins; turning it on hides
@@ -713,8 +724,6 @@ No paid run was needed; the effect on a new G1 run is not measured yet.
    - `rago < 0.14.5`: 0.14.5 renamed `generate(context=)` to `generate(data=)`.
    - `langchain < 0.4`: rago 0.14 and ragas import its 0.3 modules (our own code
      imports `langchain_core` and `langchain_text_splitters` only).
-   - `chromadb == 1.3.4`: a newer client may migrate the on-disk store that
-     `embed_sections_to_es` reads; update it with the ChromaDB retirement (5).
    - `postgres:14` (`containers/postgresql/`): a major version needs a dump and
      restore of the data directory; plan it with a maintenance window.
 9. **Comments still describing RRF on Hactar embeddings** in `rag_pdf.py` and
@@ -760,7 +769,7 @@ No paid run was needed; the effect on a new G1 run is not measured yet.
 18. **Section RAG answers in French for German/Italian decisions.** The section
     pipeline (single-source projects on a source with section embeddings,
     federal courts included) tells the model to answer in French:
-    `chroma_utils.STRICT_GUARD` and the `PROMPTS` user template, and
+    `section_rag.STRICT_GUARD` and the `PROMPTS` user template, and
     `CustomRagAnswersGenerator.get_prompt_summary` in `rag_pdf.py` (« Toutes les
     réponses doivent être rédigées en français »). The generic pipeline already
     answers in the decision's language. The JSON keys (« Examen des faits »…)
@@ -845,9 +854,9 @@ No paid run was needed; the effect on a new G1 run is not measured yet.
     its exclusions and `published_as` already work.
 31. **Hactar `mxbai-embed-large` is queried without its query prompt**
     ("Represent this sentence for searching relevant passages: "). Adding it
-    needs query and document embedding told apart in `chroma_utils` /
+    needs query and document embedding told apart in `embeddings` /
     `es_section_retrieval`; not done since no deployed source uses Hactar
-    embeddings (`FEDERAL_EMBED_ENGINE` defaults to OpenAI).
+    embeddings (`HYBRID_EMBED_ENGINE` defaults to OpenAI).
 32. **Project RAG still splits decisions the old way.**
     `lr_legal.split_decision` (used by the research reading stage and the
     decision API's `sections`) finds the reasoning of most federal, cantonal and
@@ -1002,8 +1011,8 @@ No paid run was needed; the effect on a new G1 run is not measured yet.
     sources with a section index take part: the Geneva chambers today,
     `bundesgericht` once its index is built. Before switching it on: check that
     the Geneva section chunks' `record_key`s match the case-law indexes' `_id`s
-    (the chunks were migrated from Chroma; a decision missing there is left out
-    and counted in the log), replay the gold plans and stored research with
+    (the chunks were migrated from ChromaDB; a decision missing there is left
+    out and counted in the log), replay the gold plans and stored research with
     `--no-dense` and `--dense` on the server
     (`python scripts/replay_retrieval.py … --json`), tune `SIMILAR_WEIGHT` and
     `RESEARCH_DENSE_K` on the totals, and confirm the embedding provider is
@@ -1309,13 +1318,12 @@ No paid run was needed; the effect on a new G1 run is not measured yet.
     4. Add the two ECtHR lines (Friday 05:31, the 2nd of the month 06:19). A
        `/home/deploy/logs/` directory must exist; the locks are in `/tmp`. Not
        refreshed by any of them: section embeddings (`<source>_sections`, for
-       the dense leg, `RESEARCH_DENSE_ENABLED`, off, and the project section RAG
-       with `HYBRID_RETRIEVAL_ENABLED`) and Chroma collections; new decisions
-       are cut at question time. Building their sections means
-       `embed_sections_to_es --reader es --source <key> --skip-existing` per
-       source, paid embedding calls: decide per source before scheduling it. A
-       decision published late whose record also carries the placeholder scrape
-       date `2023-01-01` and an old decision date is outside both windows; the
+       the dense leg, `RESEARCH_DENSE_ENABLED`, off, and the project section
+       RAG); new decisions are cut at question time. Building their sections
+       means `embed_sections_to_es --source <key> --skip-existing` per source,
+       paid embedding calls: decide per source before scheduling it. A decision
+       published late whose record also carries the placeholder scrape date
+       `2023-01-01` and an old decision date is outside both windows; the
        baseline run, repeated now and then, catches it.
 
     The Geneva chambers' `update_geneva_chambers` still starts from their newest

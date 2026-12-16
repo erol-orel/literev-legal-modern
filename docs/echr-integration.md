@@ -539,7 +539,7 @@ together:
 
 A run that fails (HUDOC refusing requests, a failed document) exits non-zero and
 is resumed by the next one: `--skip-existing` downloads only what is still
-missing. Neither run builds section embeddings or Chroma collections: `echr`
+missing. Neither run builds section embeddings: `echr`
 uses the generic RAG pipeline ([Search and RAG behaviour](#search-and-rag-behaviour)),
 and `embed_sections_to_es` skips it unless named.
 
@@ -576,7 +576,7 @@ What the scheduled runs leave as it is:
 - `echr` is registered with `level="international"`, `canton=""` and
   `section_rag=False`: it appears in the source options, passes
   `validate_selected_indices`, and RAG over an `echr` project uses the generic
-  pipeline (`tasks._section_source_for` never looks for a Chroma collection).
+  pipeline (`tasks._section_source_for` never looks for a section index).
   `embed_sections_to_es` skips it unless named explicitly, and
   `rag_section_status` lists it as "generic pipeline by design".
 - The project workflow's preprocessing (TF-IDF, clustering) only handles French,

@@ -154,14 +154,13 @@ def _migrate(
     command = Command(stdout=io.StringIO())
     with (
         mock.patch.object(command, "_client", return_value=client),
-        mock.patch.object(command, "_iter_chunks_es", side_effect=_chunks),
-        mock.patch("literev.libs.chroma_utils.embed_texts", embed),
+        mock.patch.object(command, "_iter_chunks", side_effect=_chunks),
+        mock.patch("literev.libs.embeddings.embed_texts", embed),
         mock.patch("elasticsearch.helpers.bulk", bulk),
     ):
-        command._migrate_source(
+        command._index_source(
             "atf",
             engine="openai",
-            reader="es",
             batch_size=2,
             limit=0,
             recreate=recreate,

@@ -175,7 +175,6 @@ celery -A config worker -l INFO --pool=threads --concurrency=2 -Q research \
 
 | Task | Management commands | What it does |
 |---|---|---|
-| `run_chromadb_embeddings_task` | `run_chromadb_embeddings` | Embed documents into ChromaDB |
 | `cache_embeddings_task` | `cache_embeddings` | Pre-generate FAISS index |
 
 ---

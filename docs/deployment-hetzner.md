@@ -147,20 +147,14 @@ sugar compose-ext restart -- -d
 
 ## Phase 7 — Geneva RAG embeddings (choose one)
 
-Section-based RAG for the chambers needs their ChromaDB collections, which live
-as files on the prod box (`/opt/data/literev/cache/chroma_db`), **not** in ES.
-Search and clustering work without this; only chamber RAG answers need it.
-
-- **Copy from prod (fast, cheap)** 🏛️ [UNIGE] → ☁️ [VM] (needs SSH to the prod box):
-
-  ```bash
-  rsync -avz deploy@lmedapp746.unige.ch:/opt/data/literev/cache/chroma_db/ \
-    /opt/data/literev/cache/chroma_db/
-  ```
-
-- **Or rebuild on the VM** (no prod access, but re-runs OpenAI embeddings — time
-  and cost): `makim federal.embed --index chambre_administrative` and the same
-  for `chambre_penale` / `chambre_civile`.
+Section-based RAG for the chambers reads their Elasticsearch section indexes
+(`chambre_civile_sections`, …), which come with the Elasticsearch snapshot
+restored in the earlier phases. Search and clustering work without them; only
+chamber RAG answers need them, and a chamber without one uses the generic RAG
+pipeline. `python manage.py rag_section_status` lists them. To build one on
+the VM (re-runs OpenAI embeddings: time and cost), run
+`makim django.embed-sections --source <chamber>` (see
+[hybrid-retrieval.md](hybrid-retrieval.md)).
 
 ## Phase 8 — Add the Tribunal fédéral (French first) ☁️ [VM]
 
@@ -168,16 +162,16 @@ Using the `federal` makim wrappers:
 
 ```bash
 makim federal.import --source bundesgericht --language fr --limit 200
-makim federal.embed  --index bundesgericht --max-workers 4
+makim django.embed-sections --source bundesgericht
 ```
 
 `federal.import` writes the decisions into the `bundesgericht` ES index (any
 other registered court is imported the same way, e.g. `--source atf,vd_tc`,
 `--canton GE` or `--all`; see
 [federal-court-integration.md](federal-court-integration.md));
-`federal.embed` runs the same section-classification + `text-embedding-3-large`
-pipeline the chambers use, producing a section-embedded Chroma collection. The
-app then routes federal RAG through the section pipeline automatically. Start
+`django.embed-sections` cuts the decisions into their parts and embeds them with
+`text-embedding-3-large` into `bundesgericht_sections`. The app then routes
+federal RAG through the section pipeline automatically. Start
 with `--limit 200` to check quality/cost, then drop the limit and repeat with
 `--language de` / `--language it`.
 
@@ -220,7 +214,7 @@ from (see [containers](services/containers.md)), so rebuild the `literev` and
 | Frontend (UI, sanitize, code-split) | `reactjs.install` + `reactjs.build` + `collectstatic` | ✅ |
 | New backend dependency (e.g. `python-docx`) | `install-dev.sh` | ✅ |
 | New/changed Django model | `django.migrate` | ✅ (no new migrations in the current batch) |
-| New settings flag (e.g. `RERANK_ENABLED`, `SECTION_EMBED_ENGINE`) | edit `.env`, then restart | ⚠️ set the flag in `.env` first |
+| New settings flag (e.g. `RERANK_ENABLED`, `HYBRID_EMBED_ENGINE`) | edit `.env`, then restart | ⚠️ set the flag in `.env` first |
 
 ### Verification checklist 🖥️ [LAPTOP]
 

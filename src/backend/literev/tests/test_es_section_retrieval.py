@@ -1,9 +1,9 @@
-"""Unit tests for the Elasticsearch section-RAG retrieval (Chroma replacement).
+"""Unit tests for the Elasticsearch section-RAG retrieval.
 
 The Elasticsearch client is mocked, so these run without a live cluster or
 Hactar. They pin the query the retrieval POSTs (a dense ``knn`` query, filtered
 to one decision, against the ``<source>_sections`` index) and that the response
-is grouped into the same per-section block shape the Chroma path returned.
+is grouped into per-section blocks.
 """
 
 from __future__ import annotations
@@ -108,36 +108,41 @@ class TestHasSectionIndex:
         )
 
 
-class TestSectionDispatchStore:
-    """``has_section_collection`` asks the store the section worker reads."""
+class TestRagSectionStatus:
+    """``rag_section_status`` reports the ``<source>_sections`` indexes."""
 
-    def test_uses_elasticsearch_when_hybrid_retrieval_is_enabled(
-        self, settings
-    ) -> None:
-        from literev.libs import chroma_utils
+    def test_a_chamber_without_section_index_is_flagged(self) -> None:
+        from io import StringIO
 
-        settings.HYBRID_RETRIEVAL_ENABLED = True
+        from django.core.management import call_command
+
+        from literev.management.commands import rag_section_status
+
+        def has_index(source: str) -> bool:
+            return source != "chambre_civile"
+
+        out = StringIO()
         with (
-            patch.object(esr, "has_section_index", return_value=True) as es,
-            patch.object(chroma_utils, "get_chamber_collection") as chroma,
-        ):
-            assert chroma_utils.has_section_collection("chambre_civile")
-        es.assert_called_once_with("chambre_civile")
-        chroma.assert_not_called()
-
-    def test_uses_chroma_when_hybrid_retrieval_is_disabled(
-        self, settings
-    ) -> None:
-        from literev.libs import chroma_utils
-
-        settings.HYBRID_RETRIEVAL_ENABLED = False
-        collection = MagicMock()
-        collection.count.return_value = 3
-        with (
-            patch.object(esr, "has_section_index") as es,
             patch.object(
-                chroma_utils, "get_chamber_collection", return_value=collection
+                rag_section_status, "has_section_index", side_effect=has_index
+            ),
+            patch.object(
+                rag_section_status, "section_index_count", return_value=5
             ),
         ):
-            assert chroma_utils.has_section_collection("chambre_civile")
-        es.assert_not_called()
+            call_command("rag_section_status", stdout=out)
+
+        lines = out.getvalue().splitlines()
+        civile = next(
+            line for line in lines if "chambre_civile_sections" in line
+        )
+        assert "generic (fallback)" in civile
+        penale = next(
+            line for line in lines if "chambre_penale_sections" in line
+        )
+        assert "SECTION (full)" in penale
+        assert any(
+            line.startswith("Geneva chambers on the generic fallback")
+            and "chambre_civile" in line
+            for line in lines
+        )

@@ -62,9 +62,8 @@ a document without `decision_date` matches every year range, and excluding a
 range does not drop it. `Document` stores no `decision_year`, so a year-only
 decision counts as undated there, whatever the range.
 
-Per-chamber RAG additionally maps the source string to a ChromaDB collection in
-`src/backend/literev/libs/chroma_utils.py` (`CHAMBER_COLLECTION_FALLBACKS`).
-Only the sources registered before the full cantonal coverage keep
+Per-source section RAG reads the source's `<source>_sections` Elasticsearch
+index (`src/backend/literev/libs/es_section_retrieval.py`). Only the sources registered before the full cantonal coverage keep
 `section_rag=True` (Geneva chambers, the five original federal courts and the
 nine original cantonal courts); every source added since uses the generic RAG
 pipeline until its section embeddings are built and `section_rag` is switched
@@ -78,7 +77,7 @@ on.
 | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
 | Outbound HTTPS to `entscheidsuche.ch`                                         | The importer reads the public search endpoint and downloads originals (§3).                                               | —                                                                                 |
 | Elasticsearch                                                                 | Destination of the imported decisions.                                                                                    | `ES_HOST_URL`, `ES_USERNAME`, `ES_PASSWORD`, `ES_SSL_CERTS` in `settings/base.py` |
-| **`OPENAI_API_KEY`**                                                          | Embeddings (`text-embedding-3-large`) + RAG answers (`CHAT_MODEL`). The model is already multilingual — no swap needed. | `settings/base.py`; read lazily by `chroma_utils` / `lr_legal`                    |
+| **`OPENAI_API_KEY`**                                                          | Embeddings (`text-embedding-3-large`) + RAG answers (`CHAT_MODEL`). The model is already multilingual — no swap needed. | `settings/base.py`; read lazily by `openai_client` / `lr_legal`                    |
 | **spaCy models** `de_core_news_sm`, `it_core_news_sm` (and `fr_core_news_sm`) | Lemmatisation for clustering preprocessing per language.                                                                  | installed in the conda/pip environment                                            |
 | `lingua-language-detector`, `rapidfuzz`, `pypdf`                              | Language re-detection, abstract comparison, text of PDF originals (§3).                                                   | app dependencies (`pyproject.toml`)                                               |
 | `ENTSCHEIDSUCHE_CONTACT_URL` (optional)                                       | Contact URL in the importer's User-Agent for long crawls.                                                                 | `settings/base.py`, `.env`                                                        |
@@ -551,17 +550,14 @@ indexes, which is all that search, the research assistant's lexical search,
 
 - **Section embeddings** (`<source>_sections`), read by the research
   assistant's dense leg (`RESEARCH_DENSE_ENABLED`, off by default) and by the
-  project section RAG with `HYBRID_RETRIEVAL_ENABLED`. A project question over a
+  project section RAG. A project question over a
   decision without sections cuts its own text at question time
   (`lr_legal.question_section_chunks`); the dense leg does not see it. To add
-  them, run `embed_sections_to_es --reader es --source <key> --skip-existing`
+  them, run `embed_sections_to_es --source <key> --skip-existing`
   per source after the update ([hybrid-retrieval.md](hybrid-retrieval.md)): it
   embeds only the chunks its index lacks, but each new decision costs embedding
   calls to OpenAI (or Hactar, `--engine`), so it is not scheduled. Not for the Geneva chambers (see
   [geneva-corpus.md](geneva-corpus.md)).
-- **Chroma collections** (`makim federal.embed`, `run_chromadb_embeddings`): the
-  project section RAG's default store is not refreshed either; the same
-  question-time cutting answers the new decisions.
 
 ### Data quirks handled by the mapper
 
@@ -1034,7 +1030,7 @@ Chambers left out of a registered body (`excluded_codes`):
   the decision texts exists.
 
 Registration makes a source **searchable**. Building its section embeddings is a
-separate, per-source step (`federal.embed`) whose cost/quality should be weighed
+separate, per-source step (`makim django.embed-sections`) whose cost/quality should be weighed
 per court; switch the source's `section_rag` on afterwards.
 
 ### Duplicates across sources
@@ -1125,7 +1121,7 @@ preprocessing runtime and (optionally) persistence:
   quality, no data loss).
 - **Prompts** — **done for per-document RAG.** `rag_pdf.py` detects the
   decision's language and answers/summarises in DE/FR/IT accordingly. The
-  section-based summary prompts in `chroma_utils.py` and the boolean-query
+  section-based summary prompts in `section_rag.py` and the boolean-query
   helper in `nlp.py` remain French-oriented (optional follow-up).
 - **`Document.language`** — persisted from the `language` field the importer
   writes on each ES document.
@@ -1151,13 +1147,13 @@ preprocessing runtime and (optionally) persistence:
   `task_rag_result_table`) dispatches via
   `_section_source_for(selected_indices)` to the section-based
   `CustomRagAnswersGenerator` only for a **single-source** project whose source
-  is in `search.SECTION_SOURCES` (`section_rag=True`, §1) and has a
-  section-embedded Chroma collection (`chroma_utils.has_section_collection`).
+  is in `search.SECTION_SOURCES` (`section_rag=True`, §1) and has a non-empty
+  `<source>_sections` index (`es_section_retrieval.has_section_index`).
   Every other project — a source without section embeddings, or **several
   sources** — uses the generic `RagAnswersManager`, which reads each decision's
   own text, so every decision always gets an answer with context. The section
   pipeline cannot serve a multi-source project: it reads all decisions from one
-  source's collection, and `Document.chamber` (the importer's `collector_name`,
+  source's section index, and `Document.chamber` (the importer's `collector_name`,
   e.g. `ata` for Geneva) does not identify the source of a decision. Section
   answers for multi-source projects need a per-document source on `Document` and
   a summary format that merges both pipelines.
@@ -1171,9 +1167,9 @@ preprocessing runtime and (optionally) persistence:
 2. Install the optional DE/IT spaCy models (`de_core_news_sm`,
    `it_core_news_sm`) for best clustering quality on German/Italian (§6).
    Without them, ingestion still works (lemmatization is skipped).
-3. Run RAG/embedding ingestion (`makim federal.embed --index <source>`) with
-   `OPENAI_API_KEY` set, per source, then switch the source's `section_rag` on.
-   Once a source's collection carries per-section (`Majeure` / `Mineure-Faits` /
+3. Build the section index (`makim django.embed-sections --source <source>`)
+   with `OPENAI_API_KEY` set, per source, then switch the source's `section_rag`
+   on. Once a source's `<source>_sections` index carries per-section (`Majeure` / `Mineure-Faits` /
    `Mineure-Subsommation` / `Conclusion`) chunks, it uses the section-based RAG
    pipeline (§7); until then it uses the generic one.
 4. Per-document RAG answers are already returned in the decision's language; the

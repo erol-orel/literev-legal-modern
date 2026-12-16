@@ -25,8 +25,8 @@ from rago.augmented import AugmentedBase, OpenAIAug
 from rago.extensions.cache import CacheFile
 from rago.retrieval import StringRet
 
-from literev.libs.chroma_utils import openai_client
 from literev.libs.openai_chat import chat_model_request
+from literev.libs.openai_client import openai_client
 from literev.libs.rag_classes import HactarAug
 from literev.libs.rag_pdf import prepare_chunks
 from literev.libs.research.llm import LLMServiceError, context_window

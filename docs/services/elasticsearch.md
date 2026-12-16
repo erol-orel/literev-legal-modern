@@ -1,6 +1,6 @@
 # Elasticsearch
 
-Elasticsearch stores Swiss legal court decisions and is the primary document source for all downstream processing (NLP classification, clustering, and vector search via ChromaDB).
+Elasticsearch stores Swiss legal court decisions and is the primary document source for all downstream processing (NLP classification, clustering, and the section RAG's vector search over the `<source>_sections` indexes).
 
 ---
 
@@ -339,6 +339,6 @@ ElasticSearchCollector  (src/backend/literev/libs/collectors.py)
         │
         ▼
 Django Document model (PostgreSQL) + downstream NLP pipeline
-(sentence splitting → classification → ChromaDB embeddings)
+(sentence splitting → classification; section chunks in <source>_sections)
 See: pipeline.md
 ```

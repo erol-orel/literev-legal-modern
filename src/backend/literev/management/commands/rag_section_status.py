@@ -1,10 +1,9 @@
 """Report which sources drive the section-based RAG pipeline.
 
 A source uses the high-quality section pipeline (structured multi-section
-answers + rich table summary) only when its section embeddings exist and are
-non-empty: the Chroma collection, or the Elasticsearch ``<source>_sections``
-index when ``HYBRID_RETRIEVAL_ENABLED`` is on; otherwise it silently falls
-back to the generic pipeline (thinner answers/summaries). This command makes that state visible so
+answers + rich table summary) only when its Elasticsearch ``<source>_sections``
+index exists and is non-empty; otherwise it silently falls back to the generic
+pipeline (thinner answers/summaries). This command makes that state visible so
 a "the answers look worse than production" report can be diagnosed at a glance.
 
     python manage.py rag_section_status
@@ -12,63 +11,53 @@ a "the answers look worse than production" report can be diagnosed at a glance.
 
 from __future__ import annotations
 
-from django.conf import settings
 from django.core.management.base import BaseCommand
 
-from literev.libs.chroma_utils import (
-    CHAMBER_COLLECTION_FALLBACKS,
-    chroma_client,
-    get_chamber_collection,
-    has_section_collection,
+from literev.libs.es_section_retrieval import (
+    has_section_index,
+    section_index_count,
 )
-from literev.libs.es_section_retrieval import section_index_count
+from literev.libs.geneva_update import GENEVA_CHAMBER_SOURCES
 from literev.libs.search import SECTION_SOURCES
 from literev.libs.sources import SOURCES
+from lr_search import section_index_name
 
 
 class Command(BaseCommand):
     help = (
-        "Show which sources have a usable section-embedded Chroma collection "
-        "(section RAG) versus falling back to the generic RAG pipeline."
+        "Show which sources have a usable Elasticsearch <source>_sections "
+        "index (section RAG) versus falling back to the generic RAG pipeline."
     )
 
     def handle(self, *args: object, **options: object) -> None:
-        try:
-            present = sorted(c.name for c in chroma_client.list_collections())
-        except Exception as exc:  # pragma: no cover - depends on chroma state
-            present = []
-            self.stdout.write(
-                self.style.ERROR(f"list_collections failed: {exc!r}")
-            )
-        self.stdout.write(f"Chroma collections present: {present}")
-        self.stdout.write("")
+        """Write each section source's chunk count and pipeline.
 
-        hybrid = bool(getattr(settings, "HYBRID_RETRIEVAL_ENABLED", False))
-        self.stdout.write(
-            "Section store: "
-            + ("Elasticsearch <source>_sections" if hybrid else "ChromaDB")
-        )
+        Parameters
+        ----------
+        *args
+            Unused.
+        **options
+            Unused.
+        """
         degraded_chambers = []
         for source in sorted(SECTION_SOURCES):
-            usable = has_section_collection(source)
+            usable = has_section_index(source)
             count: object
             try:
-                if hybrid:
-                    count = section_index_count(source)
-                else:
-                    count = get_chamber_collection(
-                        chroma_client, source
-                    ).count()
+                count = section_index_count(source)
             except Exception as exc:
                 count = f"n/a ({type(exc).__name__})"
 
             pipeline = "SECTION (full)" if usable else "generic (fallback)"
-            line = f"  {source:26} count={count!s:>10}  -> {pipeline}"
+            line = (
+                f"  {section_index_name(source):36} count={count!s:>10}  "
+                f"-> {pipeline}"
+            )
             if usable:
                 self.stdout.write(self.style.SUCCESS(line))
             else:
                 self.stdout.write(self.style.WARNING(line))
-                if source in CHAMBER_COLLECTION_FALLBACKS:
+                if source in GENEVA_CHAMBER_SOURCES:
                     degraded_chambers.append(source)
 
         generic_by_design = sorted(
@@ -86,9 +75,8 @@ class Command(BaseCommand):
                 self.style.ERROR(
                     "Geneva chambers on the generic fallback (thinner answers): "
                     + ", ".join(degraded_chambers)
-                    + ". Restore their section embeddings (Chroma collections, "
-                    "or the <source>_sections indexes with "
-                    "HYBRID_RETRIEVAL_ENABLED) for production-quality answers."
+                    + ". Restore their <source>_sections indexes for "
+                    "production-quality answers."
                 )
             )
         else:

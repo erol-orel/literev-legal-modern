@@ -66,7 +66,8 @@ CHUNK_FIELDS: list[str] = ["record_key", "source", "text"]
 # Longest wait for the embedding request, in seconds.
 EMBED_TIMEOUT_S = 20.0
 # A passage is one chunk, at most as long as the chunks embed_sections_to_es
-# cuts from a decision (those migrated from Chroma can be longer).
+# cuts from a decision (those of the Geneva chambers, built by an earlier
+# pipeline, can be longer).
 PASSAGE_CHARS = DEFAULT_CHUNK_CHARS
 MAX_SIZE = 100
 # Elasticsearch's ceiling on ``k`` and ``num_candidates``.

@@ -49,7 +49,7 @@ For the current state of the work and open items, read [HANDOFF.md](HANDOFF.md).
 | Async tasks      | Celery ≥5.3.6 + Redis (broker + result backend)                                                                                           |
 | Primary DB       | PostgreSQL (psycopg2-binary)                                                                                                              |
 | Search           | Elasticsearch 8.x (Python client ≥8.12.1,<9; server version from `ES_STACK_VERSION`), basic license — no RRF                              |
-| Vector store     | ChromaDB 1.3.4 for section embeddings, being replaced by Elasticsearch `<source>_sections` dense-vector indexes                           |
+| Vector store     | Elasticsearch `<source>_sections` dense-vector indexes (section chunks, dense `knn`)                                                      |
 | Research engine  | `lr-research` (framework-free): plan → statutes → case law → read → write → verify, over ports in `lr_contracts.research`                 |
 | Statutes         | `lr-fedlex`: federal acts in force (Fedlex SPARQL + Akoma Ntoso) in `fedlex_articles`, Geneva acts (silgeneve) in `rsge_articles`         |
 | ECtHR case law   | `lr-echr`: HUDOC client and mapper into the `echr` index (judgments and decisions, fr/en)                                                 |
@@ -144,8 +144,10 @@ src/
         openai_chat.py     Model-dependent options of every OpenAI chat request (tokens, temperature, effort)
         rag_workspace.py   RAG workspace context shaping
         rag_runs.py        RAG runs: document checks, reuse, one run per project, task id, revoke on delete
-        chroma_utils.py    ChromaDB section collections and embedding engines
-        es_section_retrieval.py Section-chunk retrieval from ES (dense kNN, behind HYBRID_RETRIEVAL_ENABLED)
+        section_rag.py     Section-RAG answer prompt and model call (one per decision)
+        embeddings.py      Embedding engines (OpenAI, Hactar) for the section indexes and their queries
+        openai_client.py   The shared OpenAI client, built on first use
+        es_section_retrieval.py Section-chunk retrieval from ES (dense kNN)
         reranking.py       Cross-encoder reranking of the BM25 candidates
         response_cache.py  Opt-in per-user document response cache
         report_docx.py     Word memo export
@@ -290,8 +292,8 @@ HDBSCAN clustering → Cluster + ClusterElement records
     │
     ▼
 Optional: section-based RAG pipeline
-    ├── Section chunks: ChromaDB, or ES `<source>_sections` dense kNN
-    │   when HYBRID_RETRIEVAL_ENABLED (text-embedding-3-large)
+    ├── Section chunks: ES `<source>_sections` dense kNN
+    │   (text-embedding-3-large)
     ├── LLM generation (CHAT_MODEL, default gpt-6.1-terra, or Hactar)
     ├── Citation extraction (rapidfuzz)
     └── Confidence scoring (ragas faithfulness)
@@ -479,13 +481,12 @@ All models live in
 ### RAG Architecture
 
 - **Embeddings**: `text-embedding-3-large` (3072-dim) section chunks in
-  ChromaDB. With `HYBRID_RETRIEVAL_ENABLED=true`, chunks come from Elasticsearch
-  `<source>_sections` indexes via a dense `knn` query filtered to the decision.
-  Native RRF fusion is a paid ES feature and is not used. The indexes are built
-  with `manage.py embed_sections_to_es` (reads Chroma's SQLite store, or with
-  `--reader es` cuts a case-law index's decisions into their parts;
-  `--skip-existing` resumes an interrupted run). The Hactar embedding engine is
-  optional per source (`FEDERAL_EMBED_ENGINE`, `HYBRID_EMBED_ENGINE`)
+  Elasticsearch `<source>_sections` indexes, read with a dense `knn` query
+  filtered to the decision. Native RRF fusion is a paid ES feature and is not
+  used. The indexes are built with `manage.py embed_sections_to_es` (cuts a
+  case-law index's decisions into their parts; `--skip-existing` resumes an
+  interrupted run). The Hactar embedding engine is optional
+  (`HYBRID_EMBED_ENGINE`, the same for the build and the queries)
 - **Generation**: `CHAT_MODEL` (default `gpt-6.1-terra`) or Hactar, the
   UNIGE-hosted Ollama gateway (`USE_HACTAR_LLM`). Every OpenAI chat call takes
   its model from the settings and its model-dependent options
@@ -505,7 +506,7 @@ All models live in
   [src/backend/literev/libs/rag_pdf.py](src/backend/literev/libs/rag_pdf.py),
   [src/backend/literev/libs/rag_classes.py](src/backend/literev/libs/rag_classes.py),
   [src/backend/literev/libs/es_section_retrieval.py](src/backend/literev/libs/es_section_retrieval.py),
-  [src/backend/literev/libs/chroma_utils.py](src/backend/literev/libs/chroma_utils.py)
+  [src/backend/literev/libs/section_rag.py](src/backend/literev/libs/section_rag.py)
 
 ---
 
@@ -543,11 +544,9 @@ Select via `DJANGO_SETTINGS_MODULE`:
 | `HACTAR_API_KEY` / `HACTAR_BASE_URL` / `HACTAR_VERIFY_SSL`                    | Hactar (UNIGE Ollama gateway) access                                                        |
 | `USE_HACTAR_LLM` / `USE_HACTAR_LLM_FOR_BOOLEAN_QUERY`                         | Route generation / NL→boolean conversion to Hactar                                          |
 | `HACTAR_EMBED_MODEL` / `HACTAR_BOOLEAN_QUERY_MODEL`                           | Hactar model names                                                                          |
-| `FEDERAL_EMBED_ENGINE`                                                        | Embedding engine for federal section collections (`openai` default, or Hactar)              |
 | `RERANK_ENABLED`                                                              | Turn on cross-encoder reranking (default off)                                               |
 | `RERANKER_PROVIDER` / `RERANKER_URL` / `RERANKER_MODEL` / `COHERE_API_KEY`    | Reranker backend (`local` default, remote URL, or Cohere)                                   |
 | `RERANK_TOP_K` / `RERANK_MAX_CHARS` / `RERANKER_TIMEOUT_S`                    | Reranker tuning (defaults 50 / 2000 / 20)                                                   |
-| `HYBRID_RETRIEVAL_ENABLED`                                                    | Read RAG section chunks from ES `<source>_sections` instead of Chroma (default off)         |
 | `HYBRID_EMBED_ENGINE`                                                         | Embedding engine for the ES section index and its queries (default `openai`)                |
 | `HYBRID_TOP_K_PER_SECTION` / `HYBRID_SEARCH_SIZE`                             | ES section retrieval tuning (defaults 8 / 40)                                               |
 | `RESPONSE_CACHE_ENABLED` / `RESPONSE_CACHE_TTL`                               | Opt-in per-user document response cache (TTL default 300 s)                                 |
@@ -706,7 +705,7 @@ This project uses **Conventional Commits** for automated semantic versioning:
 ```
 feat: add citation confidence threshold config
 fix: handle empty cluster in PaCMAP reduction
-perf: batch ChromaDB inserts for large corpora
+perf: batch section-index writes for large corpora
 ```
 
 Types `feat` / `fix` / `perf` trigger version bumps. Other types (`docs`,
@@ -931,7 +930,8 @@ Start at [docs/index.md](docs/index.md).
 | [src/backend/literev/libs/rag_pdf.py](src/backend/literev/libs/rag_pdf.py)                                                         | RAG answer generation (core, ~1,960 lines)                        |
 | [src/backend/literev/libs/rag_classes.py](src/backend/literev/libs/rag_classes.py)                                                 | RAG wrapper and config classes, Hactar (Ollama) client            |
 | [src/backend/literev/libs/openai_chat.py](src/backend/literev/libs/openai_chat.py)                                                 | Model-dependent options of every OpenAI chat request              |
-| [src/backend/literev/libs/chroma_utils.py](src/backend/literev/libs/chroma_utils.py)                                               | ChromaDB section collections and embedding engines                |
+| [src/backend/literev/libs/section_rag.py](src/backend/literev/libs/section_rag.py)                                                 | Section-RAG answer prompt and model call                          |
+| [src/backend/literev/libs/embeddings.py](src/backend/literev/libs/embeddings.py)                                                   | Embedding engines (OpenAI, Hactar)                                |
 | [src/backend/literev/libs/es_section_retrieval.py](src/backend/literev/libs/es_section_retrieval.py)                               | ES section-chunk retrieval (dense kNN)                            |
 | [src/backend/literev/libs/reranking.py](src/backend/literev/libs/reranking.py)                                                     | Cross-encoder reranking                                           |
 | [src/backend/literev/libs/response_cache.py](src/backend/literev/libs/response_cache.py)                                           | Opt-in per-user document response cache                           |
@@ -946,7 +946,7 @@ Start at [docs/index.md](docs/index.md).
 | [src/backend/literev_core/clustering.py](src/backend/literev_core/clustering.py)                                                   | PaCMAP + HDBSCAN implementation                                   |
 | [src/backend/config/settings/](src/backend/config/settings/)                                                                       | All Django settings modules                                       |
 | [src/backend/config/celery.py](src/backend/config/celery.py)                                                                       | Celery app and task configuration                                 |
-| [src/backend/literev/management/commands/embed_sections_to_es.py](src/backend/literev/management/commands/embed_sections_to_es.py) | Section index build (from Chroma, or from a case-law index)       |
+| [src/backend/literev/management/commands/embed_sections_to_es.py](src/backend/literev/management/commands/embed_sections_to_es.py) | Section index build (from a case-law index)                       |
 | [src/frontend/vite.config.ts](src/frontend/vite.config.ts)                                                                         | Frontend build, incl. the asset manifest Django reads             |
 | [.makim.yaml](.makim.yaml)                                                                                                         | All development and ops tasks                                     |
 | [.sugar.yaml](.sugar.yaml)                                                                                                         | Docker Compose profiles                                           |

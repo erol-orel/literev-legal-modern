@@ -143,9 +143,9 @@ def cited_sentences(document_rag: ProjectDocumentRAG) -> list[str]:
     sentences: list[str] = []
     citation_context = document_rag.citation_context
     if isinstance(citation_context, dict):
-        # Chroma's chunks are single sentences; a decision answered from
-        # its own text has chunks of many sentences, which no sentence of
-        # the document matches as a whole.
+        # The Geneva chambers' indexed chunks are single sentences; a
+        # decision answered from its own text has chunks of many sentences,
+        # which no sentence of the document matches as a whole.
         for section in ("Mineure-Faits", "Mineure-Subsommation"):
             for item in citation_context.get(section, []):
                 sentences += split_into_sentences(str(item))

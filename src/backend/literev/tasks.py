@@ -247,8 +247,8 @@ def _section_source_for(selected_indices: list[str]) -> str | None:
     """Return the source that should drive the section-based RAG pipeline.
 
     Only a single-source project can use it: ``CustomRagAnswersGenerator``
-    reads every document's sections from ONE source's collection (Chroma or
-    ``<source>_sections``), so the decisions of any other source would be
+    reads every document's sections from ONE source's ``<source>_sections``
+    index, so the decisions of any other source would be
     answered without context. A project over several sources therefore uses
     the generic ``RagAnswersManager``, which reads each decision's own text
     (``None``). ``Document.chamber`` cannot split a project by source instead:
@@ -256,15 +256,13 @@ def _section_source_for(selected_indices: list[str]) -> str | None:
     source key.
 
     The single source qualifies only when it is section-capable *and* its
-    section-embedded Chroma collection actually exists and is non-empty. This
-    lets the federal sources join the section pipeline transparently once
-    their section embeddings are built, while falling back to the generic
-    pipeline until then — so a federal project always yields answers.
+    ``<source>_sections`` index actually exists and is non-empty. This lets
+    a source join the section pipeline transparently once its section index
+    is built, while falling back to the generic pipeline until then — so a
+    project always yields answers.
     """
-    from literev.libs.chroma_utils import (
-        CHAMBER_COLLECTION_FALLBACKS,
-        has_section_collection,
-    )
+    from literev.libs.es_section_retrieval import has_section_index
+    from literev.libs.geneva_update import GENEVA_CHAMBER_SOURCES
     from literev.libs.search import SECTION_SOURCES
 
     sources = list(dict.fromkeys(str(source) for source in selected_indices))
@@ -279,25 +277,24 @@ def _section_source_for(selected_indices: list[str]) -> str | None:
     for source in sources:
         if source not in SECTION_SOURCES:
             continue
-        if has_section_collection(source):
+        if has_section_index(source):
             return source
-        # Section-eligible source without a usable Chroma collection: the
+        # Section-eligible source without a usable section index: the
         # project will fall back to the generic (lower-quality) RAG pipeline.
         # For the Geneva chambers this should never happen in a correct
-        # deployment — the section collections ship with the app — so flag it
-        # loudly; a missing chamber collection is the usual cause of
-        # "answers/summaries look thinner than production".
-        if source in CHAMBER_COLLECTION_FALLBACKS:
+        # deployment, so flag it loudly; a missing chamber index is the usual
+        # cause of "answers/summaries look thinner than production".
+        if source in GENEVA_CHAMBER_SOURCES:
             logging.warning(
-                "Section RAG collection missing/empty for Geneva chamber %r; "
-                "falling back to the generic RAG pipeline (thinner answers and "
-                "summaries). Deploy the chamber's Chroma collection to restore "
+                "Section index missing/empty for Geneva chamber %r; falling "
+                "back to the generic RAG pipeline (thinner answers and "
+                "summaries). Restore its <source>_sections index to restore "
                 "full-quality section answers.",
                 source,
             )
         else:
             logging.info(
-                "Section embeddings not built for %r yet; using the generic "
+                "Section index not built for %r yet; using the generic "
                 "RAG pipeline until they are.",
                 source,
             )

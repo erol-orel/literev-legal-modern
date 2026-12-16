@@ -151,7 +151,7 @@ Pure libraries under libs/lr-*
         +--> PostgreSQL via Django ORM and app helpers
         +--> Redis / Celery workers
         +--> OpenAI / Hactar / Ollama backends
-        +--> ChromaDB and other RAG storage
+        +--> RAG file caches (LITEREV_CACHE_DIR)
 ```
 
 ## End-to-End Data Flow

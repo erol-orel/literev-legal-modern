@@ -275,12 +275,10 @@ def test_env_rate_defaults_and_clamps(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_vendor_usage_telemetry_is_off() -> None:
-    """ragas and Chroma do not report usage to their vendors."""
-    from chromadb.config import Settings as ChromaSettings
+    """ragas does not report usage to its vendor."""
     from ragas._analytics import do_not_track
 
     assert do_not_track() is True
-    assert ChromaSettings().anonymized_telemetry is False
 
 
 class CapturingTransport(Transport):

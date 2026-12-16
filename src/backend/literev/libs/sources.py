@@ -66,8 +66,9 @@ class SourceInfo:
         private tribunals.
     section_rag
         Whether the source is eligible for the section-based RAG pipeline.
-        Sources without section embeddings fall back to the generic pipeline
-        (see ``literev.libs.chroma_utils.has_section_collection``).
+        Sources without a ``<source>_sections`` index fall back to the
+        generic pipeline (see
+        ``literev.libs.es_section_retrieval.has_section_index``).
     """
 
     key: str

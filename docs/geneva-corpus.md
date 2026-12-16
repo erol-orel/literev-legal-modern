@@ -142,12 +142,12 @@ do not hold yet:
   the chambers keep their own command because the presence check and the
   chamber's shape are theirs. Unlike the other sources, a chamber keeps no
   `_meta` mark: its start comes from the records the updates wrote.
-- **Section RAG.** The chambers' section indexes (Chroma collections copied with
-  the data, `<source>_sections` migrated from them) hold the export's decisions
-  only. A project question over one chamber answers an added decision from its
+- **Section RAG.** The chambers' section indexes (`<source>_sections`, migrated
+  from the ChromaDB collections the app used before) hold the export's
+  decisions only. A project question over one chamber answers an added decision from its
   own text, cut into the four sections (`lr_legal.question_section_chunks`, the
   chunks sharing most words with the question). No section build is scheduled:
-  `embed_sections_to_es --reader es --skip-existing` over a chamber would cut
+  `embed_sections_to_es --skip-existing` over a chamber would cut
   the export's decisions again too and add chunks beside the migrated ones
   wherever the two cuttings differ.
 - **Writing.** Through the chamber's alias, which must point at one index (the
@@ -193,8 +193,8 @@ which downloaded every Geneva decision of the last 90 days each week) is
 replaced by the two lines; nothing else changes, and `update_geneva_chambers`
 reads and writes as before. Remove the former line before the courts' baseline
 run (`update_entscheidsuche --all --since 2023-01-01`, once), so no import moves
-the Geneva sources' scrape dates after it. Neither line builds section embeddings or Chroma
-collections (see the Section RAG item above).
+the Geneva sources' scrape dates after it. Neither line builds section embeddings (see
+the Section RAG item above).
 
 The search page's source list (`/api/project/search/sources/`, each source's
 newest decision date) reads the new dates within an hour (its cache).

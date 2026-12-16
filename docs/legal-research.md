@@ -3919,8 +3919,8 @@ secrecy (art. 321 CP). What leaves the server, and what stays in it:
   text, which for Elasticsearch can quote the query: they stay on the server,
   but treat those logs as holding client data. Code that logs or raises must
   keep it that way: user content goes neither in a log format string nor in
-  the message of an application exception. Vendor usage telemetry (ragas,
-  Chroma) is off. Page URLs can hold the question (`/research/?q=…` prefills
+  the message of an application exception. Vendor usage telemetry (ragas) is
+  off. Page URLs can hold the question (`/research/?q=…` prefills
   the composer for an edit or after a login, the login page's `next=` after
   the session ran out): the app does not log request paths, but a reverse
   proxy's access log (nginx's default) records them, so treat it as holding

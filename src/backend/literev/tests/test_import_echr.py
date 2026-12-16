@@ -1311,8 +1311,8 @@ def test_echr_projects_use_the_generic_rag_pipeline() -> None:
     from literev.tasks import _section_source_for
 
     with mock.patch(
-        "literev.libs.chroma_utils.has_section_collection",
-        side_effect=AssertionError("echr has no section collection"),
+        "literev.libs.es_section_retrieval.has_section_index",
+        side_effect=AssertionError("echr has no section index"),
     ):
         assert _section_source_for(["echr"]) is None
 
@@ -1332,22 +1332,19 @@ def test_rag_section_status_lists_echr_as_generic_by_design() -> None:
 
     out = StringIO()
     with (
-        mock.patch.object(rag_section_status, "chroma_client") as chroma,
         mock.patch.object(
-            rag_section_status, "has_section_collection", return_value=True
+            rag_section_status, "has_section_index", return_value=True
         ),
         mock.patch.object(
-            rag_section_status, "get_chamber_collection"
-        ) as collection,
+            rag_section_status, "section_index_count", return_value=3
+        ),
     ):
-        chroma.list_collections.return_value = []
-        collection.return_value.count.return_value = 3
         call_command("rag_section_status", stdout=out)
     lines = out.getvalue().splitlines()
     prefix = "  Generic pipeline by design (no section embeddings): "
     generic = next(line for line in lines if line.startswith(prefix))
     assert "echr" in generic[len(prefix) :].split(", ")
-    assert not any(line.split()[:1] == ["echr"] for line in lines)
+    assert not any(line.split()[:1] == ["echr_sections"] for line in lines)
 
 
 def test_echr_documents_fit_the_project_document_model(project: Any) -> None:
