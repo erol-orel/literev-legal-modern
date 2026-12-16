@@ -193,7 +193,10 @@ Document.raw_document_text
 
 ```text
 Preprocessed corpus
-  -> lr_clustering TF-IDF
+  -> lr_clustering TF-IDF (the keywords; a corpus whose second language holds
+     a tenth of the documents is mapped from embeddings instead, each
+     language's mean vector taken out: `literev.libs.document_vectors`,
+     else TF-IDF splits the map by language)
   -> lr_clustering PaCMAP + HDBSCAN + Optuna
   -> Django app stores Cluster (TF-IDF keywords) and ClusterElement rows
   -> one LLM call per cluster writes its label and summary, in the language of

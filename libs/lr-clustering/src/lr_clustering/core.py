@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import logging
 
-from typing import Optional, cast
+from typing import Optional, TypeAlias, Union, cast
 
 import hdbscan
 import joblib
@@ -24,9 +24,23 @@ set_seed = 5
 
 logger = logging.getLogger(__name__)
 
+# What the map is built from: the TF-IDF matrix, or one dense vector per
+# document (language-independent embeddings, for a corpus in several
+# languages, where TF-IDF would split the map by language).
+Features: TypeAlias = Union[csr_matrix, npt.NDArray[np.float64]]
+
+
+def dense(features: Features) -> npt.NDArray[np.float64]:
+    """The features as a dense array, for PaCMAP."""
+    if scipy.sparse.issparse(features):
+        return cast(
+            npt.NDArray[np.float64], cast(csr_matrix, features).toarray()
+        )
+    return np.asarray(features, dtype=np.float64)
+
 
 class PacMapHDBScan:
-    matrix: csr_matrix
+    matrix: Features
     pacmap_n_components: int
     pacmap_n_neighbors: Optional[int]
     pacmap_MN_ratio: float
@@ -47,7 +61,7 @@ class PacMapHDBScan:
 
     def __init__(
         self,
-        tf_idf: csr_matrix,
+        tf_idf: Features,
         pacmap_n_components: int = 2,
         pacmap_n_neighbors: Optional[int] = None,
         pacmap_MN_ratio: float = 0.5,
@@ -92,7 +106,7 @@ class PacMapHDBScan:
             FP_ratio=self.pacmap_FP_ratio,
             distance=self.pacmap_distance,
             apply_pca=False,
-        ).fit_transform(self.matrix.toarray(), init=self.pacmap_init)
+        ).fit_transform(dense(self.matrix), init=self.pacmap_init)
 
         self.clusterer = hdbscan.HDBSCAN(
             min_cluster_size=self.hdbscan_min_cluster_size,
@@ -133,28 +147,47 @@ class PacMapHDBScan:
         logging.info("DBCV Score: %0.3f" % self.score)
 
 
-class Objective:
-    tf_idf: csr_matrix
+# On dense vectors, the smallest cluster HDBSCAN may keep is at most this
+# share of the corpus, and PaCMAP reduces to at most DENSE_MAX_COMPONENTS:
+# with the TF-IDF search space (up to half the corpus) the DBCV score
+# preferred two clusters for 287 decisions; capped at a tenth it found
+# seven themes (a research's analysis, 2026-12-16).
+DENSE_MIN_SIZE_SHARE = 0.1
+DENSE_MAX_COMPONENTS = 50
 
-    def __init__(self, tf_idf: csr_matrix) -> None:
+
+class Objective:
+    tf_idf: Features
+
+    def __init__(self, tf_idf: Features) -> None:
         self.tf_idf = tf_idf
 
     def __call__(self, trial: optuna.trial.Trial) -> float:
         tf_idf = self.tf_idf
+        rows = tf_idf.shape[0]
+        is_dense = not scipy.sparse.issparse(tf_idf)
         pacmap_n_components = trial.suggest_int(
             "pacmap_n_components",
             2,
-            min(min(tf_idf.shape[0], tf_idf.shape[1]), 400),
+            min(
+                min(rows, tf_idf.shape[1]),
+                DENSE_MAX_COMPONENTS if is_dense else 400,
+            ),
         )
         pacmap_FP_ratio = trial.suggest_float(
-            "pacmap_FP_ratio", 2, max(min(round(tf_idf.shape[0] / 20), 20), 3)
+            "pacmap_FP_ratio", 2, max(min(round(rows / 20), 20), 3)
         )
 
+        size_cap = (
+            max(5, round(rows * DENSE_MIN_SIZE_SHARE))
+            if is_dense
+            else round(rows / 2) - 1
+        )
         hdbscan_min_cluster_size = trial.suggest_int(
-            "hdbscan_min_cluster_size", 2, round(tf_idf.shape[0] / 2) - 1
+            "hdbscan_min_cluster_size", 2 if not is_dense else 3, size_cap
         )
         hdbscan_min_samples = trial.suggest_int(
-            "hdbscan_min_samples", 2, round(tf_idf.shape[0] / 2) - 1
+            "hdbscan_min_samples", 2, size_cap
         )
 
         study = PacMapHDBScan(
@@ -171,7 +204,7 @@ class Objective:
 
 
 def retrieve_best_study(
-    tf_idf: csr_matrix, study: optuna.study.Study
+    tf_idf: Features, study: optuna.study.Study
 ) -> hdbscan.HDBSCAN:
     best_study = PacMapHDBScan(
         tf_idf,
@@ -199,7 +232,7 @@ def retrieve_best_study(
     return best_study_clusterer, best_study.score, number_neighbour
 
 
-def pacmap_default(tf_idf: csr_matrix) -> npt.NDArray[np.float64]:
+def pacmap_default(tf_idf: Features) -> npt.NDArray[np.float64]:
     np.random.seed(set_seed)
 
     # For random seed check if is needed to set for numpy as well
@@ -237,7 +270,7 @@ def pacmap_default(tf_idf: csr_matrix) -> npt.NDArray[np.float64]:
 
     return cast(
         npt.NDArray[np.float64],
-        embedding_2d_pacmap.fit_transform(tf_idf.toarray(), init="random"),
+        embedding_2d_pacmap.fit_transform(dense(tf_idf), init="random"),
     )
 
 
@@ -333,6 +366,7 @@ def cluster_corpuses(
     storage: str,
     number_trials: int = 30,
     number_jobs: int = 2,
+    vectors: npt.NDArray[np.float64] | None = None,
 ) -> ClusteringRunResult:
     """
     Cluster corpuses and and optimize them. return parameters
@@ -348,11 +382,21 @@ def cluster_corpuses(
         The number of trials to perform.
     number_jobs : int
         The number of cores to use for optuna optimization.
+    vectors : numpy.ndarray, optional
+        One dense vector per corpus, in order: the map and the clusters are
+        built from them instead of the TF-IDF matrix (which still gives the
+        clusters' keywords). Language-independent embeddings keep a corpus
+        in several languages from being split by language.
     """
 
     tf_idf, columns_name = create_tfidf_matrix(corpuses)
+    features: Features = tf_idf
+    if vectors is not None:
+        features = np.asarray(vectors, dtype=np.float64)
+        if features.shape[0] != tf_idf.shape[0]:
+            raise ValueError("One vector per corpus is needed.")
 
-    objective = Objective(tf_idf)
+    objective = Objective(features)
 
     study = optuna.create_study(
         study_name=study_name,
@@ -386,10 +430,10 @@ def cluster_corpuses(
         raise ValueError("Optimization failed: No trials completed.")
 
     best_study_clusterer, best_score, number_neighbour = retrieve_best_study(
-        tf_idf, study
+        features, study
     )
 
-    embedding_2d_array = pacmap_default(tf_idf)
+    embedding_2d_array = pacmap_default(features)
 
     return ClusteringRunResult(
         embedding_2d_array=embedding_2d_array,

@@ -19,7 +19,8 @@ Italian. Its core workflow:
    optionally reranked by a cross-encoder
 2. Preprocess and normalize the text per language (encoding fixes,
    abbreviations, mojibake)
-3. Vectorize (TF-IDF) → reduce dimensions (PaCMAP) → cluster (HDBSCAN)
+3. Vectorize (TF-IDF; for a corpus in several languages, language-centred
+   embeddings instead) → reduce dimensions (PaCMAP) → cluster (HDBSCAN)
 4. Optionally run section-based RAG (Retrieval-Augmented Generation) for Q&A
    with citations, answered in the decision's language
 
@@ -293,7 +294,7 @@ Optional: cross-encoder rerank of the top-K (RERANK_ENABLED)
 Language-aware normalization, FR/DE/IT (mojibake, abbreviations, encoding)
     │
     ▼
-TF-IDF vectorization
+TF-IDF vectorization (several languages: language-centred embeddings, libs/document_vectors.py)
     │
     ▼
 PaCMAP dimensionality reduction (2D coordinates → ClusterElement)

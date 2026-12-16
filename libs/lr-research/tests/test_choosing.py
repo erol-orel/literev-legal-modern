@@ -604,6 +604,28 @@ def test_the_top_leading_reads_can_be_turned_off(monkeypatch: Any) -> None:
     assert keep_top_leading(pool[:1], pool) == pool[:1]
 
 
+def test_the_leading_decisions_first_of_a_search_are_read() -> None:
+    # G1: ATF 146 IV 332, first of a search but fused far down the pool, was
+    # left out in four of 18 stored runs.
+    pool = [_candidate(i) for i in range(30)]
+    for index in (14, 20, 25, 27):
+        pool[index] = _leading(index)
+    for index in (20, 25, 27):
+        pool[index].best_rank = 0
+    pool[3].best_rank = 0  # first of a search, not a leading decision
+    picks = [pool[0], pool[25]]
+
+    assert keep_top_leading(picks, pool) == [*picks, pool[20], pool[27]]
+
+
+def test_the_first_leading_reads_can_be_turned_off(monkeypatch: Any) -> None:
+    pool = [_candidate(i) for i in range(12)] + [_leading(12)]
+    pool[12].best_rank = 0
+    assert keep_top_leading(pool[:1], pool) == [pool[0], pool[12]]
+    monkeypatch.setattr(choosing, "FIRST_LEADING_READS", 0)
+    assert keep_top_leading(pool[:1], pool) == pool[:1]
+
+
 def test_the_chooser_reads_the_top_leading_decisions_beyond_its_cap() -> None:
     ranked = [
         _candidate(0),
