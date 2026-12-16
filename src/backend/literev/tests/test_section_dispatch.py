@@ -1,10 +1,10 @@
 """Tests for section-vs-generic RAG dispatch (``tasks._section_source_for``).
 
 The section pipeline (structured multi-section answers + rich summary) must be
-chosen when the project's single source has a usable section Chroma
-collection; a project over several sources must use the generic pipeline (the
-section pipeline reads every decision from one source's collection); and a
-missing chamber collection must be surfaced (WARNING) rather than silently
+chosen when the project's single source has a usable ``<source>_sections``
+index; a project over several sources must use the generic pipeline (the
+section pipeline reads every decision from one source's index); and a missing
+chamber index must be surfaced (WARNING) rather than silently
 downgrading to the generic pipeline.
 """
 
@@ -22,33 +22,37 @@ from literev import tasks
 from literev.models import Document, Project, ProjectRAG
 
 
-def test_returns_source_when_section_collection_available() -> None:
+def test_returns_source_when_section_index_available() -> None:
     with mock.patch(
-        "literev.libs.chroma_utils.has_section_collection", return_value=True
+        "literev.libs.es_section_retrieval.has_section_index",
+        return_value=True,
     ):
         assert (
             tasks._section_source_for(["chambre_penale"]) == "chambre_penale"
         )
 
 
-def test_returns_none_when_no_section_collection() -> None:
+def test_returns_none_when_no_section_index() -> None:
     with mock.patch(
-        "literev.libs.chroma_utils.has_section_collection", return_value=False
+        "literev.libs.es_section_retrieval.has_section_index",
+        return_value=False,
     ):
         assert tasks._section_source_for(["chambre_penale"]) is None
 
 
 def test_ignores_sources_outside_section_sources() -> None:
     with mock.patch(
-        "literev.libs.chroma_utils.has_section_collection", return_value=True
+        "literev.libs.es_section_retrieval.has_section_index",
+        return_value=True,
     ) as has_coll:
         assert tasks._section_source_for(["not_a_registered_source"]) is None
     has_coll.assert_not_called()
 
 
-def test_missing_chamber_collection_logs_warning(caplog) -> None:
+def test_missing_chamber_index_logs_warning(caplog) -> None:
     with mock.patch(
-        "literev.libs.chroma_utils.has_section_collection", return_value=False
+        "literev.libs.es_section_retrieval.has_section_index",
+        return_value=False,
     ):
         with caplog.at_level(logging.WARNING):
             tasks._section_source_for(["chambre_civile"])
@@ -60,12 +64,13 @@ def test_missing_chamber_collection_logs_warning(caplog) -> None:
 
 
 def test_mixed_sources_use_the_generic_pipeline() -> None:
-    # The section pipeline reads every document from ONE source's collection,
+    # The section pipeline reads every document from ONE source's index,
     # so a chambre_penale + bundesgericht project would answer half of its
     # decisions without context: it must use the generic pipeline instead,
-    # even when both sources have section collections.
+    # even when both sources have section indexes.
     with mock.patch(
-        "literev.libs.chroma_utils.has_section_collection", return_value=True
+        "literev.libs.es_section_retrieval.has_section_index",
+        return_value=True,
     ) as has_coll:
         result = tasks._section_source_for(["chambre_penale", "bundesgericht"])
     assert result is None
@@ -74,7 +79,8 @@ def test_mixed_sources_use_the_generic_pipeline() -> None:
 
 def test_a_repeated_source_is_still_a_single_source() -> None:
     with mock.patch(
-        "literev.libs.chroma_utils.has_section_collection", return_value=True
+        "literev.libs.es_section_retrieval.has_section_index",
+        return_value=True,
     ):
         assert (
             tasks._section_source_for(["chambre_penale", "chambre_penale"])
@@ -101,7 +107,7 @@ def test_mixed_source_project_rag_answers_every_document_generically(
 
     with (
         mock.patch(
-            "literev.libs.chroma_utils.has_section_collection",
+            "literev.libs.es_section_retrieval.has_section_index",
             return_value=True,
         ),
         mock.patch("literev.libs.rag_pdf.RagAnswersManager") as generic,

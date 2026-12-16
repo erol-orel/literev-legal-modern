@@ -25,8 +25,8 @@ T = TypeVar("T")
 # The section index is one index per source, named off the source key
 # (``chambre_civile`` -> ``chambre_civile_sections``): an alias over one
 # version ``<name>-<timestamp>`` (``lr_search.aliases``). Keeping the sources
-# in separate indices mirrors the per-source Chroma collections they replace
-# and lets a source be re-embedded or dropped without touching the others.
+# in separate indices lets a source be re-embedded or dropped without
+# touching the others.
 SECTION_INDEX_SUFFIX = "_sections"
 
 
@@ -125,8 +125,7 @@ def group_hits_by_section(
     into the per-section blocks the section-RAG generator consumes — one list of
     chunk texts per known section, in hit order, capped at ``per_section_cap``.
     Hits whose section is unknown, or that carry no text, are dropped; every
-    section in ``sections`` is present in the result (empty if it had no hit), so
-    the shape matches the Chroma path it replaces.
+    section in ``sections`` is present in the result (empty if it had no hit).
     """
     blocks: dict[str, list[str]] = {section: [] for section in sections}
     for hit in hits:
@@ -153,8 +152,8 @@ def iter_batches(iterable: Iterable[T], size: int) -> Iterator[list[T]]:
     """Batch a lazy ``iterable`` (e.g. a generator) into lists of ``size``.
 
     Unlike :func:`batched`, this never materialises the whole input — the embed
-    command streams millions of chunks out of Chroma, so it must batch without
-    holding them all in memory.
+    command streams millions of chunks out of a case-law index, so it must
+    batch without holding them all in memory.
     """
     if size <= 0:
         raise ValueError("size must be a positive integer")

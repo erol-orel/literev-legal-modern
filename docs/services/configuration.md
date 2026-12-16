@@ -133,7 +133,6 @@ Section RAG retrieval from the Elasticsearch `<source>_sections` indexes; see
 
 | Variable                   | Default  | Description                                                                                                                                         |
 | -------------------------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `HYBRID_RETRIEVAL_ENABLED` | off      | read RAG section chunks from ES `<source>_sections` (dense kNN) instead of ChromaDB; build the indexes first with `manage.py embed_sections_to_es`  |
 | `HYBRID_EMBED_ENGINE`      | `openai` | embedding engine (`openai` or `hactar`) used both to build the section indexes and to embed queries; must match the engine the index was built with |
 | `HYBRID_TOP_K_PER_SECTION` | `8`      | chunks kept per section for each decision                                                                                                           |
 | `HYBRID_SEARCH_SIZE`       | `40`     | kNN hits retrieved per decision before grouping them by section                                                                                     |
@@ -277,8 +276,8 @@ bodies, cookies, query strings, local variables or log arguments: log events
 and breadcrumbs keep the format string, not the values. Keep log format strings
 free of client data for the same reason.
 
-Vendor usage telemetry is off: the settings set `RAGAS_DO_NOT_TRACK=true` and
-`ANONYMIZED_TELEMETRY=False` (Chroma) unless the environment sets them. Do not
+Vendor usage telemetry is off: the settings set `RAGAS_DO_NOT_TRACK=true`
+unless the environment sets it. Do not
 set `LANGSMITH_TRACING` / `LANGCHAIN_TRACING_V2`: they send prompts to
 LangSmith.
 

@@ -2,7 +2,7 @@
 
 Framework-free, side-effect-free builders: one section document carries the
 BM25-searchable ``text`` and the quantized ``section_vector``, so lexical and
-dense retrieval can query one store instead of a separate Chroma collection.
+dense retrieval query one store.
 ``lr_search.indexing`` builds the documents that go into these indexes;
 ``literev.libs.es_section_retrieval`` queries them with a plain ``knn`` search.
 

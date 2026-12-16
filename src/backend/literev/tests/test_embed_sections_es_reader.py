@@ -1,4 +1,4 @@
-"""The ``es`` reader of ``embed_sections_to_es``: chunks cut from a case-law index."""
+"""``embed_sections_to_es`` reads chunks cut from a case-law index."""
 
 from __future__ import annotations
 
@@ -40,7 +40,7 @@ def _chunks(limit: int = 0) -> list[dict[str, Any]]:
             "elasticsearch.helpers.scan", return_value=iter(HITS)
         ) as scan,
     ):
-        chunks = list(command._iter_chunks_es("atf", limit))
+        chunks = list(command._iter_chunks("atf", limit))
     assert scan.call_args.kwargs["index"] == "atf"
     return chunks
 

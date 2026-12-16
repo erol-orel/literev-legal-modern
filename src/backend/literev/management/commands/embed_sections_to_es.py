@@ -1,14 +1,11 @@
-"""Embed section chunks into Elasticsearch — the Chroma → ES migration bridge.
+"""Embed section chunks into Elasticsearch ``<source>_sections`` indexes.
 
-Reads each source's existing section chunks (by default straight from Chroma's
-SQLite metadata segment, which never loads the memory-heavy HNSW index),
-re-embeds the text with the configured engine (``settings.HYBRID_EMBED_ENGINE``,
-OpenAI ``text-embedding-3-large`` for the Geneva sections) into a single vector
-space, and bulk-indexes ``text`` + ``section_vector`` into one Elasticsearch
-section index per source (``<source>_sections``). After this runs, the same
-store that serves BM25 also serves dense kNN, so section retrieval can read
-Elasticsearch (``HYBRID_RETRIEVAL_ENABLED``) and the separate Chroma store can
-be retired.
+Scrolls each source's case-law index, cuts every decision into its parts
+(:func:`lr_legal.section_chunks`), embeds the chunks with the configured engine
+(``settings.HYBRID_EMBED_ENGINE``, OpenAI ``text-embedding-3-large`` by
+default) and bulk-indexes ``text`` + ``section_vector`` into one Elasticsearch
+section index per source (``<source>_sections``), which the section RAG
+pipeline reads (:mod:`literev.libs.es_section_retrieval`).
 
 ``<source>_sections`` is an alias over one version
 ``<source>_sections-<timestamp>`` (:mod:`lr_search.aliases`), created with
@@ -17,32 +14,27 @@ out. Writes and ``--skip-existing`` go through the alias. ``--recreate``
 deletes the index(es) behind the alias (or the concrete index of that name
 built before aliases were used) and builds a new version behind the alias:
 the source has no section index until the rebuild has written its chunks
-again, so run it in a maintenance window or with
-``HYBRID_RETRIEVAL_ENABLED`` off for the source's projects. Building the
-new version beside the old one and swapping at the end would need twice
-the disk and could not be resumed with ``--skip-existing``. It refuses to
-delete an index behind the alias that is not a version of it.
+again, and its projects use the generic RAG pipeline meanwhile, so run it in
+a maintenance window. Building the new version beside the old one and
+swapping at the end would need twice the disk and could not be resumed with
+``--skip-existing``. It refuses to delete an index behind the alias that is
+not a version of it.
 
-It is the read-side counterpart to :mod:`lr_search.hybrid`/:mod:`lr_search.indexing`
-(the mapping and document builders, which are pure and unit-tested). This command
-is the thin I/O orchestration that only runs on the VM, where Chroma, Hactar and
+The mapping and document builders are the pure, unit-tested
+:mod:`lr_search.hybrid`/:mod:`lr_search.indexing`; this command is the thin
+I/O orchestration that only runs on the VM, where the embedding engine and
 Elasticsearch are reachable. It is **idempotent**: stable per-chunk ids mean a
 re-run overwrites in place, and ``--recreate`` rebuilds an index from scratch.
 
+The Geneva chambers' section indexes hold chunks cut by an earlier pipeline
+(one sentence each): ``--recreate`` over a chamber replaces them with this
+command's cutting (see ``docs/geneva-corpus.md``).
+
 Examples
 --------
-Migrate the Geneva civil chamber, recreating its index::
+Build the ATF section index, resuming an interrupted build::
 
-    python manage.py embed_sections_to_es --source chambre_civile --recreate
-
-All section sources, capped for a first look::
-
-    python manage.py embed_sections_to_es --limit 2000
-
-Build the ATF section index from the case-law index itself (no Chroma),
-resuming an interrupted build::
-
-    python manage.py embed_sections_to_es --source atf --reader es --skip-existing
+    python manage.py embed_sections_to_es --source atf --skip-existing
 
 Preview what would be indexed without writing::
 
@@ -70,11 +62,10 @@ from lr_search import (
     versioned_index_name,
 )
 
-# Chroma page size for reading chunks; ES batch size for embed + bulk write.
-CHROMA_PAGE = 1000
+# ES batch size for embed + bulk write.
 DEFAULT_BATCH = 128
-# The "es" reader: decisions per scroll page, and how long a scroll stays
-# open while a page's chunks are embedded.
+# Decisions per scroll page, and how long a scroll stays open while a page's
+# chunks are embedded.
 ES_SCROLL_PAGE = 100
 ES_SCROLL_KEEPALIVE = "30m"
 
@@ -87,7 +78,7 @@ class Command(BaseCommand):
             "--source",
             default="",
             help=(
-                "Comma-separated source key(s) to migrate "
+                "Comma-separated source key(s) to index "
                 "(default: all section sources)."
             ),
         )
@@ -98,21 +89,6 @@ class Command(BaseCommand):
                 "Embedding engine: 'openai' or 'hactar'. Empty (default) uses "
                 "settings.HYBRID_EMBED_ENGINE so the build matches the query "
                 "side (OpenAI for the Geneva sections)."
-            ),
-        )
-        parser.add_argument(
-            "--reader",
-            default="sqlite",
-            choices=("sqlite", "chroma", "es"),
-            help=(
-                "How to read section chunks. 'sqlite' (default) reads Chroma's "
-                "SQLite metadata segment directly — never loads the HNSW index, "
-                "so it works on large collections in low memory. 'chroma' uses "
-                "the Chroma client (loads the index; OOMs on big collections). "
-                "'es' builds the chunks from the source's case-law index "
-                "without Chroma: each decision is cut into its parts "
-                "(lr_legal.section_chunks), for sources whose decisions "
-                "announce them by headings (the ATF series)."
             ),
         )
         parser.add_argument(
@@ -197,143 +173,8 @@ class Command(BaseCommand):
             f"  created index {index} behind the alias {alias} (dims={dims})"
         )
 
-    # -- Chroma source -----------------------------------------------------
-    def _iter_chunks(
-        self, source: str, limit: int
-    ) -> Iterator[dict[str, Any]]:
-        """Yield ``{record_key, section, text, decision_date}`` per chunk."""
-        from literev.libs.chroma_utils import (
-            chroma_client,
-            get_chamber_collection,
-        )
-
-        collection = get_chamber_collection(chroma_client, source)
-        offset = 0
-        emitted = 0
-        while True:
-            page = collection.get(
-                include=["documents", "metadatas"],
-                limit=CHROMA_PAGE,
-                offset=offset,
-            )
-            documents = page.get("documents") or []
-            metadatas = page.get("metadatas") or []
-            if not documents:
-                break
-            for text, meta in zip(documents, metadatas):
-                meta = meta or {}
-                record_key = str(meta.get("record_key") or "")
-                if not record_key or not str(text or "").strip():
-                    continue
-                yield {
-                    "record_key": record_key,
-                    "section": str(meta.get("section") or ""),
-                    "text": str(text),
-                    "decision_date": (
-                        str(meta.get("decision_date"))
-                        if meta.get("decision_date")
-                        else None
-                    ),
-                }
-                emitted += 1
-                if limit and emitted >= limit:
-                    return
-            offset += len(documents)
-
-    def _iter_chunks_sqlite(
-        self, source: str, limit: int
-    ) -> Iterator[dict[str, Any]]:
-        """Yield ``{record_key, section, text, decision_date}`` per chunk read
-        straight from Chroma's SQLite metadata segment.
-
-        Bypasses the Chroma client with a read-only ``sqlite3`` connection, so
-        it never loads the HNSW vector index — the operation that exhausts
-        memory on large collections (``chambre_administrative`` is >2M chunks).
-        Streams one chunk at a time: rows come back ordered by embedding id, so
-        we accumulate an embedding's metadata keys until the id changes, emit,
-        and move on, never holding the corpus in memory.
-        """
-        import sqlite3
-
-        from literev.libs.chroma_utils import (
-            CHAMBER_COLLECTION_FALLBACKS,
-            CHROMA_DIR,
-        )
-
-        db_path = f"{CHROMA_DIR}/chroma.sqlite3"
-        con = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
-        try:
-
-            def _collection_id(name: str) -> str | None:
-                if not name:
-                    return None
-                row = con.execute(
-                    "SELECT id FROM collections WHERE name = ?", (name,)
-                ).fetchone()
-                return row[0] if row else None
-
-            collection_id = _collection_id(source) or _collection_id(
-                CHAMBER_COLLECTION_FALLBACKS.get(source, "")
-            )
-            if not collection_id:
-                raise ValueError(
-                    f"collection {source!r} not found in {db_path}"
-                )
-            segment = con.execute(
-                "SELECT id FROM segments "
-                "WHERE collection = ? AND scope = 'METADATA'",
-                (collection_id,),
-            ).fetchone()
-            if not segment:
-                raise ValueError(
-                    f"no METADATA segment for collection {source!r}"
-                )
-
-            cursor = con.execute(
-                "SELECT m.id, m.key, m.string_value "
-                "FROM embedding_metadata m "
-                "JOIN embeddings e ON e.id = m.id "
-                "WHERE e.segment_id = ? "
-                "ORDER BY m.id",
-                (segment[0],),
-            )
-
-            def _build(fields: dict[str, str]) -> dict[str, Any] | None:
-                text = (fields.get("chroma:document") or "").strip()
-                record_key = (fields.get("record_key") or "").strip()
-                if not text or not record_key:
-                    return None
-                return {
-                    "record_key": record_key,
-                    "section": fields.get("section") or "",
-                    "text": text,
-                    "decision_date": None,
-                }
-
-            emitted = 0
-            current_id: int | None = None
-            fields: dict[str, str] = {}
-            for row_id, key, string_value in cursor:
-                if current_id is not None and row_id != current_id:
-                    chunk = _build(fields)
-                    if chunk is not None:
-                        yield chunk
-                        emitted += 1
-                        if limit and emitted >= limit:
-                            return
-                    fields = {}
-                current_id = row_id
-                if string_value is not None:
-                    fields[key] = string_value
-            if current_id is not None:
-                chunk = _build(fields)
-                if chunk is not None:
-                    yield chunk
-        finally:
-            con.close()
-
     # -- Case-law index source ---------------------------------------------
-    def _iter_chunks_es(
+    def _iter_chunks(
         self, source: str, limit: int
     ) -> Iterator[dict[str, Any]]:
         """Yield ``{record_key, section, text, decision_date}`` per chunk cut
@@ -394,9 +235,9 @@ class Command(BaseCommand):
         The ordinal is the running position of the chunk within its
         ``(record_key, section)`` group over the whole stream — identical to
         ``iter_section_bulk_actions`` — so the id matches what a previous run
-        wrote. Deterministic because the SQLite reader yields chunks in a
-        fixed order (``ORDER BY embedding id``), which is what makes
-        ``--skip-existing`` correct across runs.
+        wrote. Deterministic because every decision is cut whole, so a
+        chunk's ordinal does not depend on the scroll order, which is what
+        makes ``--skip-existing`` correct across runs.
         """
         seen: dict[tuple[str, str], int] = {}
         for chunk in chunks:
@@ -419,12 +260,11 @@ class Command(BaseCommand):
         resp = client.mget(index=index, ids=ids, _source=False)
         return {doc["_id"] for doc in resp.get("docs", []) if doc.get("found")}
 
-    def _migrate_source(
+    def _index_source(
         self,
         source: str,
         *,
         engine: str,
-        reader: str,
         batch_size: int,
         limit: int,
         recreate: bool,
@@ -433,7 +273,7 @@ class Command(BaseCommand):
     ) -> tuple[int, int]:
         from elasticsearch.helpers import bulk
 
-        from literev.libs.chroma_utils import embed_texts
+        from literev.libs.embeddings import embed_texts
 
         index = section_index_name(source)
         # `Any` (not `Any | None`): the ES client is only touched on the
@@ -460,12 +300,7 @@ class Command(BaseCommand):
         failed = 0
         first_error: Any = None
 
-        iter_chunks = {
-            "sqlite": self._iter_chunks_sqlite,
-            "chroma": self._iter_chunks,
-            "es": self._iter_chunks_es,
-        }[reader]
-        stream = self._with_ids(iter_chunks(source, limit))
+        stream = self._with_ids(self._iter_chunks(source, limit))
         for batch in iter_batches(stream, batch_size):
             if dry_run:
                 written += len(batch)
@@ -501,7 +336,7 @@ class Command(BaseCommand):
                 for chunk, vector in zip(batch, vectors)
             ]
             # ``raise_on_error=False``: a handful of malformed chunks must not
-            # abort a multi-million-chunk migration. Count failures, keep the
+            # abort a multi-million-chunk build. Count failures, keep the
             # first error for diagnosis, and carry on.
             success, errors = bulk(client, actions, raise_on_error=False)
             written += success
@@ -528,7 +363,6 @@ class Command(BaseCommand):
         engine = str(options["engine"]) or str(
             getattr(settings, "HYBRID_EMBED_ENGINE", "openai")
         )
-        reader = str(options["reader"])
         batch_size = int(options["batch_size"])
         limit = int(options["limit"])
         recreate = bool(options["recreate"])
@@ -540,14 +374,13 @@ class Command(BaseCommand):
         for source in self._sources(str(options["source"])):
             self.stdout.write(
                 f"{source} → {section_index_name(source)} "
-                f"(engine={engine}, reader={reader}"
+                f"(engine={engine}"
                 f"{', skip-existing' if skip_existing else ''})"
             )
             try:
-                count, _skipped = self._migrate_source(
+                count, _skipped = self._index_source(
                     source,
                     engine=engine,
-                    reader=reader,
                     batch_size=batch_size,
                     limit=limit,
                     recreate=recreate,

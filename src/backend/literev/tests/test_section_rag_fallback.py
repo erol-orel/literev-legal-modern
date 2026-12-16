@@ -1,6 +1,6 @@
 """A decision without indexed sections still gets a section answer.
 
-The chambers' section indexes (Chroma, ``<source>_sections``) were built from
+The chambers' section indexes (``<source>_sections``) were built from
 the court's export; the decisions ``update_geneva_chambers`` adds from
 entscheidsuche are not in them. The section pipeline then cuts the
 decision's own text into sections (``lr_legal.question_section_chunks``)
@@ -13,7 +13,6 @@ from __future__ import annotations
 import json
 
 from pathlib import Path
-from typing import Any
 from unittest import mock
 
 import pytest
@@ -21,6 +20,7 @@ import pytest
 from django.test import override_settings
 
 from literev.libs import rag_pdf
+from literev.libs.es_section_retrieval import SECTION_NAMES
 from literev.models import Document, ProjectDocumentRAG, ProjectRAG
 from lr_legal import question_section_chunks
 
@@ -41,21 +41,27 @@ QUESTION = (
 )
 
 
-class ExportOnlyCollection:
-    """A Chroma collection built from the export: one record has chunks."""
+class ExportOnlyIndex:
+    """A section index built from the export: one record has chunks."""
 
     def __init__(self) -> None:
         self.asked: list[str] = []
 
-    def query(self, **kwargs: Any) -> dict[str, Any]:
-        record_key = kwargs["where"]["record_key"]
+    def chunks(
+        self,
+        record_key: str,
+        question: str,
+        query_vector: list[float],
+        source: str,
+    ) -> dict[str, list[str]]:
+        """Stands for ``get_best_section_chunks_es``."""
         self.asked.append(record_key)
-        if record_key != EXPORT_KEY:
-            return {"documents": [[]], "metadatas": [[]]}
-        return {
-            "documents": [[EXPORT_CHUNK]],
-            "metadatas": [[{"section": "Mineure-Subsommation"}]],
+        blocks: dict[str, list[str]] = {
+            section: [] for section in SECTION_NAMES
         }
+        if record_key == EXPORT_KEY:
+            blocks["Mineure-Subsommation"] = [EXPORT_CHUNK]
+        return blocks
 
 
 def fake_answer(question: str, blocks: dict[str, list[str]]) -> str:
@@ -75,7 +81,7 @@ def fake_answer(question: str, blocks: dict[str, list[str]]) -> str:
 
 
 @pytest.mark.django_db
-@override_settings(HYBRID_RETRIEVAL_ENABLED=False, RAG_MAX_WORKERS=2)
+@override_settings(RAG_MAX_WORKERS=2)
 def test_an_added_decision_is_answered_from_its_own_text(project) -> None:
     export = Document.objects.create(
         project=project,
@@ -96,14 +102,14 @@ def test_an_added_decision_is_answered_from_its_own_text(project) -> None:
     generator.project_rag = project_rag
     generator.documents_ids = [export.id, added.id]
     generator.chambre_name = "chambre_penale"
-    collection = ExportOnlyCollection()
+    index = ExportOnlyIndex()
     summary = json.dumps(
         {"summary": "s", "key_elements": [], "law_articles": []}
     )
     with (
-        mock.patch.object(rag_pdf, "embed_query", return_value=[[0.0]]),
+        mock.patch.object(rag_pdf, "embed_section_query", return_value=[0.0]),
         mock.patch.object(
-            rag_pdf, "get_chamber_collection", return_value=collection
+            rag_pdf, "get_best_section_chunks_es", side_effect=index.chunks
         ),
         mock.patch.object(rag_pdf, "llm_answer", side_effect=fake_answer),
         mock.patch.object(
@@ -117,7 +123,7 @@ def test_an_added_decision_is_answered_from_its_own_text(project) -> None:
     ):
         generator.get_and_save_answers_from_documents()
 
-    assert sorted(collection.asked) == sorted([EXPORT_KEY, NEW_KEY])
+    assert sorted(index.asked) == sorted([EXPORT_KEY, NEW_KEY])
     answers = {
         rag.document.record_key: rag
         for rag in ProjectDocumentRAG.objects.filter(project_rag=project_rag)
@@ -175,9 +181,16 @@ def test_the_caption_is_never_given_as_the_legal_rule() -> None:
         "Majeure"
     ]
     payload = {"id": 1, "record_key": NEW_KEY, "text": CAPTIONED_TEXT}
-    with mock.patch.object(rag_pdf, "llm_answer", side_effect=fake_answer):
+    with (
+        mock.patch.object(rag_pdf, "llm_answer", side_effect=fake_answer),
+        mock.patch.object(
+            rag_pdf,
+            "get_best_section_chunks_es",
+            side_effect=ExportOnlyIndex().chunks,
+        ),
+    ):
         _, blocks, answer = rag_pdf.get_answer_document_worker(
-            payload, QUESTION, [[0.0]], ExportOnlyCollection()
+            payload, QUESTION, [0.0], "chambre_penale"
         )
 
     assert blocks["Majeure"] == []
@@ -186,13 +199,17 @@ def test_the_caption_is_never_given_as_the_legal_rule() -> None:
 
 
 def test_a_decision_without_text_keeps_the_empty_answer() -> None:
-    _, blocks, answer = rag_pdf.get_answer_document_worker(
-        {"id": 1, "record_key": NEW_KEY, "text": ""},
-        QUESTION,
-        [[0.0]],
-        ExportOnlyCollection(),
-        None,
-    )
+    with mock.patch.object(
+        rag_pdf,
+        "get_best_section_chunks_es",
+        side_effect=ExportOnlyIndex().chunks,
+    ):
+        _, blocks, answer = rag_pdf.get_answer_document_worker(
+            {"id": 1, "record_key": NEW_KEY, "text": ""},
+            QUESTION,
+            [0.0],
+            "chambre_penale",
+        )
     assert not rag_pdf.has_section_context(blocks)
     assert json.loads(answer) == {
         "Examen des faits": [],

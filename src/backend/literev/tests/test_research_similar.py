@@ -454,10 +454,8 @@ class TestEmbedding:
 
     @override_settings(HYBRID_EMBED_ENGINE="hactar")
     def test_section_queries_use_the_index_engine(self) -> None:
-        from literev.libs import chroma_utils
-
         with patch.object(
-            chroma_utils, "embed_texts", return_value=[[1.0], [2.0]]
+            es_section_retrieval, "embed_texts", return_value=[[1.0], [2.0]]
         ) as embed:
             vectors = es_section_retrieval.embed_section_queries(
                 ["a", "b"], timeout=3.0

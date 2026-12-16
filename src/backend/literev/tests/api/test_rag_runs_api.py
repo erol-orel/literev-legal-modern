@@ -316,7 +316,7 @@ class DeletedRunStopsTests(TransactionTestCase):
 
         with (
             mock.patch(
-                "literev.libs.chroma_utils.has_section_collection",
+                "literev.libs.es_section_retrieval.has_section_index",
                 return_value=False,
             ),
             mock.patch("literev.libs.rag_pdf.OpenAIAnswerClient"),

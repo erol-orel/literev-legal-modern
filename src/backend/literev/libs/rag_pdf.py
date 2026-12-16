@@ -33,27 +33,20 @@ from rago.augmented import OpenAIAug
 from rago.extensions.cache import CacheFile
 from rago.retrieval import StringRet
 
-from literev.libs.chroma_utils import (
-    N_TOP_CHUNKS,
-    chroma_client,
-    embed_query,
-    get_best_section_chunks,
-    get_chamber_collection,
-    llm_answer,
-    openai_client,
-)
 from literev.libs.es_section_retrieval import (
     embed_section_query,
     get_best_section_chunks_es,
 )
 from literev.libs.extract_minor_major import openai_llm_call
 from literev.libs.openai_chat import chat_model_request
+from literev.libs.openai_client import openai_client
 from literev.libs.rag_classes import HactarAug, HactarGen, OpenAIChatGen
 from literev.libs.reranking import rerank_documents
 from literev.libs.scoring import (
     get_faithfulness_score,
     sort_documents_by_es_score,
 )
+from literev.libs.section_rag import N_TOP_CHUNKS, llm_answer
 from literev.models import (
     Document,
     ProjectDocumentRAG,
@@ -1598,7 +1591,7 @@ class RAGClassificationBuilder:
 def has_section_context(blocks: dict[str, list[str]]) -> bool:
     """Whether ``blocks`` hold a chunk the section answer reads.
 
-    :func:`~literev.libs.chroma_utils.llm_answer` leaves the ``Majeure``
+    :func:`~literev.libs.section_rag.llm_answer` leaves the ``Majeure``
     out, so chunks of that section alone give no answer.
     """
     return any(
@@ -1606,14 +1599,11 @@ def has_section_context(blocks: dict[str, list[str]]) -> bool:
     )
 
 
-def get_answer_document_worker(
-    payload, question, embedded_question, collection, source=None
-):
+def get_answer_document_worker(payload, question, embedded_question, source):
     """Answer ``question`` from one decision's section chunks.
 
-    The chunks come from the source's section index: Chroma, or
-    ``<source>_sections`` with ``HYBRID_RETRIEVAL_ENABLED``. A decision the
-    index lacks, such as one a Geneva chamber received from entscheidsuche
+    The chunks come from the source's ``<source>_sections`` index. A decision
+    the index lacks, such as one a Geneva chamber received from entscheidsuche
     after its index was built (``update_geneva_chambers``), is cut into
     sections from its own text (``payload["text"]``), keeping per section
     the chunks that share the most words with the question
@@ -1622,27 +1612,14 @@ def get_answer_document_worker(
     record_key = payload["record_key"]
     block_section: dict[str, Any] = {}
     answer = ""
-    use_hybrid = (
-        getattr(settings, "HYBRID_RETRIEVAL_ENABLED", False) and source
-    )
     try:
-        # ``embedded_question`` carries the Hactar query vector on the hybrid
-        # path and the source's Chroma embedding on the Chroma path — the
-        # caller embeds it once for the whole batch either way.
-        if use_hybrid:
-            logging.info(
-                f"Getting best section chunks from ES, record key:{record_key}"
-            )
-            block_section = get_best_section_chunks_es(
-                record_key, question, embedded_question, source
-            )
-        else:
-            logging.info(
-                f"Getting best chunks from chroma db, record key:{record_key}"
-            )
-            block_section = get_best_section_chunks(
-                record_key, embedded_question, collection
-            )
+        # The caller embeds the question once for the whole batch.
+        logging.info(
+            f"Getting best section chunks from ES, record key:{record_key}"
+        )
+        block_section = get_best_section_chunks_es(
+            record_key, question, embedded_question, source
+        )
         if not has_section_context(block_section) and payload.get("text"):
             logging.info(
                 "No section chunks indexed for record key %s: cutting its "
@@ -1966,27 +1943,16 @@ class CustomRagAnswersGenerator:
             for d in documents
         ]
 
-        # Embed the shared question once. On the hybrid path that is a Hactar
-        # vector for the ES ``<source>_sections`` index; on the Chroma path it
-        # is embedded with the engine that source's collection was built with
-        # (OpenAI for Geneva chambers, Hactar for federal courts). The Chroma
-        # collection is only opened when the Chroma path is actually used.
-        use_hybrid = getattr(settings, "HYBRID_RETRIEVAL_ENABLED", False)
-        if use_hybrid:
-            embedded_query = embed_section_query(question)
-            collection = None
-        else:
-            embedded_query = embed_query(question, self.chambre_name)
-            collection = get_chamber_collection(
-                chroma_client, self.chambre_name
-            )
+        # Embed the shared question once, in the section index's vector
+        # space (HYBRID_EMBED_ENGINE).
+        embedded_query = embed_section_query(question)
 
         with joblib.parallel_backend(
             "threading", n_jobs=settings.RAG_MAX_WORKERS
         ):
             results = Parallel()(
                 delayed(get_answer_document_worker)(
-                    pl, question, embedded_query, collection, self.chambre_name
+                    pl, question, embedded_query, self.chambre_name
                 )
                 for pl in payloads
             )

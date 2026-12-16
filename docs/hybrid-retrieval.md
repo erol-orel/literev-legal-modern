@@ -6,8 +6,8 @@ side run on Hactar or on the VM?** It also specifies exactly what it would take
 to turn hybrid retrieval on for the results table, because — unlike reranking —
 it is **not** a flag-flip: it requires re-indexing the corpus with vectors.
 
-Two pieces have shipped: section RAG can read its chunks from Elasticsearch
-instead of ChromaDB, with a plain dense kNN query (see
+Two pieces have shipped: section RAG reads its chunks from Elasticsearch, with
+a plain dense kNN query (see
 [Section RAG retrieval on Elasticsearch](#section-rag-retrieval-on-elasticsearch)),
 and the research assistant can add a dense leg to its case-law search, fused
 with BM25 client-side (see
@@ -31,10 +31,8 @@ Elasticsearch BM25 (lexical)  →  cross-encoder rerank of top-K  →  top-N
   BM25 top-K by semantic relevance with a cross-encoder. See
   [`reranking.md`](./reranking.md).
 - The **dense** vectors that do exist serve the RAG answer path, not candidate
-  generation for the results table: the ChromaDB section embeddings
-  (`libs/chroma_utils.py`, `libs/rag_classes.py`) and their copy in the
-  Elasticsearch `<source>_sections` indexes, read behind
-  `HYBRID_RETRIEVAL_ENABLED` (`libs/es_section_retrieval.py`).
+  generation for the results table: the section embeddings in the
+  Elasticsearch `<source>_sections` indexes (`libs/es_section_retrieval.py`).
 
 The key consequence: **reranking cannot recover a decision BM25 never
 returned.** It fixes _ordering_, not _recall_. If the query and a relevant
@@ -104,7 +102,7 @@ vectors into the VM's Elasticsearch.**
   final ordering, so the dense model only has to get relevant docs into the
   candidate set, not rank them perfectly.
 - **Cost.** On-prem embeddings are free per query; OpenAI
-  `text-embedding-3-large` (used for the ChromaDB section RAG) is higher quality
+  `text-embedding-3-large` (used for the section RAG) is higher quality
   (3072-dim) but costs per token and sends the corpus off-prem — an easy no for
   bulk-embedding the whole lexical corpus.
 - **Consistency.** You must use the **same** model for index-time and query-time
@@ -118,8 +116,8 @@ Do **not** use Hactar for reranking (it has no cross-encoder endpoint; see
 This recommendation is for the planned decision-level index behind the results
 table, which has not been built. The section indexes that did ship use
 `HYBRID_EMBED_ENGINE`, which defaults to OpenAI (`text-embedding-3-large`,
-3072-dim): the Geneva chambers' Chroma section vectors were built with OpenAI,
-and the migration stays in that vector space.
+3072-dim): the Geneva chambers' section vectors were built with OpenAI, and the
+indexes stay in that vector space.
 
 ## What it takes to turn on for the results table (rollout)
 
@@ -137,8 +135,7 @@ flag, because step 2 rewrites the index:
    separately and fuse the ranked lists client-side (the unused `rrf` body
    builder was removed from `lr_search.hybrid`). Route the results table + RAG
    candidate selection through
-   it behind a flag of its own (`HYBRID_RETRIEVAL_ENABLED` already gates the
-   section RAG path below), falling back to today's BM25 path when off or on any
+   it behind a flag of its own, falling back to today's BM25 path when off or on any
    error (same safety contract as reranking).
 4. **Keep the reranker last.** Feed the fused top-K into
    `reranking.rerank_documents` unchanged.
@@ -173,31 +170,30 @@ side, `group_hits_by_section(…)` turns hits back into per-section blocks.
 
 ### Building the section indexes (`embed_sections_to_es`)
 
-`manage.py embed_sections_to_es` is the Chroma → ES migration bridge. For each
-section source it:
+`manage.py embed_sections_to_es` builds the section indexes. For each section
+source it:
 
-1. **Reads the existing section chunks.** The default `--reader sqlite` opens
-   Chroma's SQLite store (`chroma.sqlite3`) read-only and streams its metadata
-   segment, so it never loads the HNSW index; loading that index runs out of
-   memory on large collections (`chambre_administrative` has more than 2M
-   chunks). `--reader chroma` goes through the Chroma client instead.
-   `--reader es` needs no Chroma: it scrolls the source's case-law index and
-   cuts each decision into chunks with `lr_legal.section_chunks`. Its parts,
-   found by `split_decision` from their headings, give the sections: the text
-   before the facts (an ATF's headnote, the Regeste) is `Majeure`, the facts
-   `Mineure-Faits`, the reasoning `Mineure-Subsommation` and the operative
-   part `Conclusion`; a decision whose parts cannot be placed is one
+1. **Cuts the decisions into chunks.** It scrolls the source's case-law index
+   and cuts each decision into chunks with `lr_legal.section_chunks`. Its
+   parts, found by `split_decision` from their headings, give the sections:
+   the text before the facts (an ATF's headnote, the Regeste) is `Majeure`, the
+   facts `Mineure-Faits`, the reasoning `Mineure-Subsommation` and the
+   operative part `Conclusion`; a decision whose parts cannot be placed is one
    `Mineure-Subsommation` block. Each part is cut at line breaks into chunks of
    at most 1,200 characters. On 200 random ATF, 99 % split into their parts
-   and 98 % have a headnote, about 17 chunks of 900 characters per decision
-   (the Geneva chunks, classified sentence by sentence, average 132).
+   and 98 % have a headnote, about 17 chunks of 900 characters per decision.
+   The Geneva chambers' indexes hold chunks of another cutting (sentences
+   classified one by one, 132 characters on average), copied from the vector
+   store used before Elasticsearch (ChromaDB, removed in December 2026, see
+   [ADR 0001](adr/0001-consolidate-retrieval-and-inference.md));
+   `--recreate` over a chamber replaces them with this cutting.
 2. **Re-embeds the text** with `settings.HYBRID_EMBED_ENGINE` (default `openai`:
    `text-embedding-3-large`, 3072-dim). `--engine openai|hactar` overrides it
    for one run.
 3. **Bulk-indexes** `text` + `section_vector` into `<source>_sections`. On the
    first write it creates `<source>_sections-<timestamp>` with the dims of the
    embedded vectors and points the alias `<source>_sections` at it; writes,
-   `--skip-existing` and every reader go through the alias. An index built
+   `--skip-existing` and the section retrieval go through the alias. An index built
    before aliases were used (a concrete `<source>_sections`) is written to as
    it is.
 
@@ -207,9 +203,8 @@ re-run still re-embeds, and pays for, every chunk. `--skip-existing` resumes an
 interrupted run instead: for each batch it asks Elasticsearch which ids are
 already indexed and embeds only the missing chunks. It never recreates the
 index, and on an index that does not exist yet it is a normal fresh build. The
-ids match across runs because the SQLite reader always yields chunks in the same
-order; the `es` reader cuts every decision whole, so its ids do not depend on
-the scroll order either.
+ids match across runs because every decision is cut whole, so they do not
+depend on the scroll order.
 
 The other options are `--source` (comma-separated keys; default all section
 sources), `--batch-size` (default 128), `--limit` (max chunks per source),
@@ -220,7 +215,8 @@ A source that fails is reported and skipped; the others still run.
 (Elasticsearch refuses to delete through an alias), or the concrete
 `<source>_sections` of an older build, then creates a new version behind the
 alias. The source has no section index until the rebuild has written its chunks
-again, so run it in a maintenance window or with `HYBRID_RETRIEVAL_ENABLED` off.
+again (its projects use the generic pipeline meanwhile), so run it in a
+maintenance window.
 Building the new version beside the old one and swapping at the end was not
 chosen: it needs disk for both, and an interrupted build could not be resumed
 with `--skip-existing`, which reads the index the alias names. `--recreate`
@@ -236,8 +232,7 @@ about three times the merged size.
 
 ### Section RAG retrieval on Elasticsearch
 
-With `HYBRID_RETRIEVAL_ENABLED=true` (default off), the section-RAG worker
-(`rag_pdf.get_answer_document_worker`) reads each decision's chunks from
+The section-RAG worker (`rag_pdf.get_answer_document_worker`) reads each decision's chunks from
 Elasticsearch through
 `literev.libs.es_section_retrieval.get_best_section_chunks_es`:
 
@@ -247,27 +242,24 @@ Elasticsearch through
   `<source>_sections`, filtered to that decision's `record_key`. It returns
   `HYBRID_SEARCH_SIZE` hits (default 40, with
   `num_candidates = max(3 × size, 100)`).
-- The hits are grouped into the same `{section: [text, …]}` blocks the Chroma
-  path returns, with at most `HYBRID_TOP_K_PER_SECTION` chunks per section
+- The hits are grouped into `{section: [text, …]}` blocks, with at most `HYBRID_TOP_K_PER_SECTION` chunks per section
   (default 8).
 
 There is no BM25 leg and no RRF. The RRF retriever returned 403 on the VM's
 basic license (#79), and within a single decision the dense leg already picks
-out the relevant chunks; the Chroma path it replaces was dense-only too. With
-the flag off, the Chroma path is used unchanged. With it on, there is no
-fallback to Chroma: if retrieval fails for a decision, that decision gets the
-worker's empty default answer. On either path, a decision the index holds no
+out the relevant chunks. If retrieval fails for a decision, that decision gets
+the worker's empty default answer. A decision the index holds no
 chunk of (outside the Majeure), such as one a Geneva chamber received from
 entscheidsuche after its index was built, is cut into sections from its own
 text instead (`lr_legal.question_section_chunks`: per section the 8 chunks
 sharing most words with the question, in text order).
 
-The section-vs-generic dispatch follows the same flag: with it on, a project's
-source gets the section pipeline when its `<source>_sections` index exists and
-is non-empty (`es_section_retrieval.has_section_index`), so a missing or
-damaged Chroma store no longer downgrades the Geneva chambers to the generic
-pipeline. `manage.py rag_section_status` reports the store in use and its
-counts.
+A single-source project gets the section pipeline when its source's
+`<source>_sections` index exists and is non-empty
+(`es_section_retrieval.has_section_index`); otherwise it uses the generic
+pipeline, which reads each decision's own text. `manage.py rag_section_status`
+lists each section source's index, its chunk count and the pipeline it gets,
+and flags a Geneva chamber without one.
 
 ### The research assistant's dense leg
 
@@ -303,49 +295,40 @@ courts' (`bundesgericht`) follows when it is. Measure it with the replay
 (`python scripts/replay_retrieval.py … --dense` against `--no-dense`, see
 [legal-research.md](legal-research.md)) before switching it on.
 
-### Enabling it on a deployment
+### Building a source's section index on a deployment
 
-ES section retrieval is one idempotent build step plus a flag, done on the
-target after a normal deploy:
+A source joins the section pipeline as soon as its `<source>_sections` index
+holds chunks; there is no flag. Build it on the target after a normal deploy:
 
 ```bash
-# 1. Build the ES section index(es). Reads Chroma's SQLite store and re-embeds
+# 1. Build the ES section index(es): cut the source's decisions and embed them
 #    with HYBRID_EMBED_ENGINE (default openai: needs OPENAI_API_KEY and is
 #    billed per token). Start small to smoke-test, then run the full corpus.
-makim django.embed-sections --source chambre_civile --limit 200   # first look
-makim django.embed-sections                                       # all sources
+makim django.embed-sections --source atf --limit 200   # first look
+makim django.embed-sections --source atf               # the whole source
 
 # 1b. If the build stops part-way (e.g. the API credits run out), resume with
 #     manage.py: the makim task does not pass --skip-existing, and re-running
 #     it re-embeds every chunk. From src/backend/, with .env exported:
-python manage.py embed_sections_to_es --skip-existing
+python manage.py embed_sections_to_es --source atf --skip-existing
 #     or in the app container (what the makim task does with USE_CONTAINER=true):
 sugar compose run --service literev \
-  --cmd "python manage.py embed_sections_to_es --skip-existing" -- --rm
+  --cmd "python manage.py embed_sections_to_es --source atf --skip-existing" -- --rm
 
-# 2. Verify answer parity against the Chroma path (ask a few known questions,
-#    or run the offline harness — see docs/rag-evaluation.md).
-
-# 3. Flip the flag and redeploy once parity looks good: set
-#    HYBRID_RETRIEVAL_ENABLED=true in .env (and keep HYBRID_EMBED_ENGINE equal
-#    to the engine the index was built with), then
-./scripts/deploy_now.sh --skip-deps --skip-build
+# 2. Check the source now gets the section pipeline.
+python manage.py rag_section_status
 ```
 
-The embed step is deliberately **not** run automatically by `deploy_now.sh` — it
-is a large one-time job, and the flag stays a manual opt-in so retrieval only
-switches to Elasticsearch after parity is confirmed. Once it is, the ChromaDB
-path can be retired.
+The embed step is deliberately **not** run automatically by `deploy_now.sh`: it
+is a large one-time job per source.
 
-**Note on the embedding model:** the ES path uses one engine,
+**Note on the embedding model:** the section indexes use one engine,
 `HYBRID_EMBED_ENGINE` (default `openai`: `text-embedding-3-large`, 3072-dim), to
 build the index and to embed queries, so the whole section corpus shares one
 vector space. `HYBRID_EMBED_ENGINE=hactar` moves both sides to Hactar's
 `HACTAR_EMBED_MODEL` (`mxbai-embed-large`, ~1024-dim), but an index's `dims` are
-fixed when it is created, so switching engines means rebuilding with
-`--recreate`. The per-source `SECTION_EMBED_ENGINE` split (OpenAI for the Geneva
-chambers, `FEDERAL_EMBED_ENGINE` for the federal courts) lives only in the
-Chroma path and is removed when Chroma is retired, not as a separate step.
+fixed when it is created, so switching engines means rebuilding every section
+index with `--recreate`.
 
 ## Compact section indexes (`reindex_sections`)
 
@@ -629,8 +612,8 @@ jq '{knn: {field: "section_vector", k: 5, num_candidates: 100,
 jq '.hits.hits[0]._id' /tmp/atf_probe.json
 ```
 
-Then `python manage.py rag_section_status` (the source's chunk count) and, with
-`HYBRID_RETRIEVAL_ENABLED` on, a RAG question on a project of that source.
+Then `python manage.py rag_section_status` (the source's chunk count) and a
+RAG question on a project of that source.
 
 **4. Afterwards.** Take a new snapshot if you keep them: one taken before holds
 the old format. Merge `bundesgericht_sections` once its build is complete:
@@ -680,9 +663,8 @@ the license changes, only `--mode bm25` runs there.
   and, on the basic license, on fusing the BM25 and kNN results client-side.
   Keep the reranker as the final stage and validate the gain with
   `scripts/bench_retrieval.py`.
-- Section RAG retrieval already runs on Elasticsearch, as dense kNN over the
-  OpenAI section vectors migrated from Chroma, behind
-  `HYBRID_RETRIEVAL_ENABLED`.
+- Section RAG retrieval runs on Elasticsearch only, as dense kNN over the OpenAI
+  section vectors of the `<source>_sections` indexes.
 - The research assistant's case-law search can fuse a dense leg over the same
   section indexes with its BM25 searches, client-side by rank, behind
   `RESEARCH_DENSE_ENABLED` (off until the replay shows its gain).

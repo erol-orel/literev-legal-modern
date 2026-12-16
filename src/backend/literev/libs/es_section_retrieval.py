@@ -1,18 +1,14 @@
-"""Section-RAG retrieval from Elasticsearch (the ChromaDB replacement).
+"""Section-RAG retrieval from Elasticsearch.
 
-The read side of the retrieval consolidation: for one decision, fetch its most
-relevant section chunks from the ``<source>_sections`` index with a single
-dense ``knn`` query, and return them grouped by section — the exact
-``{section: [text, ...]}`` shape ``chroma_utils.get_best_section_chunks``
-returns, so it is a drop-in behind the ``HYBRID_RETRIEVAL_ENABLED`` flag. The
-retrieval is dense-only (like the ChromaDB path it replaces); the native RRF
-hybrid retriever is a licensed Elasticsearch feature and 403s on the free
-license, so we do not use it.
+For one decision, fetch its most relevant section chunks from the
+``<source>_sections`` index with a single dense ``knn`` query, and return them
+grouped by section (``{section: [text, ...]}``). The retrieval is dense-only;
+the native RRF hybrid retriever is a licensed Elasticsearch feature and 403s
+on the free license, so we do not use it.
 
 The index-name and hit-grouping helpers are the pure, unit-tested builders in
 :mod:`lr_search`; this module is only the thin Elasticsearch I/O and the query
-embedding. It has no ChromaDB dependency, so it survives when the Chroma path
-is retired.
+embedding.
 """
 
 from __future__ import annotations
@@ -23,6 +19,7 @@ from typing import Any
 
 from django.conf import settings
 
+from literev.libs.embeddings import embed_texts
 from lr_search import (
     group_hits_by_section,
     section_index_name,
@@ -30,9 +27,7 @@ from lr_search import (
 
 logger = logging.getLogger(__name__)
 
-# The four reasoning sections a decision's chunks carry. Kept in sync with the
-# Chroma path's ``DOCUMENT_SECTIONS``, but defined here so this module does not
-# import the ChromaDB module the consolidation removes.
+# The four reasoning sections a decision's chunks carry.
 SECTION_NAMES: tuple[str, ...] = (
     "Majeure",
     "Mineure-Faits",
@@ -78,10 +73,9 @@ def section_index_count(source: str) -> int:
 def has_section_index(source: str) -> bool:
     """Whether ``<source>_sections`` exists in Elasticsearch and holds chunks.
 
-    The Elasticsearch counterpart of
-    :func:`literev.libs.chroma_utils.has_section_collection`, used for the
-    section-vs-generic dispatch when ``HYBRID_RETRIEVAL_ENABLED`` is on, so
-    the choice depends on the store the section worker actually reads.
+    Decides between the section and the generic RAG pipelines
+    (``literev.tasks._section_source_for``): a source without a section
+    index is answered from each decision's own text.
 
     Parameters
     ----------
@@ -123,9 +117,15 @@ def embed_section_query(question: str) -> list[float]:
     once and passes the vector into :func:`get_best_section_chunks_es` for every
     document.
 
-    ``embed_texts`` is imported lazily from ``chroma_utils`` because it is a
-    neutral engine dispatcher (OpenAI or Hactar), not ChromaDB-specific; it
-    moves to a dedicated module when the Chroma path is retired.
+    Parameters
+    ----------
+    question
+        The query.
+
+    Returns
+    -------
+    list[float]
+        Its vector.
     """
     return embed_section_queries([question])[0]
 
@@ -151,15 +151,8 @@ def embed_section_queries(
     list[list[float]]
         One vector per text, in order.
     """
-    from literev.libs.chroma_utils import embed_texts
-
     engine = str(getattr(settings, "HYBRID_EMBED_ENGINE", "openai"))
     return embed_texts(list(texts), engine, timeout=timeout)
-
-
-# Backwards-compatible alias: the historical name embedded via Hactar; it now
-# routes through the configured engine like everything else.
-embed_query_hactar = embed_section_query
 
 
 def get_best_section_chunks_es(
@@ -172,15 +165,30 @@ def get_best_section_chunks_es(
 
     One dense ``knn`` query over ``<source>_sections`` on ``query_vector``,
     filtered to this decision (``record_key``), then grouped into per-section
-    blocks. Drop-in replacement for ``chroma_utils.get_best_section_chunks``
-    (which was also dense-only). Uses plain ``knn`` rather than the RRF hybrid
-    retriever, which the free Elasticsearch license does not permit.
+    blocks. Uses plain ``knn`` rather than the RRF hybrid retriever, which
+    the free Elasticsearch license does not permit.
+
+    Parameters
+    ----------
+    record_key
+        The decision.
+    question
+        The question (kept for callers; the query is ``query_vector``).
+    query_vector
+        The question's embedding (:func:`embed_section_query`).
+    source
+        Source key, whose ``<source>_sections`` index is searched.
+
+    Returns
+    -------
+    dict[str, list[str]]
+        The chunks of each of :data:`SECTION_NAMES`, best first.
     """
     top_k = int(getattr(settings, "HYBRID_TOP_K_PER_SECTION", 8))
     size = int(getattr(settings, "HYBRID_SEARCH_SIZE", 40))
 
-    # Dense kNN over the section vectors, filtered to this decision. Pure dense
-    # — like the ChromaDB path this replaces — because the native RRF *hybrid*
+    # Dense kNN over the section vectors, filtered to this decision. Pure
+    # dense because the native RRF *hybrid*
     # retriever is a licensed Elasticsearch feature (403 on the free/basic
     # license), and within a single decision the dense leg already selects the
     # relevant chunks. ``question`` stays in the signature for callers; the

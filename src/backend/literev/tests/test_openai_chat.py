@@ -32,16 +32,16 @@ from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
 from django.test import override_settings
 
+from literev.libs import extract_minor_major as minor_major
 from literev.libs import (
-    chroma_utils,
     nlp,
     openai_chat,
     rag_classes,
     rag_pdf,
     scoring,
     search,
+    section_rag,
 )
-from literev.libs import extract_minor_major as minor_major
 from literev.libs.openai_chat import (
     MAX_COMPLETION_TOKENS,
     REASONING_HEADROOM_TOKENS,
@@ -388,8 +388,8 @@ class TestCallSites:
 
     def test_section_answer(self, chat_model: str) -> None:
         client = FakeChatClient('{"answer": "a"}')
-        with patch.object(chroma_utils, "openai_client", new=client):
-            reply = chroma_utils.llm_answer(
+        with patch.object(section_rag, "openai_client", new=client):
+            reply = section_rag.llm_answer(
                 "Question ?", {"Mineure-Faits": ["Le bail a été résilié."]}
             )
 
