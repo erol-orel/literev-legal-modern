@@ -15,3 +15,4 @@ gets its own ADR that supersedes the earlier one.
 | [0005](0005-doctrine-onlinekommentar.md)                                       | Accepted | Doctrine from Onlinekommentar.ch (CC BY 4.0), one ES document per margin paragraph and language; the original is cited |
 | [0006](0006-section-rag-on-elasticsearch-only.md)                              | Accepted | Section RAG reads Elasticsearch `<source>_sections` only; ChromaDB removed                |
 | [0007](0007-dossier-single-object.md)                                          | Accepted | One object, the dossier, for research and corpus analysis; three navigation entries, tabs Réponse, Sources (step 1), Jurisprudence, Analyse (step 2) |
+| [0008](0008-corpus-analysis-of-a-research.md)                                 | Accepted | The corpus analysis of a research: a project linked to it (`Project.research`), the decisions found in the memo (`search_trace.found`), the corpus dossier `/dossiers/corpus/<id>/` |

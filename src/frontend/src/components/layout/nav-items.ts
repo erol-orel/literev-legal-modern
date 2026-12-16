@@ -141,7 +141,7 @@ export function locationTrail(pathname: string): ShellKey[] {
     if (path.startsWith("/document/")) {
       return ["navDossiers", "trailDocument"];
     }
-    if (path.startsWith("/project/")) {
+    if (path.startsWith("/project/") || path.startsWith("/dossiers/corpus/")) {
       return ["navDossiers", "trailCorpusAnalysis"];
     }
     return /^\/dossiers\/\d+\//.test(path)

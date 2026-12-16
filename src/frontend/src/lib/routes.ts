@@ -14,12 +14,21 @@ export interface SelectionQuery {
 }
 
 /** The tabs of a dossier page, in the `?tab=` of its URL. */
-export const DOSSIER_TABS = ["answer", "sources"] as const;
+export const DOSSIER_TABS = ["answer", "sources", "caselaw", "analysis"] as const;
 export type DossierTab = (typeof DOSSIER_TABS)[number];
 
 /** The tab a `?tab=` value names; the answer for anything else. */
 export function dossierTab(value: string | null): DossierTab {
   return DOSSIER_TABS.find((tab) => tab === value) ?? "answer";
+}
+
+/** The tabs of a corpus dossier (a keyword-search project, no memo). */
+export const CORPUS_TABS = ["caselaw", "analysis"] as const;
+export type CorpusTab = (typeof CORPUS_TABS)[number];
+
+/** The tab a `?tab=` value names in a corpus dossier; the case law else. */
+export function corpusTab(value: string | null): CorpusTab {
+  return CORPUS_TABS.find((tab) => tab === value) ?? "caselaw";
 }
 
 function withQuery(path: string, query: Record<string, unknown>): string {
@@ -48,15 +57,25 @@ export const routes = {
   /** E-mail addresses, password and two-factor authentication. */
   account: "/accounts/",
 
-  // Dossiers: one object for a research question (its memo, sources and,
-  // later, case law and analysis) and, for now, the corpus projects.
+  // Dossiers: one object for a research question (its memo, sources, case
+  // law and analysis) or a corpus review of the keyword search.
   dossiers: "/dossiers/",
   /** Start a dossier; `q` pre-fills the question. */
   newDossier: (q?: string) => withQuery("/dossiers/new/", { q }),
-  /** A dossier; `tab` is the open tab (the answer when absent). */
-  dossier: (id: number | string, tab?: DossierTab) =>
+  /**
+   * A dossier; `tab` is the open tab (the answer when absent), `rag` the
+   * question of its analysis to show (« Analyse »).
+   */
+  dossier: (id: number | string, tab?: DossierTab, rag?: number | string) =>
     withQuery(`/dossiers/${id}/`, {
       tab: tab === "answer" ? undefined : tab,
+      rag,
+    }),
+  /** A corpus dossier: a keyword-search project (case law, analysis). */
+  corpusDossier: (id: number | string, tab?: CorpusTab, rag?: number | string) =>
+    withQuery(`/dossiers/corpus/${id}/`, {
+      tab: tab === "caselaw" ? undefined : tab,
+      rag,
     }),
   // A case-law decision: `decisionPath` in `api/research.ts`.
   /** The courts, dates and statutes the search covers. */
@@ -65,7 +84,8 @@ export const routes = {
   // Corpus review: Boolean search (the expert keyword search), clustering,
   // questions over a selection. Projects are listed among the dossiers.
   newProject: "/search/",
-  project: (id: number | string) => `/project/${id}/`,
+  /** A project's dossier (the corpus dossier, or its research's). */
+  project: (id: number | string) => `/dossiers/corpus/${id}/`,
   selection: (
     projectId: number | string,
     refinementId: number | string,

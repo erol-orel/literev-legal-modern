@@ -25,6 +25,19 @@ class Project(models.Model):
     is_running = models.BooleanField(default=False)
     best_dbcv = models.FloatField(default=0.0)
     actual_task_code = models.CharField(max_length=256, default="", blank=True)
+    # The research whose decisions found this project analyses (the dossier's
+    # « Jurisprudence » and « Analyse » tabs, ADR 0008); deleted with it. A
+    # project of the keyword search has none and is a dossier of its own.
+    research = models.ForeignKey(
+        "LegalResearch",
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="analyses",
+    )
+    # The decisions such a project collects instead of running ``query``:
+    # ``[{"source", "record_key", "rank"}]``, best first.
+    seed_decisions = models.JSONField(default=list, blank=True)
 
 
 class Document(models.Model):
@@ -314,6 +327,7 @@ class ResearchAccessLog(models.Model):
     ACTION_RERUN = "rerun"
     ACTION_DELETE = "delete"
     ACTION_PURGE = "purge"
+    ACTION_ANALYSE = "analyse"
     ACTION_CHOICES = [
         (ACTION_CREATE, "Created"),
         (ACTION_LIST, "Listed their research"),
@@ -323,6 +337,7 @@ class ResearchAccessLog(models.Model):
         (ACTION_RERUN, "Re-ran"),
         (ACTION_DELETE, "Deleted"),
         (ACTION_PURGE, "Deleted by the retention purge"),
+        (ACTION_ANALYSE, "Started its corpus analysis"),
     ]
 
     user = models.ForeignKey(

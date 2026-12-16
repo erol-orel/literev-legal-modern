@@ -57,7 +57,10 @@ def get_accessible_projects(user: User) -> QuerySet[Project]:
 def get_running_projects(user: User) -> QuerySet[Project]:
     """Return accessible running projects ordered from newest to oldest."""
     return (
-        get_accessible_projects(user).exclude(is_finish=True).order_by("-id")
+        get_accessible_projects(user)
+        .exclude(is_finish=True)
+        .filter(research__isnull=True)
+        .order_by("-id")
     )
 
 
@@ -191,7 +194,7 @@ def serialize_project(project: Project) -> ProjectListItem:
         "name": project.name,
         "processed_documents": count_processed_documents(project),
         "progress": progress,
-        "project_url": reverse("project-page", args=[project.id]),
+        "project_url": reverse("corpus-dossier-page", args=[project.id]),
         "query": project.query,
         "range_begin_date": project.range_begin_date.isoformat(),
         "range_end_date": project.range_end_date.isoformat(),

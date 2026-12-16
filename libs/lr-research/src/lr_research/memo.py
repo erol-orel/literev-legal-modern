@@ -292,6 +292,42 @@ def candidate_records(
     }
 
 
+# Every decision found, for the dossier's « Jurisprudence » tab: the first
+# TRACE_FOUND by fused rank (a search finds a few hundred at most), each
+# with what the tab shows and filters on. The title is cut to TITLE_CHARS.
+TRACE_FOUND = 300
+TITLE_CHARS = 200
+
+
+def found_records(case_law: CaseLawResult) -> list[dict[str, Any]]:
+    """The trace's ``found``: the first :data:`TRACE_FOUND` decisions the
+    searches found, best first, each with its ``citation``, ``source``,
+    ``record_key``, ``court``, ``level``, ``canton``, ``decision_date``
+    (``""`` when undated), ``language``, ``title`` (at most
+    :data:`TITLE_CHARS` characters), ``rank`` (from 1), the ``issues`` it
+    was found for and whether it was ``read`` in depth."""
+    read = {candidate.key for candidate in case_law.selected}
+    return [
+        {
+            "citation": candidate.hit.citation,
+            "source": candidate.hit.source,
+            "record_key": candidate.hit.record_key,
+            "court": candidate.hit.court,
+            "level": candidate.hit.level,
+            "canton": candidate.hit.canton,
+            "decision_date": candidate.hit.decision_date or "",
+            "language": candidate.hit.language,
+            "title": candidate.hit.title[:TITLE_CHARS],
+            "rank": rank,
+            "issues": list(dict.fromkeys(candidate.issues)),
+            "read": candidate.key in read,
+        }
+        for rank, candidate in enumerate(
+            case_law.ranked[:TRACE_FOUND], start=1
+        )
+    ]
+
+
 def search_trace(
     plan: Plan,
     case_law: CaseLawResult,
@@ -328,7 +364,8 @@ def search_trace(
     the decisions read), ``llm_calls`` (per stage, the model call's caps,
     repair retry and truncations: :class:`lr_research.llm.CallTrace`) and
     ``reader_amounts`` (:func:`reader_amounts`). ``candidates`` places the
-    first decisions found and the forum's (:func:`candidate_records`).
+    first decisions found and the forum's (:func:`candidate_records`);
+    ``found`` lists every decision found (:func:`found_records`).
     """
     levels = {
         level: {
@@ -374,6 +411,7 @@ def search_trace(
         "llm_calls": dict(llm_calls or {}),
         "reader_amounts": reader_amounts(decisions),
         "candidates": candidate_records(case_law, plan.forum_canton),
+        "found": found_records(case_law),
     }
     if after_reading is not None:
         trace["after_reading"] = dict(after_reading)

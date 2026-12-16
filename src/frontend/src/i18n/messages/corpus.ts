@@ -51,10 +51,10 @@ export const corpusMessages = defineMessages({
   },
   project: { fr: "Projet", de: "Projekt", it: "Progetto", en: "Project" },
   backToProject: {
-    fr: "Retour au projet",
-    de: "Zurück zum Projekt",
-    it: "Torna al progetto",
-    en: "Back to project",
+    fr: "Retour au dossier",
+    de: "Zurück zum Dossier",
+    it: "Torna al dossier",
+    en: "Back to the matter",
   },
   dateRange: {
     fr: "Période",
@@ -635,12 +635,6 @@ export const corpusMessages = defineMessages({
     de: "Korpus befragen",
     it: "Interroga il corpus",
     en: "Ask the corpus",
-  },
-  askDocumentTitle: {
-    fr: "Questions · {name}",
-    de: "Fragen · {name}",
-    it: "Domande · {name}",
-    en: "Ask · {name}",
   },
   alreadyAnswering: {
     fr: "Une question est déjà en cours de traitement",

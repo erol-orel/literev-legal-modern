@@ -1,0 +1,271 @@
+import { QueryClient } from "@tanstack/react-query";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { normalizeMemo, type FoundDecision } from "@/api/research";
+import { App } from "@/app/app";
+import { ThemeProvider } from "@/hooks/use-theme";
+import { __setAppContextForTests } from "@/lib/context";
+import {
+  caseLawRows,
+  filterCaseLaw,
+  NO_FILTERS,
+} from "@/lib/found-decisions";
+import { withProjectLists } from "@/test/fixtures/projects";
+import {
+  researchFixture,
+  researchMemoFixture,
+} from "@/test/fixtures/research-memo";
+import { fetchCalls, mockFetch, type MockHandler } from "@/test/mock-fetch";
+import { TestProviders } from "@/test/research-test-utils";
+
+vi.mock("@/lib/navigation", () => ({
+  assignLocation: vi.fn(),
+  currentPath: () => "/dossiers/12/",
+}));
+
+function found(overrides: Partial<FoundDecision>): FoundDecision {
+  return {
+    citation: "ACPR/1/2020",
+    source: "chambre_penale",
+    record_key: "ACPR_1_2020",
+    court: "Chambre pénale de recours",
+    level: "cantonal",
+    canton: "GE",
+    decision_date: "2020-05-04",
+    language: "fr",
+    title: "Indemnité pour détention",
+    rank: 1,
+    issues: ["I1"],
+    read: false,
+    ...overrides,
+  };
+}
+
+/** The fixture memo with three decisions found: one read (S1), two not. */
+const memo = {
+  ...researchMemoFixture,
+  search_trace: {
+    ...researchMemoFixture.search_trace,
+    found: [
+      found({
+        citation: "6B_1234/2020",
+        source: "bundesgericht",
+        record_key: "FIXTURE_CH_BGer_6B-1234-2020",
+        court: "Tribunal fédéral",
+        level: "federal",
+        canton: "CH",
+        decision_date: "2021-03-01",
+        rank: 1,
+        read: true,
+      }),
+      found({ rank: 2, decision_date: "2019-01-01", issues: ["I2"] }),
+      found({
+        citation: "AARP/9/2024",
+        record_key: "AARP_9_2024",
+        court: "Chambre pénale d'appel et de révision",
+        title: "Détention excessive",
+        rank: 3,
+        decision_date: "2024-02-02",
+      }),
+    ],
+  },
+};
+
+function renderApp(path: string) {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  return render(
+    <ThemeProvider>
+      <TestProviders initialEntry={path} client={client}>
+        <App />
+      </TestProviders>
+    </ThemeProvider>,
+  );
+}
+
+type Extra = (url: string) => { status?: number; body: unknown } | undefined;
+
+function backend(extra: Extra = () => undefined): MockHandler {
+  return withProjectLists((url) => {
+    const answer = extra(url);
+    if (answer) return answer;
+    if (url === "/api/project/research/12/") {
+      return { body: researchFixture({ result: memo }) };
+    }
+    if (url === "/api/project/research/12/feedback/") {
+      return {
+        body: { rating: null, comment: "", not_relevant: [], updated_at: null },
+      };
+    }
+    if (url.startsWith("/api/project/research/?")) {
+      return { body: { count: 0, next: null, active: 0, results: [] } };
+    }
+    return { status: 599, body: { detail: `Unexpected ${url}` } };
+  });
+}
+
+beforeEach(() => {
+  __setAppContextForTests({
+    user: { isAuthenticated: true, email: "avocate@example.ch" },
+  });
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  __setAppContextForTests(null);
+});
+
+describe("caseLawRows", () => {
+  it("lists the decisions found first, then those read that no search ranked", () => {
+    const rows = caseLawRows(memo);
+    expect(rows.slice(0, 3).map((row) => row.citation)).toEqual([
+      "6B_1234/2020",
+      "ACPR/1/2020",
+      "AARP/9/2024",
+    ]);
+    // S2 to S4 were read but not in the list found.
+    expect(rows).toHaveLength(3 + memo.case_law.length - 1);
+    expect(rows[0].status).not.toBe("found");
+    expect(rows[0].holding).toContain("CHF 200 par jour");
+    expect(rows[1].status).toBe("found");
+    expect(rows.slice(3).every((row) => row.rank === null)).toBe(true);
+  });
+
+  it("filters by status, issue and words, and sorts by date", () => {
+    const rows = caseLawRows(memo);
+    const foundOnly = filterCaseLaw(rows, { ...NO_FILTERS, status: "found" });
+    expect(foundOnly.map((row) => row.citation)).toEqual([
+      "ACPR/1/2020",
+      "AARP/9/2024",
+    ]);
+    expect(
+      filterCaseLaw(rows, { ...NO_FILTERS, text: "detention excessive" }).map(
+        (row) => row.citation,
+      ),
+    ).toEqual(["AARP/9/2024"]);
+    expect(
+      filterCaseLaw(rows, { ...NO_FILTERS, issue: "I2", status: "found" }).map(
+        (row) => row.citation,
+      ),
+    ).toEqual(["ACPR/1/2020"]);
+    const byDate = filterCaseLaw(foundOnly, { ...NO_FILTERS, sort: "date" });
+    expect(byDate.map((row) => row.citation)).toEqual([
+      "AARP/9/2024",
+      "ACPR/1/2020",
+    ]);
+  });
+
+  it("falls back on the first candidates of an older memo", () => {
+    const older = normalizeMemo({
+      ...researchMemoFixture,
+      case_law: [],
+      search_trace: {
+        candidates: {
+          ranked: [
+            {
+              citation: "6B_1/2020",
+              source: "bundesgericht",
+              record_key: "6B_1_2020",
+              level: "federal",
+              rank: 1,
+              read: false,
+            },
+          ],
+        },
+      },
+    });
+    expect(caseLawRows(older).map((row) => row.citation)).toEqual([
+      "6B_1/2020",
+    ]);
+  });
+});
+
+describe("the « Jurisprudence » tab", () => {
+  it("lists every decision found with its link and filters them", async () => {
+    const user = userEvent.setup();
+    mockFetch(backend());
+    renderApp("/dossiers/12/?tab=caselaw");
+
+    expect(
+      await screen.findByRole("heading", { name: "Jurisprudence", level: 2 }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/décisions sur/)).toHaveTextContent(
+      `${memo.case_law.length + 2} décisions sur ${memo.case_law.length + 2}`,
+    );
+    expect(
+      screen.getByRole("link", { name: "Ouvrir la décision AARP/9/2024" }),
+    ).toHaveAttribute("href", "/decision/chambre_penale/AARP_9_2024/");
+
+    await user.type(
+      screen.getByRole("searchbox", { name: "Filtrer les décisions" }),
+      "excessive",
+    );
+    expect(screen.getByText(/décisions? sur/)).toHaveTextContent(
+      `1 décision sur ${memo.case_law.length + 2}`,
+    );
+    await user.click(screen.getByRole("button", { name: /Effacer les filtres/ }));
+    expect(
+      screen.getByRole("link", { name: "Ouvrir la décision ACPR/1/2020" }),
+    ).toBeInTheDocument();
+  });
+
+  it("starts the analysis and shows its progress", async () => {
+    const user = userEvent.setup();
+    const fetchMock = mockFetch(
+      backend((url) => {
+        if (url === "/api/project/research/12/analysis/") {
+          return {
+            status: 201,
+            body: {
+              analysis: {
+                project_id: 40,
+                is_finish: false,
+                is_running: true,
+                step: "getting_documents",
+                total_documents: 6,
+                collected_documents: 0,
+              },
+            },
+          };
+        }
+        if (url === "/api/project/projects/40/overview/") {
+          return { body: { redirect_url: "/dossiers/" } };
+        }
+        return undefined;
+      }),
+    );
+    renderApp("/dossiers/12/?tab=caselaw");
+
+    await user.click(
+      await screen.findByRole("button", { name: /Lancer l’analyse/ }),
+    );
+    await waitFor(() =>
+      expect(fetchCalls(fetchMock)).toContain(
+        "POST /api/project/research/12/analysis/",
+      ),
+    );
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("button", { name: /Lancer l’analyse/ }),
+      ).not.toBeInTheDocument(),
+    );
+  });
+
+  it("points « Analyse » to the case law before an analysis exists", async () => {
+    const user = userEvent.setup();
+    mockFetch(backend());
+    renderApp("/dossiers/12/?tab=analysis");
+
+    expect(
+      await screen.findByText("Pas encore d’analyse"),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /Aller à/ }));
+    const tabs = screen.getByRole("tablist", { name: "Volets du dossier" });
+    expect(
+      within(tabs).getByRole("tab", { name: /^Jurisprudence/ }),
+    ).toHaveAttribute("aria-selected", "true");
+  });
+});

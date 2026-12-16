@@ -1,6 +1,6 @@
 # ADR 0007 — One object for research and corpus analysis: the dossier
 
-- **Status:** Accepted (step 1 shipped; steps 2 and 3 planned)
+- **Status:** Accepted (steps 1 and 2 shipped, step 2 as [ADR 0008](0008-corpus-analysis-of-a-research.md); step 3 planned)
 - **Date:** 2026-12-16
 - **Deciders:** LiteRev maintainers, with the lawyers' review of the interface
 

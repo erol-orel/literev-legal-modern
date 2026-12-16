@@ -265,6 +265,7 @@ describe("research API types", () => {
       levels: {},
       decisions_considered: null,
       statutes_considered: null,
+      found: [],
     });
   });
 

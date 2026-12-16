@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -7,7 +7,7 @@ import type {
   ProjectOverview,
 } from "@/api/project-overview";
 import { __setAppContextForTests } from "@/lib/context";
-import { ProjectPage } from "@/pages/project-page";
+import { CorpusDossierPage } from "@/pages/corpus-dossier-page";
 import { fetchBody, fetchCalls, mockFetch } from "@/test/mock-fetch";
 import { TestProviders } from "@/test/research-test-utils";
 
@@ -54,6 +54,7 @@ function overview(
       range_begin_date: "2020-01-01",
       range_end_date: "2026-01-01",
       selected_indices: ["chambre_civile", "bundesgericht"],
+      research_id: null,
     },
     cluster_summaries: clusters,
     refinements: [],
@@ -65,8 +66,11 @@ function overview(
 
 function renderProject() {
   return render(
-    <TestProviders initialEntry="/project/7/" path="/project/:projectId/">
-      <ProjectPage />
+    <TestProviders
+      initialEntry="/dossiers/corpus/7/"
+      path="/dossiers/corpus/:projectId/"
+    >
+      <CorpusDossierPage />
     </TestProviders>,
   );
 }
@@ -81,7 +85,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe("ProjectPage cluster cards", () => {
+describe("CorpusDossierPage cluster cards", () => {
   it("leads with the label and keeps the keywords as secondary text", async () => {
     mockFetch(() => ({
       body: overview([
@@ -152,7 +156,7 @@ describe("ProjectPage cluster cards", () => {
   });
 });
 
-describe("ProjectPage topic filter", () => {
+describe("CorpusDossierPage topic filter", () => {
   it("shows the cluster label and sends the keyword value", async () => {
     const value = `1: ${KEYWORDS}`;
     const types: ProjectOverview["filters"]["types"] = [
@@ -199,7 +203,7 @@ describe("ProjectPage topic filter", () => {
   });
 });
 
-describe("ProjectPage header", () => {
+describe("CorpusDossierPage header", () => {
   it("links back to the projects and to the representative decision", async () => {
     mockFetch(() => ({
       body: overview([
@@ -227,7 +231,7 @@ describe("ProjectPage header", () => {
     expect(document.title).toBe("Résiliation de bail · LiteRev Legal");
   });
 
-  it("opens the questions page the server prepared for the top documents", async () => {
+  it("selects the top documents and opens the « Analyse » tab", async () => {
     mockFetch((_url, init) =>
       init?.method === "POST"
         ? { body: { detail: "ok", urls: { rag: "/project/7/ask/" } } }
@@ -248,13 +252,39 @@ describe("ProjectPage header", () => {
       await screen.findByRole("button", { name: /Interroger les meilleurs documents/ }),
     );
 
-    expect(await screen.findByTestId("location")).toHaveTextContent(
-      "/project/7/ask/",
+    await waitFor(() =>
+      expect(screen.getByTestId("location")).toHaveTextContent("/dossiers/corpus/7/?tab=analysis"),
     );
+  });
+
+  it("opens the research dossier of a project analysing a research", async () => {
+    mockFetch(() => ({
+      body: {
+        ...overview([cluster({})]),
+        project: { ...overview([]).project, research_id: 12 },
+      },
+    }));
+
+    renderProject();
+
+    await waitFor(() =>
+      expect(screen.getByTestId("location")).toHaveTextContent("/dossiers/12/?tab=caselaw"),
+    );
+  });
+
+  it("shows the two tabs of a corpus dossier", async () => {
+    mockFetch(() => ({ body: overview([cluster({})]) }));
+
+    renderProject();
+
+    expect(
+      await screen.findByRole("tab", { name: "Jurisprudence" }),
+    ).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tab", { name: "Analyse" })).toBeInTheDocument();
   });
 });
 
-describe("ProjectPage refinements", () => {
+describe("CorpusDossierPage refinements", () => {
   it("stores the unfiltered refinement under its fixed name", async () => {
     const fetchMock = mockFetch((url, init) =>
       init?.method === "POST" && url.endsWith("/refinements/")

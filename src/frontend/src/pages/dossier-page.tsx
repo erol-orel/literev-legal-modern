@@ -23,6 +23,8 @@ import {
   type ResearchMemo,
 } from "@/api/research";
 import { ConfirmDialog } from "@/components/common/confirm-dialog";
+import { DossierAnalysis } from "@/components/dossier/dossier-analysis";
+import { DossierCaseLaw } from "@/components/dossier/dossier-case-law";
 import { DossierSources } from "@/components/dossier/dossier-sources";
 import { PageTransition } from "@/components/layout/page-transition";
 import { FollowUpBox } from "@/components/research/follow-up-box";
@@ -393,8 +395,11 @@ function PageSkeleton() {
  * `/dossiers/:id` — a dossier: its question and the memo's actions, then
  * its tabs. « Réponse »: progress while the research runs (polled every
  * ~2 s), then the memo, answer first. « Sources »: the statutes and
- * decisions the memo cites and the decisions it read. The open tab is in
- * `?tab=`, so a reload or a shared link opens the same one.
+ * decisions the memo cites and the decisions it read. « Jurisprudence »:
+ * every decision found, and the corpus analysis (cluster map). « Analyse »:
+ * a question to each selected decision of that analysis. The open tab is in
+ * `?tab=` (the analysis's question in `?rag=`), so a reload or a shared
+ * link opens the same one.
  */
 export function DossierPage() {
   return (
@@ -413,11 +418,16 @@ function DossierTabs({ research }: { research: Research }) {
     const next = new URLSearchParams(searchParams);
     if (value === "answer") next.delete("tab");
     else next.set("tab", value as DossierTab);
+    // The question shown belongs to « Analyse » only.
+    if (value !== "analysis") next.delete("rag");
     setSearchParams(next, { replace: true });
   };
   const memo = research.result;
   const sourceCount = memo
     ? memo.legal_bases.length + memo.case_law.length
+    : null;
+  const foundCount = memo
+    ? Math.max(memo.search_trace.found.length, memo.case_law.length)
     : null;
 
   return (
@@ -432,6 +442,15 @@ function DossierTabs({ research }: { research: Research }) {
             </span>
           )}
         </TabsTrigger>
+        <TabsTrigger value="caselaw">
+          {t("tabCaseLaw")}
+          {foundCount !== null && foundCount > 0 && (
+            <span className="tabular-nums text-muted-foreground">
+              {foundCount}
+            </span>
+          )}
+        </TabsTrigger>
+        <TabsTrigger value="analysis">{t("tabAnalysis")}</TabsTrigger>
       </TabsList>
       {/* Kept mounted: the memo's ticks, drafts and scroll survive a switch. */}
       <TabsContent
@@ -443,6 +462,15 @@ function DossierTabs({ research }: { research: Research }) {
       </TabsContent>
       <TabsContent value="sources">
         <DossierSources research={research} />
+      </TabsContent>
+      <TabsContent value="caselaw">
+        <DossierCaseLaw research={research} />
+      </TabsContent>
+      <TabsContent value="analysis">
+        <DossierAnalysis
+          research={research}
+          onOpenCaseLaw={() => setTab("caselaw")}
+        />
       </TabsContent>
     </Tabs>
   );

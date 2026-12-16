@@ -107,8 +107,8 @@ describe("SelectionPage", () => {
       "/document/41/",
     );
     // The action bar is shown above and below the table.
-    for (const link of screen.getAllByRole("link", { name: /Retour au projet/ })) {
-      expect(link).toHaveAttribute("href", "/project/3/");
+    for (const link of screen.getAllByRole("link", { name: /Retour au dossier/ })) {
+      expect(link).toHaveAttribute("href", "/dossiers/corpus/3/");
     }
     expect(screen.getByText("Normes :")).toBeInTheDocument();
     expect(screen.getByText("Extrait :")).toBeInTheDocument();

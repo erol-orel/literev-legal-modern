@@ -1237,6 +1237,8 @@ its creator can read or delete it.
 | GET    | `/api/project/research/<id>/`                        | —                                                                           | research object                                  |
 | DELETE | `/api/project/research/<id>/`                        | —                                                                           | `204`                                            |
 | POST   | `/api/project/research/<id>/rerun/`                  | —                                                                           | `201` new research object (status `pending`)     |
+| GET    | `/api/project/research/<id>/analysis/`               | —                                                                           | `{"analysis": analysis object or null}`          |
+| POST   | `/api/project/research/<id>/analysis/`               | —                                                                           | `201` (started) or `200` (the one there is) `{"analysis": analysis object}`; `409` when not completed or under 2 decisions |
 | GET    | `/api/project/research/<id>/feedback/`               | —                                                                           | feedback object (empty when none was given)      |
 | PUT    | `/api/project/research/<id>/feedback/`               | feedback object                                                             | `200` feedback object                            |
 | GET    | `/api/project/research/<id>/report.docx/`            | `?mode=note` (default) or `?mode=full`                                      | Word memo: the note or the full dossier          |
@@ -1254,6 +1256,19 @@ abbreviation with the canton (`LPA/GE`, `LPA-GE`); another canton's act
 (`LPA/VD`) answers `404`. A Geneva article answers with `canton` `GE` (its
 `lang` is always `fr`) and no `commentaries` (Onlinekommentar.ch comments
 federal acts).
+
+`analysis` starts the corpus analysis of a completed research
+([ADR 0008](adr/0008-corpus-analysis-of-a-research.md)): a project linked to
+the research collects the decisions found (`search_trace.found`, else
+`candidates.ranked`, then the decisions read, each once, best first) by
+`record_key` and runs the project pipeline (preprocessing, cluster map); its
+questions are the project's RAG runs. One analysis per research: asking
+again returns it, unless it is neither running nor finished (its worker
+died), when it starts again. The analysis object, also the research
+object's `analysis` (`null` until one is started): `{"project_id": int,
+"is_finish": bool, "is_running": bool, "step": str, "total_documents": int,
+"collected_documents": int}`. Starting one is logged (`analyse`). Deleting
+the research deletes its analysis.
 
 `parent` makes the new research a follow-up: the engine receives the parent's
 question and memo summary as context.
@@ -3471,6 +3486,14 @@ can be told from its sources alone:
   `citation`, `source`, `record_key`, `level`, `rank` (its place among all
   decisions found, from 1) and whether it was `read`; a forum decision also
   with its `forum_rank`. `memo.candidate_records`.
+- `found`: every decision the searches found, for the dossier's
+  « Jurisprudence » tab and its analysis: the first 300 (`TRACE_FOUND`) by
+  fused rank, each with its `citation`, `source`, `record_key`, `court`,
+  `level`, `canton`, `decision_date` (`""` when undated), `language`,
+  `title` (at most 200 characters), `rank` (from 1), the `issues` it was found
+  for and whether it was `read`. Decisions read that no search ranked
+  (chained, authorities, read after reading) are not in it; consumers add
+  them from `case_law`. `memo.found_records`; memos stored before it lack it.
 
 `assessment`, `case_law[].points`, `case_law[].cited`, the `days`/`basis` keys
 of amounts, `amounts.comparables`, `draft`, `gaps`, the per-decision

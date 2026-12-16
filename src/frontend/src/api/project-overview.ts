@@ -21,6 +21,8 @@ export interface ProjectMeta {
   range_begin_date: string;
   range_end_date: string;
   selected_indices: string[];
+  /** The research whose decisions it analyses; null for a keyword search. */
+  research_id: number | null;
 }
 
 /** The decision nearest a cluster's centre. */

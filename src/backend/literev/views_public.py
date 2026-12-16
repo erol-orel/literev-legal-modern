@@ -180,3 +180,6 @@ legacy_research_detail_redirect = RedirectView.as_view(
     pattern_name="dossier-page", query_string=True
 )
 legacy_dossiers_redirect = RedirectView.as_view(pattern_name="dossiers-page")
+legacy_project_redirect = RedirectView.as_view(
+    pattern_name="corpus-dossier-page", query_string=True
+)

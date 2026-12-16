@@ -64,7 +64,7 @@ def filter_and_sort_projects(
     projects_queryset = Project.objects.filter(
         (Q(user=user) & Q(is_finish=True))
         | Q(id__in=get_shared_projects_ids())
-    )
+    ).filter(research__isnull=True)
 
     for keyword in keywords:
         normalized_keyword = keyword.strip()
@@ -120,7 +120,7 @@ def sort_all_projects(user: User, sort_type: str) -> QuerySet[Project]:
     projects_query_set = Project.objects.filter(
         (Q(user=user) & Q(is_finish=True))
         | Q(id__in=get_shared_projects_ids())
-    )
+    ).filter(research__isnull=True)
 
     project_id_count = {}
     for project in projects_query_set:
