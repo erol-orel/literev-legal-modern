@@ -37,11 +37,12 @@ figure is checked against the retrieved sources. The contract is
 Both workflows meet in one object, the **dossier**
 ([ADR 0007](docs/adr/0007-dossier-single-object.md)): the list `/dossiers/` (the
 landing page for signed-in users) holds the research and the corpus projects,
-and a dossier `/dossiers/<id>/` has the tabs « Réponse » (the memo), «
-Sources » (what it cites and read), « Jurisprudence » (every decision found,
-and the cluster map of its corpus analysis) and « Analyse » (a question to
-each selected decision); a keyword-search project is a corpus dossier
-`/dossiers/corpus/<id>/` with the last two ([ADR 0008](docs/adr/0008-corpus-analysis-of-a-research.md)). The navigation has three entries: Dossiers, Nouveau dossier, Couverture.
+and a dossier `/dossiers/<id>/` has the tabs « Réponse » (the memo), « Sources »
+(what it cites and read), « Jurisprudence » (every decision found, and the
+cluster map of its corpus analysis) and « Analyse » (a question to each selected
+decision); a keyword-search project is a corpus dossier `/dossiers/corpus/<id>/`
+with the last two ([ADR 0008](docs/adr/0008-corpus-analysis-of-a-research.md)).
+The navigation has three entries: Dossiers, Nouveau dossier, Couverture.
 
 For the current state of the work and open items, read [HANDOFF.md](HANDOFF.md).
 
@@ -384,10 +385,11 @@ All models live in
   data/build wiring outside the view functions. The pages of before the dossiers
   redirect (302): `/research/` to `/dossiers/` (with `?q=`, to
   `/dossiers/new/`), `/research/<id>/` to `/dossiers/<id>/`, `/running/` and
-  `/projects/` to `/dossiers/`, `/project/<id>/` to `/dossiers/corpus/<id>/`. The bootstrap context
-  (`views_public.build_frontend_context`) carries `appVersion`, `messages`
-  (shown once as toasts), `user`, `auth.signupOpen`, the `api` endpoint map
-  (with `authBase`, allauth's headless API) and `search.sources`
+  `/projects/` to `/dossiers/`, `/project/<id>/` to `/dossiers/corpus/<id>/`.
+  The bootstrap context (`views_public.build_frontend_context`) carries
+  `appVersion`, `messages` (shown once as toasts), `user`, `auth.signupOpen`,
+  the `api` endpoint map (with `authBase`, allauth's headless API) and
+  `search.sources`
 - React pages share a React-owned layout and navbar; keep route-specific
   navigation behavior in React components/hooks instead of inline template JS
 - All endpoints require `IsAuthenticated`
@@ -426,14 +428,14 @@ All models live in
 - Research assistant endpoints live under `/api/project/research/` (paginated
   list with `?q=` / create, with the lawyer's answered key `facts`; `intake/`:
   the three to five key questions to ask first, one synchronous model call, 30
-  an hour per user; `<id>/` detail/delete, `<id>/rerun/`, `<id>/analysis/`
-  (the corpus analysis of the decisions found: a project linked to the
-  research, ADR 0008), `<id>/feedback/`,
-  `<id>/report.docx/` and `<id>/report.pdf/`, each with `?mode=note` (the
-  default) or `?mode=full`: the note or the full dossier; `report.pdf` answers
-  503 when LibreOffice cannot convert, with `Retry-After` when a conversion
-  already runs), plus `/api/project/decisions/<source>/<record_key>/` (any
-  case-law document, with the sections and links of its text),
+  an hour per user; `<id>/` detail/delete, `<id>/rerun/`, `<id>/analysis/` (the
+  corpus analysis of the decisions found: a project linked to the research, ADR
+  0008), `<id>/feedback/`, `<id>/report.docx/` and `<id>/report.pdf/`, each with
+  `?mode=note` (the default) or `?mode=full`: the note or the full dossier;
+  `report.pdf` answers 503 when LibreOffice cannot convert, with `Retry-After`
+  when a conversion already runs), plus
+  `/api/project/decisions/<source>/<record_key>/` (any case-law document, with
+  the sections and links of its text),
   `/api/project/decisions/<source>/<record_key>/cited-by/` (« Cited by »: the
   decisions citing it, paginated),
   `/api/project/decisions/<source>/<record_key>/history/` (its appeal rulings

@@ -167,4 +167,3 @@ export function countBy<T extends string>(
   }
   return counts;
 }
-

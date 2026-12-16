@@ -217,7 +217,7 @@ class SearchProjectAPIView(APIView):
                 "detail": "Your project has been created and is running.",
                 "urls": {
                     "dossiers": reverse("dossiers-page"),
-                    "project": reverse("project-page", args=[project.id]),
+                    "project": reverse("corpus-dossier-page", args=[project.id]),
                 },
             },
             status=status.HTTP_201_CREATED,

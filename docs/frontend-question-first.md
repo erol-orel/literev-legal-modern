@@ -1,14 +1,14 @@
 # Question-first frontend: the answer is the page
 
 The design principle for the research surface: **a jurist types a question and
-the answer is the page.** The general considerations (*considérations
-générales*), the verdict, and the extractable tables are the first thing on
-screen — not something reached by drilling into a document. Everything else
-(the cited decisions, the per-decision reasoning, the export) is arranged
-beneath that answer in the order a lawyer actually reads.
+the answer is the page.** The general considerations (_considérations
+générales_), the verdict, and the extractable tables are the first thing on
+screen — not something reached by drilling into a document. Everything else (the
+cited decisions, the per-decision reasoning, the export) is arranged beneath
+that answer in the order a lawyer actually reads.
 
-This is the frontend the demo feedback asked for ("show the *considérations
-générales* immediately", "reinvent the frontend"). The structure below is
+This is the frontend the demo feedback asked for ("show the _considérations
+générales_ immediately", "reinvent the frontend"). The structure below is
 **shipped** — the answer-first components in `src/frontend/src/components/rag/`
 — and this doc is the map: what the flow is, why, and what is left to wire.
 
@@ -23,9 +23,9 @@ considerations had to walk a path roughly like:
 4. Open an individual decision.
 5. Find, inside that decision, the section that carried the general reasoning.
 
-Five clicks to reach the thing they came for. The *content* tested well — the
-lawyers liked the *considérations générales*, the *tableau des éléments clés*,
-and the *tableau des articles de loi* — but the **information architecture put
+Five clicks to reach the thing they came for. The _content_ tested well — the
+lawyers liked the _considérations générales_, the _tableau des éléments clés_,
+and the _tableau des articles de loi_ — but the **information architecture put
 those behind the evidence instead of in front of it.** The fix is not more
 features; it is inverting the reading order.
 
@@ -35,11 +35,11 @@ The questions page (`src/frontend/src/pages/ask-page.tsx`, at
 `/project/<id>/ask/` and `/project/<id>/ask/<rag_id>/`) has exactly three
 states, and the answer is never more than the current one:
 
-1. **Fresh (no question yet).** The composer leads: a single question box with
-   a legal-domain placeholder. Nothing else competes for attention.
+1. **Fresh (no question yet).** The composer leads: a single question box with a
+   legal-domain placeholder. Nothing else competes for attention.
 2. **Analyzing.** The composer collapses to a compact one-line question bar; an
-   "Analyzing N documents…" card plus skeletons *foreshadow the shape of the
-   answer to come* (a summary block, then decision cards), so the layout does
+   "Analyzing N documents…" card plus skeletons _foreshadow the shape of the
+   answer to come_ (a summary block, then decision cards), so the layout does
    not jump when results land.
 3. **Answered.** The compact question bar stays at the top (with a "New
    question" affordance and follow-up suggestions, phrased in the language most
@@ -52,25 +52,25 @@ occupies the page.
 
 ## Reading order (what renders, top to bottom)
 
-`RagResult` (`components/rag/rag-result.tsx`) composes the answer in the jurist's
-reading order:
+`RagResult` (`components/rag/rag-result.tsx`) composes the answer in the
+jurist's reading order:
 
-| Order | Component        | Shows                                                                          |
-| ----- | ---------------- | ------------------------------------------------------------------------------ |
-| 1     | `AnswerVerdict`  | **General considerations** (summary) as the hero, the closed-question verdict distribution (yes/no/maybe/mixed), aggregate answer confidence, the **key considerations** each traceable to the decision types that raised them, and the **rule of law**. |
-| 2     | `ReportPanel`    | The extractable **Key elements** and **Statutes** tables, plus the **Word (.docx)** memo of the run (its question, summary, rule of law and every cited decision). |
-| 3     | `SourceList`     | The cited decisions as an evidence rail — each `SourceCard` with its facts / subsumption / conclusion reasoning, verbatim citation (linking to `/document/<id>/?answer=<answer_id>`, where the cited sentences are highlighted), and confidence. |
+| Order | Component       | Shows                                                                                                                                                                                                                                                    |
+| ----- | --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1     | `AnswerVerdict` | **General considerations** (summary) as the hero, the closed-question verdict distribution (yes/no/maybe/mixed), aggregate answer confidence, the **key considerations** each traceable to the decision types that raised them, and the **rule of law**. |
+| 2     | `ReportPanel`   | The extractable **Key elements** and **Statutes** tables, plus the **Word (.docx)** memo of the run (its question, summary, rule of law and every cited decision).                                                                                       |
+| 3     | `SourceList`    | The cited decisions as an evidence rail — each `SourceCard` with its facts / subsumption / conclusion reasoning, verbatim citation (linking to `/document/<id>/?answer=<answer_id>`, where the cited sentences are highlighted), and confidence.         |
 
-The three things the lawyers named — *considérations générales*, *éléments
-clés*, *articles de loi* — are items 1 and 2. **They are on screen the moment a
-result loads: zero extra clicks.** The evidence they liked as *support* (the
+The three things the lawyers named — _considérations générales_, _éléments
+clés_, _articles de loi_ — are items 1 and 2. **They are on screen the moment a
+result loads: zero extra clicks.** The evidence they liked as _support_ (the
 per-decision detail) is item 3, beneath the answer, where support belongs.
 
 ## Why this shape
 
-- **Answer-first matches the task.** A lawyer asks a question to get an
-  answer, not to browse a corpus. The page mirrors that: conclusion first,
-  evidence under it, source detail one level down.
+- **Answer-first matches the task.** A lawyer asks a question to get an answer,
+  not to browse a corpus. The page mirrors that: conclusion first, evidence
+  under it, source detail one level down.
 - **Traceable, not just fast.** Surfacing the answer up front does not hide the
   work: each key consideration carries the procedure types that raised it, and
   the pinpoint verifiability (claim → source) links the summary back to the
@@ -79,38 +79,36 @@ per-decision detail) is item 3, beneath the answer, where support belongs.
 - **The layout never lurches.** The analyzing-state skeletons occupy the same
   boxes the answer will, so the reading position is stable from skeleton to
   result.
-- **Export is where the reading ends.** By the time a jurist has read the
-  answer and skimmed the tables, the Word export is right there in
-  `ReportPanel` — the memo drops straight out of the surface they just read.
+- **Export is where the reading ends.** By the time a jurist has read the answer
+  and skimmed the tables, the Word export is right there in `ReportPanel` — the
+  memo drops straight out of the surface they just read.
 
 ## Terminology
 
 The interface speaks French by default, or German, Italian or English as the
 user chooses ([ADR 0004](adr/0004-interface-languages.md)): the lawyers'
-*éléments clés* and *articles de loi* are the « Éléments clés » and
-« Dispositions légales » tables (**Key elements** and **Statutes** in English),
-and the *considérations générales* map to the `AnswerVerdict` hero (general
-summary + key considerations). The *answer content* speaks the language of the
+_éléments clés_ and _articles de loi_ are the « Éléments clés » and «
+Dispositions légales » tables (**Key elements** and **Statutes** in English),
+and the _considérations générales_ map to the `AnswerVerdict` hero (general
+summary + key considerations). The _answer content_ speaks the language of the
 decisions (French, German or Italian), as do the follow-up suggestions, the
-labels of its reasoning (Faits, Subsomption, Conclusion) and the copied
-citation (labels, date, quotation marks); the chrome around it follows the
-interface.
+labels of its reasoning (Faits, Subsomption, Conclusion) and the copied citation
+(labels, date, quotation marks); the chrome around it follows the interface.
 
 ## Status
 
-**Shipped** (in `components/rag/`): `RagResult`, `AnswerVerdict`,
-`ReportPanel`, `SourceList` / `SourceCard`, `ConfidenceMeter`, the facts
-tables, follow-up suggestions and the Word memo export. The three-state page
-flow is `pages/ask-page.tsx`. All of it is covered
-by the frontend test suite and validated locally (typecheck / lint / test /
-build).
+**Shipped** (in `components/rag/`): `RagResult`, `AnswerVerdict`, `ReportPanel`,
+`SourceList` / `SourceCard`, `ConfidenceMeter`, the facts tables, follow-up
+suggestions and the Word memo export. The three-state page flow is
+`pages/ask-page.tsx`. All of it is covered by the frontend test suite and
+validated locally (typecheck / lint / test / build).
 
 **Remaining wiring (data, not layout):**
 
 - A "still good law?" signal on each cited decision needs the citation graph
   built on the VM and the answer serializer to send it by `record_key` (see
-  [adverse-authority](adverse-authority.md), Phase 3); the decision viewer's
-  « Cited by » tab already shows the treatments.
+  [adverse-authority](adverse-authority.md), Phase 3); the decision viewer's «
+  Cited by » tab already shows the treatments.
 - The aggregate confidence and per-decision faithfulness surface whatever the
   backend provides; richer confidence depends on the evaluation work in
   [rag-evaluation](rag-evaluation.md).
@@ -119,48 +117,48 @@ The IA itself is done: the answer is the page.
 
 ## One object: the dossier
 
-A lawyer works on a **dossier** (« Dossier » in French, German and Italian,
-« matter » in English), not on two products. Before, the app offered a
-« Recherche » (a question in plain language → a verified memo) beside a
-« Projet » (a Boolean query → a clustering map → selections → a question to
-each decision); now both are dossiers, in one list, under one navigation
+A lawyer works on a **dossier** (« Dossier » in French, German and Italian, «
+matter » in English), not on two products. Before, the app offered a « Recherche
+» (a question in plain language → a verified memo) beside a « Projet » (a
+Boolean query → a clustering map → selections → a question to each decision);
+now both are dossiers, in one list, under one navigation
 ([ADR 0007](adr/0007-dossier-single-object.md)). The target dossier has four
 tabs:
 
-| Tab              | Shows                                                                                                         | Step    |
-| ---------------- | ------------------------------------------------------------------------------------------------------------- | ------- |
-| **Réponse**      | The verified memo, its follow-ups, update, feedback and exports (note or full dossier, Word or PDF)           | 1, done |
-| **Sources**      | The statutes and decisions the memo cites, then the decisions it read: pinpoint, quote, outcome, « Cité par » | 1, done |
-| **Jurisprudence**| Every decision the searches found, with filters and the optional cluster map                                 | 2, done |
-| **Analyse**      | One question asked to each selected decision                                                                  | 2, done |
+| Tab               | Shows                                                                                                         | Step    |
+| ----------------- | ------------------------------------------------------------------------------------------------------------- | ------- |
+| **Réponse**       | The verified memo, its follow-ups, update, feedback and exports (note or full dossier, Word or PDF)           | 1, done |
+| **Sources**       | The statutes and decisions the memo cites, then the decisions it read: pinpoint, quote, outcome, « Cité par » | 1, done |
+| **Jurisprudence** | Every decision the searches found, with filters and the optional cluster map                                  | 2, done |
+| **Analyse**       | One question asked to each selected decision                                                                  | 2, done |
 
 Step 3 makes the keyword (Boolean) search an expert tool inside the dossier.
 
 **Information architecture (step 1).** The navigation has three entries:
-**Dossiers** (the list, the landing page after sign-in), **Nouveau dossier**
-and **Couverture** (the courts, dates and statutes indexed), plus the account
-menu. « Projets », « En cours » and « Nouvelle recherche / Nouveau projet »
-are gone as entries: the running items show their progress in the list, and
-the keyword search (`/search/`) is a discreet link « Recherche par mots-clés
-(expert) » under the list, on the new dossier page and in the command palette.
-A dossier is, for now, a presentation over the existing models: a research
+**Dossiers** (the list, the landing page after sign-in), **Nouveau dossier** and
+**Couverture** (the courts, dates and statutes indexed), plus the account menu.
+« Projets », « En cours » and « Nouvelle recherche / Nouveau projet » are gone
+as entries: the running items show their progress in the list, and the keyword
+search (`/search/`) is a discreet link « Recherche par mots-clés (expert) »
+under the list, on the new dossier page and in the command palette. A dossier
+is, for now, a presentation over the existing models: a research
 (`LegalResearch`) is a dossier; a corpus project (`Project`) is listed as a
-dossier with the badge « Analyse de corpus » and opens as a corpus dossier
-(step 2, below). Step 1 changed no model or API.
+dossier with the badge « Analyse de corpus » and opens as a corpus dossier (step
+2, below). Step 1 changed no model or API.
 
 The dossier pages follow the same three states as the questions page.
 
-| Route                       | Page                        | Shows                                                                                                                                                                                                        |
-| --------------------------- | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `/dossiers/`                | `pages/dossiers-page.tsx`   | Every dossier, newest first (`components/dossier/dossier-list.tsx`, merged by `lib/dossiers.ts`): the research (paginated and filtered on the server, `?q=`) and the corpus analyses (the running and historical project lists, filtered on screen by name or query), each with its status, relative date and delete; a running research shows a progress bar with percentage and stage, a running analysis its progress and a restart. While older research remains to load, only the analyses at least as recent as the oldest research shown are listed, so « Afficher plus » never inserts a row above one already shown. |
-| `/dossiers/new/`            | `pages/new-dossier-page.tsx`| The composer (question box, Ctrl/⌘ + Enter, « Préciser les faits »: three to five key questions to answer before starting, example questions, language and source filters grouped by court level); `?q=` pre-fills it. Its footer links the coverage and the expert keyword search. |
-| `/dossiers/<id>/`           | `pages/dossier-page.tsx`    | The question, status and the memo's actions, then a tab bar (Radix Tabs: arrow keys move between tabs; the tab is in `?tab=`, `answer` by default, so a reload or a shared link opens it). « Réponse »: while running, a six-step stepper (planning → verifying) with the elapsed time and the percentage in the tab title, then what it has found so far, polled every ~2 s: the research plan (issues and facts to establish, labelled as not checked against the sources), the provisions found and each decision once read, its holding checked like the memo's (citations, quotes, amounts) with the relevance badge and verified passage; when done, the memo with "Update" (a new run of the same question) and feedback; when failed, the error with retry and "edit the question". The tab stays mounted when hidden, so ticks and drafts survive a switch. « Sources » (`components/dossier/dossier-sources.tsx`, from the memo JSON, no request): the cited articles (heading, why they matter, link to Fedlex or SILGENEVE), the cited decisions, the decisions read but not cited (court, date, outcome, holding, the verified quote with its pinpoint, « Ouvrir la décision » at the passage and « Cité par », `?view=cited-by` of the decision viewer), then the articles found but not cited. « Jurisprudence » (`components/dossier/dossier-case-law.tsx`): on top, the corpus analysis ([ADR 0008](adr/0008-corpus-analysis-of-a-research.md)): what it does and « Lancer l'analyse » (once the memo is done, from 2 decisions), then its progress, figures, cluster map, clusters and refinements (`components/project/project-overview-panel.tsx`, polled every 8 s until it ends); below, every decision found (`search_trace.found` merged with the decisions read by `lib/found-decisions.ts`), best first, 50 at a time: reference, « Citée » / « Lue », court, date, title, outcome and holding when read, « Ouvrir »; filtered by words (accent-insensitive), what the memo did with it (cited, read, found not read), level and issue, sorted by relevance or date. « Analyse » (`components/dossier/dossier-analysis.tsx`): before an analysis, where to start it; while it runs, that it is being prepared; then the questions (`components/rag/ask-panel.tsx`, the panel of the ask page) with, while no decision is selected, « Interroger les meilleurs documents » or « Voir tous les documents » (the selection page); the question shown is in `?rag=`. |
-| `/dossiers/corpus/<id>/`    | `pages/corpus-dossier-page.tsx` | A keyword-search project as a dossier: name, query, status, « Voir tous les documents » and « Interroger les meilleurs documents » (which opens « Analyse »), then the tabs « Jurisprudence » (figures, cluster map, clusters, refinements) and « Analyse » (as above). `/project/<id>/` redirects here; a project analysing a research opens that research's dossier. |
-| `/decision/<source>/<key>/` | `pages/decision-page.tsx`        | The full text of any case-law decision: court, level, citation, date, language, link to the original, copy citation, an accent-insensitive find-in-text (`?q=` highlights a memo quote and jumps to it), clickable cited decisions and statute articles, section jump links when known (the focus moves to the section), the subsequent history at the top (set aside, partly set aside or dismissed on appeal, with the operative words), a « Cited by (N) » tab (`?view=cited-by`, loaded once opened) and "Research from this decision" (the new dossier page, pre-filled). |
+| Route                       | Page                            | Shows                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| --------------------------- | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `/dossiers/`                | `pages/dossiers-page.tsx`       | Every dossier, newest first (`components/dossier/dossier-list.tsx`, merged by `lib/dossiers.ts`): the research (paginated and filtered on the server, `?q=`) and the corpus analyses (the running and historical project lists, filtered on screen by name or query), each with its status, relative date and delete; a running research shows a progress bar with percentage and stage, a running analysis its progress and a restart. While older research remains to load, only the analyses at least as recent as the oldest research shown are listed, so « Afficher plus » never inserts a row above one already shown.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `/dossiers/new/`            | `pages/new-dossier-page.tsx`    | The composer (question box, Ctrl/⌘ + Enter, « Préciser les faits »: three to five key questions to answer before starting, example questions, language and source filters grouped by court level); `?q=` pre-fills it. Its footer links the coverage and the expert keyword search.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `/dossiers/<id>/`           | `pages/dossier-page.tsx`        | The question, status and the memo's actions, then a tab bar (Radix Tabs: arrow keys move between tabs; the tab is in `?tab=`, `answer` by default, so a reload or a shared link opens it). « Réponse »: while running, a six-step stepper (planning → verifying) with the elapsed time and the percentage in the tab title, then what it has found so far, polled every ~2 s: the research plan (issues and facts to establish, labelled as not checked against the sources), the provisions found and each decision once read, its holding checked like the memo's (citations, quotes, amounts) with the relevance badge and verified passage; when done, the memo with "Update" (a new run of the same question) and feedback; when failed, the error with retry and "edit the question". The tab stays mounted when hidden, so ticks and drafts survive a switch. « Sources » (`components/dossier/dossier-sources.tsx`, from the memo JSON, no request): the cited articles (heading, why they matter, link to Fedlex or SILGENEVE), the cited decisions, the decisions read but not cited (court, date, outcome, holding, the verified quote with its pinpoint, « Ouvrir la décision » at the passage and « Cité par », `?view=cited-by` of the decision viewer), then the articles found but not cited. « Jurisprudence » (`components/dossier/dossier-case-law.tsx`): on top, the corpus analysis ([ADR 0008](adr/0008-corpus-analysis-of-a-research.md)): what it does and « Lancer l'analyse » (once the memo is done, from 2 decisions), then its progress, figures, cluster map, clusters and refinements (`components/project/project-overview-panel.tsx`, polled every 8 s until it ends); below, every decision found (`search_trace.found` merged with the decisions read by `lib/found-decisions.ts`), best first, 50 at a time: reference, « Citée » / « Lue », court, date, title, outcome and holding when read, « Ouvrir »; filtered by words (accent-insensitive), what the memo did with it (cited, read, found not read), level and issue, sorted by relevance or date. « Analyse » (`components/dossier/dossier-analysis.tsx`): before an analysis, where to start it; while it runs, that it is being prepared; then the questions (`components/rag/ask-panel.tsx`, the panel of the ask page) with, while no decision is selected, « Interroger les meilleurs documents » or « Voir tous les documents » (the selection page); the question shown is in `?rag=`. |
+| `/dossiers/corpus/<id>/`    | `pages/corpus-dossier-page.tsx` | A keyword-search project as a dossier: name, query, status, « Voir tous les documents » and « Interroger les meilleurs documents » (which opens « Analyse »), then the tabs « Jurisprudence » (figures, cluster map, clusters, refinements) and « Analyse » (as above). `/project/<id>/` redirects here; a project analysing a research opens that research's dossier.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `/decision/<source>/<key>/` | `pages/decision-page.tsx`       | The full text of any case-law decision: court, level, citation, date, language, link to the original, copy citation, an accent-insensitive find-in-text (`?q=` highlights a memo quote and jumps to it), clickable cited decisions and statute articles, section jump links when known (the focus moves to the section), the subsequent history at the top (set aside, partly set aside or dismissed on appeal, with the operative words), a « Cited by (N) » tab (`?view=cited-by`, loaded once opened) and "Research from this decision" (the new dossier page, pre-filled).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 
 The pages of before the dossiers redirect, in Django (302, for bookmarks and
-e-mailed links) and in the router: `/research/` to `/dossiers/` (with `?q=`,
-to `/dossiers/new/?q=…`), `/research/<id>/` to `/dossiers/<id>/` (query string
+e-mailed links) and in the router: `/research/` to `/dossiers/` (with `?q=`, to
+`/dossiers/new/?q=…`), `/research/<id>/` to `/dossiers/<id>/` (query string
 kept), `/running/` and `/projects/` to `/dossiers/`.
 
 The memo (`components/research/memo-view.tsx`) has three parts, in the order of
@@ -217,76 +215,75 @@ as one-click chips) and "open as project", which opens `/search/?q=<question>`.
 
 ## The shell around the answer
 
-The look and feel serves the same principle: nothing between the lawyer and
-the question.
+The look and feel serves the same principle: nothing between the lawyer and the
+question.
 
 - **Navigation** (`components/layout/`). One list of pages
   (`components/layout/nav-items.ts`, built on `lib/routes.ts`) feeds the
   sidebar, the mobile drawer, the top bar's location trail and the command
   palette. Three entries: "Matters" (« Dossiers »), "New matter" (« Nouveau
-  dossier », also current on the keyword search page) and "Source coverage";
-  a decision, a corpus project and its documents keep "Matters" current. On
-  desktop
-  the sidebar collapses to an icon rail (tooltips carry the labels; the
+  dossier », also current on the keyword search page) and "Source coverage"; a
+  decision, a corpus project and its documents keep "Matters" current. On
+  desktop the sidebar collapses to an icon rail (tooltips carry the labels; the
   choice is kept in `localStorage`, read and written defensively); on small
   screens it is a modal drawer that closes on navigation and when the window
-  grows wide enough for the rail. The top bar is sticky and translucent:
-  where the page sits ("Matters › Matter"), the palette button, the language
-  menu, the theme switch and the account menu. A "Skip to content" link leads
-  to `<main>`. (Labels are quoted here in English; the interface shows them in
-  the chosen language.)
+  grows wide enough for the rail. The top bar is sticky and translucent: where
+  the page sits ("Matters › Matter"), the palette button, the language menu, the
+  theme switch and the account menu. A "Skip to content" link leads to `<main>`.
+  (Labels are quoted here in English; the interface shows them in the chosen
+  language.)
 - **Account menu.** "Account" opens `/accounts/` (e-mail addresses, password,
   two-factor authentication with its QR code and recovery codes); "Sign out"
   ends the session through allauth's headless API
-  (`DELETE /_allauth/browser/v1/auth/session`) and reloads the landing page.
-  The sign-in, sign-up and password-reset pages are React pages too (no app
-  shell: a brand panel beside the form), see
+  (`DELETE /_allauth/browser/v1/auth/session`) and reloads the landing page. The
+  sign-in, sign-up and password-reset pages are React pages too (no app shell: a
+  brand panel beside the form), see
   [ADR 0003](adr/0003-account-pages-in-react.md).
-- **Command palette** (`components/command/command-palette.tsx`, ⌘K / Ctrl+K
-  or the top bar's button, loaded on first use). One box to jump to any page
-  (the keyword search among them), open a recent dossier (the research list
-  API, filtered on the server and accent- and case-insensitively on screen),
-  ask the typed text as a new question (`/dossiers/new/?q=…`, which opens the
-  composer pre-filled even when already on the page) or switch the theme. It is a Radix dialog with a WAI-ARIA
-  combobox and listbox: the focus stays in the box, the arrow keys move the
-  active option (`aria-activedescendant`), Enter runs it, Escape closes.
-- **Landing page** (`pages/landing-page.tsx`, signed-out visitors): the
-  research assistant first — "Ask a legal question. Get a verified research
-  memo." — with an HTML/CSS illustration of a memo (a decorative mock, hidden
-  from assistive technology, quoting the real art. 273 al. 1 CO), how a
-  research runs, what is verified, what the memo contains for practice, and
-  corpus review as a secondary tool. No team, partners, testimonials or
-  figures that the product cannot back.
-- **Dossier pages.** The composer is one box: the question, then a toolbar
-  with the filters and "Start research"; the box lights up while the question
-  has the focus. The question can be asked in French, German, Italian or
-  English, and the memo answers in its language. The dossier list is a single
-  list with empty states for "no dossier yet" and "nothing matches". The memo
-  and decision pages open with a status line, a serif title, the question as
-  a quote, and one toolbar for their actions; the decision's find-in-text bar
-  floats under the top bar, and its text is set at a reading width.
+- **Command palette** (`components/command/command-palette.tsx`, ⌘K / Ctrl+K or
+  the top bar's button, loaded on first use). One box to jump to any page (the
+  keyword search among them), open a recent dossier (the research list API,
+  filtered on the server and accent- and case-insensitively on screen), ask the
+  typed text as a new question (`/dossiers/new/?q=…`, which opens the composer
+  pre-filled even when already on the page) or switch the theme. It is a Radix
+  dialog with a WAI-ARIA combobox and listbox: the focus stays in the box, the
+  arrow keys move the active option (`aria-activedescendant`), Enter runs it,
+  Escape closes.
+- **Landing page** (`pages/landing-page.tsx`, signed-out visitors): the research
+  assistant first — "Ask a legal question. Get a verified research memo." — with
+  an HTML/CSS illustration of a memo (a decorative mock, hidden from assistive
+  technology, quoting the real art. 273 al. 1 CO), how a research runs, what is
+  verified, what the memo contains for practice, and corpus review as a
+  secondary tool. No team, partners, testimonials or figures that the product
+  cannot back.
+- **Dossier pages.** The composer is one box: the question, then a toolbar with
+  the filters and "Start research"; the box lights up while the question has the
+  focus. The question can be asked in French, German, Italian or English, and
+  the memo answers in its language. The dossier list is a single list with empty
+  states for "no dossier yet" and "nothing matches". The memo and decision pages
+  open with a status line, a serif title, the question as a quote, and one
+  toolbar for their actions; the decision's find-in-text bar floats under the
+  top bar, and its text is set at a reading width.
 - **Languages** (`src/i18n/`, [ADR 0004](adr/0004-interface-languages.md)).
   Every string of the interface (pages, toasts, empty states, errors,
   `aria-label`s, page titles, form validation) comes from a typed catalog in
-  `src/i18n/messages/`, in French, German, Italian and English; an entry
-  missing a language fails `tsc`. Components call `useT(catalog)`, helpers
+  `src/i18n/messages/`, in French, German, Italian and English; an entry missing
+  a language fails `tsc`. Components call `useT(catalog)`, helpers
   `translator(catalog)`; dates, numbers, percentages and lists follow `fr-CH`,
   `de-CH`, `it-CH` or `en-GB`. The language menu sits in the top bar, on the
-  landing page and on the sign-in pages (the command palette lists the
-  languages too); the choice is kept in `localStorage` and set on
-  `<html lang>`, and a first visit starts from the browser's language among the
-  four, else French. Memos, their labels and their Word export keep the memo's
-  language; messages written by the backend are shown as sent.
+  landing page and on the sign-in pages (the command palette lists the languages
+  too); the choice is kept in `localStorage` and set on `<html lang>`, and a
+  first visit starts from the browser's language among the four, else French.
+  Memos, their labels and their Word export keep the memo's language; messages
+  written by the backend are shown as sent.
 - **Design tokens** (`src/index.css`, Tailwind 4 `@theme`). The gold brand
-  primary stays `42 91% 61%`, with `text-primary-text` for gold text. Red
-  text uses `text-destructive-text` (the red fill stays `destructive`), which
-  reads at AA contrast in light, dark and print; `src/test/theme-css.test.ts`
-  checks it with the other text tokens. Surfaces use soft, layered shadows
+  primary stays `42 91% 61%`, with `text-primary-text` for gold text. Red text
+  uses `text-destructive-text` (the red fill stays `destructive`), which reads
+  at AA contrast in light, dark and print; `src/test/theme-css.test.ts` checks
+  it with the other text tokens. Surfaces use soft, layered shadows
   (`shadow-soft`, `shadow-elevated`), larger radii and a cool neutral palette.
 - **Motion.** A page that uses `components/layout/page-transition.tsx`
-  cross-fades in and out through React's `<ViewTransition>` (navigation runs
-  in a transition, so the browser's View Transitions apply where supported).
-  React Router's own `viewTransition` option needs a data router, which the
-  app does not use. Everything that moves — route transitions, the drawer,
-  the palette, the skeletons' shimmer — stops when the user prefers reduced
-  motion.
+  cross-fades in and out through React's `<ViewTransition>` (navigation runs in
+  a transition, so the browser's View Transitions apply where supported). React
+  Router's own `viewTransition` option needs a data router, which the app does
+  not use. Everything that moves — route transitions, the drawer, the palette,
+  the skeletons' shimmer — stops when the user prefers reduced motion.
