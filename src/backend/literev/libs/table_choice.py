@@ -341,8 +341,9 @@ def get_iterations_render(
     Returns
     -------
     iteration_render_list : list[dict[str, Any]]
-        a list of dictionaries, each dict has name, id, is_parent, is_root, is_active fields
-        used to render in front end.
+        a list of dictionaries, each dict has id, step (1, 2, …), documents
+        (its number of documents), is_parent, is_root and is_active fields; the
+        frontend words the step's name in the interface language.
     """
     iteration_render_list: list[dict[str, int | bool | str]] = []
     refinement = ProjectRefinement.objects.filter(id=refinement_id).first()
@@ -375,7 +376,8 @@ def get_iterations_render(
                 "is_root": True
                 if iteration.parent_iteration is None
                 else False,
-                "name": f"Iteration {c + 1}: ({iteration.number_documents} documents)",
+                "step": c + 1,
+                "documents": iteration.number_documents,
                 "is_active": True
                 if iteration.id == active_iteration_id
                 else False,

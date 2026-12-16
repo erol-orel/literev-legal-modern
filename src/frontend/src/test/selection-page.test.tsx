@@ -39,7 +39,14 @@ function state(overrides: Partial<TableSelectionState> = {}): TableSelectionStat
     },
     current_iteration_id: 9,
     iterations: [
-      { id: 9, name: "Iteration 1", is_active: true, is_parent: false, is_root: true },
+      {
+        id: 9,
+        step: 1,
+        documents: 24,
+        is_active: true,
+        is_parent: false,
+        is_root: true,
+      },
     ],
     table: {
       rows: [
@@ -111,6 +118,11 @@ describe("SelectionPage", () => {
       expect(link).toHaveAttribute("href", "/dossiers/corpus/3/");
     }
     expect(screen.getByText("Normes :")).toBeInTheDocument();
+    // The steps and the action are worded for a lawyer, not as iterations.
+    expect(screen.getByText("Étape 1 · 24 décisions")).toBeInTheDocument();
+    expect(
+      screen.getAllByRole("button", { name: "Élargir aux décisions proches" }),
+    ).not.toHaveLength(0);
     expect(screen.getByText("Extrait :")).toBeInTheDocument();
     expect(document.title).toBe(
       "Résiliation de bail · Sélection · LiteRev Legal",
