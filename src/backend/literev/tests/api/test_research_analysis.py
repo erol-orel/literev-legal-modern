@@ -54,6 +54,14 @@ MEMO: dict[str, Any] = {
 }
 
 
+KEYWORDS: dict[str, Any] = {
+    "selected_indices": ["chambre_administrative"],
+    "query": '"détention" AND "indemnité"',
+    "range_begin_date": "2020-01-01",
+    "range_end_date": "2024-12-31",
+}
+
+
 def _launch(project: Project) -> bool:
     project.is_running = True
     project.save()
@@ -144,6 +152,8 @@ class ResearchAnalysisApiTests(APITestCase):
         body = self.client.get(detail).json()["analysis"]
         assert set(body) == {
             "project_id",
+            "mode",
+            "query",
             "is_finish",
             "is_running",
             "step",
@@ -151,6 +161,7 @@ class ResearchAnalysisApiTests(APITestCase):
             "collected_documents",
         }
         assert body["collected_documents"] == 0
+        assert body["mode"] == "found"
 
     def test_a_stalled_analysis_is_started_again(self) -> None:
         stalled = Project.objects.create(
@@ -167,6 +178,65 @@ class ResearchAnalysisApiTests(APITestCase):
         assert response.status_code == status.HTTP_201_CREATED
         running_delete.assert_called_once_with(stalled.pk)
         assert response.json()["analysis"]["project_id"] != stalled.pk
+
+    @patch("literev.libs.search.get_number_documents", return_value=40)
+    def test_analyses_a_keyword_query_instead(self, count: MagicMock) -> None:
+        with patch(LAUNCH, side_effect=_launch):
+            response = self.client.post(
+                self.url, {"keywords": KEYWORDS}, format="json"
+            )
+        assert response.status_code == status.HTTP_201_CREATED
+        analysis = response.json()["analysis"]
+        assert analysis["mode"] == "keywords"
+        assert analysis["query"] == KEYWORDS["query"]
+        project = Project.objects.get(pk=analysis["project_id"])
+        assert project.research_id == self.research.pk
+        assert project.name == "Indemnisation"
+        assert project.selected_indices == ["chambre_administrative"]
+        assert str(project.range_begin_date) == "2020-01-01"
+        assert project.seed_decisions == []
+        assert project.total_documents == 40
+
+    @patch("literev.libs.search.get_number_documents", return_value=0)
+    def test_a_query_matching_nothing_is_refused(
+        self, count: MagicMock
+    ) -> None:
+        with patch(LAUNCH) as launch:
+            response = self.client.post(
+                self.url, {"keywords": KEYWORDS}, format="json"
+            )
+        assert response.status_code == status.HTTP_409_CONFLICT
+        launch.assert_not_called()
+        assert not Project.objects.filter(research=self.research).exists()
+
+    def test_an_invalid_keyword_search_is_a_bad_request(self) -> None:
+        reserved = {**KEYWORDS, "query": "#PROCESS-ALL-CORPUS-LITEREV-00"}
+        for keywords in ({**KEYWORDS, "selected_indices": []}, reserved):
+            with patch(LAUNCH) as launch:
+                response = self.client.post(
+                    self.url, {"keywords": keywords}, format="json"
+                )
+            assert response.status_code == status.HTTP_400_BAD_REQUEST
+            launch.assert_not_called()
+
+    @patch("literev.libs.search.get_number_documents", return_value=40)
+    def test_replace_deletes_the_analysis_there_is(
+        self, count: MagicMock
+    ) -> None:
+        with patch(LAUNCH, side_effect=_launch):
+            first = self.client.post(self.url).json()["analysis"]
+        with (
+            patch(LAUNCH, side_effect=_launch),
+            patch(RUNNING_DELETE) as running_delete,
+        ):
+            response = self.client.post(
+                self.url,
+                {"keywords": KEYWORDS, "replace": True},
+                format="json",
+            )
+        assert response.status_code == status.HTTP_201_CREATED
+        running_delete.assert_called_once_with(first["project_id"])
+        assert response.json()["analysis"]["mode"] == "keywords"
 
     def test_a_running_research_cannot_be_analysed(self) -> None:
         self.research.status = LegalResearch.STATUS_RUNNING

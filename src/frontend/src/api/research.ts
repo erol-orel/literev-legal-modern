@@ -511,6 +511,10 @@ export interface FoundDecision {
 /** The corpus analysis of a research's decisions (ADR 0008). */
 export interface ResearchAnalysis {
   project_id: number;
+  /** `found`: the decisions the research found; `keywords`: a query. */
+  mode: "found" | "keywords";
+  /** The Boolean query of a keyword analysis, else empty. */
+  query: string;
   is_finish: boolean;
   is_running: boolean;
   step: string;
@@ -1148,6 +1152,8 @@ export function normalizeAnalysis(raw: unknown): ResearchAnalysis | null {
   if (projectId <= 0) return null;
   return {
     project_id: projectId,
+    mode: analysis.mode === "keywords" ? "keywords" : "found",
+    query: str(analysis.query),
     is_finish: analysis.is_finish === true,
     is_running: analysis.is_running === true,
     step: str(analysis.step),
@@ -1598,13 +1604,29 @@ export async function rerunResearch(
 }
 
 /** Start the corpus analysis of a research's decisions, or get the one there is. */
+/** A keyword search to analyse instead of the decisions found. */
+export interface AnalysisKeywords {
+  query: string;
+  natural_language_query: string;
+  selected_indices: string[];
+  range_begin_date: string;
+  range_end_date: string;
+}
+
+export interface AnalysisRequest {
+  keywords?: AnalysisKeywords;
+  /** Delete the analysis there is (map and questions) first. */
+  replace?: boolean;
+}
+
 export async function startAnalysis(
   apiUrls: ApiUrls,
   id: number,
+  request: AnalysisRequest = {},
 ): Promise<ResearchAnalysis | null> {
   const body = asRecord(
     await withSession(
-      api.post<unknown>(`${apiUrls.researchBase}${id}/analysis/`),
+      api.post<unknown>(`${apiUrls.researchBase}${id}/analysis/`, request),
     ),
   );
   return normalizeAnalysis(body.analysis);
@@ -1879,7 +1901,8 @@ export function useStartAnalysis(id: number) {
   const { api: apiUrls } = useAppContext();
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: () => startAnalysis(apiUrls, id),
+    mutationFn: (request: AnalysisRequest = {}) =>
+      startAnalysis(apiUrls, id, request),
     onSuccess: (analysis) => {
       queryClient.setQueryData<Research>(
         researchKeys.detail(id),

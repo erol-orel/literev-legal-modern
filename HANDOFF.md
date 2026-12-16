@@ -55,7 +55,8 @@ for signed-in users; [ADR 0007](docs/adr/0007-dossier-single-object.md)):
    quotes, statutes with their text, all amounts, method and verification). Word
    export in the same order and follow-up questions. Contract:
    [docs/legal-research.md](docs/legal-research.md).
-2. **Projects** (the expert keyword search `/search/` …): boolean query →
+2. **Projects** (a dossier's analysis, of the decisions found or a keyword
+   query, ADR 0008/0009; older expert-search projects): boolean query →
    Elasticsearch BM25 → optional rerank → clustering → refinement →
    section-based RAG over a selected set. Listed among the dossiers as « Analyse
    de corpus »; they still open their project page.
@@ -1449,23 +1450,26 @@ No paid run was needed; the effect on a new G1 run is not measured yet.
     the forum's daily rate leaves art. 431 al. 2 out of the line
     (`forum_rates._family`), and a rate written for a decision may be the base
     rate it states it starts from (`verifying.rate_mismatches`).
-64. **Dossier, steps 1 and 2 of 3 done; step 3 open.** One object for research
-    and corpus analysis (ADR 0007): navigation Dossiers / Nouveau dossier /
-    Couverture, the merged list `/dossiers/`, the dossier `/dossiers/<id>/` with
-    the tabs « Réponse », « Sources », « Jurisprudence » (every decision found,
-    `search_trace.found`, and the cluster map) and « Analyse » (a question to
-    each selected decision). Step 2
-    ([ADR 0008](docs/adr/0008-corpus-analysis-of-a-research.md), migration
-    0035): a research's corpus analysis is a project linked to it
+64. **Dossier, steps 1 to 3 done.** One object for research and corpus analysis
+    (ADR 0007): navigation Dossiers / Nouveau dossier / Couverture, the merged
+    list `/dossiers/`, the dossier `/dossiers/<id>/` with the tabs « Réponse »,
+    « Sources », « Jurisprudence » (every decision found, `search_trace.found`,
+    and the cluster map) and « Analyse » (a question to each selected decision).
+    Step 2 ([ADR 0008](docs/adr/0008-corpus-analysis-of-a-research.md),
+    migration 0035): a research's corpus analysis is a project linked to it
     (`Project.research`, `seed_decisions`), started by the lawyer
     (`POST /api/project/research/<id>/analysis/`); a keyword-search project is a
     corpus dossier `/dossiers/corpus/<id>/` (`/project/<id>/` redirects). Not
     yet measured on the server: an analysis over a G1 run (about 300 decisions,
     several sources) end to end, and the cluster quality on a set the research
-    ranked rather than a Boolean query. Step 3: the keyword search as an expert
-    tool inside the dossier. The « Tout supprimer » of the finished projects is
-    gone with the projects page; its endpoint
-    (`/api/project/historical/delete-all/`) stays until step 3 decides.
+    ranked rather than a Boolean query. Step 3
+    ([ADR 0009](docs/adr/0009-keyword-search-inside-the-dossier.md)): no expert
+    page; « Jurisprudence » analyses the decisions found or a keyword query
+    (`keywords`, `replace` on the analysis endpoint), `/search/` redirects to
+    `/dossiers/new/` and `POST /api/project/search/projects/` is gone. The «
+    Tout supprimer » of the finished projects is gone with the projects page;
+    its endpoint (`/api/project/historical/delete-all/`) stays for the older
+    projects.
 
 65. **G1 levers: comparable awards, chaining by part, grounding pass.** Three
     engine changes measured on G1 only

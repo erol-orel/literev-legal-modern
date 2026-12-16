@@ -24,9 +24,6 @@ import { routes } from "@/lib/routes";
 const LandingPage = lazy(() =>
   import("@/pages/landing-page").then((m) => ({ default: m.LandingPage })),
 );
-const SearchPage = lazy(() =>
-  import("@/pages/search-page").then((m) => ({ default: m.SearchPage })),
-);
 const CorpusDossierPage = lazy(() =>
   import("@/pages/corpus-dossier-page").then((m) => ({
     default: m.CorpusDossierPage,
@@ -113,6 +110,15 @@ function LegacyResearchRedirect() {
   );
 }
 
+/**
+ * `/search/`, the expert keyword search of before: it is now a dossier's
+ * keyword analysis (« Jurisprudence »), so a new dossier, same query string.
+ */
+function LegacySearchRedirect() {
+  const { search } = useLocation();
+  return <Navigate to={`${routes.newDossier()}${search}`} replace />;
+}
+
 /** `/research/<id>/` before the dossiers: the dossier, same query string. */
 function LegacyResearchDetailRedirect() {
   const { researchId = "" } = useParams();
@@ -178,7 +184,7 @@ export function App() {
             />
             <Route path="/decision/:source/*" element={<DecisionPage />} />
             <Route path="/coverage" element={<CoveragePage />} />
-            <Route path="/search" element={<SearchPage />} />
+            <Route path="/search" element={<LegacySearchRedirect />} />
             <Route
               path="/project/:projectId/selection/:refinementId"
               element={<SelectionPage />}

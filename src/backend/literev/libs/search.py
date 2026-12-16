@@ -6,9 +6,7 @@ import logging
 from typing import Any, Sequence, TypedDict
 
 from django.conf import settings
-from django.contrib.auth.models import User
 from django.core.cache import cache
-from django.utils import timezone
 
 from literev.libs.collectors import search_client
 from literev.libs.openai_chat import chat_request_options
@@ -18,7 +16,6 @@ from literev.libs.utils import (
     get_number_documents,
     get_number_unsupported_language_documents,
 )
-from literev.models import Project
 from literev_core.boolean_query import BooleanQuery, convert_nl_to_boolean
 
 SEARCH_SOURCE_OPTIONS: tuple[tuple[str, str], ...] = tuple(
@@ -474,42 +471,3 @@ def build_search_preview(
         >= clustering_min_documents,
         "can_continue": total_documents > 0,
     }
-
-
-def create_search_project(
-    user: User,
-    payload: SearchPayload,
-    total_documents: int,
-) -> Project:
-    """Create a project from a validated search payload."""
-    return Project.objects.create(
-        user=user,
-        name=payload["project_name"],
-        creation_date=timezone.now().date(),
-        query=payload["query"],
-        natural_language_query=payload["natural_language_query"],
-        range_begin_date=payload["range_begin_date"],
-        range_end_date=payload["range_end_date"],
-        total_documents=total_documents,
-        selected_indices=payload["selected_indices"],
-    )
-
-
-def create_and_launch_search_project(
-    user: User,
-    payload: SearchPayload,
-    total_documents: int | None = None,
-) -> tuple[Project, bool]:
-    """Create a project and launch the asynchronous processing workflow."""
-    if total_documents is None:
-        total_documents = count_search_documents(payload)
-
-    project = create_search_project(user, payload, total_documents)
-    from literev.tasks import launch_process
-
-    process_started = launch_process(project)
-
-    if not process_started:
-        project.delete()
-
-    return project, process_started

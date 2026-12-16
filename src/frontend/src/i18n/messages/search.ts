@@ -187,62 +187,12 @@ export const searchMessages = defineMessages({
   },
 
   // New project page
-  pageTitle: { fr: "Nouveau projet", de: "Neues Projekt", it: "Nuovo progetto", en: "New project" },
-  pageDescription: {
-    fr: "Interrogez les décisions des tribunaux suisses, puis regroupez et interrogez les résultats.",
-    de: "Durchsuchen Sie Entscheide Schweizer Gerichte und gruppieren und befragen Sie dann die Ergebnisse.",
-    it: "Interroghi le decisioni dei tribunali svizzeri, poi raggruppi e interroghi i risultati.",
-    en: "Query Swiss court decisions, then cluster and interrogate the results.",
-  },
-  defineSearch: {
-    fr: "Définir la recherche",
-    de: "Suche festlegen",
-    it: "Definizione della ricerca",
-    en: "Define your search",
-  },
-  defineSearchHint: {
-    fr: "Nommez le projet, choisissez les tribunaux à interroger et décrivez ce que vous cherchez.",
-    de: "Benennen Sie das Projekt, wählen Sie die zu durchsuchenden Gerichte und beschreiben Sie, was Sie suchen.",
-    it: "Dia un nome al progetto, scelga i tribunali da consultare e descriva ciò che cerca.",
-    en: "Name the project, choose the courts to search, and describe what you are looking for.",
-  },
-  projectName: { fr: "Nom du projet", de: "Projektname", it: "Nome del progetto", en: "Project name" },
-  projectNamePlaceholder: {
-    fr: "p. ex. Expulsion du locataire 2020–2024",
-    de: "z. B. Ausweisung von Mietern 2020–2024",
-    it: "p. es. Sfratto del conduttore 2020–2024",
-    en: "e.g. Tenant eviction rights 2020–2024",
-  },
   sources: { fr: "Sources", de: "Quellen", it: "Fonti", en: "Sources" },
-  nlQuestion: {
-    fr: "Question en langage courant",
-    de: "Frage in Alltagssprache",
-    it: "Domanda in linguaggio corrente",
-    en: "Natural-language question",
-  },
-  nlPlaceholder: {
-    fr: "Quels sont les droits du locataire en cas d’expulsion ?",
-    de: "Welche Rechte hat der Mieter bei einer Ausweisung?",
-    it: "Quali sono i diritti del conduttore in caso di sfratto?",
-    en: "What rights does a tenant have when evicted?",
-  },
-  generateQuery: {
-    fr: "Générer la requête booléenne",
-    de: "Boolesche Abfrage erstellen",
-    it: "Genera la query booleana",
-    en: "Generate Boolean query",
-  },
   chooseSourcesFirst: {
     fr: "Choisissez d’abord les sources : la requête booléenne est rédigée dans les langues de leurs décisions.",
     de: "Wählen Sie zuerst die Quellen: Die boolesche Abfrage wird in den Sprachen ihrer Entscheide verfasst.",
     it: "Scelga prima le fonti: la query booleana è redatta nelle lingue delle loro decisioni.",
     en: "Choose the sources first: the Boolean query is written in the languages of their decisions.",
-  },
-  draftHint: {
-    fr: "Décrivez votre question en langage courant et laissez l’assistant rédiger la requête booléenne, ou écrivez-la directement ci-dessous.",
-    de: "Beschreiben Sie Ihre Frage in Alltagssprache und lassen Sie den Assistenten die boolesche Abfrage entwerfen – oder schreiben Sie sie direkt unten.",
-    it: "Descriva la sua domanda in linguaggio corrente e lasci che l’assistente rediga la query booleana, o la scriva direttamente qui sotto.",
-    en: "Describe your question in plain language and let the assistant draft the Boolean query — or write one directly below.",
   },
   languagesCovered: {
     fr: "Termes en {languages}, les langues des sources sélectionnées.",
@@ -269,40 +219,6 @@ export const searchMessages = defineMessages({
     it: "Data della decisione, al",
     en: "Decision date to",
   },
-  evaluate: { fr: "Évaluer", de: "Auswerten", it: "Valuta", en: "Evaluate" },
-  createProject: { fr: "Créer le projet", de: "Projekt erstellen", it: "Crea il progetto", en: "Create project" },
-  queryGenerated: {
-    fr: "Requête booléenne générée",
-    de: "Boolesche Abfrage erstellt",
-    it: "Query booleana generata",
-    en: "Boolean query generated",
-  },
-  projectCreated: { fr: "Projet créé", de: "Projekt erstellt", it: "Progetto creato", en: "Project created" },
-  projectRunning: {
-    fr: "« {name} » est en cours de traitement.",
-    de: "«{name}» wird jetzt verarbeitet.",
-    it: "«{name}» è ora in elaborazione.",
-    en: "“{name}” is now running.",
-  },
-  evaluating: {
-    fr: "Évaluation de la requête…",
-    de: "Abfrage wird ausgewertet…",
-    it: "Valutazione della query…",
-    en: "Evaluating query…",
-  },
-  previewTitle: { fr: "Aperçu", de: "Vorschau", it: "Anteprima", en: "Preview" },
-  previewHint: {
-    fr: "Lancez {evaluate} pour estimer le nombre de décisions correspondantes avant de créer un projet.",
-    de: "Starten Sie {evaluate}, um vor dem Erstellen eines Projekts die Zahl der passenden Entscheide zu schätzen.",
-    it: "Avvii {evaluate} per stimare quante decisioni corrispondono prima di creare un progetto.",
-    en: "Run {evaluate} to estimate how many decisions match before creating a project.",
-  },
-  estimatedMatches: {
-    fr: "Correspondances estimées",
-    de: "Geschätzte Treffer",
-    it: "Corrispondenze stimate",
-    en: "Estimated matches",
-  },
   noDocuments: {
     fr: "Aucun document – affinez votre requête",
     de: "Keine Dokumente – verfeinern Sie Ihre Abfrage",
@@ -315,67 +231,16 @@ export const searchMessages = defineMessages({
     it: "Sotto il minimo per il raggruppamento ({count})",
     en: "Below clustering minimum ({count})",
   },
-  readyToCluster: {
-    fr: "Prêt pour le regroupement",
-    de: "Bereit zur Gruppierung",
-    it: "Pronto per il raggruppamento",
-    en: "Ready to cluster",
-  },
   englishLeftOut: {
     fr: "Parmi elles, {count} sont en anglais et seront exclues de l’analyse.",
     de: "Davon sind {count} auf Englisch und werden von der Analyse ausgenommen.",
     it: "Di queste, {count} sono in inglese e saranno escluse dall’analisi.",
     en: "{count} of these are in English and will be left out of the analysis.",
   },
-  rowProject: { fr: "Projet", de: "Projekt", it: "Progetto", en: "Project" },
-  rowQuery: { fr: "Requête", de: "Abfrage", it: "Query", en: "Query" },
-  rowRange: { fr: "Période", de: "Zeitraum", it: "Periodo", en: "Range" },
-  largeSelectionTitle: {
-    fr: "Sélection très étendue",
-    de: "Sehr grosse Auswahl",
-    it: "Selezione molto ampia",
-    en: "Very large selection",
-  },
   largeSelectionBody: {
     fr: "{count} décisions correspondent. Les collecter et les regrouper prend du temps et donne des groupes très larges ; resserrez d’abord la requête, les tribunaux ou les dates.",
     de: "{count} Entscheide passen. Sie zu sammeln und zu gruppieren dauert lange und ergibt sehr breite Gruppen; grenzen Sie zuerst die Abfrage, die Gerichte oder die Daten ein.",
     it: "{count} decisioni corrispondono. Raccoglierle e raggrupparle richiede tempo e dà gruppi molto ampi; restringa prima la query, i tribunali o le date.",
     en: "{count} decisions match. Collecting and clustering that many takes long and gives broad clusters; narrow the query, the courts or the dates first.",
-  },
-  confirmTitle: {
-    fr: "Créer ce projet ?",
-    de: "Dieses Projekt erstellen?",
-    it: "Creare questo progetto?",
-    en: "Create this project?",
-  },
-  confirmNone: {
-    fr: "Aucun document ne correspond à cette requête. Modifiez-la avant de continuer.",
-    de: "Kein Dokument passt zu dieser Abfrage. Passen Sie sie an, bevor Sie fortfahren.",
-    it: "Nessun documento corrisponde a questa query. La modifichi prima di continuare.",
-    en: "No documents match this query. Adjust it before continuing.",
-  },
-  confirmBody: {
-    fr: {
-      one: "Environ {count} décision sera collectée, prétraitée et regroupée. Le traitement se fait en arrière-plan.",
-      other: "Environ {count} décisions seront collectées, prétraitées et regroupées. Le traitement se fait en arrière-plan.",
-    },
-    de: {
-      one: "Rund {count} Entscheid wird gesammelt, vorverarbeitet und gruppiert. Dies läuft im Hintergrund.",
-      other: "Rund {count} Entscheide werden gesammelt, vorverarbeitet und gruppiert. Dies läuft im Hintergrund.",
-    },
-    it: {
-      one: "Circa {count} decisione sarà raccolta, pre-elaborata e raggruppata. L’elaborazione avviene in background.",
-      other: "Circa {count} decisioni saranno raccolte, pre-elaborate e raggruppate. L’elaborazione avviene in background.",
-    },
-    en: {
-      one: "About {count} decision will be collected, preprocessed and clustered. This runs in the background.",
-      other: "About {count} decisions will be collected, preprocessed and clustered. This runs in the background.",
-    },
-  },
-  createAndRun: {
-    fr: "Créer et lancer",
-    de: "Erstellen und starten",
-    it: "Crea e avvia",
-    en: "Create & run",
   },
 });

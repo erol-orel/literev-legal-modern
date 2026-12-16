@@ -154,18 +154,6 @@ export const dossierMessages = defineMessages({
     it: "Dossier eliminato",
     en: "Matter deleted",
   },
-  keywordSearch: {
-    fr: "Recherche par mots-clés (expert)",
-    de: "Stichwortsuche (Experten)",
-    it: "Ricerca per parole chiave (esperti)",
-    en: "Keyword search (expert)",
-  },
-  keywordSearchFooter: {
-    fr: "{link} : une requête booléenne sur la jurisprudence, la carte des décisions trouvées et une question posée à chacune.",
-    de: "{link}: eine boolesche Abfrage der Rechtsprechung, die Karte der gefundenen Entscheide und eine Frage an jeden.",
-    it: "{link}: una query booleana sulla giurisprudenza, la mappa delle decisioni trovate e una domanda posta a ciascuna.",
-    en: "{link}: a Boolean query over the case law, a map of the decisions found and a question put to each.",
-  },
 
   // The dossier's tabs
   dossierTabs: {
@@ -364,23 +352,83 @@ export const dossierMessages = defineMessages({
   },
 
   // The corpus analysis (map and questions)
+  keywordSearchFooter: {
+    fr: "Une requête par mots-clés (booléenne) ? Ouvrez le dossier, puis analysez-la dans l'onglet « Jurisprudence ».",
+    de: "Eine Stichwortabfrage (boolesch)? Öffnen Sie das Dossier und analysieren Sie sie im Reiter «Rechtsprechung».",
+    it: "Una query per parole chiave (booleana)? Aprite il dossier, poi analizzatela nella scheda «Giurisprudenza».",
+    en: "A keyword (Boolean) query? Open the matter, then analyse it in the “Case law” tab.",
+  },
+  analysisFound: {
+    fr: "Analyser ces {count} décisions",
+    de: "Diese {count} Entscheide analysieren",
+    it: "Analizzare queste {count} decisioni",
+    en: "Analyse these {count} decisions",
+  },
+  analysisByKeywords: {
+    fr: "Par mots-clés…",
+    de: "Nach Stichworten…",
+    it: "Per parole chiave…",
+    en: "By keywords…",
+  },
+  analysisStartBody: {
+    fr: "LiteRev regroupe des décisions par thème sur une carte, puis vous permet de poser une même question à chacune (onglet « Analyse »). Analysez les {count} décisions trouvées par la recherche, ou celles d’une requête par mots-clés de votre choix. Comptez quelques minutes.",
+    de: "LiteRev gruppiert Entscheide nach Thema auf einer Karte; danach können Sie jedem dieselbe Frage stellen (Reiter «Analyse»). Analysieren Sie die {count} von der Recherche gefundenen Entscheide oder jene einer Stichwortabfrage Ihrer Wahl. Rechnen Sie mit einigen Minuten.",
+    it: "LiteRev raggruppa per tema su una mappa delle decisioni, poi le permette di porre la stessa domanda a ciascuna (scheda «Analisi»). Analizzate le {count} decisioni trovate dalla ricerca o quelle di una query per parole chiave a vostra scelta. Servono alcuni minuti.",
+    en: "LiteRev groups decisions by theme on a map, then lets you ask each the same question (the “Analysis” tab). Analyse the {count} decisions the research found, or those of a keyword query of your own. It takes a few minutes.",
+  },
+  analysisNew: {
+    fr: "Nouvelle analyse",
+    de: "Neue Analyse",
+    it: "Nuova analisi",
+    en: "New analysis",
+  },
+  analysisReplaceWarning: {
+    fr: "La nouvelle analyse remplace l’actuelle, avec sa carte et ses questions.",
+    de: "Die neue Analyse ersetzt die bisherige samt Karte und Fragen.",
+    it: "La nuova analisi sostituisce quella attuale, con la sua mappa e le sue domande.",
+    en: "The new analysis replaces the current one, with its map and questions.",
+  },
+  analysisOfQuery: {
+    fr: "Analyse de la requête :",
+    de: "Analyse der Abfrage:",
+    it: "Analisi della query:",
+    en: "Analysis of the query:",
+  },
+  keywordTitle: {
+    fr: "Analyser une requête par mots-clés",
+    de: "Eine Stichwortabfrage analysieren",
+    it: "Analizzare una query per parole chiave",
+    en: "Analyse a keyword query",
+  },
+  keywordFromQuestion: {
+    fr: "Rédiger depuis la question",
+    de: "Aus der Frage entwerfen",
+    it: "Redigere dalla domanda",
+    en: "Draft from the question",
+  },
+  keywordCount: {
+    fr: "Compter les décisions",
+    de: "Entscheide zählen",
+    it: "Contare le decisioni",
+    en: "Count the decisions",
+  },
+  keywordMatches: {
+    fr: "{count} décisions correspondent.",
+    de: "{count} Entscheide entsprechen.",
+    it: "{count} decisioni corrispondono.",
+    en: "{count} decisions match.",
+  },
+  keywordStart: {
+    fr: "Analyser ces décisions",
+    de: "Diese Entscheide analysieren",
+    it: "Analizzare queste decisioni",
+    en: "Analyse these decisions",
+  },
   analysisTitle: {
     fr: "Carte des thèmes et questions à chaque décision",
     de: "Themenkarte und Fragen an jeden Entscheid",
     it: "Mappa dei temi e domande a ogni decisione",
     en: "Theme map and a question to each decision",
-  },
-  analysisBody: {
-    fr: "LiteRev regroupe les {count} décisions trouvées par thème sur une carte, puis vous permet de poser une même question à chacune (onglet « Analyse »). Comptez quelques minutes.",
-    de: "LiteRev gruppiert die {count} gefundenen Entscheide nach Thema auf einer Karte; danach können Sie jedem dieselbe Frage stellen (Reiter «Analyse»). Rechnen Sie mit einigen Minuten.",
-    it: "LiteRev raggruppa per tema su una mappa le {count} decisioni trovate, poi le permette di porre la stessa domanda a ciascuna (scheda «Analisi»). Servono alcuni minuti.",
-    en: "LiteRev groups the {count} decisions found by theme on a map, then lets you ask each the same question (the « Analysis » tab). It takes a few minutes.",
-  },
-  analysisStart: {
-    fr: "Lancer l’analyse",
-    de: "Analyse starten",
-    it: "Avvia l’analisi",
-    en: "Start the analysis",
   },
   analysisStartFailed: {
     fr: "L’analyse n’a pas pu être lancée.",

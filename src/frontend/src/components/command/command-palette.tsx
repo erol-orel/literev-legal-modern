@@ -3,7 +3,6 @@ import {
   CornerDownRight,
   FileText,
   Languages,
-  ListFilter,
   Moon,
   Search,
   ShieldCheck,
@@ -160,25 +159,6 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
       }),
     ),
     {
-      id: "page-keyword-search",
-      group: "pages",
-      label: t("navKeywordSearch"),
-      hint: t("navKeywordSearchHint"),
-      icon: ListFilter,
-      keywords: [
-        "boolean",
-        "corpus",
-        "project",
-        "booléenne",
-        "projet",
-        "boolesche",
-        "projekt",
-        "booleana",
-        "progetto",
-      ],
-      run: () => go(routes.newProject),
-    },
-    {
       id: "page-account",
       group: "pages",
       label: t("navAccount"),
@@ -256,19 +236,6 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
           icon: Sparkles,
           run: () =>
             go(routes.newDossier(trimmed.slice(0, QUESTION_MAX_LENGTH))),
-        },
-        {
-          id: "keywords",
-          group: "ask",
-          label: t("paletteKeywords", { question: trimmed }),
-          hint: t("paletteKeywordsHint"),
-          icon: Search,
-          run: () =>
-            go(
-              `${routes.newProject}?${new URLSearchParams({
-                q: trimmed.slice(0, QUESTION_MAX_LENGTH),
-              }).toString()}`,
-            ),
         },
       ]
     : [];

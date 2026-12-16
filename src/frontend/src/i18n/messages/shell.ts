@@ -44,12 +44,6 @@ export const shellMessages = defineMessages({
     it: "Analisi di corpus",
     en: "Corpus review",
   },
-  trailKeywordSearch: {
-    fr: "Recherche par mots-clés",
-    de: "Stichwortsuche",
-    it: "Ricerca per parole chiave",
-    en: "Keyword search",
-  },
 
   // Shell
   skipToContent: {

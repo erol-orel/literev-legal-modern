@@ -19,6 +19,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from literev.api.search import SearchRequestSerializer
 from literev.libs.research.access_log import deleting_as, record_access
 from literev.libs.research.analysis import (
     AnalysisUnavailable,
@@ -460,9 +461,27 @@ class ResearchRerunAPIView(APIView):
         )
 
 
+class AnalysisKeywordsSerializer(SearchRequestSerializer):
+    """A keyword search to analyse: the search page's payload, named after
+    the research instead of by the lawyer."""
+
+    project_name = serializers.CharField(
+        max_length=256, required=False, allow_blank=True, default=""
+    )
+
+
+class AnalysisRequestSerializer(serializers.Serializer):
+    """Start an analysis: the decisions found, or ``keywords``; ``replace``
+    deletes the analysis there is first."""
+
+    keywords = AnalysisKeywordsSerializer(required=False, allow_null=True)
+    replace = serializers.BooleanField(required=False, default=False)
+
+
 class ResearchAnalysisAPIView(APIView):
     """The corpus analysis of one of the user's research: read its state, or
-    start it (the decisions found collected into a project, ADR 0008)."""
+    start it (the decisions found, or a keyword query, collected into a
+    project, ADR 0008)."""
 
     permission_classes = [IsAuthenticated]
 
@@ -480,9 +499,18 @@ class ResearchAnalysisAPIView(APIView):
         research = get_user_research(user, research_id)
         if research is None:
             return Response(_NOT_FOUND, status=status.HTTP_404_NOT_FOUND)
+        serializer = AnalysisRequestSerializer(
+            data=request.data, context={"request": request}
+        )
+        serializer.is_valid(raise_exception=True)
         before = research_analysis(research)
         try:
-            project = start_analysis(user, research)
+            project = start_analysis(
+                user,
+                research,
+                keywords=serializer.validated_data.get("keywords"),
+                replace=serializer.validated_data["replace"],
+            )
         except AnalysisUnavailable as exc:
             return Response(
                 {"detail": str(exc)}, status=status.HTTP_409_CONFLICT

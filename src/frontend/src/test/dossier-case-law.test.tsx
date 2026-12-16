@@ -19,6 +19,7 @@ import {
 } from "@/test/fixtures/research-memo";
 import { fetchCalls, mockFetch, type MockHandler } from "@/test/mock-fetch";
 import { TestProviders } from "@/test/research-test-utils";
+import { SOURCES } from "@/test/fixtures/sources";
 
 vi.mock("@/lib/navigation", () => ({
   assignLocation: vi.fn(),
@@ -240,7 +241,7 @@ describe("the « Jurisprudence » tab", () => {
     renderApp("/dossiers/12/?tab=caselaw");
 
     await user.click(
-      await screen.findByRole("button", { name: /Lancer l’analyse/ }),
+      await screen.findByRole("button", { name: /Analyser ces \d+ décisions/ }),
     );
     await waitFor(() =>
       expect(fetchCalls(fetchMock)).toContain(
@@ -249,9 +250,95 @@ describe("the « Jurisprudence » tab", () => {
     );
     await waitFor(() =>
       expect(
-        screen.queryByRole("button", { name: /Lancer l’analyse/ }),
+        screen.queryByRole("button", { name: /Analyser ces \d+ décisions/ }),
       ).not.toBeInTheDocument(),
     );
+  });
+
+  it("analyses a keyword query: draft, count, then start", async () => {
+    const user = userEvent.setup();
+    const fetchMock = mockFetch(
+      backend((url) => {
+        if (url === "/api/project/search/convert-query/") {
+          return {
+            body: { query: '"détention" AND "indemnité"', languages: ["fr"] },
+          };
+        }
+        if (url === "/api/project/search/preview/") {
+          return {
+            body: {
+              project_name: "x",
+              selected_indices: ["chambre_penale"],
+              natural_language_query: "",
+              query: '"détention" AND "indemnité"',
+              range_begin_date: "2000-01-01",
+              range_end_date: "2026-12-16",
+              total_documents: 42,
+              unsupported_language_documents: 0,
+              clustering_min_documents: 20,
+              can_cluster: true,
+              can_continue: true,
+            },
+          };
+        }
+        if (url === "/api/project/research/12/analysis/") {
+          return {
+            status: 201,
+            body: {
+              analysis: {
+                project_id: 41,
+                mode: "keywords",
+                query: '"détention" AND "indemnité"',
+                is_finish: false,
+                is_running: true,
+                step: "getting_documents",
+                total_documents: 42,
+                collected_documents: 0,
+              },
+            },
+          };
+        }
+        if (url === "/api/project/projects/41/overview/") {
+          return { body: { redirect_url: "/dossiers/" } };
+        }
+        return undefined;
+      }),
+    );
+    __setAppContextForTests({
+      user: { isAuthenticated: true, email: "avocate@example.ch" },
+      search: { sources: SOURCES },
+    });
+    renderApp("/dossiers/12/?tab=caselaw");
+
+    await user.click(
+      await screen.findByRole("button", { name: /Par mots-clés/ }),
+    );
+    await user.click(
+      screen.getByRole("button", { name: /Rédiger depuis la question/ }),
+    );
+    const query = screen.getByRole("textbox", { name: "Requête booléenne" });
+    await waitFor(() =>
+      expect(query).toHaveValue('"détention" AND "indemnité"'),
+    );
+    await user.click(screen.getByRole("button", { name: /Compter/ }));
+    expect(
+      await screen.findByText("42 décisions correspondent."),
+    ).toBeInTheDocument();
+    await user.click(
+      screen.getByRole("button", { name: "Analyser ces décisions" }),
+    );
+    await waitFor(() =>
+      expect(fetchCalls(fetchMock)).toContain(
+        "POST /api/project/research/12/analysis/",
+      ),
+    );
+    const call = fetchMock.mock.calls.find(([url]) =>
+      String(url).endsWith("/research/12/analysis/"),
+    );
+    const body = JSON.parse(String((call?.[1] as RequestInit).body));
+    expect(body.replace).toBe(false);
+    expect(body.keywords.query).toBe('"détention" AND "indemnité"');
+    expect(body.keywords.selected_indices.length).toBeGreaterThan(0);
   });
 
   it("points « Analyse » to the case law before an analysis exists", async () => {

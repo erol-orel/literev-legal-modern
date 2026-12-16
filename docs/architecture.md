@@ -12,7 +12,7 @@ API, see [ADR 0003](adr/0003-account-pages-in-react.md)), the dossiers
 (`/dossiers/`, `/dossiers/new/`, `/dossiers/<id>/`, see
 [ADR 0007](adr/0007-dossier-single-object.md)), the case-law viewer
 (`/decision/<source>/<record_key>/`), `/coverage/` and the corpus review
-workflow (`/search/` the expert keyword search, `/project/<id>/`, `/project/<id>/selection/<refinement_id>/`,
+workflow (`/dossiers/corpus/<id>/`, `/project/<id>/`, `/project/<id>/selection/<refinement_id>/`,
 `/project/<id>/ask/[<rag_id>/]`, `/document/<id>/`).
 `src/frontend/src/lib/routes.ts` lists these paths and
 `src/backend/literev/urls.py` serves the same ones through a minimal Django
@@ -161,7 +161,7 @@ Pure libraries under libs/lr-*
 
 ```text
 User query
-  -> React `/search/` (new project) page calls `/api/project/search/preview/`, `/projects/`, `/convert-query/` and `/sources/`
+  -> the dossier's « Jurisprudence » keyword analysis (ADR 0009) calls `/api/project/search/convert-query/` and `/preview/`, then `/api/project/research/<id>/analysis/`
   -> `literev.libs.search` parses/validates Boolean syntax and counts Elasticsearch hits
   -> lr_search builds Elasticsearch requests and extracts metadata
   -> Django app helpers persist Document rows, one per decision held by two sources (`literev.libs.project_documents`, `lr_legal.decision_identity`)

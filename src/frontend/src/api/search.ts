@@ -24,15 +24,6 @@ export interface SearchPreview extends SearchPayload {
   clustering_min_documents: number;
 }
 
-export interface CreatedProject {
-  id: number;
-  name: string;
-  total_documents: number;
-  detail: string;
-  urls: { dossiers: string; project: string };
-}
-
-/** The size and freshness of a source (`GET search/sources/`). */
 export interface SourceStatus {
   /** Source key. */
   value: string;
@@ -139,11 +130,4 @@ export function previewSearch(
   payload: SearchPayload,
 ): Promise<SearchPreview> {
   return api.post(apiUrls.searchPreview, payload);
-}
-
-export function createSearchProject(
-  apiUrls: ApiUrls,
-  payload: SearchPayload,
-): Promise<CreatedProject> {
-  return api.post(apiUrls.searchProjects, payload);
 }

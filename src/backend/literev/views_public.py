@@ -73,7 +73,6 @@ def build_frontend_context(request: HttpRequest) -> dict[str, Any]:
             ),
             "searchConvertQuery": reverse("api-search-convert-query"),
             "searchPreview": reverse("api-search-preview"),
-            "searchProjects": reverse("api-search-projects"),
             "searchSources": reverse("api-search-sources"),
             "runningProjects": reverse("api-running-projects"),
             "historicalProjects": reverse("api-historical-projects"),
@@ -180,6 +179,11 @@ legacy_research_detail_redirect = RedirectView.as_view(
     pattern_name="dossier-page", query_string=True
 )
 legacy_dossiers_redirect = RedirectView.as_view(pattern_name="dossiers-page")
+# The expert keyword search moved into the dossier (« Jurisprudence »:
+# analyse a keyword query): ``/search/`` opens a new dossier, with its ``?q=``.
+legacy_search_redirect = RedirectView.as_view(
+    pattern_name="new-dossier-page", query_string=True
+)
 legacy_project_redirect = RedirectView.as_view(
     pattern_name="corpus-dossier-page", query_string=True
 )

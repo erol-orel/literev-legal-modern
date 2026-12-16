@@ -220,10 +220,10 @@ describe("research routes", () => {
       }),
     ).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "4 dossiers" })).toBeInTheDocument();
-    // The expert keyword search stays one link away.
+    // The keyword search lives in the dossier now: no separate page.
     expect(
-      screen.getByRole("link", { name: "Recherche par mots-clés (expert)" }),
-    ).toHaveAttribute("href", "/search/");
+      screen.queryByRole("link", { name: /mots-clés/ }),
+    ).not.toBeInTheDocument();
   });
 
   it("filters the corpus analyses by name or query, ignoring accents", async () => {
@@ -251,7 +251,7 @@ describe("research routes", () => {
     ).toBeInTheDocument();
   });
 
-  it("shows the composer, the coverage and the keyword search on the new dossier page", async () => {
+  it("shows the composer, the coverage and where the keyword search went on the new dossier page", async () => {
     mockFetch(researchBackend({}));
     renderApp("/dossiers/new/");
     expect(
@@ -262,9 +262,7 @@ describe("research routes", () => {
     expect(
       within(footer).getByRole("link", { name: "Couverture des sources" }),
     ).toHaveAttribute("href", "/coverage/");
-    expect(
-      within(footer).getByRole("link", { name: "Recherche par mots-clés (expert)" }),
-    ).toHaveAttribute("href", "/search/");
+    expect(footer).toHaveTextContent(/onglet « Jurisprudence »/);
   });
 
   it("deletes a dossier after confirmation", async () => {

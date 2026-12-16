@@ -7,8 +7,6 @@ import logging
 from typing import cast
 
 from django.conf import settings
-from django.contrib.auth.models import User
-from django.urls import reverse
 from rest_framework import serializers, status
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
@@ -20,7 +18,6 @@ from literev.libs.search import (
     build_search_payload,
     build_search_preview,
     convert_natural_language_query,
-    create_and_launch_search_project,
     get_source_status,
     validate_selected_indices,
 )
@@ -171,56 +168,3 @@ class SearchPreviewAPIView(APIView):
             settings.CLUSTERING_MIN_DOCUMENTS,
         )
         return Response(preview, status=status.HTTP_200_OK)
-
-
-class SearchProjectAPIView(APIView):
-    """Create a project from a validated search payload and launch processing."""
-
-    permission_classes = [IsAuthenticated]
-
-    def post(self, request: Request) -> Response:
-        serializer = SearchRequestSerializer(
-            data=request.data, context={"request": request}
-        )
-        serializer.is_valid(raise_exception=True)
-        payload = cast(SearchPayload, serializer.validated_data)
-
-        preview = build_search_preview(
-            payload,
-            settings.CLUSTERING_MIN_DOCUMENTS,
-        )
-        if not preview["can_continue"]:
-            return Response(
-                {"detail": "No documents were found for this query."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-
-        project, process_started = create_and_launch_search_project(
-            cast(User, request.user),
-            payload,
-            total_documents=preview["total_documents"],
-        )
-
-        if not process_started:
-            return Response(
-                {
-                    "detail": "Project creation failed while starting the workflow."
-                },
-                status=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            )
-
-        return Response(
-            {
-                "id": project.id,
-                "name": project.name,
-                "total_documents": preview["total_documents"],
-                "detail": "Your project has been created and is running.",
-                "urls": {
-                    "dossiers": reverse("dossiers-page"),
-                    "project": reverse(
-                        "corpus-dossier-page", args=[project.id]
-                    ),
-                },
-            },
-            status=status.HTTP_201_CREATED,
-        )

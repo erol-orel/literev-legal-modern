@@ -17,6 +17,7 @@ from literev.views_public import (
     home_frontend_app,
     legacy_dossiers_redirect,
     legacy_project_redirect,
+    legacy_search_redirect,
     legacy_research_detail_redirect,
     legacy_research_redirect,
     public_frontend_app,
@@ -45,11 +46,6 @@ api_urlpatterns: list[URL] = [
         "search/preview/",
         search_api.SearchPreviewAPIView.as_view(),
         name="api-search-preview",
-    ),
-    path(
-        "search/projects/",
-        search_api.SearchProjectAPIView.as_view(),
-        name="api-search-projects",
     ),
     path(
         "search/sources/",
@@ -320,8 +316,8 @@ urlpatterns: list[URL] = [
     ),
     # The courts, authorities and statutes searched, and how far back.
     path("coverage/", authenticated_frontend_app, name="coverage-page"),
-    # The expert keyword search, which starts a corpus analysis.
-    path("search/", authenticated_frontend_app, name="new-project-page"),
+    # The expert keyword search of before: now a dossier's keyword analysis.
+    path("search/", legacy_search_redirect, name="legacy-search"),
     # The project of before the dossiers opens its corpus dossier.
     path(
         "project/<int:project_id>/",

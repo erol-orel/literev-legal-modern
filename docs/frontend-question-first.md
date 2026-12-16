@@ -134,15 +134,19 @@ tabs:
 | **Jurisprudence**| Every decision the searches found, with filters and the optional cluster map                                 | 2, done |
 | **Analyse**      | One question asked to each selected decision                                                                  | 2, done |
 
-Step 3 makes the keyword (Boolean) search an expert tool inside the dossier.
+Step 3 is done ([ADR 0009](adr/0009-keyword-search-inside-the-dossier.md)):
+the keyword (Boolean) search has no page of its own. « Jurisprudence »
+starts the analysis of the decisions found or of a keyword query (sources,
+period, a query typed or drafted from the question, the count of matching
+decisions), and « Nouvelle analyse » replaces it. `/search/` redirects to
+`/dossiers/new/`.
 
 **Information architecture (step 1).** The navigation has three entries:
 **Dossiers** (the list, the landing page after sign-in), **Nouveau dossier**
 and **Couverture** (the courts, dates and statutes indexed), plus the account
 menu. « Projets », « En cours » and « Nouvelle recherche / Nouveau projet »
 are gone as entries: the running items show their progress in the list, and
-the keyword search (`/search/`) is a discreet link « Recherche par mots-clés
-(expert) » under the list, on the new dossier page and in the command palette.
+the keyword search is part of the dossier (step 3).
 A dossier is, for now, a presentation over the existing models: a research
 (`LegalResearch`) is a dossier; a corpus project (`Project`) is listed as a
 dossier with the badge « Analyse de corpus » and opens as a corpus dossier
@@ -213,7 +217,7 @@ a link (any other bracketed text stays as written). Actions: copy as text (same
 order), « Exporter » (the note or the full dossier, in Word or PDF), print
 (chrome hidden, collapsed parts expanded, citations and dates spelled out), a
 follow-up question (linked through `parent`, with the memo's suggested questions
-as one-click chips) and "open as project", which opens `/search/?q=<question>`.
+as one-click chips).
 
 ## The shell around the answer
 
@@ -224,7 +228,7 @@ the question.
   (`components/layout/nav-items.ts`, built on `lib/routes.ts`) feeds the
   sidebar, the mobile drawer, the top bar's location trail and the command
   palette. Three entries: "Matters" (« Dossiers »), "New matter" (« Nouveau
-  dossier », also current on the keyword search page) and "Source coverage";
+  dossier ») and "Source coverage";
   a decision, a corpus project and its documents keep "Matters" current. On
   desktop
   the sidebar collapses to an icon rail (tooltips carry the labels; the
@@ -247,11 +251,10 @@ the question.
   [ADR 0003](adr/0003-account-pages-in-react.md).
 - **Command palette** (`components/command/command-palette.tsx`, ⌘K / Ctrl+K
   or the top bar's button, loaded on first use). One box to jump to any page
-  (the keyword search among them), open a recent dossier (the research list
+  open a recent dossier (the research list
   API, filtered on the server and accent- and case-insensitively on screen),
   ask the typed text as a new question (`/dossiers/new/?q=…`, which opens the
-  composer pre-filled even when already on the page), search it by keywords
-  (`/search/?q=…`) or switch the theme. Typed text that reads as a question (a
+  composer pre-filled even when already on the page) or switch the theme. Typed text that reads as a question (a
   question mark, or several words) puts "Ask" first. It is a Radix dialog with a WAI-ARIA
   combobox and listbox: the focus stays in the box, the arrow keys move the
   active option (`aria-activedescendant`), Enter runs it, Escape closes.

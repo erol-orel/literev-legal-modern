@@ -83,7 +83,6 @@ export const routes = {
 
   // Corpus review: Boolean search (the expert keyword search), clustering,
   // questions over a selection. Projects are listed among the dossiers.
-  newProject: "/search/",
   /** A project's dossier (the corpus dossier, or its research's). */
   project: (id: number | string) => `/dossiers/corpus/${id}/`,
   selection: (

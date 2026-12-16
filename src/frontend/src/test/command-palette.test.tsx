@@ -115,7 +115,6 @@ describe("CommandPalette", () => {
       expect.stringContaining("Dossiers"),
       expect.stringContaining("Nouveau dossier"),
       expect.stringContaining("Couverture des sources"),
-      expect.stringContaining("Recherche par mots-clés (expert)"),
       expect.stringContaining("Compte"),
     ]);
     const recent = await within(listbox).findByRole("group", {
@@ -154,34 +153,28 @@ describe("CommandPalette", () => {
     renderApp();
     const { dialog, input } = await openPalette(user);
 
-    await user.type(input, "booleenne");
+    await user.type(input, "couverture");
     const listbox = within(dialog).getByRole("listbox");
     const options = within(listbox).getAllByRole("option");
-    // The page, then "Ask: …" and "Search … by keywords" (always offered for
-    // typed text).
+    // The page, then "Ask: …" (always offered for typed text).
     expect(options.map((option) => option.textContent)).toEqual([
-      expect.stringContaining("Recherche par mots-clés (expert)"),
-      expect.stringContaining("Demander : « booleenne »"),
-      expect.stringContaining("Chercher « booleenne » par mots-clés"),
+      expect.stringContaining("Couverture des sources"),
+      expect.stringContaining("Demander : « couverture »"),
     ]);
-    expect(activeOption(input)).toHaveTextContent("Recherche par mots-clés");
+    expect(activeOption(input)).toHaveTextContent("Couverture des sources");
     expect(activeOption(input)).toHaveAttribute("aria-selected", "true");
 
     await user.keyboard("{ArrowDown}");
-    expect(activeOption(input)).toHaveTextContent("Demander : « booleenne »");
-    await user.keyboard("{ArrowDown}");
-    expect(activeOption(input)).toHaveTextContent("Chercher « booleenne »");
+    expect(activeOption(input)).toHaveTextContent("Demander : « couverture »");
     await user.keyboard("{ArrowDown}");
     // Wraps around to the first option.
-    expect(activeOption(input)).toHaveTextContent("Recherche par mots-clés");
+    expect(activeOption(input)).toHaveTextContent("Couverture des sources");
     await user.keyboard("{ArrowUp}");
-    expect(activeOption(input)).toHaveTextContent("Chercher « booleenne »");
-    await user.keyboard("{ArrowUp}");
-    expect(activeOption(input)).toHaveTextContent("Demander : « booleenne »");
+    expect(activeOption(input)).toHaveTextContent("Demander : « couverture »");
     await user.keyboard("{ArrowUp}");
 
     await user.keyboard("{Enter}");
-    await waitFor(() => expect(location()).toBe("/search/"));
+    await waitFor(() => expect(location()).toBe("/coverage/"));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
