@@ -2,6 +2,12 @@ Release Notes
 ---
 
 
+## [1.11.0](https://github.com/erol-orel/literev-legal-modern/compare/1.10.0...1.11.0) (2026-12-17)
+
+### Features
+
+* **themes:** finer themes, a cleaner map, themes for every dossier ([#187](https://github.com/erol-orel/literev-legal-modern/issues/187)) ([746d705](https://github.com/erol-orel/literev-legal-modern/commit/746d70596bae2dd6e99f29f2eaa92a5b21ac8c0c))
+
 ## [1.10.0](https://github.com/erol-orel/literev-legal-modern/compare/1.9.0...1.10.0) (2026-12-17)
 
 ### Features
