@@ -191,3 +191,24 @@ export function askTopDocuments(
 ): Promise<{ detail: string; urls: { rag: string } }> {
   return api.post(`${apiUrls.projectApiBase}${projectId}/ask-top-docs/`);
 }
+
+/** A decision of the project close in meaning to another one. */
+export interface Neighbour {
+  document_id: number;
+  source: string;
+  record_key: string;
+  citation: string;
+  year: number | null;
+  similarity: number;
+}
+
+/** The decisions of the project closest in meaning to one of them. */
+export function fetchNeighbours(
+  apiUrls: ApiUrls,
+  projectId: string | number,
+  documentId: number,
+): Promise<{ document_id: number; neighbours: Neighbour[] }> {
+  return api.get(
+    `${apiUrls.projectApiBase}${projectId}/neighbours/${documentId}/`,
+  );
+}

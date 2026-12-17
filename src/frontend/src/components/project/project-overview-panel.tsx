@@ -1,5 +1,17 @@
-import { useMutation } from "@tanstack/react-query";
-import { FileText, Files, Layers, MessagesSquare, Target } from "lucide-react";
+import {
+  type UseQueryResult,
+  useMutation,
+  useQuery,
+} from "@tanstack/react-query";
+import {
+  ExternalLink,
+  FileText,
+  Files,
+  Layers,
+  MessagesSquare,
+  Target,
+  X,
+} from "lucide-react";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router";
 
@@ -25,29 +37,50 @@ import {
   ALL_DOCUMENTS_NAME,
   askTopDocuments,
   createProjectRefinement,
+  fetchNeighbours,
+  type MapPoint,
+  type Neighbour,
   type ProjectOverview,
 } from "@/api/project-overview";
 import { corpusMessages } from "@/i18n/messages/corpus";
 import { useT } from "@/i18n/use-t";
 import { ApiError } from "@/lib/api-client";
+import type { AskScope } from "@/lib/ask-scope";
 import { routes } from "@/lib/routes";
 import { formatDate, formatNumber } from "@/lib/utils";
 
 /**
  * The corpus analysis of a project: its progress while it runs, its figures,
- * the cluster map, the clusters and the refinements.
+ * the theme map, the themes and the refinements. A dot clicked on the map
+ * shows its decision and its neighbours in meaning. `onAsk` opens «
+ * Interroger » on a theme or on a decision and its neighbours.
  */
 export function ProjectOverviewPanel({
   projectId,
   overview,
+  onAsk,
 }: {
   projectId: string;
   overview: ProjectOverview;
+  onAsk?: (scope: AskScope) => void;
 }) {
   const t = useT(corpusMessages);
-  const navigate = useNavigate();
+  const { api: apiUrls } = useAppContext();
   const { project } = overview;
   const [activeTheme, setActiveTheme] = useState<number | null>(null);
+  const [picked, setPicked] = useState<MapPoint | null>(null);
+  const neighbours = useQuery({
+    queryKey: ["neighbours", projectId, picked?.document_id ?? null],
+    queryFn: () => fetchNeighbours(apiUrls, projectId, picked!.document_id),
+    enabled: picked !== null,
+    staleTime: Infinity,
+  });
+  const pickedIds = picked
+    ? [
+        picked.document_id,
+        ...(neighbours.data?.neighbours.map((n) => n.document_id) ?? []),
+      ]
+    : [];
 
   return (
     <div className="space-y-6">
@@ -94,18 +127,37 @@ export function ProjectOverviewPanel({
             <CardTitle className="flex items-center gap-2 text-base">
               <Layers className="size-4 text-primary-text" /> {t("clusterMap")}
             </CardTitle>
-            <CardDescription>{t("clusterMapDescription")}</CardDescription>
+            <CardDescription>
+              {t("clusterMapDescription")} {t("mapPickHint")}
+            </CardDescription>
           </CardHeader>
-          <CardContent>
+          <CardContent className="space-y-4">
             <ThemeMap
               points={overview.map}
               themes={overview.cluster_summaries}
               activeTheme={activeTheme}
               onActiveTheme={setActiveTheme}
-              onOpenDecision={(point) =>
-                navigate(routes.document(point.document_id))
-              }
+              onPick={setPicked}
+              picked={pickedIds}
             />
+            {picked && (
+              <PickedDecision
+                point={picked}
+                theme={
+                  overview.cluster_summaries.find(
+                    (c) => c.cluster_id === picked.cluster_id,
+                  )?.topic_label ?? ""
+                }
+                neighbours={neighbours}
+                onClose={() => setPicked(null)}
+                onAsk={
+                  onAsk
+                    ? () =>
+                        onAsk({ kind: "near", documentId: picked.document_id })
+                    : undefined
+                }
+              />
+            )}
           </CardContent>
         </Card>
       )}
@@ -128,7 +180,19 @@ export function ProjectOverviewPanel({
                 onMouseEnter={() => setActiveTheme(cluster.cluster_id)}
                 onMouseLeave={() => setActiveTheme(null)}
               >
-                <ClusterCard projectId={projectId} cluster={cluster} />
+                <ClusterCard
+                  projectId={projectId}
+                  cluster={cluster}
+                  onAsk={
+                    onAsk
+                      ? () =>
+                          onAsk({
+                            kind: "theme",
+                            clusterId: cluster.cluster_id,
+                          })
+                      : undefined
+                  }
+                />
               </div>
             ))
           )}
@@ -146,6 +210,92 @@ export function ProjectOverviewPanel({
             refinements={overview.refinements}
           />
         </aside>
+      </div>
+    </div>
+  );
+}
+
+/** The decision clicked on the map, its theme and its neighbours. */
+function PickedDecision({
+  point,
+  theme,
+  neighbours,
+  onClose,
+  onAsk,
+}: {
+  point: MapPoint;
+  theme: string;
+  neighbours: UseQueryResult<{ document_id: number; neighbours: Neighbour[] }>;
+  onClose: () => void;
+  onAsk?: () => void;
+}) {
+  const t = useT(corpusMessages);
+  const label = (citation: string, recordKey: string, year: number | null) =>
+    `${citation || recordKey}${year ? ` · ${year}` : ""}`;
+  return (
+    <div
+      className="rounded-lg border bg-muted/30 p-4"
+      role="region"
+      aria-label={label(point.citation, point.record_key, point.year)}
+    >
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="font-medium text-foreground">
+            {label(point.citation, point.record_key, point.year)}
+          </p>
+          {theme && <p className="text-sm text-muted-foreground">{theme}</p>}
+        </div>
+        <Button
+          variant="ghost"
+          size="icon"
+          className="size-7 shrink-0"
+          onClick={onClose}
+          aria-label={t("closePicked")}
+        >
+          <X className="size-4" />
+        </Button>
+      </div>
+      <div className="mt-3 flex flex-wrap gap-2">
+        <Button asChild variant="outline" size="sm">
+          <Link to={routes.document(point.document_id)}>
+            <ExternalLink className="size-4" /> {t("openDecision")}
+          </Link>
+        </Button>
+        {onAsk && (
+          <Button size="sm" onClick={onAsk}>
+            <MessagesSquare className="size-4" /> {t("askWithNeighbours")}
+          </Button>
+        )}
+      </div>
+      <div className="mt-4">
+        <p className="text-sm font-medium text-foreground">
+          {t("neighboursTitle")}
+        </p>
+        <p className="text-xs text-muted-foreground">{t("neighboursHint")}</p>
+        {neighbours.isLoading ? (
+          <div className="mt-2 space-y-1.5">
+            {[0, 1, 2].map((i) => (
+              <Skeleton key={i} className="h-5 w-48" />
+            ))}
+          </div>
+        ) : neighbours.isError ? (
+          <p className="mt-2 text-sm text-muted-foreground">
+            {t("neighboursFailed")}
+          </p>
+        ) : (
+          <ol className="mt-2 space-y-1 text-sm">
+            {(neighbours.data?.neighbours ?? []).map((n) => (
+              <li key={n.document_id}>
+                <Link
+                  to={routes.document(n.document_id)}
+                  className="text-primary-text underline-offset-2 hover:underline"
+                >
+                  {label(n.citation, n.record_key, n.year)}
+                </Link>
+              </li>
+            ))}
+          </ol>
+        )}
       </div>
     </div>
   );

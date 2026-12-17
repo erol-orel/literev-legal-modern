@@ -132,8 +132,10 @@ waits on it), the running/historical workflow exposes dedicated DRF endpoints
 under `/api/project/running/`, `/api/project/historical/`, and
 `/api/project/projects/<id>/`, the project overview/refinement workflow exposes
 dedicated DRF endpoints under `/api/project/projects/<id>/overview/`,
-`/filters/preview/`, `/refinements/`, `/clusters/<cluster_id>/summary/`, and
-`/ask-top-docs/`, the table-selection workspace exposes dedicated DRF endpoints
+`/filters/preview/`, `/refinements/`, `/clusters/<cluster_id>/summary/`,
+`/ask-top-docs/` and `/neighbours/<document_id>/` (the eight decisions of the
+project closest in meaning to one of them, `libs/themes.neighbours`), the
+table-selection workspace exposes dedicated DRF endpoints
 under `/api/project/tableselect/<project_id>/<refinement_id>/...` for state
 loading, iteration changes, selection persistence, bulk actions, export, and RAG
 hand-off, and the RAG workspace uses `/api/project/rag/<project_id>/context/`,

@@ -50,7 +50,7 @@ describe("ThemeMap", () => {
         themes={themes}
         activeTheme={null}
         onActiveTheme={() => {}}
-        onOpenDecision={open}
+        onPick={open}
       />,
     );
     expect(

@@ -24,6 +24,7 @@ import {
   ProjectOverviewSkeleton,
 } from "@/components/project/project-overview-panel";
 import { KeywordAnalysis } from "@/components/dossier/keyword-analysis";
+import { useOpenAsk } from "@/hooks/use-open-ask";
 import { useProjectOverview } from "@/hooks/use-project-overview";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -166,10 +167,17 @@ function AnalysisSection({
  */
 function AnalysisOverview({ projectId }: { projectId: string }) {
   const overview = useProjectOverview(projectId);
+  const openAsk = useOpenAsk();
   const data =
     overview.data && !isOverviewRedirect(overview.data) ? overview.data : null;
   if (data?.project.is_finish) {
-    return <ProjectOverviewPanel projectId={projectId} overview={data} />;
+    return (
+      <ProjectOverviewPanel
+        projectId={projectId}
+        overview={data}
+        onAsk={openAsk}
+      />
+    );
   }
   return (
     <div className="space-y-6">

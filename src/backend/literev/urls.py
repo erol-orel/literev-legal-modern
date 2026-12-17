@@ -98,6 +98,11 @@ api_urlpatterns: list[URL] = [
         name="api-project-ask-top-docs",
     ),
     path(
+        "projects/<int:project_id>/neighbours/<int:document_id>/",
+        project_overview_api.ProjectNeighboursAPIView.as_view(),
+        name="api-project-neighbours",
+    ),
+    path(
         "rag/<int:project_id>/context/",
         rag_workspace_api.RagContextAPIView.as_view(),
         name="api-rag-context",

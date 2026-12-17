@@ -22,6 +22,14 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
@@ -43,13 +51,24 @@ import { useT } from "@/i18n/use-t";
 import { ApiError } from "@/lib/api-client";
 import { cn, formatDate } from "@/lib/utils";
 
+/** A set of decisions a question can be asked to, besides the selection. */
+export interface AskScopeOption {
+  key: string;
+  label: string;
+  documentIds: number[];
+}
+
+const SELECTION = "selection";
+
 /**
  * Questions over a project's selected decisions: the composer, the run's
  * progress, its summary and per-decision answers, and the earlier questions.
  * `ragId` is the question shown; `ragHref` links one, `onOpenRag` opens one
  * (none: the composer). `header` renders above it once the workspace is
  * loaded; `noSelection` replaces the composer's hint when no decision is
- * selected (how to select some).
+ * selected (how to select some). `scopes` are other sets the question can
+ * be asked to (a theme, a decision and its neighbours); `scope` is the key
+ * chosen (none: the selection) and `onScope` changes it.
  */
 export function AskPanel({
   projectId,
@@ -58,6 +77,9 @@ export function AskPanel({
   onOpenRag,
   header,
   noSelection,
+  scopes = [],
+  scope = null,
+  onScope,
 }: {
   projectId: string;
   ragId: string | undefined;
@@ -65,6 +87,9 @@ export function AskPanel({
   onOpenRag: (id: number | undefined) => void;
   header?: (context: RagContext) => ReactNode;
   noSelection?: ReactNode;
+  scopes?: AskScopeOption[];
+  scope?: string | null;
+  onScope?: (key: string | null) => void;
 }) {
   const t = useT(corpusMessages);
   const { api: apiUrls } = useAppContext();
@@ -172,12 +197,39 @@ export function AskPanel({
   const completed = current?.status === "completed";
   const viewingResult = Boolean(ragId && current);
 
+  const chosen = scopes.find((option) => option.key === scope) ?? null;
+  const targetIds = chosen ? chosen.documentIds : data.documents_ids;
   const canAsk =
-    !ask.isPending && Boolean(query.trim()) && data.number_documents > 0;
-  const submit = () => canAsk && ask.mutate(data.documents_ids);
+    !ask.isPending && Boolean(query.trim()) && targetIds.length > 0;
+  const submit = () => canAsk && ask.mutate(targetIds);
+
+  const scopePicker = scopes.length > 0 && (
+    <div className="space-y-1.5">
+      <Label htmlFor="ask-scope">{t("askScope")}</Label>
+      <Select
+        value={chosen?.key ?? SELECTION}
+        onValueChange={(key) => onScope?.(key === SELECTION ? null : key)}
+      >
+        <SelectTrigger id="ask-scope">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value={SELECTION} disabled={data.number_documents === 0}>
+            {t("scopeSelection", { count: data.number_documents })}
+          </SelectItem>
+          {scopes.map((option) => (
+            <SelectItem key={option.key} value={option.key}>
+              {option.label}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </div>
+  );
 
   const composer = (
     <div className="space-y-3">
+      {scopePicker}
       <Textarea
         rows={viewingResult ? 2 : 3}
         value={query}
@@ -190,9 +242,9 @@ export function AskPanel({
       />
       <div className="flex items-center justify-between gap-3">
         <p className="text-xs text-muted-foreground">
-          {data.number_documents === 0
+          {targetIds.length === 0
             ? t("noDocumentsSelected")
-            : t("runsAcross", { count: data.number_documents })}
+            : t("runsAcross", { count: targetIds.length })}
         </p>
         <Button onClick={submit} disabled={!canAsk}>
           {ask.isPending ? (
@@ -217,7 +269,7 @@ export function AskPanel({
             summary and per-document answers are the focal point. The full
             composer only leads on the fresh (no-question) view.
           */}
-          {data.number_documents === 0 && noSelection}
+          {data.number_documents === 0 && !chosen && noSelection}
           {viewingResult ? (
             <Card>
               <CardContent className="py-4">
@@ -436,10 +488,7 @@ function HistoryList({
                     active ? "border-primary bg-primary/5" : "hover:bg-accent",
                   )}
                 >
-                  <Link
-                    to={ragHref(entry.id)}
-                    className="min-w-0 flex-1"
-                  >
+                  <Link to={ragHref(entry.id)} className="min-w-0 flex-1">
                     <p className="truncate text-sm font-medium text-foreground">
                       {entry.query}
                     </p>

@@ -371,6 +371,135 @@ describe("CorpusDossierPage header", () => {
   });
 });
 
+function point(id: number, clusterId: number, x: number) {
+  return {
+    document_id: id,
+    x,
+    y: x,
+    cluster_id: clusterId,
+    source: "atf",
+    record_key: `k${id}`,
+    citation: `ATF 146 IV ${id}`,
+    language: "fr",
+    year: 2020,
+  };
+}
+
+function mapped(): ProjectOverview {
+  return {
+    ...overview([
+      cluster({
+        label: "Résiliation abusive",
+        topic_label: "Résiliation abusive",
+      }),
+      cluster({
+        cluster_id: 2,
+        cluster_order: 2,
+        label: "Loyer",
+        topic_label: "Loyer",
+      }),
+    ]),
+    map: [point(11, 1, 0), point(12, 1, 0.1), point(13, 2, 5)],
+  };
+}
+
+describe("CorpusDossierPage questions to a theme or to neighbours", () => {
+  it("asks a theme from its card, over that theme's decisions", async () => {
+    const fetch = mockFetch((url, init) =>
+      init?.method === "POST"
+        ? { body: { id: 40, project: 7, query: "q", status: "in_progress" } }
+        : url.includes("/context/")
+        ? { body: RAG_CONTEXT }
+        : { body: mapped() },
+    );
+    const user = userEvent.setup();
+
+    renderProject();
+    const askButtons = await screen.findAllByRole("button", {
+      name: "Interroger ce thème",
+    });
+    await user.click(askButtons[0]);
+    await waitFor(() =>
+      expect(screen.getByTestId("location")).toHaveTextContent(
+        "/dossiers/corpus/7/?tab=ask&scope=theme%3A1",
+      ),
+    );
+    expect(
+      await screen.findByText(/Thème « Résiliation abusive » \(2\)/),
+    ).toBeInTheDocument();
+
+    await user.type(
+      screen.getByPlaceholderText(/Le bailleur peut-il/),
+      "Le congé était-il abusif ?",
+    );
+    await user.click(
+      screen.getByRole("button", { name: /^Interroger$|^Poser/ }),
+    );
+    await waitFor(() =>
+      expect(fetch.mock.calls.some(([, init]) => init?.method === "POST")).toBe(
+        true,
+      ),
+    );
+    const index = fetch.mock.calls.findIndex(
+      ([, init]) => init?.method === "POST",
+    );
+    expect(fetchBody(fetch, index)).toMatchObject({
+      documents_ids: [11, 12],
+    });
+  });
+
+  it("shows a decision's neighbours on the map and asks them", async () => {
+    mockFetch((url) =>
+      url.includes("/neighbours/11/")
+        ? {
+            body: {
+              document_id: 11,
+              neighbours: [
+                {
+                  document_id: 12,
+                  source: "atf",
+                  record_key: "k12",
+                  citation: "ATF 146 IV 12",
+                  year: 2020,
+                  similarity: 0.9,
+                },
+              ],
+            },
+          }
+        : url.includes("/context/")
+        ? { body: RAG_CONTEXT }
+        : { body: mapped() },
+    );
+    const user = userEvent.setup();
+
+    renderProject();
+    const map = await screen.findByRole("img", {
+      name: "Carte de 3 décisions en 2 thèmes",
+    });
+    await user.click(map.querySelectorAll("circle")[0]);
+
+    const region = await screen.findByRole("region", {
+      name: "ATF 146 IV 11 · 2020",
+    });
+    expect(
+      await within(region).findByRole("link", { name: "ATF 146 IV 12 · 2020" }),
+    ).toHaveAttribute("href", "/document/12/");
+    await user.click(
+      within(region).getByRole("button", {
+        name: "Interroger avec ses voisines",
+      }),
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId("location")).toHaveTextContent(
+        "scope=near%3A11",
+      ),
+    );
+    expect(
+      await screen.findByText(/ATF 146 IV 11 et ses voisines \(2\)/),
+    ).toBeInTheDocument();
+  });
+});
+
 describe("CorpusDossierPage refinements", () => {
   it("stores the unfiltered refinement under its fixed name", async () => {
     const fetchMock = mockFetch((url, init) =>

@@ -21,6 +21,7 @@ from literev.libs.project_overview import (
     preview_project_filters,
     start_top_documents_rag,
 )
+from literev.libs.themes import neighbours
 from literev.models import User
 
 
@@ -202,5 +203,26 @@ class ProjectAskTopDocumentsAPIView(APIView):
                 "detail": "Top documents were prepared for question answering.",
                 "urls": {"rag": rag_url},
             },
+            status=status.HTTP_200_OK,
+        )
+
+
+class ProjectNeighboursAPIView(APIView):
+    """The decisions of a project closest in meaning to one of them."""
+
+    permission_classes = [IsAuthenticated]
+
+    def get(
+        self, request: Request, project_id: int, document_id: int
+    ) -> Response:
+        user = cast(User, request.user)
+        project = get_accessible_project(user, project_id)
+        if not project:
+            return Response(status=status.HTTP_404_NOT_FOUND)
+        found = neighbours(project, document_id)
+        if found is None:
+            return Response(status=status.HTTP_404_NOT_FOUND)
+        return Response(
+            {"document_id": document_id, "neighbours": found},
             status=status.HTTP_200_OK,
         )
