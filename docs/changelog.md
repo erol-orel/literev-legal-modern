@@ -2,6 +2,12 @@ Release Notes
 ---
 
 
+## [1.4.1](https://github.com/erol-orel/literev-legal-modern/compare/1.4.0...1.4.1) (2026-12-17)
+
+### Bug Fixes
+
+* **research:** say when a range starts at a base rate, time limits and forfeitures by decision ([#179](https://github.com/erol-orel/literev-legal-modern/issues/179)) ([a63e0f2](https://github.com/erol-orel/literev-legal-modern/commit/a63e0f221092b4d7060ff149d453d6b546427e0e))
+
 ## [1.4.0](https://github.com/erol-orel/literev-legal-modern/compare/1.3.0...1.4.0) (2026-12-16)
 
 ### Features
