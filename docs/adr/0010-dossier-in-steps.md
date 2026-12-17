@@ -46,8 +46,9 @@ reachable once its data exists:
    its own sections (section RAG, with citations); a synthesis cites the
    answers. Answers stay in the dossier.
 5. **Réponse.** The verified memo, as today. « Mettre à jour avec ma sélection »
-   writes it again from the decisions selected in step 2 or 3 (the reading and
-   writing stages only).
+   (step 2: each decision « À lire » or « Écarter ») runs the research again
+   with the decisions to read first and those set aside, which no search of the
+   run brings back.
 
 The memo is the default view of a finished dossier; the stepper says what is
 ready and what runs.

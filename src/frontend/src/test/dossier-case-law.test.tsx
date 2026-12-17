@@ -13,7 +13,12 @@ import {
   researchFixture,
   researchMemoFixture,
 } from "@/test/fixtures/research-memo";
-import { fetchCalls, mockFetch, type MockHandler } from "@/test/mock-fetch";
+import {
+  fetchBody,
+  fetchCalls,
+  mockFetch,
+  type MockHandler,
+} from "@/test/mock-fetch";
 import { TestProviders } from "@/test/research-test-utils";
 import { SOURCES } from "@/test/fixtures/sources";
 
@@ -112,6 +117,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  window.localStorage.clear();
   __setAppContextForTests(null);
 });
 
@@ -400,5 +406,119 @@ describe("the steps « Décisions », « Thèmes » and « Interroger »", () =>
     expect(
       within(steps).getByRole("button", { name: /Thèmes/ }),
     ).toHaveAttribute("aria-current", "step");
+  });
+});
+
+describe("« Mettre à jour avec ma sélection »", () => {
+  /** The row of a decision in the step « Décisions ». */
+  const rowOf = (citation: string) =>
+    screen
+      .getByRole("link", { name: `Ouvrir la décision ${citation}` })
+      .closest("li") as HTMLElement;
+
+  it("updates the research with the decisions marked, then opens it", async () => {
+    const user = userEvent.setup();
+    const fetch = mockFetch(
+      backend((url) => {
+        if (url === "/api/project/research/12/rerun/") {
+          return { status: 202, body: researchFixture({ id: 13 }) };
+        }
+        if (url === "/api/project/research/13/") {
+          return { body: researchFixture({ id: 13, status: "running" }) };
+        }
+        return undefined;
+      }),
+    );
+    renderApp("/dossiers/12/?tab=decisions");
+
+    await screen.findByRole("heading", { name: "Décisions trouvées" });
+    expect(screen.queryByText(/Votre sélection/)).not.toBeInTheDocument();
+    const toRead = within(rowOf("AARP/9/2024")).getByRole("button", {
+      name: "À lire",
+    });
+    await user.click(toRead);
+    expect(toRead).toHaveAttribute("aria-pressed", "true");
+    await user.click(
+      within(rowOf("ACPR/1/2020")).getByRole("button", { name: "Écarter" }),
+    );
+    expect(screen.getByText(/Votre sélection/)).toHaveTextContent(
+      "1 à lire, 1 écartée(s)",
+    );
+    // The choices survive a reload of the dossier.
+    expect(window.localStorage.getItem("literev:dossier-choices:12")).toContain(
+      "AARP_9_2024",
+    );
+
+    await user.click(
+      screen.getByRole("button", { name: /Mettre à jour avec ma sélection/ }),
+    );
+    const dialog = await screen.findByRole("dialog");
+    await user.click(
+      within(dialog).getByRole("button", {
+        name: /Mettre à jour avec ma sélection/,
+      }),
+    );
+    await waitFor(() =>
+      expect(fetchCalls(fetch)).toContain("GET /api/project/research/13/"),
+    );
+    const post = fetchCalls(fetch).indexOf(
+      "POST /api/project/research/12/rerun/",
+    );
+    expect(fetchBody(fetch, post)).toEqual({
+      read: [
+        {
+          source: "chambre_penale",
+          record_key: "AARP_9_2024",
+          citation: "AARP/9/2024",
+        },
+      ],
+      exclude: [
+        {
+          source: "chambre_penale",
+          record_key: "ACPR_1_2020",
+          citation: "ACPR/1/2020",
+        },
+      ],
+    });
+    expect(
+      window.localStorage.getItem("literev:dossier-choices:12"),
+    ).toBeNull();
+  });
+
+  it("clears a choice clicked twice and starts from the research's own selection", async () => {
+    const user = userEvent.setup();
+    mockFetch(
+      backend((url) =>
+        url === "/api/project/research/12/"
+          ? {
+              body: researchFixture({
+                result: memo,
+                options: {
+                  sources: [],
+                  languages: [],
+                  read: [],
+                  exclude: [
+                    {
+                      source: "chambre_penale",
+                      record_key: "ACPR_1_2020",
+                      citation: "ACPR/1/2020",
+                    },
+                  ],
+                },
+              }),
+            }
+          : undefined,
+      ),
+    );
+    renderApp("/dossiers/12/?tab=decisions");
+
+    await screen.findByRole("heading", { name: "Décisions trouvées" });
+    const exclude = within(rowOf("ACPR/1/2020")).getByRole("button", {
+      name: "Écarter",
+    });
+    expect(exclude).toHaveAttribute("aria-pressed", "true");
+    await user.click(exclude);
+    expect(exclude).toHaveAttribute("aria-pressed", "false");
+    expect(screen.queryByText(/Votre sélection/)).not.toBeInTheDocument();
   });
 });

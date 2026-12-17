@@ -1585,8 +1585,17 @@ No paid run was needed; the effect on a new G1 run is not measured yet.
     `lib/ask-scope.ts`) besides the selection, chosen in a select above the
     question; the run is asked to those decisions (`documents_ids`, no backend
     change). The theme cards lost their colour dot (the map has neutral dots).
-    Left: « Mettre à jour avec ma sélection »; neighbours outside the dossier
-    (kNN over the `<source>_sections`) to add to it.
+    Left: neighbours outside the dossier (kNN over the `<source>_sections`) to
+    add to it.
+72. **« Mettre à jour avec ma sélection » (17 December 2026, ADR 0010).** In «
+    Décisions » each decision has « À lire » and « Écarter »; the bar « Mettre à
+    jour avec ma sélection » reruns the research with `read` / `exclude`
+    (`POST …/rerun/`, stored in `options`, kept by a later rerun). The engine
+    (`lr_research.lawyer`) wraps the case-law and dense ports so an excluded
+    decision never comes back, reads the lawyer's picks first (20 at most; one
+    not found again is looked up by citation) and records `search_trace.lawyer`.
+    The selection is not yet shown in « Question », nor can decisions be picked
+    from the theme map.
 
 ## Frontend contract (still applies)
 
