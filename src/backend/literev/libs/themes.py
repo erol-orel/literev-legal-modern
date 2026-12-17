@@ -36,6 +36,10 @@ from django.core.cache import cache
 from django.db import connection, transaction
 from sklearn.decomposition import TruncatedSVD
 from sklearn.feature_extraction.text import TfidfVectorizer
+from spacy.lang.de.stop_words import STOP_WORDS as DE_STOP_WORDS
+from spacy.lang.en.stop_words import STOP_WORDS as EN_STOP_WORDS
+from spacy.lang.fr.stop_words import STOP_WORDS as FR_STOP_WORDS
+from spacy.lang.it.stop_words import STOP_WORDS as IT_STOP_WORDS
 
 from literev.libs.embeddings import embed_texts
 from literev.libs.research.case_law import CaseLawUnavailable
@@ -64,6 +68,20 @@ THEME_KEYWORDS = 8
 DESCRIBE_WORKERS = 4
 
 _WORD_RE = r"(?u)\b[^\W\d_]{4,}\b"
+# Words never a theme's keyword: the function words of the four languages
+# (« pour », « dans », « nicht », « that ») and the abbreviations every
+# decision uses for its reasons (« consid. », « Erw. »).
+_KEYWORD_STOP_WORDS = sorted(
+    {*FR_STOP_WORDS, *DE_STOP_WORDS, *IT_STOP_WORDS, *EN_STOP_WORDS}
+    | {
+        "consid",
+        "considérant",
+        "considérants",
+        "erwägung",
+        "erwägungen",
+        "considerando",
+    }
+)
 
 
 def _vector_key(engine: str, document: Document) -> str:
@@ -140,7 +158,9 @@ def theme_keywords(
         for index in range(count)
     ]
     vectorizer = TfidfVectorizer(
-        token_pattern=_WORD_RE, max_df=0.8 if count > 2 else 1.0
+        token_pattern=_WORD_RE,
+        max_df=0.8 if count > 2 else 1.0,
+        stop_words=_KEYWORD_STOP_WORDS,
     )
     try:
         matrix = vectorizer.fit_transform(joined)

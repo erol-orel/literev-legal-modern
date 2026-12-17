@@ -24,6 +24,7 @@ from literev.libs.research.access_log import deleting_as, record_access
 from literev.libs.research.analysis import (
     AnalysisUnavailable,
     analysis_state,
+    ensure_themes,
     research_analysis,
     start_analysis,
 )
@@ -416,6 +417,7 @@ class ResearchDetailAPIView(APIView):
         if research is None:
             return Response(_NOT_FOUND, status=status.HTTP_404_NOT_FOUND)
         record_access(user, research.pk, ResearchAccessLog.ACTION_VIEW)
+        ensure_themes(research)
         return Response(ResearchSerializer(research).data)
 
     def delete(self, request: Request, research_id: int) -> Response:

@@ -188,6 +188,27 @@ class BuildThemesTests(TestCase):
         self.assertEqual(len(embed(["x"])[0]), 16)
         self.assertIsNone(themes.outside_neighbours(self.project, 10**9))
 
+    def test_keywords_leave_function_words_out(self) -> None:
+        texts = [
+            "pour dans être consid indemnité détention injustifiée",
+            "pour dans nicht eine Haftentschädigung Genugtuung",
+            "pour dans that with frais défense avocat",
+        ]
+        keywords = themes.theme_keywords(texts, np.array([0, 1, 2]), 3)
+        joined = ", ".join(keywords)
+        for word in (
+            "pour",
+            "dans",
+            "être",
+            "nicht",
+            "eine",
+            "that",
+            "consid",
+        ):
+            self.assertNotIn(word, joined.split(", "))
+        self.assertIn("indemnité", keywords[0])
+        self.assertIn("haftentschädigung", keywords[1])
+
     def test_vectors_are_cached_per_decision(self) -> None:
         with patch(EMBED, side_effect=_fake_vectors) as embed:
             self._build()

@@ -36,11 +36,13 @@ reachable once its data exists:
 3. **Thèmes.** Computed in the background as soon as the case-law stage ends,
    never started by hand: one vector per decision (language-centred embeddings,
    cached per decision), a 2-D layout and density clusters with fixed,
-   size-dependent parameters (no Optuna), one model call per theme for its title
-   and summary, in the question's language. Drawn in React from the stored
-   coordinates (no Bokeh): themes as coloured regions with their titles, points
-   sized by rank, the decisions read marked; a theme lists its decisions,
-   courts, years and languages, and selects or excludes them in one click.
+   size-dependent parameters (no Optuna; the leaves of the cluster tree when the
+   usual selection leaves fewer than one theme per 50 decisions, up to six), one
+   model call per theme for its title and summary, in the question's language.
+   Drawn in React from the stored coordinates (no Bokeh): themes as coloured
+   regions with their titles, points sized by rank, the decisions read marked; a
+   theme lists its decisions, courts, years and languages, and selects or
+   excludes them in one click.
 4. **Interroger.** A question to a set of decisions: the selection, a theme, the
    best N, or one decision and its neighbours. Each decision is answered from
    its own sections (section RAG, with citations); a synthesis cites the

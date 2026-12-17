@@ -133,6 +133,10 @@ NO_SELECTION: dict[str, list[Any]] = {"read": [], "exclude": []}
 
 class ResearchApiTestCase(APITestCase):
     def setUp(self) -> None:
+        # Opening a completed research starts its themes: not here.
+        themes = patch("literev.api.research.ensure_themes")
+        themes.start()
+        self.addCleanup(themes.stop)
         user_model = get_user_model()
         self.user = user_model.objects.create_user(
             username="research-user",

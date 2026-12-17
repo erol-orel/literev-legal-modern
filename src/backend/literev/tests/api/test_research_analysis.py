@@ -11,13 +11,17 @@ from typing import Any
 from unittest.mock import MagicMock, patch
 
 from django.contrib.auth import get_user_model
+from django.core.cache import cache
 from django.urls import reverse
 from rest_framework import status
 from rest_framework.test import APITestCase
 
 from literev.libs.historical_functions import sort_all_projects
 from literev.libs.project_listing import get_running_projects
-from literev.libs.research.analysis import seed_decisions
+from literev.libs.research.analysis import (
+    AnalysisUnavailable,
+    seed_decisions,
+)
 from literev.models import LegalResearch, Project, ResearchAccessLog
 from literev.tasks import seeded_documents
 
@@ -112,6 +116,35 @@ class ResearchAnalysisApiTests(APITestCase):
         )
         self.url = reverse("api-research-analysis", args=[self.research.pk])
 
+    def test_opening_a_research_without_themes_starts_them(self) -> None:
+        cache.clear()
+        detail = reverse("api-research-detail", args=[self.research.pk])
+        with patch(LAUNCH, side_effect=_launch) as launch:
+            response = self.client.get(detail)
+            self.client.get(detail)
+        assert response.status_code == status.HTTP_200_OK
+        assert response.json()["analysis"]["is_running"] is True
+        launch.assert_called_once()
+        assert Project.objects.filter(research=self.research).count() == 1
+
+    def test_opening_tries_the_themes_once_an_hour(self) -> None:
+        cache.clear()
+        self.research.result = {**MEMO, "search_trace": {"found": []}}
+        self.research.save()
+        detail = reverse("api-research-detail", args=[self.research.pk])
+        with (
+            patch(LAUNCH, side_effect=_launch) as launch,
+            patch(
+                "literev.libs.research.analysis.start_analysis",
+                side_effect=AnalysisUnavailable("too few"),
+            ) as start,
+        ):
+            self.client.get(detail)
+            response = self.client.get(detail)
+        assert response.json()["analysis"] is None
+        start.assert_called_once()
+        launch.assert_not_called()
+
     def test_starts_one_analysis_of_the_decisions_found(self) -> None:
         with patch(LAUNCH, side_effect=_launch) as launch:
             response = self.client.post(self.url)
@@ -145,7 +178,6 @@ class ResearchAnalysisApiTests(APITestCase):
 
     def test_the_detail_and_the_get_report_the_analysis(self) -> None:
         detail = reverse("api-research-detail", args=[self.research.pk])
-        assert self.client.get(detail).json()["analysis"] is None
         assert self.client.get(self.url).json() == {"analysis": None}
         with patch(LAUNCH, side_effect=_launch):
             self.client.post(self.url)

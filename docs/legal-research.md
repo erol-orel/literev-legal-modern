@@ -1307,7 +1307,10 @@ died), when it starts again. The analysis object, also the research
 object's `analysis` (`null` until one is started): `{"project_id": int,
 "is_finish": bool, "is_running": bool, "step": str, "total_documents": int,
 "collected_documents": int}`. Starting one is logged (`analyse`). Deleting
-the research deletes its analysis.
+the research deletes its analysis. The analysis starts on its own when the
+memo is stored; reading a completed research without one (`GET <id>/`, a
+research of before or one whose start failed) starts it, at most once an
+hour per research (`analysis.ensure_themes`).
 
 `parent` makes the new research a follow-up: the engine receives the parent's
 question and memo summary as context.

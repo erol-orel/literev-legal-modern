@@ -1605,6 +1605,18 @@ No paid run was needed; the effect on a new G1 run is not measured yet.
     sources with a section index, today `atf` and the three Geneva chambers).
     Marked « À lire », they are added by « Mettre à jour avec ma sélection »
     (shown under the map too); the choices are shared with « Décisions ».
+74. **Finer themes, a cleaner map, themes for every dossier (17 December
+    2026).** On the production dossiers (about 300 decisions on one question)
+    HDBSCAN's « eom » selection gave 2 themes, one of 280 decisions;
+    `lr_clustering.semantic_themes` now takes the leaves of the cluster tree
+    when « eom » gives fewer than `wanted_themes(n)` (one per 50 decisions, 2 to
+    6): 7 to 9 themes of 16 to 85 decisions, languages mixed. Keywords leave out
+    the function words of fr/de/it/en (spaCy's lists) and « consid. ». The map
+    frames the 2nd to 98th percentile (far-off decisions on its edge) and draws
+    each theme as a soft area, titles never overlapping. Opening a completed
+    research without themes starts them (`libs/research/analysis.ensure_themes`,
+    once an hour per research): 168 research of before had none and asked the
+    lawyer to wait.
 
 ## Frontend contract (still applies)
 
