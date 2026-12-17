@@ -200,6 +200,12 @@ export const corpusMessages = defineMessages({
     it: "Decisioni che la ricerca non ha trovato, simili per significato (tribunali il cui testo è suddiviso in sezioni). « Da leggere » le aggiunge all’aggiornamento.",
     en: "Decisions the research did not find, close in meaning (courts whose text is cut into sections). « To read » adds them to the update.",
   },
+  outsideLoading: {
+    fr: "Recherche parmi les autres décisions, jusqu’à une vingtaine de secondes…",
+    de: "Suche unter den übrigen Entscheiden, bis zu etwa zwanzig Sekunden …",
+    it: "Ricerca tra le altre decisioni, fino a una ventina di secondi…",
+    en: "Searching the other decisions, up to about twenty seconds…",
+  },
   outsideFailed: {
     fr: "Les décisions proches hors du dossier n’ont pas pu être cherchées.",
     de: "Ähnliche Entscheide ausserhalb des Dossiers konnten nicht gesucht werden.",
