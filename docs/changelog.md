@@ -2,6 +2,12 @@ Release Notes
 ---
 
 
+## [1.6.1](https://github.com/erol-orel/literev-legal-modern/compare/1.6.0...1.6.1) (2026-12-17)
+
+### Bug Fixes
+
+* **dossier:** title each theme beside the other themes ([#182](https://github.com/erol-orel/literev-legal-modern/issues/182)) ([f5bd2c1](https://github.com/erol-orel/literev-legal-modern/commit/f5bd2c192db518fa239a77687755535c6d1e2be4))
+
 ## [1.6.0](https://github.com/erol-orel/literev-legal-modern/compare/1.5.0...1.6.0) (2026-12-17)
 
 ### Features
