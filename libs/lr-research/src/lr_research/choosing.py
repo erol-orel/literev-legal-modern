@@ -11,13 +11,18 @@ while the quotas applied to the model's order kept only 9 to 10.
 
 The decisions of the forum canton's courts found by its own searches alone
 have no keyword score and rank last, so the best ``CHOOSING_FORUM`` of them
-(by ``forum_score``) are shown on top of the pool. So are up to
+(by ``forum_score``) are shown on top of the pool, the slots the forum
+leaves empty going to the ranking. So are up to
 ``CHOOSING_TOP_EXTRA`` decisions one search ranked within the first
 ``CHOOSING_TOP_RANK + 1`` of their court level but few others found, best
 place first: the fusion ranks a decision many searches return mid-list
 above one a single precise search puts first (research 32 and 33: 8 of 22
 gold cases were ranked 1st to 8th by a search and 68th to 2,175th after
-fusion). And when the model picks
+fusion). Decisions in another language than the question's (leading ones
+excepted) take at most ``CHOOSING_OTHER_LANGUAGE_SHARE`` of the pool: every
+Italian query returns the same few Italian decisions, which gather many
+contributions and took 17 of the first 60 places of a French question
+(G1). And when the model picks
 fewer of the forum's decisions than the case-law stage reserved for it
 (``case_law.FORUM_MIN``), the reserved ones replace its last picks whose
 issues the other decisions read still cover (else its last picks).
@@ -80,9 +85,22 @@ logger = logging.getLogger(__name__)
 
 # How many of the best-ranked candidates the model chooses from; 0 turns the
 # step off. Wider pools did not help on the gold set (60: 13/30, 100: 12/30).
-CHOOSING_POOL = 60
-# Decisions of the forum canton's courts shown on top of the pool.
-CHOOSING_FORUM = 6
+# Six of its places went to the forum (60 and 6 before): replayed on 55
+# stored runs (27 of G1, 28 of G2 to G8), 54 and 12 put 0.41 more gold
+# decisions of G1 in the pool (Geneva's awards, first of a forum search and
+# ranked 100th to 600th by the fusion) and one fewer in one run of G2 to G8.
+CHOOSING_POOL = 54
+# Decisions of the forum canton's courts shown on top of the pool; the slots
+# the forum leaves empty go to the ranking.
+CHOOSING_FORUM = 12
+# Share of CHOOSING_POOL the decisions in another language than the
+# question's (leading ones excepted) take at most, unless nothing else is
+# left. The language pools differ in size: every Italian query returns the
+# same few Italian decisions, which then gather many contributions and took
+# 17 of the first 60 places of a French question (G1, 27 stored runs). On
+# the 55 runs, 0.15 put 0.33 more gold decisions of G1 in the pool and 0.07
+# more of G2 to G8 (0.25: 0.22 and 0.04; 0.10: 0.44 and 0.07).
+CHOOSING_OTHER_LANGUAGE_SHARE = 0.15
 # Decisions a search ranked within the first CHOOSING_TOP_RANK + 1 of their
 # court level shown on top of the pool and the forum's, best place first
 # (then the fused rank); 0 extra turns it off. Not yet measured on the
@@ -178,22 +196,45 @@ def chooser_pool(
     Returns
     -------
     list[Candidate]
-        The best ``pool`` of ``ranked``, then up to ``CHOOSING_FORUM``
+        The best ``pool`` of ``ranked``, of which the decisions in another
+        language than the question's (``language_factor`` below 1: leading
+        ones excepted) take at most ``CHOOSING_OTHER_LANGUAGE_SHARE``
+        unless nothing else is left. Then up to ``CHOOSING_FORUM``
         decisions of the forum's courts not among them, best
         ``forum_score`` first: found by the forum's searches alone, they
-        would rank last. Then up to ``CHOOSING_TOP_EXTRA`` decisions not
+        would rank last; the slots the forum leaves empty go to the next
+        ones of ``ranked``. Then up to ``CHOOSING_TOP_EXTRA`` decisions not
         shown yet whose best place in a search (``best_rank``, within their
         court level) is at most ``CHOOSING_TOP_RANK``, best place first,
         then in ``ranked`` order.
     """
-    candidates = ranked[: max(0, pool)]
-    if not candidates:
-        return candidates
-    shown = {candidate.key for candidate in candidates}
+    if pool <= 0 or not ranked:
+        return []
+    foreign_cap = int(CHOOSING_OTHER_LANGUAGE_SHARE * pool)
+    shown: set[tuple[str, str]] = set()
+    candidates: list[Candidate] = []
+
+    def fill(size: int) -> None:
+        foreign = sum(1 for c in candidates if c.language_factor < 1.0)
+        for capped in (True, False):
+            for candidate in ranked:
+                if len(candidates) >= size:
+                    return
+                if candidate.key in shown:
+                    continue
+                if candidate.language_factor < 1.0:
+                    if capped and foreign >= foreign_cap:
+                        continue
+                    foreign += 1
+                candidates.append(candidate)
+                shown.add(candidate.key)
+
+    fill(pool)
     local = case_law.forum_decisions(ranked, forum, skip=shown)[
         : max(0, CHOOSING_FORUM)
     ]
     shown.update(candidate.key for candidate in local)
+    fill(pool + max(0, CHOOSING_FORUM) - len(local))
     top = sorted(
         (
             candidate

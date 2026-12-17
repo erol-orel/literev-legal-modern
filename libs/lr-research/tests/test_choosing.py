@@ -132,7 +132,8 @@ def test_a_short_pick_is_completed_from_the_stage_selection() -> None:
     assert [c.hit.record_key for c in chosen] == ["k5", "k0", "k1"]
 
 
-def test_the_pool_limits_what_the_model_sees() -> None:
+def test_the_pool_limits_what_the_model_sees(monkeypatch: Any) -> None:
+    monkeypatch.setattr(choosing, "CHOOSING_FORUM", 0)
     llm = _LLM({"pick": ["c0", "c1"]})
 
     choose_decisions(
@@ -197,18 +198,51 @@ def test_the_prompt_names_the_canton_and_the_citing_count() -> None:
     assert "[c2] ATF 102 IV 2 (federal, 2020-01-01) Titre 2" in user
 
 
-def test_the_forum_decisions_join_the_pool() -> None:
+def test_the_forum_decisions_join_the_pool(monkeypatch: Any) -> None:
+    monkeypatch.setattr(choosing, "CHOOSING_FORUM", 2)
     weak, strong = _local(1, 0.2), _local(2, 0.6)
     ranked = [*RANKED, weak, strong]
 
     pool = chooser_pool(ranked, "GE", pool=4)
 
     assert pool == [*RANKED[:4], strong, weak]
-    assert chooser_pool(ranked, "", pool=4) == RANKED[:4]
+    # Without a forum, its slots go to the ranking.
+    assert chooser_pool(ranked, "", pool=4) == RANKED[:6]
     assert chooser_pool(ranked, "GE", pool=0) == []
 
 
-def test_a_decision_one_search_ranks_first_joins_the_pool() -> None:
+def test_the_slots_the_forum_leaves_empty_go_to_the_ranking(
+    monkeypatch: Any,
+) -> None:
+    monkeypatch.setattr(choosing, "CHOOSING_FORUM", 3)
+    local = _local(1, 0.4)
+
+    pool = chooser_pool([*RANKED, local], "GE", pool=4)
+
+    assert pool == [*RANKED[:6], local]
+
+
+def test_other_languages_take_a_share_of_the_pool(monkeypatch: Any) -> None:
+    # G1: the few Italian decisions every Italian query returns took 17 of
+    # the first 60 places of a French question.
+    monkeypatch.setattr(choosing, "CHOOSING_FORUM", 0)
+    monkeypatch.setattr(choosing, "CHOOSING_OTHER_LANGUAGE_SHARE", 0.25)
+    italian = [_candidate(i) for i in range(10, 16)]
+    for candidate in italian:
+        candidate.language_factor = 0.8
+    french = [_candidate(i) for i in range(4)]
+
+    pool = chooser_pool([*italian, *french], "", pool=4)
+
+    assert pool == [italian[0], *french[:3]]
+    # Unless nothing else is left.
+    assert chooser_pool(italian, "", pool=3) == italian[:3]
+
+
+def test_a_decision_one_search_ranks_first_joins_the_pool(
+    monkeypatch: Any,
+) -> None:
+    monkeypatch.setattr(choosing, "CHOOSING_FORUM", 1)
     # Research 33: AARP/318/2021 was 8th in one search and 2,175th after
     # fusion; 6B_528/2021 5th, then 181st.
     ranked = [_candidate(i) for i in range(30)]
@@ -234,6 +268,7 @@ def test_a_decision_one_search_ranks_first_joins_the_pool() -> None:
 
 
 def test_the_high_single_ranks_are_bounded(monkeypatch: Any) -> None:
+    monkeypatch.setattr(choosing, "CHOOSING_FORUM", 0)
     monkeypatch.setattr(choosing, "CHOOSING_TOP_EXTRA", 2)
     ranked = [_candidate(i) for i in range(10)]
     for candidate in ranked:
@@ -244,7 +279,10 @@ def test_the_high_single_ranks_are_bounded(monkeypatch: Any) -> None:
     assert chooser_pool(ranked, "", pool=3) == ranked[:3]
 
 
-def test_the_model_sees_the_forum_decisions_beyond_the_pool() -> None:
+def test_the_model_sees_the_forum_decisions_beyond_the_pool(
+    monkeypatch: Any,
+) -> None:
+    monkeypatch.setattr(choosing, "CHOOSING_FORUM", 1)
     llm = _LLM({"pick": ["c4", "c0"]})
     local = _local(1, 0.4)
 
