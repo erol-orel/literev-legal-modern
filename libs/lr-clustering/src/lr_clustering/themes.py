@@ -5,7 +5,8 @@ per decision, each language's mean vector subtracted (the embeddings of a
 multilingual model still sit apart by language, so French, German and
 Italian decisions on one question would otherwise form three groups), a
 layout reduced by PaCMAP, and density clusters (HDBSCAN) with parameters
-that depend only on the number of decisions. No hyperparameter search: on
+that depend only on the number of decisions (the leaves of its cluster tree
+when its usual selection gives too few themes, :func:`wanted_themes`). No hyperparameter search: on
 the corpora of a dossier (tens to a few thousand decisions) the
 size-dependent minimum cluster size gave stable themes in seconds, where the
 former Optuna study over TF-IDF took minutes and split the map by language.
@@ -32,6 +33,14 @@ THEME_MIN_SIZE = 4
 THEME_MAX_SIZE = 40
 # Dimensions the decisions are clustered in (the map itself is 2-D).
 CLUSTER_DIMENSIONS = 8
+# HDBSCAN's « excess of mass » selection keeps the most persistent clusters:
+# on a dossier's decisions, all on one question, often one huge theme and a
+# small one. Below this many themes per decisions (one per
+# DECISIONS_PER_THEME, at most MAX_WANTED_THEMES), the leaves of its cluster
+# tree are taken instead: on the production dossiers (about 300 decisions)
+# 7 to 9 themes of 16 to 85 decisions, languages mixed, where « eom » gave 2.
+DECISIONS_PER_THEME = 50
+MAX_WANTED_THEMES = 6
 # Fewer decisions than this: one theme, no clustering.
 MIN_DECISIONS = 8
 SEED = 5
@@ -88,6 +97,24 @@ def min_theme_size(count: int) -> int:
     """The smallest theme for ``count`` decisions."""
     size = round(count * THEME_SIZE_SHARE)
     return int(min(THEME_MAX_SIZE, max(THEME_MIN_SIZE, size)))
+
+
+def wanted_themes(count: int) -> int:
+    """The fewest themes a map of ``count`` decisions should have before
+    the finer selection is tried."""
+    return int(min(MAX_WANTED_THEMES, max(2, count // DECISIONS_PER_THEME)))
+
+
+def _cluster(
+    space: FloatArray, size: int, method: str
+) -> npt.NDArray[np.int64]:
+    """HDBSCAN labels with the minimum theme ``size`` and ``method``."""
+    clusterer = hdbscan.HDBSCAN(
+        min_cluster_size=size,
+        min_samples=max(2, size // 2),
+        cluster_selection_method=method,
+    )
+    return clusterer.fit_predict(space).astype(np.int64)
 
 
 def _reduce(vectors: FloatArray, dimensions: int) -> FloatArray:
@@ -184,11 +211,10 @@ def semantic_themes(vectors: FloatArray, languages: list[str]) -> ThemeLayout:
     coordinates = _reduce(centred, 2)
     space = _reduce(centred, min(CLUSTER_DIMENSIONS, count - 2))
     size = min_theme_size(count)
-    clusterer = hdbscan.HDBSCAN(
-        min_cluster_size=size,
-        min_samples=max(2, size // 2),
-        cluster_selection_method="eom",
-    )
-    labels = clusterer.fit_predict(space).astype(np.int64)
+    labels = _cluster(space, size, "eom")
+    if len(set(labels.tolist()) - {-1}) < wanted_themes(count):
+        leaves = _cluster(space, size, "leaf")
+        if len(set(leaves.tolist()) - {-1}) > len(set(labels.tolist()) - {-1}):
+            labels = leaves
     themes = _ordered(_attach_noise(space, labels))
     return ThemeLayout(coordinates, themes, _centrality(centred, themes))

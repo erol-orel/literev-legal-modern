@@ -26,6 +26,7 @@ import logging
 from typing import Any, TypedDict, cast
 
 from django.contrib.auth.models import User
+from django.core.cache import cache
 from django.db import transaction
 
 from literev.libs.search import SearchPayload, count_search_documents
@@ -227,3 +228,32 @@ def start_analysis(
         "keywords" if keywords is not None else "found",
     )
     return project
+
+
+# How long a research without themes waits before opening it tries again
+# (one that found too few decisions has none and need not be asked twice).
+THEMES_RETRY_S = 3600
+
+
+def ensure_themes(research: LegalResearch) -> None:
+    """Start the themes of a completed research that has none.
+
+    The themes start on their own when a memo is stored; a research of
+    before, or one whose start failed, gets them when it is opened, so the
+    lawyer never starts them by hand. Tried once an hour per research; a
+    failure is logged and the research is shown as it is.
+    """
+    if research.status != LegalResearch.STATUS_COMPLETED or not isinstance(
+        research.result, dict
+    ):
+        return
+    if research_analysis(research) is not None:
+        return
+    if not cache.add(f"themes-tried:{research.pk}", 1, THEMES_RETRY_S):
+        return
+    try:
+        start_analysis(research.user, research)
+    except AnalysisUnavailable as exc:
+        logger.info("Research %s has no themes: %s", research.pk, exc)
+    except Exception:
+        logger.exception("Themes of research %s did not start.", research.pk)

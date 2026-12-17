@@ -45,6 +45,10 @@ MEMO: dict[str, Any] = {
 
 class AccessLogTestCase(APITestCase):
     def setUp(self) -> None:
+        # Opening a completed research starts its themes: not here.
+        themes = patch("literev.api.research.ensure_themes")
+        themes.start()
+        self.addCleanup(themes.stop)
         user_model = get_user_model()
         self.user = user_model.objects.create_user(
             username="lawyer", email="lawyer@example.com", password="pw-1234!"

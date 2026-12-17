@@ -556,7 +556,10 @@ function OutsideList({
       <p className="text-sm font-medium text-foreground">{t("outsideTitle")}</p>
       <p className="text-xs text-muted-foreground">{t("outsideHint")}</p>
       {outside.isLoading ? (
-        <div className="mt-2 space-y-1.5">
+        <div className="mt-2 space-y-1.5" role="status">
+          <p className="flex items-center gap-2 text-xs text-muted-foreground">
+            <Spinner className="size-3.5" /> {t("outsideLoading")}
+          </p>
           {[0, 1, 2].map((i) => (
             <Skeleton key={i} className="h-5 w-56" />
           ))}

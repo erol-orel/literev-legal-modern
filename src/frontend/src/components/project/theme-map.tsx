@@ -3,6 +3,7 @@ import { useMemo, useState } from "react";
 import type { ClusterSummaryItem, MapPoint } from "@/api/project-overview";
 import { corpusMessages } from "@/i18n/messages/corpus";
 import { useT } from "@/i18n/use-t";
+import { placePoints, themeAreas, type Placed } from "@/lib/theme-areas";
 import { cn } from "@/lib/utils";
 
 const WIDTH = 720;
@@ -11,11 +12,10 @@ const PAD = 28;
 /** Themes titled on the map; the others are named on hover and in the list. */
 const LABELLED_THEMES = 8;
 const LABEL_CHARS = 32;
-
-interface Placed extends MapPoint {
-  px: number;
-  py: number;
-}
+/** Padding of a theme's area around its decisions, in map units. */
+const AREA_PAD = 22;
+const LABEL_HEIGHT = 18;
+const LABEL_CHAR_WIDTH = 7;
 
 function shorten(text: string): string {
   return text.length > LABEL_CHARS
@@ -26,9 +26,12 @@ function shorten(text: string): string {
 /**
  * The map of a dossier's themes: one dot per decision, placed by meaning
  * (decisions on the same question sit together, whatever their language).
- * Identity is never colour alone: every large theme is titled where its
- * decisions sit, the dots stay neutral, and the theme hovered or chosen in
- * the list is drawn in the accent colour. Hovering a dot names its decision
+ * Each theme is a soft area around its central decisions, titled where
+ * they sit (the largest first, a title that would cover another left to
+ * the hover and the list): identity is never colour alone, the dots stay
+ * neutral, and the theme hovered or chosen in the list is drawn in the
+ * accent colour. A few far-off decisions sit at the edge of the frame
+ * rather than shrinking every theme. Hovering a dot names its decision
  * and theme; clicking it picks it (`onPick`). `picked` (a decision, then its
  * neighbours) is drawn in the accent colour, the decision with a ring.
  */
@@ -52,17 +55,7 @@ export function ThemeMap({
 
   const placed = useMemo<Placed[]>(() => {
     if (points.length === 0) return [];
-    const xs = points.map((p) => p.x);
-    const ys = points.map((p) => p.y);
-    const [minX, maxX] = [Math.min(...xs), Math.max(...xs)];
-    const [minY, maxY] = [Math.min(...ys), Math.max(...ys)];
-    const spanX = maxX - minX || 1;
-    const spanY = maxY - minY || 1;
-    return points.map((p) => ({
-      ...p,
-      px: PAD + ((p.x - minX) / spanX) * (WIDTH - 2 * PAD),
-      py: PAD + ((maxY - p.y) / spanY) * (HEIGHT - 2 * PAD),
-    }));
+    return placePoints(points, WIDTH, HEIGHT, PAD);
   }, [points]);
 
   const byTheme = useMemo(() => {
@@ -71,26 +64,42 @@ export function ThemeMap({
     return titles;
   }, [themes]);
 
+  const areas = useMemo(
+    () =>
+      themeAreas(
+        placed,
+        themes.map((theme) => theme.cluster_id),
+      ),
+    [placed, themes],
+  );
+
+  // Titles of the largest themes, none covering another.
   const centres = useMemo(() => {
-    const sums = new Map<number, { x: number; y: number; n: number }>();
-    for (const p of placed) {
-      const s = sums.get(p.cluster_id) ?? { x: 0, y: 0, n: 0 };
-      sums.set(p.cluster_id, { x: s.x + p.px, y: s.y + p.py, n: s.n + 1 });
-    }
+    const taken: { x0: number; x1: number; y0: number; y1: number }[] = [];
+    const byId = new Map(areas.map((area) => [area.id, area]));
     return themes.slice(0, LABELLED_THEMES).flatMap((theme) => {
-      const s = sums.get(theme.cluster_id);
-      return s
-        ? [
-            {
-              id: theme.cluster_id,
-              x: s.x / s.n,
-              y: s.y / s.n,
-              title: shorten(theme.topic_label),
-            },
-          ]
-        : [];
+      const area = byId.get(theme.cluster_id);
+      if (!area) return [];
+      const title = shorten(theme.topic_label);
+      const half = (title.length * LABEL_CHAR_WIDTH) / 2;
+      const x = Math.min(WIDTH - half - 4, Math.max(half + 4, area.x));
+      const box = {
+        x0: x - half,
+        x1: x + half,
+        y0: area.y - LABEL_HEIGHT / 2,
+        y1: area.y + LABEL_HEIGHT / 2,
+      };
+      if (
+        taken.some(
+          (o) =>
+            box.x0 < o.x1 && o.x0 < box.x1 && box.y0 < o.y1 && o.y0 < box.y1,
+        )
+      )
+        return [];
+      taken.push(box);
+      return [{ id: theme.cluster_id, x, y: area.y, title }];
     });
-  }, [placed, themes]);
+  }, [areas, themes]);
 
   const focus = hovered?.cluster_id ?? activeTheme;
   const pickedSet = useMemo(() => new Set(picked), [picked]);
@@ -109,6 +118,22 @@ export function ThemeMap({
         })}
         onMouseLeave={() => setHovered(null)}
       >
+        {areas.map((area) => (
+          <polygon
+            key={area.id}
+            points={area.hull.map(([x, y]) => `${x},${y}`).join(" ")}
+            strokeWidth={AREA_PAD}
+            strokeLinejoin="round"
+            className={cn(
+              "transition-[fill,stroke,opacity]",
+              focus === area.id
+                ? "fill-primary/15 stroke-primary/15"
+                : "fill-muted-foreground/[0.07] stroke-muted-foreground/[0.07]",
+            )}
+            onMouseEnter={() => onActiveTheme(area.id)}
+            onMouseLeave={() => onActiveTheme(null)}
+          />
+        ))}
         {placed.map((p) => {
           const active =
             pickedSet.has(p.document_id) ||
