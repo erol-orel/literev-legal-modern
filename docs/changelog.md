@@ -2,6 +2,12 @@ Release Notes
 ---
 
 
+## [1.5.0](https://github.com/erol-orel/literev-legal-modern/compare/1.4.1...1.5.0) (2026-12-17)
+
+### Features
+
+* **dossier:** themes by meaning in the background, react map ([#180](https://github.com/erol-orel/literev-legal-modern/issues/180)) ([a4b87f1](https://github.com/erol-orel/literev-legal-modern/commit/a4b87f1cae6eff4d9c098accc66db1f64a32e1a5))
+
 ## [1.4.1](https://github.com/erol-orel/literev-legal-modern/compare/1.4.0...1.4.1) (2026-12-17)
 
 ### Bug Fixes
