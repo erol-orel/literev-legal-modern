@@ -75,9 +75,6 @@ import {
 import { formatRelativeTime } from "@/lib/relative-time";
 import { clampPercent, cn, formatDate } from "@/lib/utils";
 
-/** How long after the memo the research is read again for its themes. */
-const THEMES_START_DELAY_MS = 3_000;
-
 function parseId(raw: string | undefined): number | null {
   return raw && /^\d+$/.test(raw) && Number(raw) > 0 ? Number(raw) : null;
 }
@@ -807,17 +804,6 @@ function Dossier() {
     if (data.status === "failed") {
       toast({ variant: "destructive", title: t("failedTitle") });
     } else if (data.status === "completed") {
-      // The themes start once the memo is stored, just after the status
-      // the last poll saw: read the research once more to show them.
-      if (!data.analysis) {
-        window.setTimeout(
-          () =>
-            void queryClient.invalidateQueries({
-              queryKey: researchKeys.detail(data.id),
-            }),
-          THEMES_START_DELAY_MS,
-        );
-      }
       toast({
         variant: "success",
         title: t("memoReadyToast"),

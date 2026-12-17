@@ -758,8 +758,8 @@ export function stageStates(
     index < currentIndex
       ? "done"
       : index === currentIndex
-        ? "current"
-        : "upcoming",
+      ? "current"
+      : "upcoming",
   );
 }
 
@@ -1707,6 +1707,9 @@ export const researchKeys = {
     ["statute", act, article, lang] as const,
 };
 
+/** How long after its memo a research is read again for its themes. */
+export const THEMES_START_WINDOW_MS = 60_000;
+
 /**
  * Poll an active research every ~2 s; stop once it is completed or failed,
  * or once a request has failed for good: 404 (deleted), 401/403 (session
@@ -1716,7 +1719,13 @@ export function researchRefetchInterval(
   query: Query<Research, Error, Research, readonly unknown[]>,
 ): number | false {
   if (query.state.status === "error") return false;
-  return isResearchActive(query.state.data?.status)
+  const research = query.state.data;
+  if (isResearchActive(research?.status)) return RESEARCH_POLL_INTERVAL_MS;
+  // The themes start once the memo is stored, just after the status the
+  // last poll saw: keep reading the research a little until they show.
+  return research?.status === "completed" &&
+    !research.analysis &&
+    Date.now() - Date.parse(research.updated_at) < THEMES_START_WINDOW_MS
     ? RESEARCH_POLL_INTERVAL_MS
     : false;
 }
