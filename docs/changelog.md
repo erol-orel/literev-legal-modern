@@ -2,6 +2,12 @@ Release Notes
 ---
 
 
+## [1.11.1](https://github.com/erol-orel/literev-legal-modern/compare/1.11.0...1.11.1) (2026-12-17)
+
+### Bug Fixes
+
+* **themes:** title a theme whose decisions are very long ([#188](https://github.com/erol-orel/literev-legal-modern/issues/188)) ([03cb146](https://github.com/erol-orel/literev-legal-modern/commit/03cb1462f0faf584cd0de717483e1acbe7ed351c))
+
 ## [1.11.0](https://github.com/erol-orel/literev-legal-modern/compare/1.10.0...1.11.0) (2026-12-17)
 
 ### Features
