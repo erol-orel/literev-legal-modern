@@ -12,11 +12,14 @@ import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 
 import {
   cachedResearchSummary,
+  DECISION_LINK_STATE,
+  decisionPath,
   isResearchActive,
   researchKeys,
   useCreateResearch,
   useRerunResearch,
   useResearch,
+  type LawyerDecision,
   type Research,
   type ResearchFact,
   type ResearchMemo,
@@ -613,7 +616,22 @@ function QuestionStep({ research }: { research: Research }) {
   const labels = new Map(
     search.sources.map((source) => [source.value, source.label]),
   );
-  const { sources, languages } = research.options;
+  const { sources, languages, read, exclude } = research.options;
+  const chosen = (decisions: LawyerDecision[]) => (
+    <ul className="flex flex-wrap gap-1.5">
+      {decisions.map((decision) => (
+        <li key={`${decision.source}|${decision.record_key}`}>
+          <Link
+            to={decisionPath(decision.source, decision.record_key)}
+            state={DECISION_LINK_STATE}
+            className="rounded-full bg-muted px-2 py-0.5 text-xs text-foreground underline-offset-2 hover:underline"
+          >
+            {decision.citation || decision.record_key}
+          </Link>
+        </li>
+      ))}
+    </ul>
+  );
   return (
     <section className="max-w-3xl space-y-6">
       <div className="space-y-2">
@@ -661,6 +679,20 @@ function QuestionStep({ research }: { research: Research }) {
                   ),
                 )}
           </dd>
+          {read.length > 0 && (
+            <>
+              <dt className="font-medium text-foreground">{t("scopeRead")}</dt>
+              <dd>{chosen(read)}</dd>
+            </>
+          )}
+          {exclude.length > 0 && (
+            <>
+              <dt className="font-medium text-foreground">
+                {t("scopeExcluded")}
+              </dt>
+              <dd>{chosen(exclude)}</dd>
+            </>
+          )}
         </dl>
       </div>
       <div className="flex flex-wrap gap-2 print:hidden">

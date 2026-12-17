@@ -8,6 +8,7 @@ from django.urls import reverse
 from rest_framework import status
 from rest_framework.test import APITestCase
 
+from literev.libs.research.case_law import CaseLawUnavailable
 from literev.models import (
     Cluster,
     ClusterElement,
@@ -108,6 +109,44 @@ class ProjectOverviewApiTests(APITestCase):
             payload["filters"]["refinement_limit"],
             settings.LIMIT_NUMBER_REFINEMENTS,
         )
+
+    def test_outside_neighbours_of_a_decision(self) -> None:
+        url = reverse(
+            "api-project-outside-neighbours",
+            args=[self.project.id, self.document.id],
+        )
+        found = [
+            {
+                "source": "atf",
+                "record_key": "ATF_1",
+                "citation": "ATF 140 III 1",
+                "court": "Tribunal fédéral",
+                "title": "",
+                "year": 2014,
+                "similarity": 0.8,
+            }
+        ]
+        with patch(
+            "literev.api.project_overview.outside_neighbours",
+            return_value=found,
+        ):
+            response = self.client.get(url)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.json()["neighbours"], found)
+        with patch(
+            "literev.api.project_overview.outside_neighbours",
+            side_effect=CaseLawUnavailable("down"),
+        ):
+            response = self.client.get(url)
+        self.assertEqual(
+            response.status_code, status.HTTP_503_SERVICE_UNAVAILABLE
+        )
+        with patch(
+            "literev.api.project_overview.outside_neighbours",
+            return_value=None,
+        ):
+            response = self.client.get(url)
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
 
     def test_neighbours_of_a_decision_on_the_map(self) -> None:
         other = Document.objects.create(

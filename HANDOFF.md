@@ -1585,8 +1585,7 @@ No paid run was needed; the effect on a new G1 run is not measured yet.
     `lib/ask-scope.ts`) besides the selection, chosen in a select above the
     question; the run is asked to those decisions (`documents_ids`, no backend
     change). The theme cards lost their colour dot (the map has neutral dots).
-    Left: neighbours outside the dossier (kNN over the `<source>_sections`) to
-    add to it.
+    Neighbours outside the dossier: item 73.
 72. **« Mettre à jour avec ma sélection » (17 December 2026, ADR 0010).** In «
     Décisions » each decision has « À lire » and « Écarter »; the bar « Mettre à
     jour avec ma sélection » reruns the research with `read` / `exclude`
@@ -1594,8 +1593,18 @@ No paid run was needed; the effect on a new G1 run is not measured yet.
     (`lr_research.lawyer`) wraps the case-law and dense ports so an excluded
     decision never comes back, reads the lawyer's picks first (20 at most; one
     not found again is looked up by citation) and records `search_trace.lawyer`.
-    The selection is not yet shown in « Question », nor can decisions be picked
-    from the theme map.
+    Item 73 shows it in « Question » and on the theme map.
+73. **The selection from the theme map, and decisions outside the dossier (17
+    December 2026, ADR 0010).** « Question » lists the decisions « Lues en
+    premier » and « Écartées ». On the map of a research's dossier the decision
+    picked has « À lire » / « Écarter », each neighbour « À lire », and «
+    Proches, hors du dossier » lists the eight decisions the research did not
+    find closest to it (`GET …/neighbours/<id>/outside/`,
+    `libs/themes.outside_neighbours`: the decision's cached embedding as the kNN
+    query over the courts' `<source>_sections`, no new embedding; only the
+    sources with a section index, today `atf` and the three Geneva chambers).
+    Marked « À lire », they are added by « Mettre à jour avec ma sélection »
+    (shown under the map too); the choices are shared with « Décisions ».
 
 ## Frontend contract (still applies)
 

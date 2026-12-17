@@ -21,7 +21,9 @@ from literev.libs.project_overview import (
     preview_project_filters,
     start_top_documents_rag,
 )
-from literev.libs.themes import neighbours
+from literev.libs.research.case_law import CaseLawUnavailable
+from literev.libs.research.similar import SimilarSearchUnavailable
+from literev.libs.themes import neighbours, outside_neighbours
 from literev.models import User
 
 
@@ -220,6 +222,34 @@ class ProjectNeighboursAPIView(APIView):
         if not project:
             return Response(status=status.HTTP_404_NOT_FOUND)
         found = neighbours(project, document_id)
+        if found is None:
+            return Response(status=status.HTTP_404_NOT_FOUND)
+        return Response(
+            {"document_id": document_id, "neighbours": found},
+            status=status.HTTP_200_OK,
+        )
+
+
+class ProjectOutsideNeighboursAPIView(APIView):
+    """The decisions outside a project closest in meaning to one of its own
+    (kNN over the courts' section indexes)."""
+
+    permission_classes = [IsAuthenticated]
+
+    def get(
+        self, request: Request, project_id: int, document_id: int
+    ) -> Response:
+        user = cast(User, request.user)
+        project = get_accessible_project(user, project_id)
+        if not project:
+            return Response(status=status.HTTP_404_NOT_FOUND)
+        try:
+            found = outside_neighbours(project, document_id)
+        except (CaseLawUnavailable, SimilarSearchUnavailable):
+            return Response(
+                {"detail": "The similar decisions cannot be searched now."},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
         if found is None:
             return Response(status=status.HTTP_404_NOT_FOUND)
         return Response(

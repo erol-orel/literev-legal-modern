@@ -2,67 +2,17 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type {
-  ClusterSummaryItem,
-  ProjectOverview,
-} from "@/api/project-overview";
 import { __setAppContextForTests } from "@/lib/context";
 import { CorpusDossierPage } from "@/pages/corpus-dossier-page";
 import { fetchBody, fetchCalls, mockFetch } from "@/test/mock-fetch";
+import {
+  cluster,
+  KEYWORDS,
+  mapped,
+  overview,
+} from "@/test/fixtures/overview";
+import type { ProjectOverview } from "@/api/project-overview";
 import { TestProviders } from "@/test/research-test-utils";
-
-const KEYWORDS =
-  "bail, congé, locataire, bailleur, résiliation, loyer, abusif, motif, prolongation, délai";
-
-function cluster(overrides: Partial<ClusterSummaryItem>): ClusterSummaryItem {
-  return {
-    cluster_id: 1,
-    cluster_order: 1,
-    topic: `${KEYWORDS}, logement`,
-    label: "",
-    keywords: KEYWORDS,
-    topic_label: KEYWORDS,
-    topic_color: "#ff00ff",
-    summary_text: "",
-    total_documents: 12,
-    representative_document: null,
-    ...overrides,
-  };
-}
-
-function overview(
-  clusters: ClusterSummaryItem[],
-  types: ProjectOverview["filters"]["types"] = [],
-): ProjectOverview {
-  return {
-    project: {
-      id: 7,
-      name: "Résiliation de bail",
-      query: "bail and congé",
-      natural_language_query: "",
-      step: "",
-      step_label: "Finished",
-      is_running: false,
-      is_finish: true,
-      is_shared: false,
-      can_delete: true,
-      can_ask_top_docs: false,
-      progress: {} as ProjectOverview["project"]["progress"],
-      processed_documents: 12,
-      total_documents: 12,
-      creation_date: "2026-11-01",
-      range_begin_date: "2020-01-01",
-      range_end_date: "2026-01-01",
-      selected_indices: ["chambre_civile", "bundesgericht"],
-      research_id: null,
-    },
-    cluster_summaries: clusters,
-    refinements: [],
-    filters: { refinement_limit: 5, refinement_count: 0, types },
-    no_clusters: false,
-    map: [],
-  };
-}
 
 /** The questions context of project 7 (none asked), for « Interroger ». */
 const RAG_CONTEXT = {
@@ -370,38 +320,6 @@ describe("CorpusDossierPage header", () => {
     );
   });
 });
-
-function point(id: number, clusterId: number, x: number) {
-  return {
-    document_id: id,
-    x,
-    y: x,
-    cluster_id: clusterId,
-    source: "atf",
-    record_key: `k${id}`,
-    citation: `ATF 146 IV ${id}`,
-    language: "fr",
-    year: 2020,
-  };
-}
-
-function mapped(): ProjectOverview {
-  return {
-    ...overview([
-      cluster({
-        label: "Résiliation abusive",
-        topic_label: "Résiliation abusive",
-      }),
-      cluster({
-        cluster_id: 2,
-        cluster_order: 2,
-        label: "Loyer",
-        topic_label: "Loyer",
-      }),
-    ]),
-    map: [point(11, 1, 0), point(12, 1, 0.1), point(13, 2, 5)],
-  };
-}
 
 describe("CorpusDossierPage questions to a theme or to neighbours", () => {
   it("asks a theme from its card, over that theme's decisions", async () => {

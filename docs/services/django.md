@@ -134,7 +134,11 @@ under `/api/project/running/`, `/api/project/historical/`, and
 dedicated DRF endpoints under `/api/project/projects/<id>/overview/`,
 `/filters/preview/`, `/refinements/`, `/clusters/<cluster_id>/summary/`,
 `/ask-top-docs/` and `/neighbours/<document_id>/` (the eight decisions of the
-project closest in meaning to one of them, `libs/themes.neighbours`), the
+project closest in meaning to one of them, `libs/themes.neighbours`) and
+`/neighbours/<document_id>/outside/` (the eight decisions outside the project
+closest to it: its cached embedding as the kNN query over the courts'
+`<source>_sections`, `libs/themes.outside_neighbours`; `503` when it cannot
+search), the
 table-selection workspace exposes dedicated DRF endpoints
 under `/api/project/tableselect/<project_id>/<refinement_id>/...` for state
 loading, iteration changes, selection persistence, bulk actions, export, and RAG

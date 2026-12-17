@@ -306,6 +306,18 @@ export const dossierMessages = defineMessages({
     it: "Lingue",
     en: "Languages",
   },
+  scopeRead: {
+    fr: "Lues en premier",
+    de: "Zuerst gelesen",
+    it: "Lette per prime",
+    en: "Read first",
+  },
+  scopeExcluded: {
+    fr: "Écartées",
+    de: "Ausgeschlossen",
+    it: "Escluse",
+    en: "Set aside",
+  },
   scopeAllSources: { fr: "Tous", de: "Alle", it: "Tutti", en: "All" },
   scopeAllLanguages: { fr: "Toutes", de: "Alle", it: "Tutte", en: "All" },
 

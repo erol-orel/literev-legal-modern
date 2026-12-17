@@ -175,6 +175,43 @@ export const corpusMessages = defineMessages({
     it: "Non è stato possibile caricare le decisioni vicine.",
     en: "The neighbouring decisions could not be loaded.",
   },
+  pickRead: { fr: "À lire", de: "Lesen", it: "Da leggere", en: "To read" },
+  pickExclude: {
+    fr: "Écarter",
+    de: "Ausschliessen",
+    it: "Escludere",
+    en: "Set aside",
+  },
+  pickReadNamed: {
+    fr: "À lire : {title}",
+    de: "Lesen: {title}",
+    it: "Da leggere: {title}",
+    en: "To read: {title}",
+  },
+  outsideTitle: {
+    fr: "Proches, hors du dossier",
+    de: "Ähnlich, ausserhalb des Dossiers",
+    it: "Simili, fuori dal dossier",
+    en: "Close, outside the dossier",
+  },
+  outsideHint: {
+    fr: "Décisions que la recherche n’a pas trouvées, proches par le sens (tribunaux dont le texte est découpé en sections). « À lire » les ajoute à la mise à jour.",
+    de: "Entscheide, die die Recherche nicht gefunden hat, inhaltlich ähnlich (Gerichte, deren Text in Abschnitte gegliedert ist). « Lesen » nimmt sie in die Aktualisierung auf.",
+    it: "Decisioni che la ricerca non ha trovato, simili per significato (tribunali il cui testo è suddiviso in sezioni). « Da leggere » le aggiunge all’aggiornamento.",
+    en: "Decisions the research did not find, close in meaning (courts whose text is cut into sections). « To read » adds them to the update.",
+  },
+  outsideFailed: {
+    fr: "Les décisions proches hors du dossier n’ont pas pu être cherchées.",
+    de: "Ähnliche Entscheide ausserhalb des Dossiers konnten nicht gesucht werden.",
+    it: "Non è stato possibile cercare le decisioni simili fuori dal dossier.",
+    en: "The close decisions outside the dossier could not be searched.",
+  },
+  outsideNone: {
+    fr: "Aucune décision proche hors du dossier.",
+    de: "Keine ähnlichen Entscheide ausserhalb des Dossiers.",
+    it: "Nessuna decisione simile fuori dal dossier.",
+    en: "No close decision outside the dossier.",
+  },
   mapPickHint: {
     fr: "Cliquez sur un point pour voir la décision et ses voisines.",
     de: "Klicken Sie auf einen Punkt, um den Entscheid und seine Nachbarn zu sehen.",

@@ -5,6 +5,12 @@ import type { LawyerDecision, LawyerSelection } from "@/api/research";
 /** What the lawyer did with a decision found: read it first, or set it aside. */
 export type DecisionChoice = "read" | "exclude";
 
+/** A dossier's choices as the theme map uses them. */
+export interface DecisionChoices {
+  choiceOf: (source: string, recordKey: string) => DecisionChoice | undefined;
+  toggle: (decision: LawyerDecision, choice: DecisionChoice) => void;
+}
+
 type Stored = Record<string, LawyerDecision & { choice: DecisionChoice }>;
 
 const keyOf = (source: string, recordKey: string) => `${source}|${recordKey}`;
