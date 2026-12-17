@@ -21,6 +21,7 @@ import {
 } from "@/test/mock-fetch";
 import { TestProviders } from "@/test/research-test-utils";
 import { SOURCES } from "@/test/fixtures/sources";
+import { mapped } from "@/test/fixtures/overview";
 
 vi.mock("@/lib/navigation", () => ({
   assignLocation: vi.fn(),
@@ -520,5 +521,128 @@ describe("« Mettre à jour avec ma sélection »", () => {
     await user.click(exclude);
     expect(exclude).toHaveAttribute("aria-pressed", "false");
     expect(screen.queryByText(/Votre sélection/)).not.toBeInTheDocument();
+  });
+
+  it("marks decisions from the theme map, in the dossier and outside it", async () => {
+    const user = userEvent.setup();
+    const fetch = mockFetch(
+      backend((url) => {
+        if (url === "/api/project/research/12/") {
+          return {
+            body: researchFixture({
+              result: memo,
+              analysis: {
+                project_id: 40,
+                mode: "found",
+                query: "",
+                is_finish: true,
+                is_running: false,
+                step: "",
+                total_documents: 3,
+                collected_documents: 3,
+              },
+            }),
+          };
+        }
+        if (url === "/api/project/projects/40/overview/") {
+          return { body: mapped() };
+        }
+        if (url === "/api/project/projects/40/neighbours/11/") {
+          return {
+            body: {
+              document_id: 11,
+              neighbours: [
+                {
+                  document_id: 12,
+                  source: "atf",
+                  record_key: "k12",
+                  citation: "ATF 146 IV 12",
+                  year: 2020,
+                  similarity: 0.9,
+                },
+              ],
+            },
+          };
+        }
+        if (url === "/api/project/projects/40/neighbours/11/outside/") {
+          return {
+            body: {
+              document_id: 11,
+              neighbours: [
+                {
+                  source: "chambre_civile",
+                  record_key: "ACJC_7_2022",
+                  citation: "ACJC/7/2022",
+                  court: "Cour de justice",
+                  title: "",
+                  year: 2022,
+                  similarity: 0.7,
+                },
+              ],
+            },
+          };
+        }
+        return undefined;
+      }),
+    );
+    renderApp("/dossiers/12/?tab=themes");
+
+    const map = await screen.findByRole("img", {
+      name: "Carte de 3 décisions en 2 thèmes",
+    });
+    await user.click(map.querySelectorAll("circle")[0]);
+    const region = await screen.findByRole("region", {
+      name: "ATF 146 IV 11 · 2020",
+    });
+    await user.click(within(region).getByRole("button", { name: "Écarter" }));
+    await user.click(
+      await within(region).findByRole("button", {
+        name: "À lire : ACJC/7/2022",
+      }),
+    );
+    expect(
+      within(region).getByRole("link", { name: "ACJC/7/2022" }),
+    ).toHaveAttribute("href", "/decision/chambre_civile/ACJC_7_2022/");
+    expect(screen.getByText(/Votre sélection/)).toHaveTextContent(
+      "1 à lire, 1 écartée(s)",
+    );
+    expect(fetchCalls(fetch)).toContain(
+      "GET /api/project/projects/40/neighbours/11/outside/",
+    );
+  });
+});
+
+describe("the step « Question »", () => {
+  it("lists the decisions the lawyer chose", async () => {
+    mockFetch(
+      backend((url) =>
+        url === "/api/project/research/12/"
+          ? {
+              body: researchFixture({
+                result: memo,
+                options: {
+                  sources: [],
+                  languages: [],
+                  read: [
+                    {
+                      source: "atf",
+                      record_key: "ATF_1",
+                      citation: "ATF 140 III 1",
+                    },
+                  ],
+                  exclude: [],
+                },
+              }),
+            }
+          : undefined,
+      ),
+    );
+    renderApp("/dossiers/12/?tab=question");
+
+    expect(await screen.findByText("Lues en premier")).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "ATF 140 III 1" }),
+    ).toHaveAttribute("href", "/decision/atf/ATF_1/");
+    expect(screen.queryByText("Écartées")).not.toBeInTheDocument();
   });
 });

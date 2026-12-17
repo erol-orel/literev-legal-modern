@@ -103,6 +103,11 @@ api_urlpatterns: list[URL] = [
         name="api-project-neighbours",
     ),
     path(
+        "projects/<int:project_id>/neighbours/<int:document_id>/outside/",
+        project_overview_api.ProjectOutsideNeighboursAPIView.as_view(),
+        name="api-project-outside-neighbours",
+    ),
+    path(
         "rag/<int:project_id>/context/",
         rag_workspace_api.RagContextAPIView.as_view(),
         name="api-rag-context",

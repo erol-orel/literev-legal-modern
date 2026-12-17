@@ -412,7 +412,10 @@ All models live in
   `/clusters/<cluster_id>/summary/`, `/ask-top-docs/` and
   `/neighbours/<document_id>/` (the project's decisions closest in meaning to
   one of them: cosine of the cached embeddings, each language's mean taken out;
-  the map's coordinates when the engine fails)
+  the map's coordinates when the engine fails), and
+  `/neighbours/<document_id>/outside/` (the decisions outside the project
+  closest to it: its cached embedding as the kNN query over the courts'
+  `<source>_sections`; 503 when Elasticsearch or the embedding fails)
 - Table-selection workspace endpoints live under
   `/api/project/tableselect/<project_id>/<refinement_id>/` for state loading,
   selection persistence, iteration activation/removal, iterate/reset actions,

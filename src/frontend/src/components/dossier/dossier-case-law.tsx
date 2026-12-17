@@ -155,7 +155,10 @@ function AnalysisSection({
             <RefreshCw aria-hidden /> {t("analysisNew")}
           </Button>
         </div>
-        <AnalysisOverview projectId={String(analysis.project_id)} />
+        <AnalysisOverview
+          projectId={String(analysis.project_id)}
+          research={research}
+        />
       </div>
     );
   }
@@ -173,20 +176,32 @@ function AnalysisSection({
 
 /**
  * The themes being prepared (while the decisions are collected, then
- * grouped), then the map, themes and refinements.
+ * grouped), then the map, themes and refinements, where decisions can be
+ * marked « À lire » or « Écarter » as in « Décisions » (the same choices).
  */
-function AnalysisOverview({ projectId }: { projectId: string }) {
+function AnalysisOverview({
+  projectId,
+  research,
+}: {
+  projectId: string;
+  research: Research;
+}) {
   const overview = useProjectOverview(projectId);
   const openAsk = useOpenAsk();
+  const choices = useDecisionChoices(research.id, research.options);
   const data =
     overview.data && !isOverviewRedirect(overview.data) ? overview.data : null;
   if (data?.project.is_finish) {
     return (
-      <ProjectOverviewPanel
-        projectId={projectId}
-        overview={data}
-        onAsk={openAsk}
-      />
+      <div className="space-y-6">
+        <ProjectOverviewPanel
+          projectId={projectId}
+          overview={data}
+          onAsk={openAsk}
+          choices={choices}
+        />
+        <SelectionBar research={research} choices={choices} />
+      </div>
     );
   }
   return (

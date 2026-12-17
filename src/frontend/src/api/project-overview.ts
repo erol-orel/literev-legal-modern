@@ -212,3 +212,28 @@ export function fetchNeighbours(
     `${apiUrls.projectApiBase}${projectId}/neighbours/${documentId}/`,
   );
 }
+
+/** A decision outside the project close in meaning to one of its own. */
+export interface OutsideNeighbour {
+  source: string;
+  record_key: string;
+  citation: string;
+  court: string;
+  title: string;
+  year: number | null;
+  similarity: number;
+}
+
+/**
+ * The decisions outside the project closest in meaning to one of its own
+ * (kNN over the courts' section indexes; 503 when it cannot search).
+ */
+export function fetchOutsideNeighbours(
+  apiUrls: ApiUrls,
+  projectId: string | number,
+  documentId: number,
+): Promise<{ document_id: number; neighbours: OutsideNeighbour[] }> {
+  return api.get(
+    `${apiUrls.projectApiBase}${projectId}/neighbours/${documentId}/outside/`,
+  );
+}
