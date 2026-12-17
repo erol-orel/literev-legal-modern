@@ -9,7 +9,7 @@ import { mergeDossiers } from "@/lib/dossiers";
 import { locationTrail } from "@/components/layout/nav-items";
 import { ThemeProvider } from "@/hooks/use-theme";
 import { __setAppContextForTests } from "@/lib/context";
-import { dossierTab, routes } from "@/lib/routes";
+import { currentDossierQuery, dossierStep, routes } from "@/lib/routes";
 import {
   finishedProjectFixture,
   runningProjectFixture,
@@ -68,27 +68,48 @@ afterEach(() => {
 });
 
 describe("dossier routes", () => {
-  it("builds the dossier paths, the answer tab without a query string", () => {
+  it("builds the dossier paths, the answer step without a query string", () => {
     expect(routes.dossiers).toBe("/dossiers/");
     expect(routes.newDossier()).toBe("/dossiers/new/");
-    expect(routes.newDossier("Délai ?")).toBe("/dossiers/new/?q=D%C3%A9lai+%3F");
+    expect(routes.newDossier("Délai ?")).toBe(
+      "/dossiers/new/?q=D%C3%A9lai+%3F",
+    );
     expect(routes.dossier(12)).toBe("/dossiers/12/");
     expect(routes.dossier(12, "answer")).toBe("/dossiers/12/");
-    expect(routes.dossier(12, "sources")).toBe("/dossiers/12/?tab=sources");
-    expect(routes.dossier(12, "analysis", 5)).toBe(
-      "/dossiers/12/?tab=analysis&rag=5",
-    );
+    expect(routes.dossier(12, "decisions")).toBe("/dossiers/12/?tab=decisions");
+    expect(routes.dossier(12, "ask", 5)).toBe("/dossiers/12/?tab=ask&rag=5");
     expect(routes.corpusDossier(3)).toBe("/dossiers/corpus/3/");
     expect(routes.project(3)).toBe("/dossiers/corpus/3/");
-    expect(dossierTab("caselaw")).toBe("caselaw");
-    expect(dossierTab("sources")).toBe("sources");
-    expect(dossierTab("jurisprudence")).toBe("answer");
-    expect(dossierTab(null)).toBe("answer");
+    expect(routes.corpusDossier(3, "ask", 2)).toBe(
+      "/dossiers/corpus/3/?tab=ask&rag=2",
+    );
+    expect(dossierStep("themes")).toBe("themes");
+    expect(dossierStep("jurisprudence")).toBe("answer");
+    expect(dossierStep(null)).toBe("answer");
+  });
+
+  it.each([
+    ["sources", "answer", "view=sources"],
+    ["caselaw", "decisions", "tab=decisions"],
+    ["analysis", "ask", "tab=ask&rag=5"],
+  ])("opens the step of the old tab %s", (tab, step, query) => {
+    expect(dossierStep(tab)).toBe(step);
+    const params = new URLSearchParams({ tab, rag: "5" });
+    if (tab !== "analysis") params.delete("rag");
+    expect(currentDossierQuery(params)?.toString()).toBe(query);
+  });
+
+  it("leaves a link of the steps as it is", () => {
+    expect(currentDossierQuery(new URLSearchParams("tab=themes"))).toBeNull();
+    expect(currentDossierQuery(new URLSearchParams())).toBeNull();
   });
 
   it("says where a page sits", () => {
     expect(locationTrail("/dossiers/")).toEqual(["navDossiers"]);
-    expect(locationTrail("/dossiers/12/")).toEqual(["navDossiers", "trailDossier"]);
+    expect(locationTrail("/dossiers/12/")).toEqual([
+      "navDossiers",
+      "trailDossier",
+    ]);
     expect(locationTrail("/dossiers/new/")).toEqual(["navNewDossier"]);
     expect(locationTrail("/project/3/")).toEqual([
       "navDossiers",
@@ -106,7 +127,9 @@ describe("dossier routes", () => {
 
   it.each([
     ["/research/12/", "/dossiers/12/"],
-    ["/research/12/?tab=sources", "/dossiers/12/?tab=sources"],
+    ["/research/12/?tab=sources", "/dossiers/12/?view=sources"],
+    ["/dossiers/12/?tab=caselaw", "/dossiers/12/?tab=decisions"],
+    ["/dossiers/12/?tab=analysis&rag=5", "/dossiers/12/?tab=ask&rag=5"],
     [
       "/research/?q=D%C3%A9lai",
       `/dossiers/new/?${new URLSearchParams({ q: "Délai" }).toString()}`,
@@ -115,7 +138,7 @@ describe("dossier routes", () => {
     ["/running/", "/dossiers/"],
     ["/projects/", "/dossiers/"],
     ["/project/3/", "/dossiers/corpus/3/"],
-  ])("sends the old page %s to %s", async (from, to) => {
+  ])("sends the old link %s to %s", async (from, to) => {
     mockFetch(backend);
     renderApp(from);
     await waitFor(() => expect(location()).toBe(to));
@@ -205,10 +228,14 @@ describe("follow-ups in the dossier list", () => {
     );
     renderApp(routes.dossiers);
     const child = (
-      await screen.findByRole("link", { name: "Et si le bail est commercial ?" })
+      await screen.findByRole("link", {
+        name: "Et si le bail est commercial ?",
+      })
     ).closest("li") as HTMLElement;
     expect(child).toHaveAttribute("data-depth", "1");
-    const rows = screen.getAllByRole("listitem").filter((li) => li.dataset.depth);
+    const rows = screen
+      .getAllByRole("listitem")
+      .filter((li) => li.dataset.depth);
     expect(rows.map((li) => li.dataset.depth)).toEqual(["0", "1", "0"]);
     expect(rows[0]).toHaveTextContent("Délai pour contester un congé de bail");
     expect(
@@ -220,46 +247,140 @@ describe("follow-ups in the dossier list", () => {
 });
 
 describe("DossierPage", () => {
-  it("opens on the answer, switches to Sources and keeps the tab in the URL", async () => {
+  it("opens on the answer, toggles to its sources and keeps the view in the URL", async () => {
     const user = userEvent.setup();
     mockFetch(backend);
     renderApp("/dossiers/12/");
-    const tabs = await screen.findByRole("tablist", { name: "Volets du dossier" });
-    const answer = within(tabs).getByRole("tab", { name: "Réponse" });
-    const sources = within(tabs).getByRole("tab", { name: /^Sources/ });
-    expect(answer).toHaveAttribute("aria-selected", "true");
+    const steps = await screen.findByRole("navigation", {
+      name: "Étapes du dossier",
+    });
+    expect(within(steps).getAllByRole("button")).toHaveLength(5);
+    const answer = within(steps).getByRole("button", { name: /Réponse/ });
+    expect(answer).toHaveAttribute("aria-current", "step");
+    expect(answer).toHaveTextContent("Vérifiée");
     expect(
       await screen.findByRole("region", { name: "L'essentiel" }),
     ).toBeInTheDocument();
-    expect(within(tabs).getAllByRole("tab")).toHaveLength(4);
 
-    await user.click(sources);
-    expect(sources).toHaveAttribute("aria-selected", "true");
-    expect(location()).toBe("/dossiers/12/?tab=sources");
+    const views = screen.getByRole("group", {
+      name: "Affichage de la réponse",
+    });
+    const memoView = within(views).getByRole("button", { name: "Mémo" });
+    const sourcesView = within(views).getByRole("button", { name: /^Sources/ });
+    expect(memoView).toHaveAttribute("aria-pressed", "true");
+    expect(sourcesView).toHaveTextContent(/Sources\s*\d+/);
+
+    await user.click(sourcesView);
+    expect(sourcesView).toHaveAttribute("aria-pressed", "true");
+    expect(location()).toBe("/dossiers/12/?view=sources");
     expect(
       await screen.findByRole("heading", { name: /Jurisprudence citée/ }),
     ).toBeInTheDocument();
-    // The answer stays mounted, hidden, so nothing in it is lost.
+    // The memo stays mounted, hidden, so nothing in it is lost.
     expect(
-      screen
-        .getByRole("region", { name: "L'essentiel", hidden: true })
-        .closest("[role='tabpanel']"),
-    ).toHaveAttribute("data-state", "inactive");
+      screen.getByRole("region", { name: "L'essentiel", hidden: true }),
+    ).not.toBeVisible();
 
-    // Arrow keys move between tabs (Radix Tabs), and the URL follows.
-    await user.keyboard("{ArrowLeft}");
-    expect(answer).toHaveFocus();
-    await user.keyboard("{Enter}");
-    expect(answer).toHaveAttribute("aria-selected", "true");
+    await user.click(memoView);
     expect(location()).toBe("/dossiers/12/");
+    expect(screen.getByRole("region", { name: "L'essentiel" })).toBeVisible();
+  });
+
+  it("shows each step's state, with a count, and opens the steps", async () => {
+    const user = userEvent.setup();
+    mockFetch(backend);
+    renderApp("/dossiers/12/");
+    const steps = await screen.findByRole("navigation", {
+      name: "Étapes du dossier",
+    });
+    const step = (name: RegExp) => within(steps).getByRole("button", { name });
+    expect(step(/Question/)).toHaveTextContent("Posée");
+    expect(step(/Décisions/)).toHaveTextContent(/\d+ décisions?/);
+    // A research of before has no themes: they are to start, and
+    // « Interroger » waits for them.
+    expect(step(/Thèmes/)).toHaveTextContent("À lancer");
+    expect(step(/Interroger/)).toHaveAttribute("aria-disabled", "true");
+    expect(step(/Interroger/)).toHaveAttribute(
+      "title",
+      "Disponible une fois les thèmes préparés (étape « Thèmes »).",
+    );
+
+    await user.click(step(/Interroger/));
+    expect(location()).toBe("/dossiers/12/");
+
+    await user.click(step(/Question/));
+    expect(location()).toBe("/dossiers/12/?tab=question");
+    expect(step(/Question/)).toHaveAttribute("aria-current", "step");
+    expect(step(/Réponse/)).not.toHaveAttribute("aria-current");
+    expect(screen.getByText("Périmètre de la recherche")).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: /Modifier la question/ }),
+    ).toHaveAttribute("href", expect.stringMatching(/^\/dossiers\/new\/\?q=/));
+
+    // The hint under a step opens the next one.
+    await user.click(
+      screen.getByRole("button", { name: /Voir les décisions/ }),
+    );
+    expect(location()).toBe("/dossiers/12/?tab=decisions");
+    await user.click(screen.getByRole("button", { name: /Voir les thèmes/ }));
+    expect(location()).toBe("/dossiers/12/?tab=themes");
+  });
+
+  it("counts the themes and the questions asked once the themes are ready", async () => {
+    mockFetch(
+      withProjectLists((url) => {
+        if (url === "/api/project/research/12/") {
+          return {
+            body: researchFixture({
+              analysis: {
+                project_id: 40,
+                mode: "found",
+                query: "",
+                is_finish: true,
+                is_running: false,
+                step: "",
+                total_documents: 6,
+                collected_documents: 6,
+              },
+            }),
+          };
+        }
+        if (url === "/api/project/projects/40/overview/") {
+          return {
+            body: {
+              project: { is_finish: true },
+              cluster_summaries: [{ cluster_id: 1 }, { cluster_id: 2 }],
+              no_clusters: false,
+            },
+          };
+        }
+        if (url === "/api/project/rag/40/context/") {
+          return { body: { history: [{ id: 1 }] } };
+        }
+        return backend(url, undefined);
+      }),
+    );
+    renderApp("/dossiers/12/");
+    const steps = await screen.findByRole("navigation", {
+      name: "Étapes du dossier",
+    });
+    await waitFor(() =>
+      expect(
+        within(steps).getByRole("button", { name: /Thèmes/ }),
+      ).toHaveTextContent("2 thèmes"),
+    );
+    await waitFor(() =>
+      expect(
+        within(steps).getByRole("button", { name: /Interroger/ }),
+      ).toHaveTextContent("1 question posée"),
+    );
   });
 
   it("lists the statutes and decisions of the memo on Sources, with their links", async () => {
     mockFetch(backend);
-    renderApp(routes.dossier(12, "sources"));
-    const panel = await screen.findByRole("tabpanel", { name: /^Sources/ });
+    renderApp("/dossiers/12/?view=sources");
     const caseLaw = (
-      await within(panel).findByRole("heading", { name: /Jurisprudence citée/ })
+      await screen.findByRole("heading", { name: /Jurisprudence citée/ })
     ).closest("section") as HTMLElement;
     const row = within(caseLaw)
       .getByRole("heading", { name: /6B_1234\/2020/ })
@@ -271,7 +392,9 @@ describe("DossierPage", () => {
     );
     expect(row).toHaveTextContent("consid. 2.3 · Extrait vérifié");
     expect(
-      within(row).getByRole("link", { name: "Ouvrir la décision : 6B_1234/2020" }),
+      within(row).getByRole("link", {
+        name: "Ouvrir la décision : 6B_1234/2020",
+      }),
     ).toHaveAttribute(
       "href",
       expect.stringMatching(
@@ -279,13 +402,15 @@ describe("DossierPage", () => {
       ),
     );
     expect(
-      within(row).getByRole("link", { name: "Décisions qui citent 6B_1234/2020" }),
+      within(row).getByRole("link", {
+        name: "Décisions qui citent 6B_1234/2020",
+      }),
     ).toHaveAttribute(
       "href",
       "/decision/bundesgericht/FIXTURE_CH_BGer_6B-1234-2020/?view=cited-by",
     );
 
-    const statutes = within(panel)
+    const statutes = screen
       .getByRole("heading", { name: /Dispositions légales/ })
       .closest("section") as HTMLElement;
     const article = within(statutes)
@@ -300,7 +425,7 @@ describe("DossierPage", () => {
     );
   });
 
-  it("says the sources come with the memo while the research runs", async () => {
+  it("opens on the progress while the research runs, the other steps waiting", async () => {
     mockFetch(
       withProjectLists((url) =>
         url === "/api/project/research/12/"
@@ -315,14 +440,28 @@ describe("DossierPage", () => {
           : { body: { count: 0, next: null, active: 0, results: [] } },
       ),
     );
-    renderApp(routes.dossier(12, "sources"));
+    renderApp("/dossiers/12/?view=sources");
     expect(
-      await screen.findByText(
-        "Les sources apparaîtront ici dès que le mémo sera rédigé et vérifié.",
-      ),
+      await screen.findByText(/Vous pouvez quitter cette page/),
     ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("group", { name: "Affichage de la réponse" }),
+    ).not.toBeInTheDocument();
+    const steps = screen.getByRole("navigation", { name: "Étapes du dossier" });
+    const answer = within(steps).getByRole("button", { name: /Réponse/ });
+    expect(answer).toHaveAttribute("aria-current", "step");
+    expect(answer).toHaveTextContent("En cours · 50 %");
+    for (const name of [/Décisions/, /Thèmes/, /Interroger/]) {
+      const step = within(steps).getByRole("button", { name });
+      expect(step).toHaveAttribute("aria-disabled", "true");
+      expect(step).toHaveTextContent("Pas encore");
+      expect(step).toHaveAccessibleDescription(
+        "Disponible quand la recherche est terminée.",
+      );
+    }
   });
-  it("shows the tab bar's shape while the dossier loads", async () => {
+
+  it("shows the stepper's shape while the dossier loads", async () => {
     mockFetch(
       withProjectLists((url) =>
         url === "/api/project/research/12/"
@@ -331,7 +470,7 @@ describe("DossierPage", () => {
       ),
     );
     renderApp(routes.dossier(12));
-    expect(await screen.findByTestId("tabs-skeleton")).toBeInTheDocument();
+    expect(await screen.findByTestId("stepper-skeleton")).toBeInTheDocument();
   });
 
   it("clamps a long title and keeps it whole in its title attribute", async () => {
@@ -365,15 +504,15 @@ describe("DossierPage", () => {
                       }),
               }
             : url === "/api/project/research/12/feedback/"
-              ? {
-                  body: {
-                    rating: null,
-                    comment: "",
-                    not_relevant: [],
-                    updated_at: null,
-                  },
-                }
-              : { body: { count: 0, next: null, active: 0, results: [] } },
+            ? {
+                body: {
+                  rating: null,
+                  comment: "",
+                  not_relevant: [],
+                  updated_at: null,
+                },
+              }
+            : { body: { count: 0, next: null, active: 0, results: [] } },
         ),
       );
       const client = new QueryClient({
@@ -386,7 +525,9 @@ describe("DossierPage", () => {
           </TestProviders>
         </ThemeProvider>,
       );
-      expect(await screen.findByText(/Vous pouvez quitter cette page/)).toBeInTheDocument();
+      expect(
+        await screen.findByText(/Vous pouvez quitter cette page/),
+      ).toBeInTheDocument();
       expect(screen.queryByText(toastText)).not.toBeInTheDocument();
 
       current = status;

@@ -5,7 +5,7 @@ import { shellMessages } from "@/i18n/messages/shell";
 
 /**
  * Dossiers: the list (research and corpus analyses together), the new
- * dossier page and the dossier's tabs. A dossier is « Dossier » in French,
+ * dossier page and the dossier's steps. A dossier is « Dossier » in French,
  * German and Italian, as Swiss lawyers say it, and « matter » in English.
  */
 export const dossierMessages = defineMessages({
@@ -105,7 +105,12 @@ export const dossierMessages = defineMessages({
     en: { one: "{count} decision", other: "{count} decisions" },
   },
   shared: { fr: "Partagé", de: "Geteilt", it: "Condiviso", en: "Shared" },
-  restart: { fr: "Redémarrer", de: "Neu starten", it: "Riavvia", en: "Restart" },
+  restart: {
+    fr: "Redémarrer",
+    de: "Neu starten",
+    it: "Riavvia",
+    en: "Restart",
+  },
   restartNamed: {
     fr: "Redémarrer « {title} »",
     de: "«{title}» neu starten",
@@ -155,23 +160,166 @@ export const dossierMessages = defineMessages({
     en: "Matter deleted",
   },
 
-  // The dossier's tabs
-  dossierTabs: {
-    fr: "Volets du dossier",
-    de: "Teile des Dossiers",
-    it: "Sezioni del dossier",
-    en: "Parts of the matter",
+  // The dossier's steps (ADR 0010)
+  dossierSteps: {
+    fr: "Étapes du dossier",
+    de: "Schritte des Dossiers",
+    it: "Fasi del dossier",
+    en: "Steps of the matter",
   },
-  tabAnswer: { fr: "Réponse", de: "Antwort", it: "Risposta", en: "Answer" },
-  tabSources: { fr: "Sources", de: "Quellen", it: "Fonti", en: "Sources" },
+  stepQuestion: { fr: "Question", de: "Frage", it: "Domanda", en: "Question" },
+  stepDecisions: {
+    fr: "Décisions",
+    de: "Entscheide",
+    it: "Decisioni",
+    en: "Decisions",
+  },
+  stepThemes: { fr: "Thèmes", de: "Themen", it: "Temi", en: "Themes" },
+  stepAsk: { fr: "Interroger", de: "Befragen", it: "Interrogare", en: "Ask" },
+  stepAnswer: { fr: "Réponse", de: "Antwort", it: "Risposta", en: "Answer" },
+  stateAsked: { fr: "Posée", de: "Gestellt", it: "Posta", en: "Asked" },
+  stateDecisions: {
+    fr: { one: "{count} décision", other: "{count} décisions" },
+    de: { one: "{count} Entscheid", other: "{count} Entscheide" },
+    it: { one: "{count} decisione", other: "{count} decisioni" },
+    en: { one: "{count} decision", other: "{count} decisions" },
+  },
+  stateThemes: {
+    fr: { one: "{count} thème", other: "{count} thèmes" },
+    de: { one: "{count} Thema", other: "{count} Themen" },
+    it: { one: "{count} tema", other: "{count} temi" },
+    en: { one: "{count} theme", other: "{count} themes" },
+  },
+  stateQuestions: {
+    fr: { one: "{count} question posée", other: "{count} questions posées" },
+    de: { one: "{count} Frage gestellt", other: "{count} Fragen gestellt" },
+    it: { one: "{count} domanda posta", other: "{count} domande poste" },
+    en: { one: "{count} question asked", other: "{count} questions asked" },
+  },
+  stateAvailable: {
+    fr: "Disponible",
+    de: "Verfügbar",
+    it: "Disponibile",
+    en: "Available",
+  },
+  stateToStart: {
+    fr: "À lancer",
+    de: "Zu starten",
+    it: "Da avviare",
+    en: "To start",
+  },
+  stateVerified: {
+    fr: "Vérifiée",
+    de: "Geprüft",
+    it: "Verificata",
+    en: "Verified",
+  },
+  statePreparing: {
+    fr: "En préparation",
+    de: "In Vorbereitung",
+    it: "In preparazione",
+    en: "Being prepared",
+  },
+  stateRunning: {
+    fr: "En cours · {percent} %",
+    de: "Läuft · {percent} %",
+    it: "In corso · {percent} %",
+    en: "Running · {percent}%",
+  },
+  stateFailed: {
+    fr: "Échec",
+    de: "Fehlgeschlagen",
+    it: "Non riuscita",
+    en: "Failed",
+  },
+  stateNotYet: {
+    fr: "Pas encore",
+    de: "Noch nicht",
+    it: "Non ancora",
+    en: "Not yet",
+  },
+  reasonResearchRunning: {
+    fr: "Disponible quand la recherche est terminée.",
+    de: "Verfügbar, sobald die Recherche abgeschlossen ist.",
+    it: "Disponibile al termine della ricerca.",
+    en: "Available once the research is done.",
+  },
+  reasonResearchFailed: {
+    fr: "La recherche a échoué : relancez-la depuis « Réponse ».",
+    de: "Die Recherche ist fehlgeschlagen: Starten Sie sie unter «Antwort» erneut.",
+    it: "La ricerca non è riuscita: la riavvii da «Risposta».",
+    en: "The research failed: run it again from “Answer”.",
+  },
+  reasonThemesPreparing: {
+    fr: "Disponible quand les thèmes sont prêts.",
+    de: "Verfügbar, sobald die Themen bereit sind.",
+    it: "Disponibile quando i temi sono pronti.",
+    en: "Available once the themes are ready.",
+  },
+  reasonNoThemes: {
+    fr: "Disponible une fois les thèmes préparés (étape « Thèmes »).",
+    de: "Verfügbar, sobald die Themen vorbereitet sind (Schritt «Themen»).",
+    it: "Disponibile una volta preparati i temi (fase «Temi»).",
+    en: "Available once the themes are prepared (the “Themes” step).",
+  },
+  nextDecisions: {
+    fr: "Voir les décisions",
+    de: "Entscheide ansehen",
+    it: "Vedere le decisioni",
+    en: "See the decisions",
+  },
+  nextThemes: {
+    fr: "Voir les thèmes",
+    de: "Themen ansehen",
+    it: "Vedere i temi",
+    en: "See the themes",
+  },
+  nextAsk: {
+    fr: "Interroger les décisions",
+    de: "Die Entscheide befragen",
+    it: "Interrogare le decisioni",
+    en: "Ask the decisions",
+  },
+  nextAnswer: {
+    fr: "Lire la réponse",
+    de: "Antwort lesen",
+    it: "Leggere la risposta",
+    en: "Read the answer",
+  },
+
+  // « Question »
+  scopeHeading: {
+    fr: "Périmètre de la recherche",
+    de: "Umfang der Recherche",
+    it: "Ambito della ricerca",
+    en: "Scope of the research",
+  },
+  scopeSources: {
+    fr: "Tribunaux et autorités",
+    de: "Gerichte und Behörden",
+    it: "Tribunali e autorità",
+    en: "Courts and authorities",
+  },
+  scopeLanguages: {
+    fr: "Langues",
+    de: "Sprachen",
+    it: "Lingue",
+    en: "Languages",
+  },
+  scopeAllSources: { fr: "Tous", de: "Alle", it: "Tutti", en: "All" },
+  scopeAllLanguages: { fr: "Toutes", de: "Alle", it: "Tutte", en: "All" },
+
+  // « Réponse »: the memo, or its sources
+  answerViews: {
+    fr: "Affichage de la réponse",
+    de: "Ansicht der Antwort",
+    it: "Visualizzazione della risposta",
+    en: "Answer view",
+  },
+  viewMemo: { fr: "Mémo", de: "Memo", it: "Memo", en: "Memo" },
+  viewSources: { fr: "Sources", de: "Quellen", it: "Fonti", en: "Sources" },
 
   // The Sources tab
-  sourcesWaiting: {
-    fr: "Les sources apparaîtront ici dès que le mémo sera rédigé et vérifié.",
-    de: "Die Quellen erscheinen hier, sobald das Memo verfasst und geprüft ist.",
-    it: "Le fonti appariranno qui non appena il memo sarà redatto e verificato.",
-    en: "The sources will show here once the memo is written and checked.",
-  },
   sourcesNone: {
     fr: "Ce mémo ne cite aucune disposition ni décision.",
     de: "Dieses Memo zitiert keine Bestimmung und keinen Entscheid.",
@@ -214,26 +362,48 @@ export const dossierMessages = defineMessages({
     it: "Apri su {site}",
     en: "Open on {site}",
   },
-  citedBy: { fr: "Cité par", de: "Zitiert von", it: "Citata da", en: "Cited by" },
+  citedBy: {
+    fr: "Cité par",
+    de: "Zitiert von",
+    it: "Citata da",
+    en: "Cited by",
+  },
   citedByNamed: {
     fr: "Décisions qui citent {title}",
     de: "Entscheide, die {title} zitieren",
     it: "Decisioni che citano {title}",
     en: "Decisions citing {title}",
   },
-  // « Jurisprudence »: every decision found, and the corpus analysis
-  tabCaseLaw: {
-    fr: "Jurisprudence",
-    de: "Rechtsprechung",
-    it: "Giurisprudenza",
-    en: "Case law",
+  // « Décisions »: every decision found
+  decisionsHeading: {
+    fr: "Décisions trouvées",
+    de: "Gefundene Entscheide",
+    it: "Decisioni trovate",
+    en: "Decisions found",
   },
-  tabAnalysis: { fr: "Analyse", de: "Analyse", it: "Analisi", en: "Analysis" },
   caseLawWaiting: {
     fr: "Les décisions trouvées s’afficheront ici une fois la recherche terminée.",
     de: "Die gefundenen Entscheide erscheinen hier, sobald die Recherche abgeschlossen ist.",
     it: "Le decisioni trovate appariranno qui al termine della ricerca.",
     en: "The decisions found will show here once the research is done.",
+  },
+  themesWaiting: {
+    fr: "Les thèmes seront préparés une fois la recherche terminée.",
+    de: "Die Themen werden vorbereitet, sobald die Recherche abgeschlossen ist.",
+    it: "I temi saranno preparati al termine della ricerca.",
+    en: "The themes will be prepared once the research is done.",
+  },
+  themesPreparingTitle: {
+    fr: "Les thèmes sont en préparation",
+    de: "Die Themen werden vorbereitet",
+    it: "I temi sono in preparazione",
+    en: "The themes are being prepared",
+  },
+  themesPreparingBody: {
+    fr: "LiteRev regroupe les décisions trouvées par sens et donne un titre à chaque thème. Vous pouvez parcourir les décisions en attendant.",
+    de: "LiteRev gruppiert die gefundenen Entscheide nach Sinn und gibt jedem Thema einen Titel. Sie können die Entscheide in der Zwischenzeit durchsehen.",
+    it: "LiteRev raggruppa le decisioni trovate per significato e dà un titolo a ogni tema. Nel frattempo può consultare le decisioni.",
+    en: "LiteRev groups the decisions found by meaning and titles each theme. You can browse the decisions meanwhile.",
   },
   caseLawEmpty: {
     fr: "Aucune décision trouvée",
@@ -315,10 +485,22 @@ export const dossierMessages = defineMessages({
   levelLabel: { fr: "Niveau", de: "Ebene", it: "Livello", en: "Level" },
   issueLabel: { fr: "Question", de: "Frage", it: "Questione", en: "Issue" },
   caseLawShown: {
-    fr: { one: "{count} décision sur {total}", other: "{count} décisions sur {total}" },
-    de: { one: "{count} Entscheid von {total}", other: "{count} Entscheide von {total}" },
-    it: { one: "{count} decisione su {total}", other: "{count} decisioni su {total}" },
-    en: { one: "{count} decision of {total}", other: "{count} decisions of {total}" },
+    fr: {
+      one: "{count} décision sur {total}",
+      other: "{count} décisions sur {total}",
+    },
+    de: {
+      one: "{count} Entscheid von {total}",
+      other: "{count} Entscheide von {total}",
+    },
+    it: {
+      one: "{count} decisione su {total}",
+      other: "{count} decisioni su {total}",
+    },
+    en: {
+      one: "{count} decision of {total}",
+      other: "{count} decisions of {total}",
+    },
   },
   caseLawNoMatch: {
     fr: "Aucune décision ne correspond à ces filtres.",
@@ -353,10 +535,10 @@ export const dossierMessages = defineMessages({
 
   // The corpus analysis (map and questions)
   keywordSearchFooter: {
-    fr: "Une requête par mots-clés (booléenne) ? Ouvrez le dossier, puis analysez-la dans l'onglet « Jurisprudence ».",
-    de: "Eine Stichwortabfrage (boolesch)? Öffnen Sie das Dossier und analysieren Sie sie im Reiter «Rechtsprechung».",
-    it: "Una query per parole chiave (booleana)? Aprite il dossier, poi analizzatela nella scheda «Giurisprudenza».",
-    en: "A keyword (Boolean) query? Open the matter, then analyse it in the “Case law” tab.",
+    fr: "Une requête par mots-clés (booléenne) ? Ouvrez le dossier, puis analysez-la à l’étape « Thèmes ».",
+    de: "Eine Stichwortabfrage (boolesch)? Öffnen Sie das Dossier und analysieren Sie sie im Schritt «Themen».",
+    it: "Una query per parole chiave (booleana)? Apra il dossier, poi la analizzi nella fase «Temi».",
+    en: "A keyword (Boolean) query? Open the matter, then analyse it at the “Themes” step.",
   },
   analysisFound: {
     fr: "Analyser ces {count} décisions",
@@ -371,10 +553,10 @@ export const dossierMessages = defineMessages({
     en: "By keywords…",
   },
   analysisStartBody: {
-    fr: "LiteRev regroupe des décisions par thème sur une carte, puis vous permet de poser une même question à chacune (onglet « Analyse »). Analysez les {count} décisions trouvées par la recherche, ou celles d’une requête par mots-clés de votre choix. Comptez quelques minutes.",
-    de: "LiteRev gruppiert Entscheide nach Thema auf einer Karte; danach können Sie jedem dieselbe Frage stellen (Reiter «Analyse»). Analysieren Sie die {count} von der Recherche gefundenen Entscheide oder jene einer Stichwortabfrage Ihrer Wahl. Rechnen Sie mit einigen Minuten.",
-    it: "LiteRev raggruppa per tema su una mappa delle decisioni, poi le permette di porre la stessa domanda a ciascuna (scheda «Analisi»). Analizzate le {count} decisioni trovate dalla ricerca o quelle di una query per parole chiave a vostra scelta. Servono alcuni minuti.",
-    en: "LiteRev groups decisions by theme on a map, then lets you ask each the same question (the “Analysis” tab). Analyse the {count} decisions the research found, or those of a keyword query of your own. It takes a few minutes.",
+    fr: "Les thèmes regroupent les décisions par sens sur une carte ; vous pouvez ensuite poser une même question à chacune (étape « Interroger »). Préparez-les sur les {count} décisions trouvées par la recherche, ou sur celles d’une requête par mots-clés de votre choix. Comptez quelques minutes.",
+    de: "Die Themen gruppieren die Entscheide nach Sinn auf einer Karte; danach können Sie jedem dieselbe Frage stellen (Schritt «Befragen»). Bereiten Sie sie für die {count} von der Recherche gefundenen Entscheide vor oder für jene einer Stichwortabfrage Ihrer Wahl. Rechnen Sie mit einigen Minuten.",
+    it: "I temi raggruppano le decisioni per significato su una mappa; poi può porre la stessa domanda a ciascuna (fase «Interrogare»). Li prepari sulle {count} decisioni trovate dalla ricerca, o su quelle di una query per parole chiave a sua scelta. Servono alcuni minuti.",
+    en: "The themes group the decisions by meaning on a map; you can then ask each the same question (the “Ask” step). Prepare them over the {count} decisions the research found, or those of a keyword query of your own. It takes a few minutes.",
   },
   analysisNew: {
     fr: "Nouvelle analyse",
@@ -425,10 +607,10 @@ export const dossierMessages = defineMessages({
     en: "Analyse these decisions",
   },
   analysisTitle: {
-    fr: "Carte des thèmes et questions à chaque décision",
-    de: "Themenkarte und Fragen an jeden Entscheid",
-    it: "Mappa dei temi e domande a ogni decisione",
-    en: "Theme map and a question to each decision",
+    fr: "Regrouper les décisions par thème",
+    de: "Die Entscheide nach Themen gruppieren",
+    it: "Raggruppare le decisioni per tema",
+    en: "Group the decisions by theme",
   },
   analysisStartFailed: {
     fr: "L’analyse n’a pas pu être lancée.",
@@ -449,10 +631,10 @@ export const dossierMessages = defineMessages({
     en: "Too few decisions found for an analysis.",
   },
   analysisPreparing: {
-    fr: "L’analyse se prépare (lecture et regroupement des décisions). Les questions seront possibles dès qu’elle sera terminée ; suivez sa progression dans l’onglet « Jurisprudence ».",
-    de: "Die Analyse wird vorbereitet (Lesen und Gruppieren der Entscheide). Fragen sind möglich, sobald sie abgeschlossen ist; den Fortschritt sehen Sie im Reiter «Rechtsprechung».",
-    it: "L’analisi è in preparazione (lettura e raggruppamento delle decisioni). Le domande saranno possibili appena terminata; ne segua l’avanzamento nella scheda «Giurisprudenza».",
-    en: "The analysis is being prepared (reading and grouping the decisions). Questions open once it is done; follow its progress in the « Case law » tab.",
+    fr: "Les thèmes sont en préparation. Les questions seront possibles dès qu’ils seront prêts ; suivez leur préparation à l’étape « Thèmes ».",
+    de: "Die Themen werden vorbereitet. Fragen sind möglich, sobald sie bereit sind; die Vorbereitung sehen Sie im Schritt «Themen».",
+    it: "I temi sono in preparazione. Le domande saranno possibili appena pronti; ne segua la preparazione nella fase «Temi».",
+    en: "The themes are being prepared. Questions open once they are ready; follow their preparation at the “Themes” step.",
   },
   analysisChooseTitle: {
     fr: "Quelles décisions interroger ?",
@@ -467,21 +649,21 @@ export const dossierMessages = defineMessages({
     en: "Take the most relevant in one click, or choose them yourself from the full list.",
   },
   analysisNone: {
-    fr: "Pas encore d’analyse",
-    de: "Noch keine Analyse",
-    it: "Ancora nessuna analisi",
-    en: "No analysis yet",
+    fr: "Pas encore de thèmes",
+    de: "Noch keine Themen",
+    it: "Ancora nessun tema",
+    en: "No themes yet",
   },
   analysisNoneBody: {
-    fr: "Lancez l’analyse depuis l’onglet « Jurisprudence » : les décisions trouvées y sont regroupées par thème, puis vous pourrez poser une question à chacune ici.",
-    de: "Starten Sie die Analyse im Reiter «Rechtsprechung»: Dort werden die gefundenen Entscheide nach Thema gruppiert, danach können Sie hier jedem eine Frage stellen.",
-    it: "Avvii l’analisi dalla scheda «Giurisprudenza»: le decisioni trovate vi sono raggruppate per tema, poi potrà porre qui una domanda a ciascuna.",
-    en: "Start the analysis from the « Case law » tab: the decisions found are grouped by theme there, then you can ask each a question here.",
+    fr: "Préparez d’abord les thèmes à l’étape « Thèmes » : les décisions trouvées y sont regroupées par sens, puis vous pourrez poser ici une question à chacune.",
+    de: "Bereiten Sie zuerst die Themen im Schritt «Themen» vor: Dort werden die gefundenen Entscheide nach Sinn gruppiert, danach können Sie hier jedem eine Frage stellen.",
+    it: "Prepari prima i temi nella fase «Temi»: le decisioni trovate vi sono raggruppate per significato, poi potrà porre qui una domanda a ciascuna.",
+    en: "First prepare the themes at the “Themes” step: the decisions found are grouped by meaning there, then you can ask each a question here.",
   },
-  goToCaseLaw: {
-    fr: "Aller à « Jurisprudence »",
-    de: "Zu «Rechtsprechung»",
-    it: "Vai a «Giurisprudenza»",
-    en: "Go to « Case law »",
+  goToThemes: {
+    fr: "Aller à « Thèmes »",
+    de: "Zu «Themen»",
+    it: "Vai a «Temi»",
+    en: "Go to “Themes”",
   },
 });

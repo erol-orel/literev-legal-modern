@@ -13,22 +13,57 @@ export interface SelectionQuery {
   sort?: string;
 }
 
-/** The tabs of a dossier page, in the `?tab=` of its URL. */
-export const DOSSIER_TABS = ["answer", "sources", "caselaw", "analysis"] as const;
-export type DossierTab = (typeof DOSSIER_TABS)[number];
+/**
+ * The steps of a dossier page (ADR 0010), in the `?tab=` of its URL; the
+ * answer when absent.
+ */
+export const DOSSIER_STEPS = [
+  "question",
+  "decisions",
+  "themes",
+  "ask",
+  "answer",
+] as const;
+export type DossierStep = (typeof DOSSIER_STEPS)[number];
 
-/** The tab a `?tab=` value names; the answer for anything else. */
-export function dossierTab(value: string | null): DossierTab {
-  return DOSSIER_TABS.find((tab) => tab === value) ?? "answer";
+/** The `?tab=` values of the dossier's tabs before the steps, and their step. */
+const OLD_DOSSIER_TABS: Record<string, DossierStep> = {
+  sources: "answer",
+  caselaw: "decisions",
+  analysis: "ask",
+};
+
+/** The step a `?tab=` value names (an old tab's too); the answer for anything else. */
+export function dossierStep(value: string | null): DossierStep {
+  if (value && value in OLD_DOSSIER_TABS) return OLD_DOSSIER_TABS[value];
+  return DOSSIER_STEPS.find((step) => step === value) ?? "answer";
 }
 
-/** The tabs of a corpus dossier (a keyword-search project, no memo). */
-export const CORPUS_TABS = ["caselaw", "analysis"] as const;
-export type CorpusTab = (typeof CORPUS_TABS)[number];
+/**
+ * The query string of a dossier link of before the steps, written with the
+ * steps (`?tab=sources` is the answer's « Sources » view, `?view=sources`);
+ * null when it has no old tab.
+ */
+export function currentDossierQuery(
+  params: URLSearchParams,
+): URLSearchParams | null {
+  const tab = params.get("tab");
+  if (!tab || !(tab in OLD_DOSSIER_TABS)) return null;
+  const next = new URLSearchParams(params);
+  const step = OLD_DOSSIER_TABS[tab];
+  if (step === "answer") next.delete("tab");
+  else next.set("tab", step);
+  if (tab === "sources") next.set("view", "sources");
+  return next;
+}
 
-/** The tab a `?tab=` value names in a corpus dossier; the case law else. */
-export function corpusTab(value: string | null): CorpusTab {
-  return CORPUS_TABS.find((tab) => tab === value) ?? "caselaw";
+/** The steps of a corpus dossier (a keyword-search project, no memo). */
+export const CORPUS_STEPS = ["themes", "ask"] as const;
+export type CorpusStep = (typeof CORPUS_STEPS)[number];
+
+/** The step a `?tab=` value names in a corpus dossier (`analysis` of before: ask); the themes else. */
+export function corpusStep(value: string | null): CorpusStep {
+  return value === "ask" || value === "analysis" ? "ask" : "themes";
 }
 
 function withQuery(path: string, query: Record<string, unknown>): string {
@@ -63,18 +98,22 @@ export const routes = {
   /** Start a dossier; `q` pre-fills the question. */
   newDossier: (q?: string) => withQuery("/dossiers/new/", { q }),
   /**
-   * A dossier; `tab` is the open tab (the answer when absent), `rag` the
-   * question of its analysis to show (« Analyse »).
+   * A dossier; `step` is the open step (the answer when absent), `rag` the
+   * question to show in « Interroger ».
    */
-  dossier: (id: number | string, tab?: DossierTab, rag?: number | string) =>
+  dossier: (id: number | string, step?: DossierStep, rag?: number | string) =>
     withQuery(`/dossiers/${id}/`, {
-      tab: tab === "answer" ? undefined : tab,
+      tab: step === "answer" ? undefined : step,
       rag,
     }),
-  /** A corpus dossier: a keyword-search project (case law, analysis). */
-  corpusDossier: (id: number | string, tab?: CorpusTab, rag?: number | string) =>
+  /** A corpus dossier: a keyword-search project (themes, questions). */
+  corpusDossier: (
+    id: number | string,
+    step?: CorpusStep,
+    rag?: number | string,
+  ) =>
     withQuery(`/dossiers/corpus/${id}/`, {
-      tab: tab === "caselaw" ? undefined : tab,
+      tab: step === "themes" ? undefined : step,
       rag,
     }),
   // A case-law decision: `decisionPath` in `api/research.ts`.

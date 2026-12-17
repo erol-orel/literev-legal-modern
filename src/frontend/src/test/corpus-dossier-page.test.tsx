@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -64,10 +64,20 @@ function overview(
   };
 }
 
-function renderProject() {
+/** The questions context of project 7 (none asked), for « Interroger ». */
+const RAG_CONTEXT = {
+  project: { id: 7, name: "Résiliation de bail", natural_language_query: "" },
+  current: null,
+  history: [],
+  documents_ids: [],
+  number_documents: 0,
+  refinement: { id: null, iteration_id: null },
+};
+
+function renderProject(initialEntry = "/dossiers/corpus/7/") {
   return render(
     <TestProviders
-      initialEntry="/dossiers/corpus/7/"
+      initialEntry={initialEntry}
       path="/dossiers/corpus/:projectId/"
     >
       <CorpusDossierPage />
@@ -184,7 +194,9 @@ describe("CorpusDossierPage topic filter", () => {
     const valueSelect = (await screen.findAllByRole("combobox"))[2];
     await user.click(valueSelect);
     await user.click(
-      await screen.findByRole("option", { name: "1: Congé abusif du bailleur" }),
+      await screen.findByRole("option", {
+        name: "1: Congé abusif du bailleur",
+      }),
     );
     await user.click(screen.getByRole("button", { name: /Ajouter au groupe/ }));
 
@@ -224,17 +236,18 @@ describe("CorpusDossierPage header", () => {
       await screen.findByRole("link", { name: /Retour aux dossiers/ }),
     ).toHaveAttribute("href", "/dossiers/");
     expect(screen.getByText("Finished")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /ACJC\/12\/2024/ })).toHaveAttribute(
-      "href",
-      "/document/41/",
-    );
+    expect(
+      screen.getByRole("link", { name: /ACJC\/12\/2024/ }),
+    ).toHaveAttribute("href", "/document/41/");
     expect(document.title).toBe("Résiliation de bail · LiteRev Legal");
   });
 
-  it("selects the top documents and opens the « Analyse » tab", async () => {
-    mockFetch((_url, init) =>
+  it("selects the top documents and opens « Interroger »", async () => {
+    mockFetch((url, init) =>
       init?.method === "POST"
         ? { body: { detail: "ok", urls: { rag: "/project/7/ask/" } } }
+        : url.includes("/context/")
+        ? { body: RAG_CONTEXT }
         : {
             body: {
               ...overview([cluster({})]),
@@ -249,11 +262,15 @@ describe("CorpusDossierPage header", () => {
 
     renderProject();
     await user.click(
-      await screen.findByRole("button", { name: /Interroger les meilleurs documents/ }),
+      await screen.findByRole("button", {
+        name: /Interroger les meilleurs documents/,
+      }),
     );
 
     await waitFor(() =>
-      expect(screen.getByTestId("location")).toHaveTextContent("/dossiers/corpus/7/?tab=analysis"),
+      expect(screen.getByTestId("location")).toHaveTextContent(
+        "/dossiers/corpus/7/?tab=ask",
+      ),
     );
   });
 
@@ -268,19 +285,89 @@ describe("CorpusDossierPage header", () => {
     renderProject();
 
     await waitFor(() =>
-      expect(screen.getByTestId("location")).toHaveTextContent("/dossiers/12/?tab=caselaw"),
+      expect(screen.getByTestId("location")).toHaveTextContent(
+        "/dossiers/12/?tab=themes",
+      ),
     );
   });
 
-  it("shows the two tabs of a corpus dossier", async () => {
+  it("shows the two steps of a corpus dossier and their state", async () => {
     mockFetch(() => ({ body: overview([cluster({})]) }));
 
     renderProject();
 
+    const steps = await screen.findByRole("navigation", {
+      name: "Étapes du dossier",
+    });
+    const themes = within(steps).getByRole("button", { name: /Thèmes/ });
+    expect(themes).toHaveAttribute("aria-current", "step");
+    expect(themes).toHaveTextContent("1 thème");
+    const ask = within(steps).getByRole("button", { name: /Interroger/ });
+    expect(ask).not.toHaveAttribute("aria-disabled");
+    expect(within(steps).getAllByRole("button")).toHaveLength(2);
+  });
+
+  it("says the themes are being prepared and keeps « Interroger » closed", async () => {
+    const running = overview([]);
+    mockFetch(() => ({
+      body: {
+        ...running,
+        project: { ...running.project, is_finish: false, is_running: true },
+      },
+    }));
+    const user = userEvent.setup();
+
+    renderProject();
+
+    const steps = await screen.findByRole("navigation", {
+      name: "Étapes du dossier",
+    });
     expect(
-      await screen.findByRole("tab", { name: "Jurisprudence" }),
-    ).toHaveAttribute("aria-selected", "true");
-    expect(screen.getByRole("tab", { name: "Analyse" })).toBeInTheDocument();
+      within(steps).getByRole("button", { name: /Thèmes/ }),
+    ).toHaveTextContent("En préparation");
+    const ask = within(steps).getByRole("button", { name: /Interroger/ });
+    expect(ask).toHaveAttribute("aria-disabled", "true");
+    expect(ask).toHaveAccessibleDescription(
+      "Disponible quand les thèmes sont prêts.",
+    );
+    await user.click(ask);
+    expect(screen.getByTestId("location")).toHaveTextContent(
+      /^\/dossiers\/corpus\/7\/$/,
+    );
+  });
+
+  it("opens « Interroger » from a link of before (?tab=analysis)", async () => {
+    mockFetch((url) => ({
+      body: url.includes("/context/") ? RAG_CONTEXT : overview([cluster({})]),
+    }));
+
+    renderProject("/dossiers/corpus/7/?tab=analysis");
+
+    await waitFor(() =>
+      expect(screen.getByTestId("location")).toHaveTextContent(
+        "/dossiers/corpus/7/?tab=ask",
+      ),
+    );
+    expect(
+      within(
+        await screen.findByRole("navigation", { name: "Étapes du dossier" }),
+      ).getByRole("button", { name: /Interroger/ }),
+    ).toHaveAttribute("aria-current", "step");
+  });
+
+  it("goes from the themes to « Interroger » by the hint under them", async () => {
+    mockFetch((url) => ({
+      body: url.includes("/context/") ? RAG_CONTEXT : overview([cluster({})]),
+    }));
+    const user = userEvent.setup();
+
+    renderProject();
+    await user.click(
+      await screen.findByRole("button", { name: /Interroger les décisions/ }),
+    );
+    expect(screen.getByTestId("location")).toHaveTextContent(
+      "/dossiers/corpus/7/?tab=ask",
+    );
   });
 });
 

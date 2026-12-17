@@ -197,7 +197,9 @@ describe("research routes", () => {
     expect(within(rows[1]).getByText("Analyse de corpus")).toBeInTheDocument();
     expect(within(rows[0]).queryByText("Analyse de corpus")).toBeNull();
     expect(
-      within(rows[3]).getByRole("link", { name: "Détention provisoire GE 2020-2025" }),
+      within(rows[3]).getByRole("link", {
+        name: "Détention provisoire GE 2020-2025",
+      }),
     ).toHaveAttribute("href", "/project/7/");
     expect(within(rows[3]).getByText("42 décisions")).toBeInTheDocument();
     expect(within(list).getAllByText("Terminée")).toHaveLength(2);
@@ -219,7 +221,9 @@ describe("research routes", () => {
         name: "Redémarrer « Bail commercial, résiliation »",
       }),
     ).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "4 dossiers" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "4 dossiers" }),
+    ).toBeInTheDocument();
     // The keyword search lives in the dossier now: no separate page.
     expect(
       screen.queryByRole("link", { name: /mots-clés/ }),
@@ -238,12 +242,19 @@ describe("research routes", () => {
       }),
     );
     renderApp("/dossiers/");
-    await screen.findByRole("link", { name: "Détention provisoire GE 2020-2025" });
-    await user.type(screen.getByLabelText("Filtrer les dossiers"), "resiliation");
+    await screen.findByRole("link", {
+      name: "Détention provisoire GE 2020-2025",
+    });
+    await user.type(
+      screen.getByLabelText("Filtrer les dossiers"),
+      "resiliation",
+    );
     await act(() => vi.advanceTimersByTimeAsync(400));
     await waitFor(() =>
       expect(
-        screen.queryByRole("link", { name: "Détention provisoire GE 2020-2025" }),
+        screen.queryByRole("link", {
+          name: "Détention provisoire GE 2020-2025",
+        }),
       ).not.toBeInTheDocument(),
     );
     expect(
@@ -257,12 +268,14 @@ describe("research routes", () => {
     expect(
       await screen.findByRole("heading", { level: 1, name: "Nouveau dossier" }),
     ).toBeInTheDocument();
-    expect(screen.getByLabelText("Votre question juridique")).toBeInTheDocument();
+    expect(
+      screen.getByLabelText("Votre question juridique"),
+    ).toBeInTheDocument();
     const footer = screen.getByRole("contentinfo");
     expect(
       within(footer).getByRole("link", { name: "Couverture des sources" }),
     ).toHaveAttribute("href", "/coverage/");
-    expect(footer).toHaveTextContent(/onglet « Jurisprudence »/);
+    expect(footer).toHaveTextContent(/étape « Thèmes »/);
   });
 
   it("deletes a dossier after confirmation", async () => {
@@ -393,7 +406,7 @@ describe("research routes", () => {
       expect(item).toHaveAttribute("download");
     }
     await user.keyboard("{Escape}");
-    // The document-by-document review is the « Jurisprudence » tab now.
+    // The document-by-document review is the « Décisions » step now.
     expect(
       screen.queryByRole("link", { name: /Ouvrir comme projet/ }),
     ).not.toBeInTheDocument();
@@ -461,7 +474,9 @@ describe("research routes", () => {
     );
     // The planner's issues and facts to establish come as the research
     // plan, said to be unchecked; its scenarios are left for the memo.
-    const plan = within(preview).getByRole("region", { name: "Plan de recherche" });
+    const plan = within(preview).getByRole("region", {
+      name: "Plan de recherche",
+    });
     expect(plan).toHaveTextContent("non vérifié dans les sources");
     expect(
       within(plan).getByRole("region", { name: "Questions juridiques" }),
@@ -483,7 +498,9 @@ describe("research routes", () => {
     expect(decisions).toHaveTextContent("Lecture impossible");
     expect(decisions).toHaveTextContent("Extrait vérifié");
     expect(decisions).toHaveTextContent(/pertinence élevée/i);
-    expect(decisions).toHaveTextContent(/Les références, extraits et montants de chaque considérant clé sont contrôlés dans la décision et les dispositions trouvées dès sa lecture, comme dans le mémo\./);
+    expect(decisions).toHaveTextContent(
+      /Les références, extraits et montants de chaque considérant clé sont contrôlés dans la décision et les dispositions trouvées dès sa lecture, comme dans le mémo\./,
+    );
     expect(
       within(decisions).getByRole("link", {
         name: "Ouvrir au passage : 6B_1234/2020",
@@ -506,7 +523,9 @@ describe("research routes", () => {
       }),
     );
     renderApp("/dossiers/12/");
-    await user.click(await screen.findByRole("button", { name: /Mettre à jour/ }));
+    await user.click(
+      await screen.findByRole("button", { name: /Mettre à jour/ }),
+    );
     const dialog = await screen.findByRole("dialog", {
       name: "Relancer cette recherche ?",
     });
@@ -528,7 +547,9 @@ describe("research routes", () => {
         : researchBackend({ details: [researchFixture()] })(url, init),
     );
     renderApp("/dossiers/12/");
-    await user.click(await screen.findByRole("button", { name: /Mettre à jour/ }));
+    await user.click(
+      await screen.findByRole("button", { name: /Mettre à jour/ }),
+    );
     const dialog = await screen.findByRole("dialog");
     await user.click(within(dialog).getByRole("button", { name: "Relancer" }));
     expect(
@@ -656,13 +677,19 @@ describe("research routes", () => {
     // Who reads the feedback is said before anything is typed.
     const card = await feedbackCard();
     expect(
-      within(card).getByText(/L’équipe LiteRev lit votre appréciation, votre commentaire et les décisions signalées comme non pertinentes, avec la question, pour améliorer l’assistant\./),
+      within(card).getByText(
+        /L’équipe LiteRev lit votre appréciation, votre commentaire et les décisions signalées comme non pertinentes, avec la question, pour améliorer l’assistant\./,
+      ),
     ).toBeVisible();
     await user.click(
       within(card).getByRole("button", { name: /Ajouter un commentaire/ }),
     );
-    const editor = within(card).getByLabelText("Commentaire pour l’équipe LiteRev");
-    expect(editor).toHaveAccessibleDescription(/L’équipe LiteRev lit votre appréciation, votre commentaire et les décisions signalées comme non pertinentes, avec la question, pour améliorer l’assistant\./);
+    const editor = within(card).getByLabelText(
+      "Commentaire pour l’équipe LiteRev",
+    );
+    expect(editor).toHaveAccessibleDescription(
+      /L’équipe LiteRev lit votre appréciation, votre commentaire et les décisions signalées comme non pertinentes, avec la question, pour améliorer l’assistant\./,
+    );
     await user.type(editor, "Il manque l'ATF 146 IV 231.");
     await user.click(
       within(card).getByRole("button", { name: "Enregistrer le commentaire" }),
@@ -674,12 +701,14 @@ describe("research routes", () => {
     );
     await waitFor(() =>
       expect(
-        within(card).getByRole("button", { name: "Enregistrer le commentaire" }),
+        within(card).getByRole("button", {
+          name: "Enregistrer le commentaire",
+        }),
       ).toBeEnabled(),
     );
-    expect(screen.getByLabelText("Commentaire pour l’équipe LiteRev")).toHaveValue(
-      "Il manque l'ATF 146 IV 231.",
-    );
+    expect(
+      screen.getByLabelText("Commentaire pour l’équipe LiteRev"),
+    ).toHaveValue("Il manque l'ATF 146 IV 231.");
 
     failing = false;
     await user.click(
@@ -804,10 +833,14 @@ describe("research routes", () => {
     );
     renderApp("/dossiers/");
     await user.click(
-      await screen.findByRole("button", { name: "Afficher plus (5 plus anciens)" }),
+      await screen.findByRole("button", {
+        name: "Afficher plus (5 plus anciens)",
+      }),
     );
     expect(
-      await screen.findByText("Les dossiers plus anciens n’ont pas pu être chargés."),
+      await screen.findByText(
+        "Les dossiers plus anciens n’ont pas pu être chargés.",
+      ),
     ).toBeInTheDocument();
     const main = screen.getByRole("main");
     expect(
@@ -822,7 +855,9 @@ describe("research routes", () => {
       ).toHaveLength(25),
     );
     expect(
-      screen.queryByText("Les dossiers plus anciens n’ont pas pu être chargés."),
+      screen.queryByText(
+        "Les dossiers plus anciens n’ont pas pu être chargés.",
+      ),
     ).not.toBeInTheDocument();
   });
 
@@ -847,9 +882,9 @@ describe("research routes", () => {
   it("pre-fills the composer from ?q=", async () => {
     mockFetch(researchBackend({}));
     renderApp("/dossiers/new/?q=Question%20%C3%A0%20reprendre");
-    expect(await screen.findByLabelText("Votre question juridique")).toHaveValue(
-      "Question à reprendre",
-    );
+    expect(
+      await screen.findByLabelText("Votre question juridique"),
+    ).toHaveValue("Question à reprendre");
   });
 });
 
@@ -960,7 +995,9 @@ describe("research robustness", () => {
       }));
       renderApp("/dossiers/12/");
       expect(
-        await screen.findByText(/Votre session a expiré\. Redirection vers la page de connexion…/),
+        await screen.findByText(
+          /Votre session a expiré\. Redirection vers la page de connexion…/,
+        ),
       ).toBeInTheDocument();
       expect(assignLocation).toHaveBeenCalledWith(
         "/accounts/login/?next=%2Fdossiers%2F12%2F",
@@ -1003,7 +1040,11 @@ describe("research robustness", () => {
     });
     await user.click(box);
     expect(box).toBeChecked();
-    await user.click(screen.getByRole("link", { name: /Complément à une recherche antérieure/ }));
+    await user.click(
+      screen.getByRole("link", {
+        name: /Complément à une recherche antérieure/,
+      }),
+    );
     await waitFor(() => expect(location()).toBe("/dossiers/12/"));
     expect(
       await screen.findByRole("checkbox", { name: /Calculer la durée exacte/ }),

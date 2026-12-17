@@ -12,7 +12,7 @@ import { dossierMessages } from "@/i18n/messages/dossier";
 import { useT } from "@/i18n/use-t";
 
 /**
- * « Analyse »: one question asked to each selected decision of a project
+ * « Interroger »: one question asked to each selected decision of a project
  * (the corpus analysis of a dossier). The question shown is in `?rag=`, so
  * a reload or a shared link opens it. `ragHref` is the link to one.
  */
@@ -72,7 +72,10 @@ export function AnalysisWorkspace({
                   })
                 }
               />
-              <SeeAllDocumentsButton projectId={projectId} overview={overview} />
+              <SeeAllDocumentsButton
+                projectId={projectId}
+                overview={overview}
+              />
             </div>
           </CardContent>
         </Card>

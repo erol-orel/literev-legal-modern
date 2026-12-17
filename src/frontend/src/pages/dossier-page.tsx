@@ -7,7 +7,7 @@ import {
   RotateCcw,
   SearchX,
 } from "lucide-react";
-import { Fragment, useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 
 import {
@@ -22,9 +22,18 @@ import {
   type ResearchMemo,
 } from "@/api/research";
 import { ConfirmDialog } from "@/components/common/confirm-dialog";
+import { isOverviewRedirect } from "@/api/project-overview";
 import { DossierAnalysis } from "@/components/dossier/dossier-analysis";
-import { DossierCaseLaw } from "@/components/dossier/dossier-case-law";
+import {
+  DossierDecisions,
+  DossierThemes,
+} from "@/components/dossier/dossier-case-law";
 import { DossierSources } from "@/components/dossier/dossier-sources";
+import {
+  DossierStepper,
+  NextStepHint,
+  type DossierStepItem,
+} from "@/components/dossier/dossier-stepper";
 import { PageTransition } from "@/components/layout/page-transition";
 import { FollowUpBox } from "@/components/research/follow-up-box";
 import { MemoActions } from "@/components/research/memo-actions";
@@ -42,11 +51,14 @@ import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useAppContext } from "@/hooks/use-app-context";
 import { useDocumentTitle } from "@/hooks/use-document-title";
+import { useProjectOverview } from "@/hooks/use-project-overview";
+import { useQuestionsAsked } from "@/hooks/use-questions-asked";
 import { toast } from "@/hooks/use-toast";
 import { dossierMessages } from "@/i18n/messages/dossier";
 import { researchMessages } from "@/i18n/messages/research";
+import { formatList, languageName } from "@/i18n/format";
 import { useT } from "@/i18n/use-t";
 import { MemoFeedbackProvider } from "@/hooks/use-memo-feedback";
 import { useScrollReset } from "@/hooks/use-scroll-reset";
@@ -54,9 +66,17 @@ import { ApiError } from "@/lib/api-client";
 import { errorMessage, isSessionError } from "@/lib/errors";
 import { memoLabels } from "@/lib/research-labels";
 import { headerFacts } from "@/lib/research-memo";
-import { dossierTab, routes, type DossierTab } from "@/lib/routes";
+import {
+  currentDossierQuery,
+  dossierStep,
+  routes,
+  type DossierStep,
+} from "@/lib/routes";
 import { formatRelativeTime } from "@/lib/relative-time";
-import { clampPercent, formatDate } from "@/lib/utils";
+import { clampPercent, cn, formatDate } from "@/lib/utils";
+
+/** How long after the memo the research is read again for its themes. */
+const THEMES_START_DELAY_MS = 3_000;
 
 function parseId(raw: string | undefined): number | null {
   return raw && /^\d+$/.test(raw) && Number(raw) > 0 ? Number(raw) : null;
@@ -292,9 +312,7 @@ function FailedState({ research }: { research: Research }) {
     <Alert variant="destructive" className="space-y-3">
       <AlertTitle>{t("failedTitle")}</AlertTitle>
       <AlertDescription className="space-y-3">
-        <p>
-          {research.error || t("failedBody")}
-        </p>
+        <p>{research.error || t("failedBody")}</p>
         {retry.error != null && (
           <p className="font-medium text-destructive-text">
             {errorMessage(retry.error, t("retryFailed"))}
@@ -384,22 +402,22 @@ function PageSkeleton() {
         </div>
         <Skeleton className="h-12 w-full rounded-xl" />
       </div>
-      <TabsSkeleton />
+      <StepperSkeleton />
       <MemoSkeleton />
     </div>
   );
 }
 
-/** The tab bar's shape (four tabs) while the dossier loads. */
-function TabsSkeleton() {
+/** The stepper's shape (five steps) while the dossier loads. */
+function StepperSkeleton() {
   return (
     <div
-      className="mb-6 inline-flex h-9 items-center gap-1 rounded-lg border bg-muted/70 p-0.5"
-      data-testid="tabs-skeleton"
+      className="mb-6 flex gap-3 overflow-hidden"
+      data-testid="stepper-skeleton"
       aria-hidden="true"
     >
-      {["w-20", "w-20", "w-28", "w-20"].map((width, index) => (
-        <Skeleton key={index} className={`h-7 rounded-md ${width}`} />
+      {[0, 1, 2, 3, 4].map((index) => (
+        <Skeleton key={index} className="h-12 w-32 shrink-0 rounded-xl" />
       ))}
     </div>
   );
@@ -407,13 +425,15 @@ function TabsSkeleton() {
 
 /**
  * `/dossiers/:id` — a dossier: its question and the memo's actions, then
- * its tabs. « Réponse »: progress while the research runs (polled every
- * ~2 s), then the memo, answer first. « Sources »: the statutes and
- * decisions the memo cites and the decisions it read. « Jurisprudence »:
- * every decision found, and the corpus analysis (cluster map). « Analyse »:
- * a question to each selected decision of that analysis. The open tab is in
- * `?tab=` (the analysis's question in `?rag=`), so a reload or a shared
- * link opens the same one.
+ * its steps (ADR 0010). « Question »: the question, the facts given and
+ * the scope. « Décisions »: every decision found. « Thèmes »: the corpus
+ * analysis of those decisions (prepared on its own once the memo is
+ * stored). « Interroger »: a question to each selected decision.
+ * « Réponse »: progress while the research runs (polled every ~2 s), then
+ * the memo, answer first, or its sources (`?view=sources`). The open step
+ * is in `?tab=` (the answer when absent, the question asked in `?rag=`),
+ * so a reload or a shared link opens the same one; the tabs of before
+ * (`sources`, `caselaw`, `analysis`) open their step.
  */
 export function DossierPage() {
   return (
@@ -423,70 +443,296 @@ export function DossierPage() {
   );
 }
 
-/** The tab bar and the open tab, kept in `?tab=` without new history. */
-function DossierTabs({ research }: { research: Research }) {
+/** The steps of a research dossier and where each stands. */
+function useResearchSteps(research: Research): DossierStepItem<DossierStep>[] {
+  const t = useT(dossierMessages);
+  const memo = research.result;
+  const analysis = research.analysis;
+  const overview = useProjectOverview(analysis ? analysis.project_id : null);
+  const themes =
+    overview.data && !isOverviewRedirect(overview.data) ? overview.data : null;
+  const themesReady = themes
+    ? themes.project.is_finish
+    : analysis?.is_finish ?? false;
+  const questions = useQuestionsAsked(
+    analysis && themesReady ? String(analysis.project_id) : null,
+  );
+  const failed = research.status === "failed";
+
+  const notYet = (reason: string) =>
+    ({ state: "unavailable", note: t("stateNotYet"), reason }) as const;
+  const afterResearch = notYet(
+    t(failed ? "reasonResearchFailed" : "reasonResearchRunning"),
+  );
+  const themeCount =
+    themes && !themes.no_clusters ? themes.cluster_summaries.length : 0;
+
+  return [
+    {
+      id: "question",
+      label: t("stepQuestion"),
+      state: "done",
+      note: t("stateAsked"),
+    },
+    {
+      id: "decisions",
+      label: t("stepDecisions"),
+      ...(memo
+        ? {
+            state: "done",
+            note: t("stateDecisions", { count: foundCount(memo) }),
+          }
+        : afterResearch),
+    },
+    {
+      id: "themes",
+      label: t("stepThemes"),
+      ...(!memo
+        ? afterResearch
+        : !analysis
+        ? { state: "ready", note: t("stateToStart") }
+        : !themesReady
+        ? { state: "running", note: t("statePreparing") }
+        : {
+            state: "done",
+            note: themes
+              ? t("stateThemes", { count: themeCount })
+              : t("stateAvailable"),
+          }),
+    },
+    {
+      id: "ask",
+      label: t("stepAsk"),
+      ...(!memo
+        ? afterResearch
+        : !analysis
+        ? notYet(t("reasonNoThemes"))
+        : !themesReady
+        ? notYet(t("reasonThemesPreparing"))
+        : questions
+        ? { state: "done", note: t("stateQuestions", { count: questions }) }
+        : { state: "ready", note: t("stateAvailable") }),
+    },
+    {
+      id: "answer",
+      label: t("stepAnswer"),
+      ...(isResearchActive(research.status)
+        ? {
+            state: "running",
+            note: t("stateRunning", {
+              percent: Math.round(clampPercent(research.progress)),
+            }),
+          }
+        : memo && !failed
+        ? { state: "done", note: t("stateVerified") }
+        : { state: "failed", note: t("stateFailed") }),
+    },
+  ];
+}
+
+/** Every decision found: those the searches returned, or those cited. */
+function foundCount(memo: ResearchMemo): number {
+  return Math.max(memo.search_trace.found.length, memo.case_law.length);
+}
+
+/** The step after each, named by the hint under it. */
+const NEXT_STEP: Partial<
+  Record<DossierStep, { step: DossierStep; label: NextLabel }>
+> = {
+  question: { step: "decisions", label: "nextDecisions" },
+  decisions: { step: "themes", label: "nextThemes" },
+  themes: { step: "ask", label: "nextAsk" },
+  ask: { step: "answer", label: "nextAnswer" },
+};
+type NextLabel = "nextDecisions" | "nextThemes" | "nextAsk" | "nextAnswer";
+
+/**
+ * The stepper and the open step, kept in `?tab=` without new history. The
+ * answer stays mounted when another step is open, so the memo's ticks,
+ * drafts and scroll survive a switch.
+ */
+function DossierSteps({ research }: { research: Research }) {
   const t = useT(dossierMessages);
   const [searchParams, setSearchParams] = useSearchParams();
-  const tab = dossierTab(searchParams.get("tab"));
-  const setTab = (value: string) => {
+  const step = dossierStep(searchParams.get("tab"));
+  const steps = useResearchSteps(research);
+  const select = (value: DossierStep) => {
     const next = new URLSearchParams(searchParams);
     if (value === "answer") next.delete("tab");
-    else next.set("tab", value as DossierTab);
-    // The question shown belongs to « Analyse » only.
-    if (value !== "analysis") next.delete("rag");
+    else next.set("tab", value);
+    // The question shown belongs to « Interroger », the view to « Réponse ».
+    if (value !== "ask") next.delete("rag");
+    if (value !== "answer") next.delete("view");
     setSearchParams(next, { replace: true });
   };
-  const memo = research.result;
-  const sourceCount = memo
-    ? memo.legal_bases.length + memo.case_law.length
-    : null;
-  const foundCount = memo
-    ? Math.max(memo.search_trace.found.length, memo.case_law.length)
-    : null;
+  const next = NEXT_STEP[step];
+  const nextOpen =
+    next != null &&
+    steps.find((item) => item.id === next.step)?.state !== "unavailable";
 
   return (
-    <Tabs value={tab} onValueChange={setTab}>
-      <TabsList aria-label={t("dossierTabs")} className="mb-2 print:hidden">
-        <TabsTrigger value="answer">{t("tabAnswer")}</TabsTrigger>
-        <TabsTrigger value="sources">
-          {t("tabSources")}
-          {sourceCount !== null && sourceCount > 0 && (
-            <span className="tabular-nums text-muted-foreground">
-              {sourceCount}
-            </span>
-          )}
-        </TabsTrigger>
-        <TabsTrigger value="caselaw">
-          {t("tabCaseLaw")}
-          {foundCount !== null && foundCount > 0 && (
-            <span className="tabular-nums text-muted-foreground">
-              {foundCount}
-            </span>
-          )}
-        </TabsTrigger>
-        <TabsTrigger value="analysis">{t("tabAnalysis")}</TabsTrigger>
-      </TabsList>
-      {/* Kept mounted: the memo's ticks, drafts and scroll survive a switch. */}
-      <TabsContent
-        value="answer"
-        forceMount
-        className="data-[state=inactive]:hidden"
-      >
-        <AnswerTab research={research} />
-      </TabsContent>
-      <TabsContent value="sources">
-        <DossierSources research={research} />
-      </TabsContent>
-      <TabsContent value="caselaw">
-        <DossierCaseLaw research={research} />
-      </TabsContent>
-      <TabsContent value="analysis">
+    <>
+      <DossierStepper
+        label={t("dossierSteps")}
+        steps={steps}
+        current={step}
+        onSelect={select}
+      />
+      <div hidden={step !== "answer"}>
+        <AnswerStep research={research} />
+      </div>
+      {step === "question" && <QuestionStep research={research} />}
+      {step === "decisions" && <DossierDecisions research={research} />}
+      {step === "themes" && <DossierThemes research={research} />}
+      {step === "ask" && (
         <DossierAnalysis
           research={research}
-          onOpenCaseLaw={() => setTab("caselaw")}
+          onOpenThemes={() => select("themes")}
         />
-      </TabsContent>
-    </Tabs>
+      )}
+      {next && nextOpen && (
+        <NextStepHint
+          label={t(next.label)}
+          onClick={() => {
+            select(next.step);
+            window.scrollTo({ top: 0, left: 0 });
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+/**
+ * « Question »: what was asked, the facts the lawyer gave, the courts and
+ * languages searched; edit the question (a new dossier) or run it again.
+ */
+function QuestionStep({ research }: { research: Research }) {
+  const t = useT(dossierMessages);
+  const { search } = useAppContext();
+  const labels = new Map(
+    search.sources.map((source) => [source.value, source.label]),
+  );
+  const { sources, languages } = research.options;
+  return (
+    <section className="max-w-3xl space-y-6">
+      <div className="space-y-2">
+        <h2 className="text-[0.7rem] font-semibold uppercase tracking-wide text-muted-foreground">
+          {t("question")}
+        </h2>
+        <p className="whitespace-pre-line font-serif text-lg leading-relaxed text-foreground">
+          {research.question}
+        </p>
+      </div>
+      {research.facts.length > 0 && (
+        <FactsGiven label={t("factsGiven")} facts={research.facts} />
+      )}
+      <div className="space-y-3">
+        <h2 className="text-[0.7rem] font-semibold uppercase tracking-wide text-muted-foreground">
+          {t("scopeHeading")}
+        </h2>
+        <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-[auto_1fr]">
+          <dt className="font-medium text-foreground">{t("scopeSources")}</dt>
+          <dd>
+            {sources.length === 0 ? (
+              <span className="text-muted-foreground">
+                {t("scopeAllSources")}
+              </span>
+            ) : (
+              <ul className="flex flex-wrap gap-1.5">
+                {sources.map((source) => (
+                  <li
+                    key={source}
+                    className="rounded-full bg-muted px-2 py-0.5 text-xs text-foreground"
+                  >
+                    {labels.get(source) ?? source}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </dd>
+          <dt className="font-medium text-foreground">{t("scopeLanguages")}</dt>
+          <dd className="text-muted-foreground">
+            {languages.length === 0
+              ? t("scopeAllLanguages")
+              : formatList(
+                  languages.map((code) =>
+                    languageName(code, { capitalized: true }),
+                  ),
+                )}
+          </dd>
+        </dl>
+      </div>
+      <div className="flex flex-wrap gap-2 print:hidden">
+        <Button asChild variant="outline" size="sm">
+          <Link to={routes.newDossier(research.question)}>
+            <Pencil aria-hidden /> {t("editQuestion")}
+          </Link>
+        </Button>
+        {research.status === "completed" && <RerunButton research={research} />}
+      </div>
+    </section>
+  );
+}
+
+/**
+ * « Réponse »: the progress, the failure or the memo; once there is a
+ * memo, a toggle between it and its sources (`?view=sources`). The memo
+ * stays mounted under the sources.
+ */
+function AnswerStep({ research }: { research: Research }) {
+  const t = useT(dossierMessages);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const memo = research.result;
+  if (!memo || isResearchActive(research.status)) {
+    return <AnswerTab research={research} />;
+  }
+  const view = searchParams.get("view") === "sources" ? "sources" : "memo";
+  const setView = (value: "memo" | "sources") => {
+    const next = new URLSearchParams(searchParams);
+    if (value === "sources") next.set("view", "sources");
+    else next.delete("view");
+    setSearchParams(next, { replace: true });
+  };
+  const sourceCount = memo.legal_bases.length + memo.case_law.length;
+  const option = (value: "memo" | "sources", label: ReactNode) => (
+    <button
+      type="button"
+      aria-pressed={view === value}
+      onClick={() => setView(value)}
+      className={cn(
+        "inline-flex items-center gap-1.5 rounded-md px-3 py-1 text-sm font-medium transition-all hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
+        view === value && "bg-card text-foreground shadow-soft",
+      )}
+    >
+      {label}
+    </button>
+  );
+  return (
+    <>
+      <div
+        role="group"
+        aria-label={t("answerViews")}
+        className="mb-6 inline-flex h-9 items-center rounded-lg border bg-muted/70 p-0.5 text-muted-foreground print:hidden"
+      >
+        {option("memo", t("viewMemo"))}
+        {option(
+          "sources",
+          <>
+            {t("viewSources")}
+            {sourceCount > 0 && (
+              <span className="tabular-nums text-muted-foreground">
+                {sourceCount}
+              </span>
+            )}
+          </>,
+        )}
+      </div>
+      <div hidden={view !== "memo"}>
+        <AnswerTab research={research} />
+      </div>
+      {view === "sources" && <DossierSources memo={memo} />}
+    </>
   );
 }
 
@@ -520,6 +766,14 @@ function Dossier() {
   const data = research.data;
 
   useScrollReset(id);
+  // A link of before the steps (`?tab=sources`, `caselaw`, `analysis`) is
+  // written again with them.
+  const [searchParams, setSearchParams] = useSearchParams();
+  useEffect(() => {
+    const current = currentDossierQuery(searchParams);
+    if (current) setSearchParams(current, { replace: true });
+  }, [searchParams, setSearchParams]);
+
   const pageTitle = data
     ? data.result?.title || data.title || data.question
     : null;
@@ -553,6 +807,17 @@ function Dossier() {
     if (data.status === "failed") {
       toast({ variant: "destructive", title: t("failedTitle") });
     } else if (data.status === "completed") {
+      // The themes start once the memo is stored, just after the status
+      // the last poll saw: read the research once more to show them.
+      if (!data.analysis) {
+        window.setTimeout(
+          () =>
+            void queryClient.invalidateQueries({
+              queryKey: researchKeys.detail(data.id),
+            }),
+          THEMES_START_DELAY_MS,
+        );
+      }
       toast({
         variant: "success",
         title: t("memoReadyToast"),
@@ -636,9 +901,7 @@ function Dossier() {
         <Alert variant="destructive" className="mt-4">
           <AlertTitle>{t("loadFailedTitle")}</AlertTitle>
           <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
-            <span>
-              {errorMessage(error, t("loadFailed"))}
-            </span>
+            <span>{errorMessage(error, t("loadFailed"))}</span>
             {retryButton}
           </AlertDescription>
         </Alert>
@@ -663,7 +926,7 @@ function Dossier() {
           </AlertDescription>
         </Alert>
       )}
-      <DossierTabs research={data} />
+      <DossierSteps research={data} />
     </Fragment>
   );
 }
