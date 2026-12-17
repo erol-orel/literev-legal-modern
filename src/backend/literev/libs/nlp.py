@@ -179,6 +179,10 @@ TOKEN_LIMIT = LLM_MODEL_MAX_TOKENS - DESCRIPTION_MAX_TOKENS - 400
 # Largest Ollama ``num_ctx`` a Hactar request may ask for: LLM_MODEL's window.
 HACTAR_MAX_CONTEXT = cast(int, current_model["context_size"])
 RELEVANT_K = 10  # Number of relevant documents to consider when asking RAG
+# Characters of a decision whose chunks are searched for its passage (about
+# 30,000 tokens): the embedding API takes at most 300,000 tokens a request,
+# and a decision of a competition authority can be ten times longer.
+PASSAGE_SOURCE_CHARS = 120_000
 
 _LEVEL_NAMES = {
     "federal": "Swiss federal court",
@@ -499,12 +503,23 @@ def build_cluster_prompt(
     augmented = _augmenter()
     excerpts: list[str] = []
     for document in documents:
-        chunks = prepare_chunks(document.raw_document_text or "")
+        chunks = prepare_chunks(
+            (document.raw_document_text or "")[:PASSAGE_SOURCE_CHARS]
+        )
         if not chunks:
             continue
-        document_context = augmented.search(
-            rag_query, StringRet(chunks).get(rag_query)
-        )
+        try:
+            document_context = augmented.search(
+                rag_query, StringRet(chunks).get(rag_query)
+            )
+        except Exception:  # one decision must not leave the theme untitled
+            logger.warning(
+                "Cluster %s: no passage from document %s.",
+                cluster.id,
+                document.pk,
+                exc_info=True,
+            )
+            continue
         if not document_context:
             continue
         # For now only get the chunk which got the best score

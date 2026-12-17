@@ -176,6 +176,39 @@ class NLPTest(TestCase):
     @override_settings(
         DEBUG=False, OPENAI_API_KEY="sk-test", USE_HACTAR_LLM=False
     )
+    def test_a_very_long_or_failing_decision_leaves_the_theme_titled(
+        self,
+    ) -> None:
+        first = Document.objects.filter(
+            clusterelement__cluster=self.cluster
+        ).first()
+        assert first is not None
+        first.raw_document_text = "Kündigung " * 200_000
+        first.save()
+        seen: list[int] = []
+
+        class Augmenter:
+            def search(self, query: str, data: list[str]) -> list[str]:
+                total = sum(len(chunk) for chunk in data)
+                seen.append(total)
+                if len(seen) == 1:
+                    raise RuntimeError("max_tokens_per_request")
+                return list(data)
+
+        llm = ScriptedLLM(json.dumps({"label": "Kündigung", "summary": "S."}))
+        with (
+            patch.object(nlp, "call_chatgpt", side_effect=llm),
+            patch.object(nlp, "_augmenter", return_value=Augmenter()),
+        ):
+            description = nlp_topic_description(self.cluster)
+        self.assertEqual(description.label, "Kündigung")
+        # Overlapping chunks of the first PASSAGE_SOURCE_CHARS, not 2M chars.
+        self.assertLess(max(seen), 2 * nlp.PASSAGE_SOURCE_CHARS)
+        self.assertGreater(len(seen), 1)
+
+    @override_settings(
+        DEBUG=False, OPENAI_API_KEY="sk-test", USE_HACTAR_LLM=False
+    )
     def test_plain_text_reply_is_kept_as_the_summary(self) -> None:
         llm = ScriptedLLM("Les décisions portent sur le bail.")
         with (
