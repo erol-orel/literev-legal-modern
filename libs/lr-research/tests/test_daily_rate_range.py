@@ -281,6 +281,32 @@ def test_a_base_rate_makes_a_range_not_a_ceiling() -> None:
     assert (calculation["low"], calculation["high"]) == (13700, 27400)
     assert calculation["components"][0]["low_rate"]["citations"] == ["S5"]
     assert "ceiling" not in calculation
+    # CHF 100 is the base rate AARP/605/2013 states, not the CHF 35 it
+    # awarded: the memo says so (a lawyer's review of research 192).
+    assert calculation["components"][0]["low_rate"]["awarded"] == [
+        {"amount": 35, "citations": ["S5"]}
+    ]
+    assert "warn.calculation_range_base" in warnings
+    assert "(taux de base)" in calculation["text"]
+    assert "CHF 35 [S5]" in memo["short_answer"]
+    assert "retient CHF 100" not in memo["short_answer"]
+
+
+def test_an_awarded_low_end_keeps_the_comparable_wording() -> None:
+    # A decision that awarded CHF 100 a day for 180 days: an award, no
+    # base rate.
+    memo = _r53()
+    warnings = _run(
+        memo,
+        _sources(
+            DailyRate("S3", 200, "CHF", C_BASIS, True, 9),
+            DailyRate("S5", 100, "CHF", C_BASIS, True, 180),
+            reducing=("S9",),
+        ),
+    )
+    low_rate = memo["amounts"]["calculation"]["components"][0]["low_rate"]
+    assert low_rate["amount"] == 100
+    assert "awarded" not in low_rate
     assert "warn.calculation_range_comparable" in warnings
 
 

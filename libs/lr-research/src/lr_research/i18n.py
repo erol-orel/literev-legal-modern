@@ -892,6 +892,23 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "comparable durations, the case law read applies {low} per day "
         "({sources}).",
     },
+    "warn.calculation_range_base": {
+        "fr": "Le taux de {rate} par jour devient le haut d'une fourchette "
+        "dont le bas est le taux de base de {low} par jour que posent "
+        "{sources}, non un montant alloué : ces décisions ont alloué "
+        "{awarded}.",
+        "de": "Der Tagesansatz von {rate} wird zum oberen Ende einer Spanne, "
+        "deren unteres Ende der Basisansatz von {low} pro Tag ist, den "
+        "{sources} nennen, kein zugesprochener Betrag: Diese Entscheide "
+        "sprachen {awarded} zu.",
+        "it": "La tariffa di {rate} al giorno diventa il limite superiore di "
+        "una forchetta il cui limite inferiore è la tariffa di base di {low} "
+        "al giorno indicata da {sources}, non un importo accordato: queste "
+        "decisioni hanno accordato {awarded}.",
+        "en": "The rate of {rate} per day becomes the top of a range whose "
+        "low end is the base rate of {low} per day {sources} state, not an "
+        "amount awarded: these decisions awarded {awarded}.",
+    },
     "warn.calculation_range_lowered": {
         "fr": "Le taux bas de {given} par jour devient {low} : pour des "
         "durées comparables, la jurisprudence lue retient {low} par jour "
@@ -923,6 +940,44 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "de": "Gegenmassnahme:",
         "it": "Per ovviare:",
         "en": "Mitigation:",
+    },
+    "calculation.range_note_base": {
+        "fr": "Les décisions lues partent en règle générale de {rate} par "
+        "jour {markers}, puis adaptent ce taux de base aux circonstances du "
+        "cas ({awarded}) : pris comme hypothèse basse, il donne une "
+        "fourchette de {result}.",
+        "de": "Die gelesenen Entscheide gehen in der Regel von {rate} pro "
+        "Tag aus {markers} und passen diesen Basisansatz den Umständen des "
+        "Falls an ({awarded}): Als untere Annahme ergibt er eine Spanne von "
+        "{result}.",
+        "it": "Le decisioni lette partono di regola da {rate} al giorno "
+        "{markers}, poi adattano questa tariffa di base alle circostanze del "
+        "caso ({awarded}): presa come ipotesi inferiore, dà una forchetta di "
+        "{result}.",
+        "en": "The decisions read generally start from {rate} per day "
+        "{markers}, then adapt this base rate to the circumstances of the "
+        "case ({awarded}): taken as the low assumption, it gives a range of "
+        "{result}.",
+    },
+    "calculation.range_note_base_rate": {
+        "fr": "Les décisions lues partent en règle générale de {rate} par "
+        "jour {markers}, puis adaptent ce taux de base aux circonstances du "
+        "cas ({awarded}).",
+        "de": "Die gelesenen Entscheide gehen in der Regel von {rate} pro "
+        "Tag aus {markers} und passen diesen Basisansatz den Umständen des "
+        "Falls an ({awarded}).",
+        "it": "Le decisioni lette partono di regola da {rate} al giorno "
+        "{markers}, poi adattano questa tariffa di base alle circostanze del "
+        "caso ({awarded}).",
+        "en": "The decisions read generally start from {rate} per day "
+        "{markers}, then adapt this base rate to the circumstances of the "
+        "case ({awarded}).",
+    },
+    "calculation.base_rate": {
+        "fr": "taux de base",
+        "de": "Basisansatz",
+        "it": "tariffa di base",
+        "en": "base rate",
     },
     "calculation.range_note": {
         "fr": "Pour des durées comparables, la jurisprudence lue retient "

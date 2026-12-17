@@ -1739,6 +1739,9 @@ def _calculation_figures(memo: dict[str, Any]) -> frozenset[float]:
             rate = component.get(name)
             if isinstance(rate, dict):
                 note(rate.get("amount"))
+                for item in rate.get("awarded") or []:
+                    if isinstance(item, dict):
+                        note(item.get("amount"))
     return frozenset(figures)
 
 
