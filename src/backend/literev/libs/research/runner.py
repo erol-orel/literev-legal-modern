@@ -424,6 +424,20 @@ def engine_options(research: LegalResearch) -> dict[str, Any]:
         "context_tokens": context_tokens(),
         "after_reading_reads": int(settings.RESEARCH_AFTER_READING_READS),
         "time_limit_s": float(settings.RESEARCH_TIME_LIMIT_S),
+        "lawyer_reads": tuple(
+            (
+                str(d["source"]),
+                str(d["record_key"]),
+                str(d.get("citation", "")),
+            )
+            for d in stored.get("read") or ()
+            if isinstance(d, dict) and d.get("source") and d.get("record_key")
+        ),
+        "lawyer_excluded": tuple(
+            (str(d["source"]), str(d["record_key"]))
+            for d in stored.get("exclude") or ()
+            if isinstance(d, dict) and d.get("source") and d.get("record_key")
+        ),
     }
 
 

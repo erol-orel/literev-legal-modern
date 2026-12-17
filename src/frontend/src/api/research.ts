@@ -66,7 +66,20 @@ export type PracticeLevel = Extract<
 export type IssueConfidence = "high" | "medium" | "low";
 export type AmountUnit = "per_day" | "per_month" | "total" | "percent";
 
-export interface ResearchOptions {
+/** A decision the lawyer chose to read or set aside. */
+export interface LawyerDecision {
+  source: string;
+  record_key: string;
+  citation: string;
+}
+
+/** « Mettre à jour avec ma sélection »: decisions to read first, and set aside. */
+export interface LawyerSelection {
+  read: LawyerDecision[];
+  exclude: LawyerDecision[];
+}
+
+export interface ResearchOptions extends LawyerSelection {
   sources: string[];
   languages: string[];
 }
@@ -1341,6 +1354,8 @@ export function normalizeResearch(raw: unknown): Research {
     options: {
       sources: strList(options.sources),
       languages: strList(options.languages),
+      read: lawyerDecisions(options.read),
+      exclude: lawyerDecisions(options.exclude),
     },
     created_at: str(research.created_at),
     updated_at: str(research.updated_at),
@@ -1593,14 +1608,38 @@ export function deleteResearch(apiUrls: ApiUrls, id: number): Promise<null> {
   return withSession(api.delete<null>(`${apiUrls.researchBase}${id}/`));
 }
 
-/** Start the same question again as a new research (same options). */
+/**
+ * Start the same question again as a new research (same options); with
+ * `selection`, reading the decisions the lawyer chose first and never the
+ * ones set aside (without it, those of the research run again are kept).
+ */
 export async function rerunResearch(
   apiUrls: ApiUrls,
   id: number,
+  selection?: LawyerSelection,
 ): Promise<Research> {
   return normalizeResearch(
-    await withSession(api.post<unknown>(`${apiUrls.researchBase}${id}/rerun/`)),
+    await withSession(
+      api.post<unknown>(`${apiUrls.researchBase}${id}/rerun/`, selection),
+    ),
   );
+}
+
+function lawyerDecisions(value: unknown): LawyerDecision[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((item) => {
+    if (typeof item !== "object" || item === null) return [];
+    const d = item as Record<string, unknown>;
+    return typeof d.source === "string" && typeof d.record_key === "string"
+      ? [
+          {
+            source: d.source,
+            record_key: d.record_key,
+            citation: typeof d.citation === "string" ? d.citation : "",
+          },
+        ]
+      : [];
+  });
 }
 
 /** Start the corpus analysis of a research's decisions, or get the one there is. */
@@ -1900,6 +1939,15 @@ export function useKeyQuestions() {
 export function useRerunResearch() {
   const { api: apiUrls } = useAppContext();
   return useStartResearch((id: number) => rerunResearch(apiUrls, id));
+}
+
+/** Run a research again with the lawyer's selection (`start({ id, selection })`). */
+export function useRerunWithSelection() {
+  const { api: apiUrls } = useAppContext();
+  return useStartResearch(
+    ({ id, selection }: { id: number; selection: LawyerSelection }) =>
+      rerunResearch(apiUrls, id, selection),
+  );
 }
 
 /**

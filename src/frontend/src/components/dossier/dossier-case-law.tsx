@@ -1,4 +1,6 @@
 import {
+  Ban,
+  BookOpenCheck,
   FileText,
   Map as MapIcon,
   RefreshCw,
@@ -7,13 +9,14 @@ import {
   X,
 } from "lucide-react";
 import { useMemo, useState } from "react";
-import { Link } from "react-router";
+import { Link, useNavigate } from "react-router";
 
 import { isOverviewRedirect } from "@/api/project-overview";
 import {
   DECISION_LINK_STATE,
   decisionPath,
   isResearchActive,
+  useRerunWithSelection,
   useStartAnalysis,
   type CourtLevel,
   type Research,
@@ -23,7 +26,12 @@ import {
   ProjectOverviewPanel,
   ProjectOverviewSkeleton,
 } from "@/components/project/project-overview-panel";
+import { ConfirmDialog } from "@/components/common/confirm-dialog";
 import { KeywordAnalysis } from "@/components/dossier/keyword-analysis";
+import {
+  type DecisionChoice,
+  useDecisionChoices,
+} from "@/hooks/use-decision-choices";
 import { useOpenAsk } from "@/hooks/use-open-ask";
 import { useProjectOverview } from "@/hooks/use-project-overview";
 import { Badge } from "@/components/ui/badge";
@@ -43,6 +51,8 @@ import { dossierMessages } from "@/i18n/messages/dossier";
 import { useT } from "@/i18n/use-t";
 import { ApiError } from "@/lib/api-client";
 import { errorMessage } from "@/lib/errors";
+import { routes } from "@/lib/routes";
+import { cn } from "@/lib/utils";
 import {
   caseLawRows,
   countBy,
@@ -91,7 +101,7 @@ export function DossierDecisions({ research }: { research: Research }) {
       />
     );
   }
-  return <DecisionList memo={memo} />;
+  return <DecisionList memo={memo} research={research} />;
 }
 
 /**
@@ -305,8 +315,15 @@ function AnalysisStart({
   );
 }
 
-function DecisionList({ memo }: { memo: ResearchMemo }) {
+function DecisionList({
+  memo,
+  research,
+}: {
+  memo: ResearchMemo;
+  research: Research;
+}) {
   const t = useT(dossierMessages);
+  const choices = useDecisionChoices(research.id, research.options);
   const rows = useMemo(() => caseLawRows(memo), [memo]);
   const [filters, setFilters] = useState<CaseLawFilters>(NO_FILTERS);
   const [shown, setShown] = useState(PAGE);
@@ -487,7 +504,22 @@ function DecisionList({ memo }: { memo: ResearchMemo }) {
       ) : (
         <ul className="divide-y overflow-hidden rounded-2xl border bg-card shadow-soft">
           {kept.slice(0, shown).map((row) => (
-            <DecisionRow key={row.key} row={row} language={memo.language} />
+            <DecisionRow
+              key={row.key}
+              row={row}
+              language={memo.language}
+              choice={choices.choiceOf(row.source, row.record_key)}
+              onChoice={(choice) =>
+                choices.toggle(
+                  {
+                    source: row.source,
+                    record_key: row.record_key,
+                    citation: row.citation,
+                  },
+                  choice,
+                )
+              }
+            />
           ))}
         </ul>
       )}
@@ -500,11 +532,92 @@ function DecisionList({ memo }: { memo: ResearchMemo }) {
           </Button>
         </div>
       )}
+      <SelectionBar research={research} choices={choices} />
     </section>
   );
 }
 
-function DecisionRow({ row, language }: { row: CaseLawRow; language: string }) {
+/**
+ * « Mettre à jour avec ma sélection »: once the lawyer marked decisions to
+ * read or set aside, the research runs again with them (a new dossier).
+ */
+function SelectionBar({
+  research,
+  choices,
+}: {
+  research: Research;
+  choices: ReturnType<typeof useDecisionChoices>;
+}) {
+  const t = useT(dossierMessages);
+  const navigate = useNavigate();
+  const rerun = useRerunWithSelection();
+  const [confirming, setConfirming] = useState(false);
+  const { read, exclude } = choices.selection;
+  if (read.length + exclude.length === 0) return null;
+  const running = isResearchActive(research.status);
+  return (
+    <div className="sticky bottom-4 z-10 flex flex-wrap items-center justify-between gap-3 rounded-2xl border bg-card/95 px-4 py-3 shadow-soft backdrop-blur print:hidden">
+      <p className="text-sm text-foreground" aria-live="polite">
+        {t("selectionSummary", { read: read.length, exclude: exclude.length })}
+      </p>
+      <div className="flex flex-wrap gap-2">
+        <Button variant="ghost" size="sm" onClick={choices.clear}>
+          {t("selectionClear")}
+        </Button>
+        <Button
+          size="sm"
+          disabled={running}
+          title={running ? t("selectionWhileRunning") : undefined}
+          onClick={() => setConfirming(true)}
+        >
+          <RefreshCw aria-hidden /> {t("selectionUpdate")}
+        </Button>
+      </div>
+      <ConfirmDialog
+        open={confirming}
+        title={t("selectionConfirmTitle")}
+        description={
+          <>
+            {t("selectionConfirmBody")}
+            {rerun.error != null && (
+              <span className="mt-2 block font-medium text-destructive-text">
+                {errorMessage(rerun.error, t("selectionFailed"))}
+              </span>
+            )}
+          </>
+        }
+        confirmLabel={t("selectionUpdate")}
+        loading={rerun.isPending}
+        onCancel={() => {
+          setConfirming(false);
+          rerun.reset();
+        }}
+        onConfirm={() =>
+          rerun.start(
+            { id: research.id, selection: choices.selection },
+            (next) => {
+              setConfirming(false);
+              choices.clear();
+              navigate(routes.dossier(next.id));
+            },
+          )
+        }
+      />
+    </div>
+  );
+}
+
+function DecisionRow({
+  row,
+  language,
+  choice,
+  onChoice,
+}: {
+  row: CaseLawRow;
+  language: string;
+  choice: DecisionChoice | undefined;
+  onChoice: (choice: DecisionChoice) => void;
+}) {
   const t = useT(dossierMessages);
   const labels = memoLabels(language);
   const meta = [
@@ -517,7 +630,13 @@ function DecisionRow({ row, language }: { row: CaseLawRow; language: string }) {
   const outcome = holdingLine(row.outcome);
   return (
     <li className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-start sm:gap-4 sm:px-5">
-      <div className="min-w-0 flex-1 space-y-1" lang={language}>
+      <div
+        className={cn(
+          "min-w-0 flex-1 space-y-1",
+          choice === "exclude" && "opacity-60",
+        )}
+        lang={language}
+      >
         <div className="flex flex-wrap items-center gap-2">
           <h3 className="text-sm font-semibold text-foreground">
             {row.citation}
@@ -548,20 +667,35 @@ function DecisionRow({ row, language }: { row: CaseLawRow; language: string }) {
           </p>
         )}
       </div>
-      <Button
-        asChild
-        variant="ghost"
-        size="sm"
-        className="shrink-0 self-start print:hidden"
-      >
-        <Link
-          to={decisionPath(row.source, row.record_key)}
-          state={DECISION_LINK_STATE}
-          aria-label={t("openDecisionNamed", { title: row.citation })}
+      <div className="flex shrink-0 flex-wrap gap-1 self-start print:hidden sm:flex-col sm:items-stretch">
+        <Button asChild variant="ghost" size="sm">
+          <Link
+            to={decisionPath(row.source, row.record_key)}
+            state={DECISION_LINK_STATE}
+            aria-label={t("openDecisionNamed", { title: row.citation })}
+          >
+            <FileText aria-hidden /> {t("openDecision")}
+          </Link>
+        </Button>
+        <Button
+          variant={choice === "read" ? "secondary" : "ghost"}
+          size="sm"
+          aria-pressed={choice === "read"}
+          title={t("markReadHint")}
+          onClick={() => onChoice("read")}
         >
-          <FileText aria-hidden /> {t("openDecision")}
-        </Link>
-      </Button>
+          <BookOpenCheck aria-hidden /> {t("markRead")}
+        </Button>
+        <Button
+          variant={choice === "exclude" ? "secondary" : "ghost"}
+          size="sm"
+          aria-pressed={choice === "exclude"}
+          title={t("markExcludeHint")}
+          onClick={() => onChoice("exclude")}
+        >
+          <Ban aria-hidden /> {t("markExclude")}
+        </Button>
+      </div>
     </li>
   );
 }

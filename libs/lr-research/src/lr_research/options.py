@@ -85,6 +85,13 @@ class ResearchOptions:
         still without a source once the reading is done
         (``lr_research.after_reading``), on top of ``max_decisions``; 0
         turns that round off.
+    lawyer_reads
+        Decisions the lawyer chose to read (source, record key, citation),
+        read first, beyond ``max_decisions`` if need be
+        (:func:`lr_research.lawyer.lawyer_first`).
+    lawyer_excluded
+        Decisions the lawyer set aside (source, record key): no search
+        returns them (:class:`lr_research.lawyer.ExcludingCaseLaw`).
     time_limit_s
         Seconds the run may take (the job enforces its own limit); the
         search after reading is skipped when less than
@@ -101,6 +108,8 @@ class ResearchOptions:
     parent_context: str = ""
     context_tokens: int = 32768
     after_reading_reads: int = 4
+    lawyer_reads: tuple[tuple[str, str, str], ...] = ()
+    lawyer_excluded: tuple[tuple[str, str], ...] = ()
     time_limit_s: float | None = None
 
 

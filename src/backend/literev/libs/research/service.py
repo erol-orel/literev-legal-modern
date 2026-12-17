@@ -22,7 +22,7 @@ import unicodedata
 from dataclasses import dataclass
 from datetime import timedelta
 from functools import cache, partial
-from typing import Any, Iterable
+from typing import Any, Iterable, TypedDict
 
 from django.conf import settings
 from django.contrib.auth.models import User
@@ -499,6 +499,48 @@ def research_facts(research: LegalResearch) -> list[dict[str, str]]:
         return []
 
 
+class LawyerDecision(TypedDict, total=False):
+    """A decision the lawyer chose or set aside: its source and record key,
+    and its citation (to look it up when the searches do not find it)."""
+
+    source: str
+    record_key: str
+    citation: str
+
+
+class LawyerSelection(TypedDict):
+    """« Mettre à jour avec ma sélection »: decisions to read first and
+    decisions no search may return."""
+
+    read: list[LawyerDecision]
+    exclude: list[LawyerDecision]
+
+
+def _selection_options(
+    selection: LawyerSelection | None,
+) -> dict[str, list[dict[str, str]]]:
+    """The stored shape of a selection: both lists, each decision with its
+    source, record key and citation (as strings)."""
+
+    def decisions(items: list[LawyerDecision]) -> list[dict[str, str]]:
+        return [
+            {
+                "source": str(item.get("source") or ""),
+                "record_key": str(item.get("record_key") or ""),
+                "citation": str(item.get("citation") or ""),
+            }
+            for item in items
+            if item.get("source") and item.get("record_key")
+        ]
+
+    if selection is None:
+        return {"read": [], "exclude": []}
+    return {
+        "read": decisions(list(selection["read"])),
+        "exclude": decisions(list(selection["exclude"])),
+    }
+
+
 def create_research(
     user: User,
     *,
@@ -507,11 +549,15 @@ def create_research(
     languages: list[str],
     parent: LegalResearch | None = None,
     facts: list[dict[str, str]] | None = None,
+    selection: LawyerSelection | None = None,
 ) -> LegalResearch:
     """Create a pending research and queue its job once committed.
 
     ``facts`` are the lawyer's answers to the key questions
     (:func:`normalize_facts`), which the engine reads after the question.
+    ``selection`` holds the decisions the lawyer chose to read (``read``)
+    and set aside (``exclude``), stored with the options
+    (:func:`engine_options` hands them to the engine).
 
     Two limits count pending and running jobs: the user's
     (``RESEARCH_MAX_RUNNING_PER_USER``) and the whole app's
@@ -545,7 +591,11 @@ def create_research(
             facts=list(facts or []),
             title=title_from_question(question),
             parent=parent,
-            options={"sources": sources, "languages": languages},
+            options={
+                "sources": sources,
+                "languages": languages,
+                **_selection_options(selection),
+            },
         )
         transaction.on_commit(partial(enqueue_research, research.pk))
     # Outside an enclosing transaction the job is queued by now; re-read the
@@ -558,12 +608,18 @@ class ResearchStillRunning(Exception):
     """A research cannot be run again while it is pending or running."""
 
 
-def rerun_research(user: User, research: LegalResearch) -> LegalResearch:
+def rerun_research(
+    user: User,
+    research: LegalResearch,
+    selection: LawyerSelection | None = None,
+) -> LegalResearch:
     """Start a new research with the question and options of ``research``.
 
     The new research keeps the original's sources, languages, facts and
     parent (a parent that was deleted, or is no longer completed, is
-    dropped); the original is left as it is.
+    dropped); the original is left as it is. ``selection`` (« Mettre à jour
+    avec ma sélection ») replaces the decisions the lawyer chose to read and
+    set aside; without it the original's are kept.
 
     Raises
     ------
@@ -588,6 +644,11 @@ def rerun_research(user: User, research: LegalResearch) -> LegalResearch:
         languages=options["languages"],
         parent=parent,
         facts=research_facts(research),
+        selection=(
+            selection
+            if selection is not None
+            else {"read": options["read"], "exclude": options["exclude"]}
+        ),
     )
 
 
@@ -597,4 +658,10 @@ def research_options_payload(research: LegalResearch) -> dict[str, Any]:
     return {
         "sources": list(options.get("sources") or []),
         "languages": list(options.get("languages") or []),
+        **_selection_options(
+            {
+                "read": list(options.get("read") or []),
+                "exclude": list(options.get("exclude") or []),
+            }
+        ),
     }

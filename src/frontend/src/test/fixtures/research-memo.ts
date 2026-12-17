@@ -584,7 +584,7 @@ export function researchFixture(overrides: Partial<Research> = {}): Research {
     message: "",
     error: "",
     parent: null,
-    options: { sources: [], languages: [] },
+    options: { sources: [], languages: [], read: [], exclude: [] },
     created_at: "2026-11-30T10:00:00Z",
     updated_at: "2026-11-30T10:03:00Z",
     preview: null,

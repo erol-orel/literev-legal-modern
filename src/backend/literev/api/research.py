@@ -59,6 +59,7 @@ from literev.libs.research.service import (
     MAX_SOURCES_PER_REQUEST,
     QUESTION_MAX_LENGTH,
     QUESTION_MIN_LENGTH,
+    LawyerSelection,
     ResearchBusy,
     ResearchStillRunning,
     create_research,
@@ -74,6 +75,7 @@ from literev.libs.research.service import (
     research_options_payload,
     research_page,
 )
+from literev.libs.sources import source_info
 from literev.models import LegalResearch, ResearchAccessLog, ResearchFeedback
 from lr_research.quantum import memo_without_calculation_steps
 from lr_research.verifying import memo_with_rate_check
@@ -434,8 +436,55 @@ def completed_memo(research: LegalResearch) -> dict[str, Any] | None:
     return research.result if isinstance(research.result, dict) else None
 
 
+# Decisions the lawyer can choose or set aside in one update.
+MAX_LAWYER_DECISIONS = 50
+
+
+class LawyerDecisionField(serializers.Field):
+    """A decision the lawyer chose or set aside: ``source`` (a registered
+    case-law source), ``record_key`` and, optionally, ``citation``."""
+
+    def to_internal_value(self, data: Any) -> dict[str, str]:
+        if not isinstance(data, dict):
+            raise serializers.ValidationError("Expected an object.")
+        values = {
+            key: data.get(key, "")
+            for key in ("source", "record_key", "citation")
+        }
+        if not all(isinstance(value, str) for value in values.values()):
+            raise serializers.ValidationError("Expected strings.")
+        if source_info(values["source"]) is None:
+            raise serializers.ValidationError("Unknown source.")
+        if not 0 < len(values["record_key"]) <= 256:
+            raise serializers.ValidationError("Invalid record_key.")
+        if len(values["citation"]) > 256:
+            raise serializers.ValidationError("Citation too long.")
+        return values
+
+    def to_representation(self, value: Any) -> Any:
+        return value
+
+
+class ResearchRerunSerializer(serializers.Serializer):
+    """Validate ``POST /api/project/research/<id>/rerun/``: optionally, the
+    decisions to read first (``read``) and to set aside (``exclude``)."""
+
+    read = BoundedListField(
+        child=LawyerDecisionField(),
+        max_length=MAX_LAWYER_DECISIONS,
+        required=False,
+    )
+    exclude = BoundedListField(
+        child=LawyerDecisionField(),
+        max_length=MAX_LAWYER_DECISIONS,
+        required=False,
+    )
+
+
 class ResearchRerunAPIView(APIView):
-    """Run one of the user's research again (same question and options)."""
+    """Run one of the user's research again (same question and options),
+    with the decisions the lawyer chose to read and set aside when given
+    (« Mettre à jour avec ma sélection »)."""
 
     permission_classes = [IsAuthenticated]
 
@@ -444,8 +493,17 @@ class ResearchRerunAPIView(APIView):
         research = get_user_research(user, research_id)
         if research is None:
             return Response(_NOT_FOUND, status=status.HTTP_404_NOT_FOUND)
+        payload = ResearchRerunSerializer(data=request.data or {})
+        if not payload.is_valid():
+            return Response(payload.errors, status=status.HTTP_400_BAD_REQUEST)
+        data = payload.validated_data
+        selection: LawyerSelection | None = (
+            {"read": data.get("read", []), "exclude": data.get("exclude", [])}
+            if "read" in data or "exclude" in data
+            else None
+        )
         try:
-            created = rerun_research(user, research)
+            created = rerun_research(user, research, selection)
         except ResearchStillRunning as exc:
             return Response(
                 {"detail": str(exc)}, status=status.HTTP_409_CONFLICT

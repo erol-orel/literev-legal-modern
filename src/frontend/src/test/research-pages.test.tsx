@@ -419,7 +419,12 @@ describe("research routes", () => {
       status: "failed",
       stage: "reading",
       error: "The language model did not answer in time.",
-      options: { sources: ["bundesgericht"], languages: ["fr"] },
+      options: {
+        sources: ["bundesgericht"],
+        languages: ["fr"],
+        read: [],
+        exclude: [],
+      },
       parent: 12,
       result: null,
     });

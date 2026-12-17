@@ -413,6 +413,8 @@ def search_trace(
         "candidates": candidate_records(case_law, plan.forum_canton),
         "found": found_records(case_law),
     }
+    if case_law.lawyer:
+        trace["lawyer"] = dict(case_law.lawyer)
     if after_reading is not None:
         trace["after_reading"] = dict(after_reading)
     if forum_rates is not None:

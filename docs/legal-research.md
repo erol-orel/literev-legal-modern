@@ -1316,6 +1316,21 @@ question and memo summary as context.
 parent and facts as a completed or failed one (to update a memo with the
 latest case law, or to retry a failure); the original stays as it is.
 
+Its body may carry the lawyer's selection (« Mettre à jour avec ma
+sélection », step « Décisions »): `read`, the decisions to read first, and
+`exclude`, those set aside, each a list of at most 50
+`{ "source", "record_key", "citation" }` (`source` a case-law index of the
+registry, else `400`). Without a body the new research keeps the original's
+selection. The selection is stored in the research's `options` and reaches
+the engine as `ResearchOptions.lawyer_reads` and `lawyer_excluded`
+(`lr_research.lawyer`): every case-law and dense search of the run is
+wrapped so an excluded decision never comes back (nor through co-citation or
+citation chaining), and after the chooser the decisions to read put the
+lawyer's first (at most `MAX_LAWYER_READS`, 20; one not found again is
+looked up by its citation), the engine's choice filling the rest up to
+`max_decisions`. `search_trace.lawyer` records it: `read` (the citations
+read), `not_found` and `excluded` (a count).
+
 ### Key questions before the research (`intake`)
 
 One sentence is enough to start a research. A lawyer who wants a sharper memo
@@ -1445,7 +1460,7 @@ Research object:
   "message": "Recherche de jurisprudence (fr, de, it)…",
   "error": "",
   "parent": null,
-  "options": { "sources": [], "languages": [] },
+  "options": { "sources": [], "languages": [], "read": [], "exclude": [] },
   "facts": [],
   "created_at": "...",
   "updated_at": "...",
@@ -3484,6 +3499,10 @@ searches only. Memos stored before these fields existed lack them.
 The rest of `search_trace` records what failed open, so a memo's weak spots
 can be told from its sources alone:
 
+- `lawyer` (only when the research ran with the lawyer's selection): `read`,
+  the citations of the decisions the lawyer chose that were read; `not_found`,
+  those found neither again nor by citation; `excluded`, how many decisions
+  were set aside.
 - `plan`: the validated plan. Per issue (`id`, `question`), its `bases`, each
   with whether one of the issue's own queries names the provision (`queried`,
   `lr_research.mentions`: « 429 CPP tort moral », « Art. 321 Abs. 2 ZPO
