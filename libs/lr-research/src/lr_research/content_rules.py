@@ -1113,6 +1113,32 @@ def comparable_low_rate(
     ]
 
 
+def awarded_below(
+    source_id: str,
+    basis: str,
+    days: float,
+    value: float,
+    sources: CalculationSources,
+    currency: str,
+) -> list[float]:
+    """The daily rates decision ``source_id`` awarded for a comparable
+    duration on ``basis`` (:func:`_comparable_awards`, specific ones
+    included) below ``value``, highest first: when the low end of a range
+    is a base rate the decision states it starts from, what it then awarded
+    its own claimant. G1, research 192: AARP/605/2013 and ACPR/434/2014
+    state the CHF 100 a day the chamber generally admits and awarded CHF 35
+    and 30; page 1 said « la jurisprudence lue retient CHF 100 par jour »,
+    which a lawyer's review read as a rate no decision awarded."""
+    found = _comparable_awards(basis, days, sources, currency).get(
+        source_id, []
+    )
+    rates: list[float] = []
+    for daily in sorted(found, key=lambda daily: -daily.rate):
+        if daily.rate < value - 0.5 and not _among(daily.rate, rates):
+            rates.append(daily.rate)
+    return rates
+
+
 def low_rate_specific(
     basis: str,
     low: float,
@@ -1828,11 +1854,28 @@ def _comparable_range(
     value, ids = found
     if below is not None and value >= below - 0.5:
         return None
-    low_rate = {
+    low_rate: dict[str, Any] = {
         "amount": _number(value),
         "currency": currency,
         "citations": ids,
     }
+    awarded = [
+        {"amount": _number(rate_value), "citations": [source_id]}
+        for source_id in ids
+        for rate_value in awarded_below(
+            source_id,
+            str(component.get("basis") or ""),
+            float(component["quantity"]),
+            value,
+            sources,
+            currency,
+        )
+    ]
+    if awarded and all(
+        any(item["citations"] == [source_id] for item in awarded)
+        for source_id in ids
+    ):
+        low_rate["awarded"] = awarded
     component["low_rate"] = low_rate
     component["citations"] = list(
         dict.fromkeys([*component.get("citations", []), *ids])
@@ -1843,6 +1886,14 @@ def _comparable_range(
             given=f"{currency} {format_number(below)}",
             low=f"{currency} {format_number(value)}",
             sources=", ".join(f"[{i}]" for i in ids),
+        )
+    elif warn and "awarded" in low_rate:
+        warn(
+            "warn.calculation_range_base",
+            rate=f"{currency} {format_number(float(rate['amount']))}",
+            low=f"{currency} {format_number(value)}",
+            sources=", ".join(f"[{i}]" for i in ids),
+            awarded=_awarded_text(low_rate, currency),
         )
     elif warn:
         warn(
@@ -3091,6 +3142,16 @@ def check_calculation(
     return {round(value, 2) for value in determined}
 
 
+def _awarded_text(low_rate: dict[str, Any], currency: str) -> str:
+    """« CHF 35 [S6], CHF 30 [S7] »: what the decisions giving a base rate
+    as the low end awarded (:func:`awarded_below`)."""
+    return ", ".join(
+        f"{currency} {format_number(float(item['amount']))} "
+        + " ".join(f"[{i}]" for i in item.get("citations") or [])
+        for item in low_rate.get("awarded") or []
+    )
+
+
 def _note_range(
     memo: dict[str, Any],
     calculation: dict[str, Any],
@@ -3113,12 +3174,22 @@ def _note_range(
         "rate": _money(calculation, value, value),
         "markers": " ".join(f"[{i}]" for i in low_rate.get("citations") or []),
     }
+    # A base rate the decisions state, not one they awarded: say so, with
+    # what they awarded (:func:`awarded_below`).
+    base = ""
+    if low_rate.get("awarded"):
+        base = "_base"
+        values["awarded"] = _awarded_text(
+            low_rate, str(low_rate.get("currency") or "")
+        )
     _note_scenarios(memo, calculation, float(calculation["high"]), result)
     text = memo.get("short_answer") or ""
     top = format_number(float(calculation["high"]))
     at = text.find(top)
     if at < 0:
-        note = t("calculation.range_note", language, result=result, **values)
+        note = t(
+            f"calculation.range_note{base}", language, result=result, **values
+        )
         memo["short_answer"] = f"{text.rstrip()}\n\n{note}".strip()
         return
     start, end = next(
@@ -3127,9 +3198,9 @@ def _note_range(
     )
     low = format_number(float(calculation["low"]))
     key = (
-        "calculation.range_note_rate"
+        f"calculation.range_note{base}_rate"
         if low in text[start:end]
-        else "calculation.range_note"
+        else f"calculation.range_note{base}"
     )
     note = t(key, language, result=result, **values)
     memo["short_answer"] = f"{text[:end].rstrip()} {note}{text[end:]}"
@@ -3302,6 +3373,33 @@ def _rate_amount(component: dict[str, Any]) -> float | None:
     return float(rate["amount"]) if rate else None
 
 
+def _line_text(
+    calculation: dict[str, Any],
+    component: dict[str, Any],
+    language: str,
+    rate: str,
+) -> str:
+    """One line of the calculation's arithmetic, its rates written as
+    ``rate``."""
+    quantity = format_number(float(component["quantity"]))
+    if component.get("quantity_high") is not None:
+        quantity = (
+            f"{quantity} \N{EN DASH} "
+            f"{format_number(float(component['quantity_high']))}"
+        )
+    return t(
+        "calculation.line",
+        language,
+        label=component.get("label") or "",
+        quantity=quantity,
+        unit=t(f"calculation.unit.{component.get('unit', 'day')}", language),
+        rate=rate,
+        result=_money(
+            calculation, float(component["low"]), float(component["high"])
+        ),
+    )
+
+
 def _calculation_text(calculation: dict[str, Any], language: str) -> str:
     """The calculation's arithmetic, written by the engine: « Tort moral :
     137 jours x CHF 200 [S3] [S7] = CHF 27'400. » per line (with the
@@ -3311,6 +3409,32 @@ def _calculation_text(calculation: dict[str, Any], language: str) -> str:
     for component in calculation["components"]:
         rate = component["rate"]
         low_rate = component.get("low_rate")
+        if low_rate and low_rate.get("awarded"):
+            # « CHF 100 [S6] [S7] (taux de base), then 200 [S2] »: the low end
+            # a base rate the decisions state, the top a rate awarded.
+            low_markers = " ".join(
+                f"[{i}]" for i in low_rate.get("citations") or []
+            )
+            high_markers = " ".join(
+                f"[{i}]" for i in rate.get("citations") or []
+            )
+            low_money = _money(
+                calculation,
+                float(low_rate["amount"]),
+                float(low_rate["amount"]),
+            )
+            high_value = format_number(float(rate["amount"]))
+            lines.append(
+                _line_text(
+                    calculation,
+                    component,
+                    language,
+                    f"{low_money} {low_markers} "
+                    f"({t('calculation.base_rate', language)}) "
+                    f"\N{EN DASH} {high_value} {high_markers}".strip(),
+                )
+            )
+            continue
         rates = (
             _money(
                 calculation, float(low_rate["amount"]), float(rate["amount"])
@@ -3329,28 +3453,9 @@ def _calculation_text(calculation: dict[str, Any], language: str) -> str:
                 ]
             )
         )
-        quantity = format_number(float(component["quantity"]))
-        if component.get("quantity_high") is not None:
-            quantity = (
-                f"{quantity} \N{EN DASH} "
-                f"{format_number(float(component['quantity_high']))}"
-            )
         lines.append(
-            t(
-                "calculation.line",
-                language,
-                label=component.get("label") or "",
-                quantity=quantity,
-                unit=t(
-                    f"calculation.unit.{component.get('unit', 'day')}",
-                    language,
-                ),
-                rate=f"{rates} {markers}".strip(),
-                result=_money(
-                    calculation,
-                    float(component["low"]),
-                    float(component["high"]),
-                ),
+            _line_text(
+                calculation, component, language, f"{rates} {markers}".strip()
             )
         )
     if len(lines) > 1:

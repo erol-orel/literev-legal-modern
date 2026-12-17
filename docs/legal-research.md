@@ -2065,7 +2065,8 @@ for decisions; the frontend turns them into links to the corresponding item.
             "amount": 100,
             "currency": "CHF",
             "unit": "per_day",
-            "citations": ["S5"]
+            "citations": ["S5"],
+            "awarded": [{ "amount": 35, "citations": ["S5"] }]
           },
           "low": 13700,
           "high": 27400,
@@ -2734,7 +2735,20 @@ and a memo stored before has none of them (see "Older memos" below).
     « .-- »; a range of the model's own and a figure in another currency
     stay), so page 1 never shows CHF 13'700 – 27'400 beside a
     « Fourchette » of CHF 27'400 alone (G1 research 13, 22, 24 and 27;
-    `content_rules._note_scenarios`). A
+    `content_rules._note_scenarios`). When the low end is a base rate the
+    decisions state they start from, not a rate they awarded (they awarded
+    their own claimant less for a comparable duration:
+    `content_rules.awarded_below`), the `low_rate` carries `awarded`, what
+    each of them awarded, and the memo says so instead of « la
+    jurisprudence lue retient »: the calculation's `text` marks the rate
+    (« 137 jours × CHF 100 [S6] [S7] (taux de base) – 200 [S2] »), the
+    note after the short answer's sentence gives what was awarded (« Les
+    décisions lues partent en règle générale de CHF 100 par jour [S6]
+    [S7], puis adaptent ce taux de base aux circonstances du cas (CHF 35
+    [S6], CHF 30 [S7]) : pris comme hypothèse basse, il donne une
+    fourchette de CHF 13'700 – 27'400. ») and `warn.calculation_range_base`
+    replaces `warn.calculation_range_comparable` (a lawyer's review of G1
+    research 192 read the former note as a rate no decision awarded). A
     lower rate the model wrote itself is kept, unless it is below half the
     reference or the decisions read give it as a daily rate only specific
     to their case (`content_rules.low_rate_specific`): it is then left out

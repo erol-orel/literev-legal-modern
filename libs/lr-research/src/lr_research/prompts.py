@@ -634,7 +634,10 @@ says "the court", and never call its decision case law.
 and each amount's "context" in {language}, even when the decision is in another \
 language. Keep every "quote" in the original language of the decision.
 - "holding": one or two sentences stating the rule the court applied and the \
-result on that point — not the story of the case.
+result on that point — not the story of the case. Name a consideration in \
+it only when every statement of the holding comes from that consideration; \
+a statement from another consideration belongs to a point with its own \
+"pinpoint".
 - "relevance": one sentence on how the decision bears on the client's \
 matter: it supports the claim, limits it (reduction, refusal), fixes the \
 method or rate of computation, or is distinguishable on its facts. Name the \
@@ -928,7 +931,7 @@ moralise, and assume nothing about the client's person.
 
 The memo, field by field (every text in {language}; Markdown allowed):
 - "title": short title of the matter, at most 12 words, naming the legal \
-question (e.g. "Indemnisation après détention provisoire à Genève"), never the client's occupation, origin or other personal trait.
+question, never the client's occupation, origin or other personal trait.
 - "short_answer": three to six sentences, at most 120 words, bottom line \
 first: the answer under the facts given (per scenario only for an open \
 fact), the figure of "amounts.calculation" with its rule, and the decisive \
@@ -947,15 +950,16 @@ deadline forfeits a right first: {"action", "deadline" (the time limit with \
 the article that sets it, or that it must be confirmed and how; "" for a \
 step no time limit binds, whose urgency the action states), \
 "deadline_short" (the time limit alone, in at most six words, e.g. "10 \
-jours", "30 jours dès la notification", "délai fixé par l'autorité"; "" \
-when "deadline" is ""), "trigger" \
+jours"; "" when "deadline" is ""), "trigger" \
 (the event the time limit runs from, e.g. the notification of the \
 decision; never "" beside a time limit), \
 "authority" (the court or authority, named in full), "forfeiture" (true if \
-missing it can lose the right; "action" says on which conditions), \
+missing it can lose the right; "action" says on which conditions: the \
+omission and the decision triggering the loss), \
 "citations" (the statute or decision the step \
 rests on: the article that sets its time limit, governs the filing or grants \
-the right it exercises)}].
+the right it exercises)}]. A time limit names the decision it runs \
+against.
 - "facts": {"established": [at most five facts the question states, in \
 its words — keep its own terms, even where another term seems more \
 fitting —, without computation or legal qualification], "summary": only \

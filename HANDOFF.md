@@ -1504,6 +1504,18 @@ No paid run was needed; the effect on a new G1 run is not measured yet.
     only, 2 reads more on every question; watch the reading time and the writing
     brief (item 60).
 
+67. **A lawyer's review of G1 research 192 (16 December 2026).** Fixed by rules,
+    not by text for G1: a range whose low end is a base rate the decisions state
+    (they awarded less) says so, with what they awarded (`low_rate.awarded`,
+    [docs/legal-research.md](docs/legal-research.md)); the writing prompt asks a
+    time limit to name the decision it runs against and a forfeiture to name the
+    omission and the decision triggering it; the reading prompt keeps a
+    consideration out of a holding that states more than that consideration
+    (6B_319/2025: « Au considérant 6.4.2 » before the lawfulness of the income,
+    from consid. 4.2). Not reproduced on 192: the review's AARP/167/2024 under
+    two bases (192 does not cite it; the one-basis rule of item 63 stands). The
+    prompt rules are not measured beyond the next G1 runs.
+
 ## Frontend contract (still applies)
 
 `src/frontend/` is a Vite + React + TypeScript SPA that Django serves through
