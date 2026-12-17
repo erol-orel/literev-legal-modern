@@ -646,4 +646,3 @@ describe("the step « Question »", () => {
     expect(screen.queryByText("Écartées")).not.toBeInTheDocument();
   });
 });
-
