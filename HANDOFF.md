@@ -1554,6 +1554,24 @@ No paid run was needed; the effect on a new G1 run is not measured yet.
     new pool (a run of `scripts/eval_research.py`), and `AUTHORITY_READS`, which
     now also reads a decision cited by two.
 
+70. **The dossier in steps (17 December 2026,
+    [ADR 0010](docs/adr/0010-dossier-in-steps.md) step 2).** The four tabs of
+    `/dossiers/<id>/` are a stepper (`components/dossier/dossier-stepper.tsx`):
+    « Question » (question, facts given, scope, edit, update), « Décisions »
+    (the list found, with its filters), « Thèmes » (the corpus analysis, « en
+    préparation » while it runs; started by hand only for a research of before),
+    « Interroger » and « Réponse » (the memo, « Sources » as a toggle,
+    `?view=sources`). Each step says its state with an icon and words (count,
+    running, not yet with its reason); a hint under a step opens the next.
+    `?tab=` takes `question`, `decisions`, `themes`, `ask` (the answer when
+    absent); the old `sources`, `caselaw`, `analysis` are rewritten to their
+    step. The corpus dossier uses the same stepper (« Thèmes », « Interroger »).
+    Frontend only. Left of the ADR: « décisions voisines » (semantic neighbours
+    of a decision) in « Décisions »; « Interroger » over a theme, or a decision
+    and its neighbours (today: the selection or the best N); « Mettre à jour
+    avec ma sélection » in « Réponse »; the scope's decision count in « Question
+    ».
+
 ## Frontend contract (still applies)
 
 `src/frontend/` is a Vite + React + TypeScript SPA that Django serves through

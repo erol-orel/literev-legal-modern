@@ -38,12 +38,14 @@ figure is checked against the retrieved sources. The contract is
 Both workflows meet in one object, the **dossier**
 ([ADR 0007](docs/adr/0007-dossier-single-object.md)): the list `/dossiers/` (the
 landing page for signed-in users) holds the research and the corpus projects,
-and a dossier `/dossiers/<id>/` has the tabs « Réponse » (the memo), « Sources »
-(what it cites and read), « Jurisprudence » (every decision found, and the
-cluster map of its corpus analysis) and « Analyse » (a question to each selected
-decision); a keyword-search project is a corpus dossier `/dossiers/corpus/<id>/`
-with the last two ([ADR 0008](docs/adr/0008-corpus-analysis-of-a-research.md)).
-The navigation has three entries: Dossiers, Nouveau dossier, Couverture.
+and a dossier `/dossiers/<id>/` has the steps
+([ADR 0010](docs/adr/0010-dossier-in-steps.md)) « Question », « Décisions »
+(every decision found), « Thèmes » (the theme map of its corpus analysis), «
+Interroger » (a question to each selected decision) and « Réponse » (the memo,
+with « Sources » beside it: what it cites and read); a keyword-search project is
+a corpus dossier `/dossiers/corpus/<id>/` with « Thèmes » and « Interroger »
+([ADR 0008](docs/adr/0008-corpus-analysis-of-a-research.md)). The navigation has
+three entries: Dossiers, Nouveau dossier, Couverture.
 
 For the current state of the work and open items, read [HANDOFF.md](HANDOFF.md).
 
@@ -375,10 +377,11 @@ All models live in
   (`literev/urls.py` serves the same: `/`, the account pages `/accounts/login/`,
   `/accounts/signup/`, `/accounts/password/reset/[key/<key>/]`,
   `/accounts/confirm-email/<key>/` and `/accounts/`, `/dossiers/`,
-  `/dossiers/new/[?q=]`, `/dossiers/<id>/[?tab=sources|caselaw|analysis&rag=]`,
-  `/dossiers/corpus/<id>/[?tab=analysis&rag=]`,
-  `/decision/<source>/<record_key>/`, `/statute/<act>/<article>/[?lang=]`,
-  `/coverage/`, `/search/`,
+  `/dossiers/new/[?q=]`,
+  `/dossiers/<id>/[?tab=question|decisions|themes|ask&rag=][?view=sources]` (the
+  old `?tab=sources|caselaw|analysis` open their step),
+  `/dossiers/corpus/<id>/[?tab=ask&rag=]`, `/decision/<source>/<record_key>/`,
+  `/statute/<act>/<article>/[?lang=]`, `/coverage/`, `/search/`,
   `/project/<id>/selection/<refinement_id>/?iteration=&page=&sort=`,
   `/project/<id>/ask/[<rag_id>/]`, `/document/<id>/[?answer=<id>]`); keep page
   data/build wiring outside the view functions. The pages of before the dossiers

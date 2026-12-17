@@ -5,10 +5,9 @@ import { Link } from "react-router";
 import {
   DECISION_LINK_STATE,
   decisionPath,
-  isResearchActive,
   type MemoCaseLaw,
   type MemoLegalBasis,
-  type Research,
+  type ResearchMemo,
 } from "@/api/research";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -112,7 +111,9 @@ function StatuteRow({
             href={basis.url}
             target="_blank"
             rel="noopener noreferrer"
-            aria-label={`${t("openOn", { site: statuteSite(basis.url) })}${labels.colon}${label}${labels.newTab}`}
+            aria-label={`${t("openOn", { site: statuteSite(basis.url) })}${
+              labels.colon
+            }${label}${labels.newTab}`}
           >
             <ExternalLink aria-hidden />
             {t("openOn", { site: statuteSite(basis.url) })}
@@ -218,7 +219,10 @@ function DecisionRow({
             </Button>
             <Button asChild variant="ghost" size="sm">
               <Link
-                to={`${decisionPath(decision.source, decision.record_key)}?view=cited-by`}
+                to={`${decisionPath(
+                  decision.source,
+                  decision.record_key,
+                )}?view=cited-by`}
                 state={DECISION_LINK_STATE}
                 aria-label={t("citedByNamed", { title: name })}
               >
@@ -247,32 +251,20 @@ function DecisionRow({
 }
 
 /**
- * « Sources »: what the memo rests on, from the memo itself (no request):
+ * « Sources », the answer's second view: what the memo rests on, from the memo itself (no request):
  * the articles it cites (then those it found without citing them), the
  * decisions it cites and the decisions it read without citing them. The
  * chrome follows the interface language, the sources the memo's language.
  */
-export function DossierSources({ research }: { research: Research }) {
+export function DossierSources({ memo }: { memo: ResearchMemo }) {
   const t = useT(dossierMessages);
-  const memo = research.result;
-
-  if (!memo) {
-    return (
-      <EmptyState
-        icon={Scale}
-        title={t(
-          isResearchActive(research.status) ? "sourcesWaiting" : "noMemoTitle",
-        )}
-        className="py-10"
-      />
-    );
-  }
-
   const labels = memoLabels(memo.language);
   const statutes = statutesAnnex(memo);
   const caseLaw = caseLawAnnex(memo);
   if (memo.legal_bases.length === 0 && memo.case_law.length === 0) {
-    return <EmptyState icon={Scale} title={t("sourcesNone")} className="py-10" />;
+    return (
+      <EmptyState icon={Scale} title={t("sourcesNone")} className="py-10" />
+    );
   }
 
   return (

@@ -73,12 +73,10 @@ const LEVEL_KEYS = {
 } as const;
 
 /**
- * « Jurisprudence »: the corpus analysis of the research's decisions (start
- * it, its progress, then its cluster map, clusters and refinements), and
- * every decision the searches found, filterable by level, what the memo did
- * with it, issue and words.
+ * « Décisions »: every decision the searches found, filterable by level,
+ * what the memo did with it, issue and words.
  */
-export function DossierCaseLaw({ research }: { research: Research }) {
+export function DossierDecisions({ research }: { research: Research }) {
   const t = useT(dossierMessages);
   const memo = research.result;
   if (!memo) {
@@ -92,12 +90,29 @@ export function DossierCaseLaw({ research }: { research: Research }) {
       />
     );
   }
-  return (
-    <div className="space-y-8">
-      <AnalysisSection research={research} memo={memo} />
-      <DecisionList memo={memo} />
-    </div>
-  );
+  return <DecisionList memo={memo} />;
+}
+
+/**
+ * « Thèmes »: the corpus analysis of the research's decisions, started on
+ * its own once the memo is stored (by hand for a research of before): its
+ * preparation, then its figures, theme map, themes and refinements.
+ */
+export function DossierThemes({ research }: { research: Research }) {
+  const t = useT(dossierMessages);
+  const memo = research.result;
+  if (!memo) {
+    return (
+      <EmptyState
+        icon={MapIcon}
+        title={t(
+          isResearchActive(research.status) ? "themesWaiting" : "noMemoTitle",
+        )}
+        className="py-10"
+      />
+    );
+  }
+  return <AnalysisSection research={research} memo={memo} />;
 }
 
 function AnalysisSection({
@@ -145,13 +160,46 @@ function AnalysisSection({
   );
 }
 
-/** The analysis's progress, then its map, clusters and refinements. */
+/**
+ * The themes being prepared (while the decisions are collected, then
+ * grouped), then the map, themes and refinements.
+ */
 function AnalysisOverview({ projectId }: { projectId: string }) {
   const overview = useProjectOverview(projectId);
   const data =
     overview.data && !isOverviewRedirect(overview.data) ? overview.data : null;
-  if (!data) return <ProjectOverviewSkeleton />;
-  return <ProjectOverviewPanel projectId={projectId} overview={data} />;
+  if (data?.project.is_finish) {
+    return <ProjectOverviewPanel projectId={projectId} overview={data} />;
+  }
+  return (
+    <div className="space-y-6">
+      <ThemesPreparing />
+      {data ? (
+        <ProjectOverviewPanel projectId={projectId} overview={data} />
+      ) : (
+        <ProjectOverviewSkeleton />
+      )}
+    </div>
+  );
+}
+
+function ThemesPreparing() {
+  const t = useT(dossierMessages);
+  return (
+    <Card className="border-primary/25 bg-primary/[0.03]">
+      <CardContent role="status" className="flex items-start gap-3 py-4">
+        <Spinner className="mt-0.5 size-5 shrink-0 text-primary-text" />
+        <div className="space-y-1">
+          <p className="text-sm font-medium text-foreground">
+            {t("themesPreparingTitle")}
+          </p>
+          <p className="text-sm text-muted-foreground">
+            {t("themesPreparingBody")}
+          </p>
+        </div>
+      </CardContent>
+    </Card>
+  );
 }
 
 /**
@@ -222,7 +270,9 @@ function AnalysisStart({
             {!tooFew && (
               <Button
                 disabled={start.isPending}
-                onClick={() => start.mutate({ replace }, { onSuccess: onStarted })}
+                onClick={() =>
+                  start.mutate({ replace }, { onSuccess: onStarted })
+                }
               >
                 {start.isPending ? (
                   <Spinner className="size-4 text-primary-foreground" />
@@ -278,7 +328,9 @@ function DecisionList({ memo }: { memo: ResearchMemo }) {
     rows.length > 0 && rows.every((row) => !row.court && !row.title);
 
   if (rows.length === 0) {
-    return <EmptyState icon={Scale} title={t("caseLawEmpty")} className="py-10" />;
+    return (
+      <EmptyState icon={Scale} title={t("caseLawEmpty")} className="py-10" />
+    );
   }
 
   return (
@@ -288,7 +340,7 @@ function DecisionList({ memo }: { memo: ResearchMemo }) {
           id="case-law-heading"
           className="text-lg font-semibold text-foreground"
         >
-          {t("tabCaseLaw")}
+          {t("decisionsHeading")}
         </h2>
         <p className="text-sm text-muted-foreground">{t("caseLawLead")}</p>
         {olderMemo && (
@@ -321,7 +373,10 @@ function DecisionList({ memo }: { memo: ResearchMemo }) {
             update({ status: value as CaseLawFilters["status"] })
           }
         >
-          <SelectTrigger className="w-auto min-w-44" aria-label={t("statusLabel")}>
+          <SelectTrigger
+            className="w-auto min-w-44"
+            aria-label={t("statusLabel")}
+          >
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -354,13 +409,11 @@ function DecisionList({ memo }: { memo: ResearchMemo }) {
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="all">{t("levelAll")}</SelectItem>
-              {LEVEL_ORDER.filter((level) => levels.has(level)).map(
-                (level) => (
-                  <SelectItem key={level} value={level}>
-                    {t(LEVEL_KEYS[level])} ({levels.get(level)})
-                  </SelectItem>
-                ),
-              )}
+              {LEVEL_ORDER.filter((level) => levels.has(level)).map((level) => (
+                <SelectItem key={level} value={level}>
+                  {t(LEVEL_KEYS[level])} ({levels.get(level)})
+                </SelectItem>
+              ))}
             </SelectContent>
           </Select>
         )}
@@ -391,7 +444,10 @@ function DecisionList({ memo }: { memo: ResearchMemo }) {
             update({ sort: value as CaseLawFilters["sort"] })
           }
         >
-          <SelectTrigger className="w-auto min-w-36" aria-label={t("sortLabel")}>
+          <SelectTrigger
+            className="w-auto min-w-36"
+            aria-label={t("sortLabel")}
+          >
             <SelectValue />
           </SelectTrigger>
           <SelectContent>

@@ -7,11 +7,7 @@ import { normalizeMemo, type FoundDecision } from "@/api/research";
 import { App } from "@/app/app";
 import { ThemeProvider } from "@/hooks/use-theme";
 import { __setAppContextForTests } from "@/lib/context";
-import {
-  caseLawRows,
-  filterCaseLaw,
-  NO_FILTERS,
-} from "@/lib/found-decisions";
+import { caseLawRows, filterCaseLaw, NO_FILTERS } from "@/lib/found-decisions";
 import { withProjectLists } from "@/test/fixtures/projects";
 import {
   researchFixture,
@@ -184,15 +180,22 @@ describe("caseLawRows", () => {
   });
 });
 
-describe("the « Jurisprudence » tab", () => {
+describe("the steps « Décisions », « Thèmes » and « Interroger »", () => {
   it("lists every decision found with its link and filters them", async () => {
     const user = userEvent.setup();
     mockFetch(backend());
-    renderApp("/dossiers/12/?tab=caselaw");
+    renderApp("/dossiers/12/?tab=decisions");
 
     expect(
-      await screen.findByRole("heading", { name: "Jurisprudence", level: 2 }),
+      await screen.findByRole("heading", {
+        name: "Décisions trouvées",
+        level: 2,
+      }),
     ).toBeInTheDocument();
+    // The themes are a step of their own now.
+    expect(
+      screen.queryByRole("button", { name: /Analyser ces \d+ décisions/ }),
+    ).not.toBeInTheDocument();
     expect(screen.getByText(/décisions sur/)).toHaveTextContent(
       `${memo.case_law.length + 2} décisions sur ${memo.case_law.length + 2}`,
     );
@@ -207,7 +210,9 @@ describe("the « Jurisprudence » tab", () => {
     expect(screen.getByText(/décisions? sur/)).toHaveTextContent(
       `1 décision sur ${memo.case_law.length + 2}`,
     );
-    await user.click(screen.getByRole("button", { name: /Effacer les filtres/ }));
+    await user.click(
+      screen.getByRole("button", { name: /Effacer les filtres/ }),
+    );
     expect(
       screen.getByRole("link", { name: "Ouvrir la décision ACPR/1/2020" }),
     ).toBeInTheDocument();
@@ -238,7 +243,7 @@ describe("the « Jurisprudence » tab", () => {
         return undefined;
       }),
     );
-    renderApp("/dossiers/12/?tab=caselaw");
+    renderApp("/dossiers/12/?tab=themes");
 
     await user.click(
       await screen.findByRole("button", { name: /Analyser ces \d+ décisions/ }),
@@ -308,7 +313,7 @@ describe("the « Jurisprudence » tab", () => {
       user: { isAuthenticated: true, email: "avocate@example.ch" },
       search: { sources: SOURCES },
     });
-    renderApp("/dossiers/12/?tab=caselaw");
+    renderApp("/dossiers/12/?tab=themes");
 
     await user.click(
       await screen.findByRole("button", { name: /Par mots-clés/ }),
@@ -341,18 +346,59 @@ describe("the « Jurisprudence » tab", () => {
     expect(body.keywords.selected_indices.length).toBeGreaterThan(0);
   });
 
-  it("points « Analyse » to the case law before an analysis exists", async () => {
-    const user = userEvent.setup();
-    mockFetch(backend());
-    renderApp("/dossiers/12/?tab=analysis");
+  it("says the themes are being prepared while their analysis runs", async () => {
+    mockFetch(
+      backend((url) => {
+        if (url === "/api/project/research/12/") {
+          return {
+            body: researchFixture({
+              result: memo,
+              analysis: {
+                project_id: 40,
+                mode: "found",
+                query: "",
+                is_finish: false,
+                is_running: true,
+                step: "getting_documents",
+                total_documents: 6,
+                collected_documents: 0,
+              },
+            }),
+          };
+        }
+        if (url === "/api/project/projects/40/overview/") {
+          return { body: { redirect_url: "/dossiers/" } };
+        }
+        return undefined;
+      }),
+    );
+    renderApp("/dossiers/12/?tab=themes");
 
     expect(
-      await screen.findByText("Pas encore d’analyse"),
+      await screen.findByText("Les thèmes sont en préparation"),
     ).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: /Aller à/ }));
-    const tabs = screen.getByRole("tablist", { name: "Volets du dossier" });
     expect(
-      within(tabs).getByRole("tab", { name: /^Jurisprudence/ }),
-    ).toHaveAttribute("aria-selected", "true");
+      screen.queryByRole("button", { name: /Analyser ces \d+ décisions/ }),
+    ).not.toBeInTheDocument();
+    const steps = screen.getByRole("navigation", { name: "Étapes du dossier" });
+    expect(
+      within(steps).getByRole("button", { name: /Thèmes/ }),
+    ).toHaveTextContent("En préparation");
+    expect(
+      within(steps).getByRole("button", { name: /Interroger/ }),
+    ).toHaveAccessibleDescription("Disponible quand les thèmes sont prêts.");
+  });
+
+  it("points « Interroger » to the themes before there are any", async () => {
+    const user = userEvent.setup();
+    mockFetch(backend());
+    renderApp("/dossiers/12/?tab=ask");
+
+    expect(await screen.findByText("Pas encore de thèmes")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /Aller à/ }));
+    const steps = screen.getByRole("navigation", { name: "Étapes du dossier" });
+    expect(
+      within(steps).getByRole("button", { name: /Thèmes/ }),
+    ).toHaveAttribute("aria-current", "step");
   });
 });

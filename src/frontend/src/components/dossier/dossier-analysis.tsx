@@ -12,15 +12,16 @@ import { useT } from "@/i18n/use-t";
 import { routes } from "@/lib/routes";
 
 /**
- * « Analyse » of a research dossier: one question asked to each selected
- * decision of its corpus analysis; before there is one, where to start it.
+ * « Interroger » of a research dossier: one question asked to each selected
+ * decision of its corpus analysis; before there is one, where to start it
+ * (« Thèmes »).
  */
 export function DossierAnalysis({
   research,
-  onOpenCaseLaw,
+  onOpenThemes,
 }: {
   research: Research;
-  onOpenCaseLaw: () => void;
+  onOpenThemes: () => void;
 }) {
   const t = useT(dossierMessages);
   const analysis = research.analysis;
@@ -31,8 +32,8 @@ export function DossierAnalysis({
         title={t("analysisNone")}
         description={t("analysisNoneBody")}
         action={
-          <Button variant="outline" onClick={onOpenCaseLaw}>
-            {t("goToCaseLaw")}
+          <Button variant="outline" onClick={onOpenThemes}>
+            {t("goToThemes")}
           </Button>
         }
         className="py-10"
@@ -62,7 +63,7 @@ function ResearchAnalysisWorkspace({
     <AnalysisWorkspace
       projectId={projectId}
       overview={data}
-      ragHref={(id) => routes.dossier(researchId, "analysis", id)}
+      ragHref={(id) => routes.dossier(researchId, "ask", id)}
     />
   );
 }

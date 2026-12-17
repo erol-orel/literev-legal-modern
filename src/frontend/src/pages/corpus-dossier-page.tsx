@@ -12,22 +12,27 @@ import { isOverviewRedirect } from "@/api/project-overview";
 import { PageHeader } from "@/components/common/page-header";
 import { AnalysisWorkspace } from "@/components/dossier/analysis-workspace";
 import {
+  DossierStepper,
+  NextStepHint,
+  type DossierStepItem,
+} from "@/components/dossier/dossier-stepper";
+import {
   AskTopDocsButton,
   ProjectOverviewPanel,
   ProjectOverviewSkeleton,
   SeeAllDocumentsButton,
 } from "@/components/project/project-overview-panel";
 import { useProjectOverview } from "@/hooks/use-project-overview";
+import { useQuestionsAsked } from "@/hooks/use-questions-asked";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useDocumentTitle } from "@/hooks/use-document-title";
 import { corpusMessages } from "@/i18n/messages/corpus";
 import { dossierMessages } from "@/i18n/messages/dossier";
 import { useT } from "@/i18n/use-t";
-import { corpusTab, routes, type CorpusTab } from "@/lib/routes";
+import { corpusStep, routes, type CorpusStep } from "@/lib/routes";
 
 function BackLink() {
   const t = useT(corpusMessages);
@@ -42,10 +47,11 @@ function BackLink() {
 
 /**
  * `/dossiers/corpus/:projectId` — a corpus dossier: a project of the keyword
- * search, with the tabs « Jurisprudence » (its figures, cluster map,
- * clusters and refinements) and « Analyse » (a question to each selected
- * decision). The tab is in `?tab=`. A project analysing a research's
- * decisions opens that research's dossier instead.
+ * search, with the steps « Thèmes » (its figures, theme map, themes and
+ * refinements) and « Interroger » (a question to each selected decision).
+ * The step is in `?tab=` (`ask`; `analysis` of before opens it too). A
+ * project analysing a research's decisions opens that research's dossier
+ * instead.
  */
 export function CorpusDossierPage() {
   const t = useT(corpusMessages);
@@ -53,8 +59,17 @@ export function CorpusDossierPage() {
   const { projectId = "" } = useParams();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
-  const tab = corpusTab(searchParams.get("tab"));
+  const step = corpusStep(searchParams.get("tab"));
   const overview = useProjectOverview(projectId);
+  // A link of before the steps (`?tab=caselaw`, `analysis`) is written again.
+  const oldTab = searchParams.get("tab");
+  useEffect(() => {
+    if (oldTab !== "caselaw" && oldTab !== "analysis") return;
+    const next = new URLSearchParams(searchParams);
+    if (oldTab === "analysis") next.set("tab", "ask");
+    else next.delete("tab");
+    setSearchParams(next, { replace: true });
+  }, [oldTab, searchParams, setSearchParams]);
 
   const redirect =
     overview.data && isOverviewRedirect(overview.data) ? overview.data : null;
@@ -65,6 +80,8 @@ export function CorpusDossierPage() {
   const loaded =
     overview.data && !isOverviewRedirect(overview.data) ? overview.data : null;
   useDocumentTitle(loaded?.project.name ?? t("project"));
+  const finished = loaded?.project.is_finish ?? false;
+  const questions = useQuestionsAsked(finished ? projectId : null);
 
   if (overview.isLoading) {
     return (
@@ -94,7 +111,7 @@ export function CorpusDossierPage() {
       <Navigate
         to={routes.dossier(
           project.research_id,
-          tab,
+          step,
           searchParams.get("rag") ?? undefined,
         )}
         replace
@@ -102,11 +119,37 @@ export function CorpusDossierPage() {
     );
   }
 
-  const setTab = (value: string) => {
+  const select = (value: CorpusStep) => {
     const next = new URLSearchParams();
-    if (value !== "caselaw") next.set("tab", value as CorpusTab);
+    if (value !== "themes") next.set("tab", value);
     setSearchParams(next, { replace: true });
   };
+  const themeCount = loaded.no_clusters ? 0 : loaded.cluster_summaries.length;
+  const steps: DossierStepItem<CorpusStep>[] = [
+    {
+      id: "themes",
+      label: td("stepThemes"),
+      ...(finished
+        ? { state: "done", note: td("stateThemes", { count: themeCount }) }
+        : { state: "running", note: td("statePreparing") }),
+    },
+    {
+      id: "ask",
+      label: td("stepAsk"),
+      ...(!finished
+        ? {
+            state: "unavailable",
+            note: td("stateNotYet"),
+            reason: td("reasonThemesPreparing"),
+          }
+        : questions
+        ? {
+            state: "done",
+            note: td("stateQuestions", { count: questions }),
+          }
+        : { state: "ready", note: td("stateAvailable") }),
+    },
+  ];
 
   return (
     <>
@@ -125,28 +168,38 @@ export function CorpusDossierPage() {
             {project.can_ask_top_docs && project.is_finish && (
               <AskTopDocsButton
                 projectId={projectId}
-                onReady={() => setTab("analysis")}
+                onReady={() => select("ask")}
               />
             )}
           </div>
         }
       />
-      <Tabs value={tab} onValueChange={setTab}>
-        <TabsList aria-label={td("dossierTabs")} className="mb-4">
-          <TabsTrigger value="caselaw">{td("tabCaseLaw")}</TabsTrigger>
-          <TabsTrigger value="analysis">{td("tabAnalysis")}</TabsTrigger>
-        </TabsList>
-        <TabsContent value="caselaw">
+      <DossierStepper
+        label={td("dossierSteps")}
+        steps={steps}
+        current={step}
+        onSelect={select}
+      />
+      {step === "themes" ? (
+        <>
           <ProjectOverviewPanel projectId={projectId} overview={loaded} />
-        </TabsContent>
-        <TabsContent value="analysis">
-          <AnalysisWorkspace
-            projectId={projectId}
-            overview={loaded}
-            ragHref={(id) => routes.corpusDossier(projectId, "analysis", id)}
-          />
-        </TabsContent>
-      </Tabs>
+          {finished && (
+            <NextStepHint
+              label={td("nextAsk")}
+              onClick={() => {
+                select("ask");
+                window.scrollTo({ top: 0, left: 0 });
+              }}
+            />
+          )}
+        </>
+      ) : (
+        <AnalysisWorkspace
+          projectId={projectId}
+          overview={loaded}
+          ragHref={(id) => routes.corpusDossier(projectId, "ask", id)}
+        />
+      )}
     </>
   );
 }
