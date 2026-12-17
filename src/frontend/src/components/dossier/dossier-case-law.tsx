@@ -568,7 +568,7 @@ function SelectionBar({
   const rerun = useRerunWithSelection();
   const [confirming, setConfirming] = useState(false);
   const { read, exclude } = choices.selection;
-  if (read.length + exclude.length === 0) return null;
+  if (!choices.changed) return null;
   const running = isResearchActive(research.status);
   return (
     <div className="sticky bottom-4 z-10 flex flex-wrap items-center justify-between gap-3 rounded-2xl border bg-card/95 px-4 py-3 shadow-soft backdrop-blur print:hidden">

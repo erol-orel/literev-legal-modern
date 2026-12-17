@@ -518,9 +518,13 @@ describe("« Mettre à jour avec ma sélection »", () => {
       name: "Écarter",
     });
     expect(exclude).toHaveAttribute("aria-pressed", "true");
+    // The dossier was updated with this selection: nothing to update yet.
+    expect(screen.queryByText(/Votre sélection/)).not.toBeInTheDocument();
     await user.click(exclude);
     expect(exclude).toHaveAttribute("aria-pressed", "false");
-    expect(screen.queryByText(/Votre sélection/)).not.toBeInTheDocument();
+    expect(screen.getByText(/Votre sélection/)).toHaveTextContent(
+      "0 à lire, 0 écartée(s)",
+    );
   });
 
   it("marks decisions from the theme map, in the dossier and outside it", async () => {

@@ -90,5 +90,13 @@ export function useDecisionChoices(
     selection[choice].push(decision);
   }
 
-  return { choiceOf, toggle, selection, clear: () => save({}) };
+  // Whether the choices differ from those the dossier was updated with.
+  const signature = (stored: Stored) =>
+    Object.entries(stored)
+      .map(([key, value]) => `${key}=${value.choice}`)
+      .sort()
+      .join(";");
+  const changed = signature(choices) !== signature(seeded(initial));
+
+  return { choiceOf, toggle, selection, changed, clear: () => save({}) };
 }
