@@ -1,11 +1,12 @@
 import { useMutation } from "@tanstack/react-query";
 import { FileText, Files, Layers, MessagesSquare, Target } from "lucide-react";
+import { useState } from "react";
 import { Link, useNavigate } from "react-router";
 
-import { BokehPlot } from "@/components/common/bokeh-plot";
 import { ProgressDisplay } from "@/components/common/progress-display";
 import { Stat } from "@/components/common/stat";
 import { ClusterCard } from "@/components/project/cluster-card";
+import { ThemeMap } from "@/components/project/theme-map";
 import { RefinementBuilder } from "@/components/project/refinement-builder";
 import { RefinementList } from "@/components/project/refinement-list";
 import { Button } from "@/components/ui/button";
@@ -29,6 +30,7 @@ import {
 import { corpusMessages } from "@/i18n/messages/corpus";
 import { useT } from "@/i18n/use-t";
 import { ApiError } from "@/lib/api-client";
+import { routes } from "@/lib/routes";
 import { formatDate, formatNumber } from "@/lib/utils";
 
 /**
@@ -43,7 +45,9 @@ export function ProjectOverviewPanel({
   overview: ProjectOverview;
 }) {
   const t = useT(corpusMessages);
+  const navigate = useNavigate();
   const { project } = overview;
+  const [activeTheme, setActiveTheme] = useState<number | null>(null);
 
   return (
     <div className="space-y-6">
@@ -84,7 +88,7 @@ export function ProjectOverviewPanel({
         )}
       </div>
 
-      {overview.plot && (
+      {overview.map.length > 0 && (
         <Card>
           <CardHeader className="pb-3">
             <CardTitle className="flex items-center gap-2 text-base">
@@ -93,7 +97,15 @@ export function ProjectOverviewPanel({
             <CardDescription>{t("clusterMapDescription")}</CardDescription>
           </CardHeader>
           <CardContent>
-            <BokehPlot plot={overview.plot} />
+            <ThemeMap
+              points={overview.map}
+              themes={overview.cluster_summaries}
+              activeTheme={activeTheme}
+              onActiveTheme={setActiveTheme}
+              onOpenDecision={(point) =>
+                navigate(routes.document(point.document_id))
+              }
+            />
           </CardContent>
         </Card>
       )}
@@ -111,11 +123,13 @@ export function ProjectOverviewPanel({
             </Card>
           ) : (
             overview.cluster_summaries.map((cluster) => (
-              <ClusterCard
+              <div
                 key={cluster.cluster_id}
-                projectId={projectId}
-                cluster={cluster}
-              />
+                onMouseEnter={() => setActiveTheme(cluster.cluster_id)}
+                onMouseLeave={() => setActiveTheme(null)}
+              >
+                <ClusterCard projectId={projectId} cluster={cluster} />
+              </div>
             ))
           )}
         </section>

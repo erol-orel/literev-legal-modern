@@ -17,6 +17,11 @@ from literev.libs.scoring import (
     sort_by_es_score,
     sort_documents_by_es_score,
 )
+from literev.libs.themes import (
+    UNCLASSIFIED_PAPERS_TOPIC,
+    UNCLASSIFIED_TOPIC_LABEL,
+    get_color_map,
+)
 from literev.models import (
     Cluster,
     ClusterElement,
@@ -26,11 +31,6 @@ from literev.models import (
     RefinementIteration,
     TableChoice,
     User,
-)
-from literev.task_plotting import (
-    UNCLASSIFIED_PAPERS_TOPIC,
-    UNCLASSIFIED_TOPIC_LABEL,
-    get_color_map,
 )
 from lr_refinement import (
     divide_in_chunks as divide_in_chunks_contract,

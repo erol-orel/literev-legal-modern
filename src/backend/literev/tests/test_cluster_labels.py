@@ -11,7 +11,6 @@ import pandas as pd
 
 from django.test import TestCase, override_settings
 
-from literev import task_clustering
 from literev.libs import select_functions, table_choice
 from literev.models import (
     Cluster,
@@ -20,8 +19,6 @@ from literev.models import (
     Project,
     TableChoice,
 )
-from literev.task_plotting import plot_clusters
-from lr_clustering import ClusterDescription
 
 TOPIC = (
     "bail, congé, locataire, bailleur, résiliation, loyer, abusif, motif, "
@@ -124,45 +121,3 @@ class ClusterLabelDisplayTests(TestCase):
             ["number_cluster", "topic", "decision_type"],
         )
         self.assertEqual(frame.columns[-1], "topic_label")
-
-    def test_cluster_map_hover_shows_label_and_keywords(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            folder = Path(tmp)
-            plot_clusters(
-                self.project,
-                folder / "plot.html",
-                folder / "div.html",
-                folder / "script.html",
-            )
-            script = (folder / "script.html").read_text()
-
-        self.assertIn("@topic_label", script)
-        self.assertIn(LABEL, script)
-        self.assertIn("Keywords:", script)
-
-
-class DescribeClusterTests(TestCase):
-    def test_failed_description_does_not_stop_clustering(self) -> None:
-        project = Project.objects.create(name="p")
-        cluster = Cluster.objects.create(project=project, topic="a, b")
-
-        with patch.object(
-            task_clustering,
-            "nlp_topic_description",
-            side_effect=RuntimeError("embeddings unavailable"),
-        ):
-            description = task_clustering._describe_cluster(cluster)
-
-        self.assertEqual(description, ClusterDescription())
-
-    def test_description_is_returned(self) -> None:
-        project = Project.objects.create(name="p")
-        cluster = Cluster.objects.create(project=project, topic="a, b")
-        expected = ClusterDescription(label="Bail", summary="Résumé.")
-
-        with patch.object(
-            task_clustering, "nlp_topic_description", return_value=expected
-        ):
-            self.assertEqual(
-                task_clustering._describe_cluster(cluster), expected
-            )

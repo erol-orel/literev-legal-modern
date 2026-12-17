@@ -441,7 +441,7 @@ def _augmenter() -> AugmentedBase:
     )
 
 
-def build_cluster_prompt(cluster: Cluster) -> str:
+def build_cluster_prompt(cluster: Cluster, language: str = "") -> str:
     """
     Build the prompt that asks for a cluster's label and summary.
 
@@ -454,6 +454,8 @@ def build_cluster_prompt(cluster: Cluster) -> str:
     ----------
     cluster : Cluster
         The cluster to describe; ``topic`` holds its TF-IDF keywords.
+    language : str
+        The language to write in; ``""``: the decisions' own.
 
     Returns
     -------
@@ -475,7 +477,7 @@ def build_cluster_prompt(cluster: Cluster) -> str:
     documents = get_top_documents_from_cluster(
         cluster, n=min(RELEVANT_K, cluster_size)
     )
-    language = documents_language(documents)
+    language = language or documents_language(documents)
 
     # A query written from the keywords picks the passages; the keywords
     # themselves serve when the call fails.
@@ -518,7 +520,9 @@ def build_cluster_prompt(cluster: Cluster) -> str:
     return full_prompt
 
 
-def nlp_topic_description(cluster: Cluster) -> ClusterDescription:
+def nlp_topic_description(
+    cluster: Cluster, language: str = ""
+) -> ClusterDescription:
     """
     Describe a cluster with a short label and a summary, in one LLM call.
 
@@ -526,6 +530,9 @@ def nlp_topic_description(cluster: Cluster) -> ClusterDescription:
     ----------
     cluster : Cluster
         A Cluster model instance.
+    language : str
+        The language to write in (the dossier's); ``""``: the language of
+        the cluster's decisions.
 
     Returns
     -------
@@ -552,7 +559,7 @@ def nlp_topic_description(cluster: Cluster) -> ClusterDescription:
             )
         )
 
-    prompt = build_cluster_prompt(cluster)
+    prompt = build_cluster_prompt(cluster, language)
     reply = call_llm(
         prompt, max_tokens=DESCRIPTION_MAX_TOKENS, json_reply=True
     )

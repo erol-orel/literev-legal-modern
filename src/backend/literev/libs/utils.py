@@ -2,10 +2,9 @@ import datetime
 import logging
 import os
 
-from typing import Any, cast
+from typing import Any
 
 import joblib
-import psycopg2
 
 from django.conf import settings
 
@@ -40,94 +39,6 @@ def get_shared_projects_ids() -> list[int]:
 def update_task_code(project: Project, task_code) -> None:
     project.actual_task_code = task_code
     project.save()
-
-
-def get_study_name(project: Project) -> str:
-    """
-    Constructs the project study name.
-
-    It is used for optuna optimization.
-
-    Returns
-    -------
-    str
-        A string which is study name related with the project.
-    """
-
-    return f"study_{project.id}"
-
-
-def get_database_uri() -> str:
-    """
-    Constructs the database URI from environment variables.
-    the database is expected to be used by optuna library in optimization.
-
-    Returns
-    -------
-    str
-        A string representing the PostgreSQL database URI.
-    """
-
-    db = settings.DATABASES["default"]
-    return f"postgresql://{db['USER']}:{db['PASSWORD']}@{db['HOST']}:{db['PORT']}/{db['NAME']}"
-
-
-def get_optuna_storage_uri() -> str:
-    """
-    Builds the Optuna (SQLAlchemy) storage URL of the project database.
-
-    The psycopg2 driver is named explicitly: from SQLAlchemy 2.1 a bare
-    ``postgresql://`` URL selects psycopg 3, which is not installed.
-
-    Returns
-    -------
-    str
-        A ``postgresql+psycopg2://`` URL for the default database.
-    """
-    return get_database_uri().replace(
-        "postgresql://", "postgresql+psycopg2://", 1
-    )
-
-
-def count_trials(project: Project) -> int:
-    """
-    Counts the trials for project from optuna database.
-
-    Returns
-    -------
-    counter : int
-        A number of trials made for project.
-    """
-    try:
-        database_uri = get_database_uri()
-        conn = psycopg2.connect(database_uri)
-        cursor = conn.cursor()
-        study_name_research = get_study_name(project)
-
-        cursor.execute(
-            f"SELECT study_id FROM studies WHERE study_name='{study_name_research}';"
-        )
-
-        study_id = cursor.fetchone()[0]
-
-        cursor.execute(
-            f"SELECT count(*) FROM trials WHERE study_id={study_id} AND state='COMPLETE';"
-        )
-
-        counter = cast(int, cursor.fetchone()[0])
-
-        conn.close()
-
-    except TypeError:
-        counter = 0
-    except psycopg2.Error:
-        # No Optuna tables yet (nothing clustered on this database) or the
-        # database is unreachable: report no trials rather than failing the
-        # running-projects list.
-        logging.exception("Could not count Optuna trials for %s", project.pk)
-        counter = 0
-
-    return counter
 
 
 def get_number_documents(

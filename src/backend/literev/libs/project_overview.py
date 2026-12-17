@@ -17,7 +17,6 @@ from literev.libs.project_listing import (
 from literev.libs.project_workflows import (
     extract_refined_list,
     get_grouped_clusters,
-    load_plot_data,
     validate_project_access,
 )
 from literev.libs.select_functions import (
@@ -26,13 +25,18 @@ from literev.libs.select_functions import (
     remove_refinement,
 )
 from literev.libs.table_choice import (
-    UNCLASSIFIED_PAPERS_TOPIC,
-    UNCLASSIFIED_TOPIC_LABEL,
     create_iteration,
     create_tablechoice_rag_iteration,
     update_new_table_choice,
 )
 from literev.libs.table_selection import build_selection_url
+from literev.libs.themes import (
+    UNCLASSIFIED_PAPERS_TOPIC,
+    UNCLASSIFIED_TOPIC_LABEL,
+    MapPoint,
+    get_color_map,
+    theme_map,
+)
 from literev.models import (
     Cluster,
     ClusterElement,
@@ -40,7 +44,6 @@ from literev.models import (
     ProjectRefinement,
     User,
 )
-from literev.task_plotting import get_color_map
 
 logger = logging.getLogger(__name__)
 
@@ -107,7 +110,7 @@ class ProjectOverviewPayload(TypedDict):
     cluster_summaries: list[ClusterSummaryItem]
     filters: dict[str, Any]
     no_clusters: bool
-    plot: dict[str, str] | None
+    map: list[MapPoint]
     project: dict[str, Any]
     refinements: list[RefinementItem]
 
@@ -166,13 +169,6 @@ def _parse_refinement_filters(raw_filters: Any) -> dict[str, Any]:
         return cast(dict[str, Any], raw_filters)
 
     return {}
-
-
-def _safe_load_plot_data(project_id: int) -> dict[str, str] | None:
-    try:
-        return load_plot_data(project_id)
-    except FileNotFoundError:
-        return None
 
 
 def _build_topic_options(project: Project) -> list[FilterOption]:
@@ -443,11 +439,7 @@ def build_project_overview(
     is_shared = is_shared_project(project)
     cluster_summaries = serialize_cluster_summaries(project)
     no_clusters = project.is_finish and len(cluster_summaries) == 0
-    plot_data = (
-        _safe_load_plot_data(project.id)
-        if project.is_finish and not no_clusters
-        else None
-    )
+    map_points = theme_map(project) if not no_clusters else []
     refinements = ProjectRefinement.objects.filter(owner=user, project=project)
     filter_types = _build_filter_type_definitions(project, no_clusters)
 
@@ -459,7 +451,7 @@ def build_project_overview(
             "types": filter_types,
         },
         "no_clusters": no_clusters,
-        "plot": plot_data,
+        "map": map_points,
         "project": {
             "can_ask_top_docs": True,
             "can_delete": not is_shared and project.user == user,

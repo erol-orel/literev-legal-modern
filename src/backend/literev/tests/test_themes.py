@@ -1,0 +1,141 @@
+"""A dossier's themes: semantic map, cached vectors, titles, fallbacks."""
+
+from __future__ import annotations
+
+import tempfile
+
+from pathlib import Path
+from unittest.mock import patch
+
+import numpy as np
+
+from django.core.cache import cache
+from django.test import TestCase, override_settings
+
+from literev.libs import themes
+from literev.models import Cluster, ClusterElement, Document, Project
+from literev.task_clustering import back_building_themes
+from lr_clustering import ClusterDescription
+
+EMBED = "literev.libs.themes.embed_texts"
+DESCRIBE = "literev.libs.nlp.nlp_topic_description"
+LOCMEM = {
+    "default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}
+}
+
+
+def _fake_vectors(texts: list[str], engine: str) -> list[list[float]]:
+    """Two topics, whatever the language: tenancy or detention."""
+    rng = np.random.default_rng(len(texts))
+    vectors = []
+    for text in texts:
+        topic = 0 if "bail" in text or "Miete" in text else 1
+        base = np.zeros(16)
+        base[topic] = 5.0
+        vectors.append(list(base + rng.normal(size=16) * 0.1))
+    return vectors
+
+
+@override_settings(CACHES=LOCMEM)
+class BuildThemesTests(TestCase):
+    def setUp(self) -> None:
+        cache.clear()
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.project = Project.objects.create(name="dossier")
+        texts = [
+            ("fr", "Résiliation du bail et congé du locataire"),
+            ("de", "Kündigung der Miete durch den Vermieter"),
+            ("fr", "Indemnité pour détention injustifiée"),
+            ("de", "Entschädigung für ungerechtfertigte Haft"),
+        ]
+        for n in range(24):
+            language, text = texts[n % 4]
+            Document.objects.create(
+                project=self.project,
+                chamber="atf",
+                record_key=f"k{n}",
+                raw_document_text=f"{text} {n}",
+                language=language,
+            )
+
+    def _build(self) -> int:
+        with (
+            override_settings(ARTICLE_DATA=Path(self.tmp.name)),
+            patch(
+                DESCRIBE,
+                return_value=ClusterDescription(
+                    label="Titre", summary="Résumé"
+                ),
+            ),
+        ):
+            return themes.build_themes(self.project)
+
+    def test_themes_group_by_meaning_across_languages(self) -> None:
+        with patch(EMBED, side_effect=_fake_vectors):
+            count = self._build()
+        self.assertGreaterEqual(count, 2)
+        for cluster in Cluster.objects.filter(project=self.project):
+            texts = ClusterElement.objects.filter(cluster=cluster).values_list(
+                "document__raw_document_text", "document__language"
+            )
+            topics = {"bail" in text or "Miete" in text for text, _ in texts}
+            self.assertEqual(len(topics), 1)
+            self.assertEqual(cluster.label, "Titre")
+            self.assertTrue(cluster.topic)
+        self.assertEqual(
+            sorted(Cluster.objects.values_list("order", flat=True)),
+            list(range(1, count + 1)),
+        )
+        points = themes.theme_map(self.project)
+        self.assertEqual(len(points), 24)
+        self.assertEqual(points[0]["source"], "atf")
+
+    def test_vectors_are_cached_per_decision(self) -> None:
+        with patch(EMBED, side_effect=_fake_vectors) as embed:
+            self._build()
+            self._build()
+        self.assertEqual(embed.call_count, 1)
+
+    def test_a_failed_engine_falls_back_to_tf_idf(self) -> None:
+        with patch(EMBED, side_effect=RuntimeError("down")):
+            count = self._build()
+        self.assertGreaterEqual(count, 1)
+        self.assertEqual(
+            ClusterElement.objects.filter(
+                cluster__project=self.project
+            ).count(),
+            24,
+        )
+
+    def test_a_failed_title_keeps_the_theme(self) -> None:
+        with (
+            override_settings(ARTICLE_DATA=Path(self.tmp.name)),
+            patch(EMBED, side_effect=_fake_vectors),
+            patch(DESCRIBE, side_effect=RuntimeError("no model")),
+        ):
+            themes.build_themes(self.project)
+        self.assertEqual(
+            set(Cluster.objects.values_list("label", flat=True)), {""}
+        )
+
+    def test_the_task_marks_the_project_finished(self) -> None:
+        with (
+            override_settings(ARTICLE_DATA=Path(self.tmp.name)),
+            patch(EMBED, side_effect=_fake_vectors),
+            patch(DESCRIBE, return_value=ClusterDescription()),
+        ):
+            back_building_themes.apply(args=(self.project.pk,))
+        self.project.refresh_from_db()
+        self.assertTrue(self.project.is_finish)
+        self.assertFalse(self.project.is_running)
+        self.assertEqual(self.project.step, "")
+
+
+def test_colours_are_stable_and_unclassified_is_grey() -> None:
+    topics, palette = themes.get_color_map(
+        ["a", themes.UNCLASSIFIED_PAPERS_TOPIC, "b"]
+    )
+    assert topics == ["a", "b", themes.UNCLASSIFIED_PAPERS_TOPIC]
+    assert palette[-1] == themes.UNCLASSIFIED_PAPERS_COLOR
+    assert themes.get_color_map(["a", "b"])[1] == palette[:2]

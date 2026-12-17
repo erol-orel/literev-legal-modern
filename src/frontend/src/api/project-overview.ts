@@ -80,9 +80,18 @@ export interface FilterTypeDefinition {
   options?: FilterOption[];
 }
 
-export interface ClusterPlot {
-  div_plot: string;
-  script_plot: string;
+/** One decision on the theme map (`libs/themes.theme_map`). */
+export interface MapPoint {
+  /** The project document (`routes.document(id)`). */
+  document_id: number;
+  x: number;
+  y: number;
+  cluster_id: number;
+  source: string;
+  record_key: string;
+  citation: string;
+  language: string;
+  year: number | null;
 }
 
 export interface ProjectOverview {
@@ -95,7 +104,8 @@ export interface ProjectOverview {
     types: FilterTypeDefinition[];
   };
   no_clusters: boolean;
-  plot: ClusterPlot | null;
+  /** One point per decision placed in a theme; empty without themes. */
+  map: MapPoint[];
 }
 
 /** Overview may instead return a redirect hint while still collecting docs. */
@@ -126,7 +136,11 @@ export function previewProjectFilters(
   apiUrls: ApiUrls,
   projectId: string | number,
   filters: ProjectFilters,
-): Promise<{ can_continue: boolean; filters: ProjectFilters; number_documents: number }> {
+): Promise<{
+  can_continue: boolean;
+  filters: ProjectFilters;
+  number_documents: number;
+}> {
   return api.post(`${apiUrls.projectApiBase}${projectId}/filters/preview/`, {
     filters,
   });

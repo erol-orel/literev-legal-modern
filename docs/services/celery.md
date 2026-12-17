@@ -1,11 +1,15 @@
 # Celery & Async Tasks
 
-All long-running NLP and ML operations run as Celery tasks, decoupled from the HTTP request cycle. The application uses Redis as both the message broker and the result backend.
+All long-running NLP and ML operations run as Celery tasks, decoupled from the
+HTTP request cycle. The application uses Redis as both the message broker and
+the result backend.
 
 Source files:
+
 - Celery app: [src/backend/config/celery.py](../../src/backend/config/celery.py)
 - Tasks: [src/backend/literev/tasks.py](../../src/backend/literev/tasks.py)
-- Research task body: [src/backend/literev/libs/research/runner.py](../../src/backend/literev/libs/research/runner.py)
+- Research task body:
+  [src/backend/literev/libs/research/runner.py](../../src/backend/literev/libs/research/runner.py)
 
 ---
 
@@ -18,7 +22,8 @@ app.config_from_object("django.conf:settings", namespace="CELERY")
 app.autodiscover_tasks(["literev.tasks"])
 ```
 
-Settings are read from Django settings with the `CELERY_` prefix (defined in `config/settings/base.py`):
+Settings are read from Django settings with the `CELERY_` prefix (defined in
+`config/settings/base.py`):
 
 ```python
 CELERY_BROKER_URL = f"redis://{REDIS_HOST}:{REDIS_PORT}/0"
@@ -36,20 +41,23 @@ CELERY_RESULT_SERIALIZER = "json"
 def get_redis_client() -> redis.Redis:
     """
     Creates a Redis client from environment variables.
-    
+
     Supports:
     - REDIS_URL (full URL string, takes precedence)
     - REDIS_HOST + REDIS_PORT + REDIS_DB + REDIS_USERNAME + REDIS_PASSWORD
     """
 ```
 
-Redis ACL configuration restricts access to broker data only. See the contributing guide for Redis ACL setup details.
+Redis ACL configuration restricts access to broker data only. See the
+contributing guide for Redis ACL setup details.
 
 ---
 
 ## Task Overview
 
-Tasks are defined in `src/backend/literev/tasks.py` and decorated with `@app.task`. They are triggered either:
+Tasks are defined in `src/backend/literev/tasks.py` and decorated with
+`@app.task`. They are triggered either:
+
 - By API views (e.g. RAG task after POST to `/api/project/{id}/rag/`)
 - By Django views (e.g. pipeline task after project creation)
 - By management commands (e.g. embedding generation)
@@ -57,99 +65,96 @@ Tasks are defined in `src/backend/literev/tasks.py` and decorated with `@app.tas
 ### Pipeline tasks
 
 Project creation starts one chain (`tasks.py`): `back_get_documents` →
-`get_nl_rag_ans` → `back_preparing_documents` → `back_preprocess_documents` →
-`back_get_early_results` → `back_clustering_documents` →
-`back_plotting_documents`.
+`get_nl_rag_ans` → `back_building_themes`; a project update runs
+`back_get_update_documents` → `back_building_themes`. A research whose memo is
+stored starts the corpus analysis of the decisions it found on its own
+(`runner.start_themes`), which runs the same chain.
 
-| Task | Triggered by | What it does |
-|---|---|---|
-| `back_get_documents` | Project creation | ES collection into `Document` rows |
-| `back_preprocess_documents` | Pipeline chain | Run `literev_core.preprocessing` on all documents |
-| `back_clustering_documents` | Pipeline chain | TF-IDF → PaCMAP → HDBSCAN → Optuna, then one LLM call per cluster for its label and summary (in the language of its decisions; a failed call leaves them empty) |
-| `back_plotting_documents` | Pipeline chain | Bokeh cluster map (hover shows the label and keywords) |
+| Task                   | Triggered by     | What it does                                                                                                                                                                                                                                                              |
+| ---------------------- | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `back_get_documents`   | Project creation | ES collection into `Document` rows                                                                                                                                                                                                                                        |
+| `back_building_themes` | Pipeline chain   | Themes by meaning (`libs/themes.build_themes`): embeds each decision (cached), centres each language, PaCMAP + HDBSCAN, stores `Cluster` and `ClusterElement` rows, then one LLM call per theme, in parallel, for its title and summary (a failed call leaves them empty) |
 
 ### RAG tasks
 
-| Task | Triggered by | What it does |
-|---|---|---|
-| `run_rag_task` | `POST /api/project/{id}/rag/` | Full RAG pipeline for a ProjectRAG |
-| `score_rag_answers_task` | After `run_rag_task` | Faithfulness scoring for all answers |
-| `generate_rag_summary_task` | After scoring | Overall summary generation |
+| Task                        | Triggered by                  | What it does                         |
+| --------------------------- | ----------------------------- | ------------------------------------ |
+| `run_rag_task`              | `POST /api/project/{id}/rag/` | Full RAG pipeline for a ProjectRAG   |
+| `score_rag_answers_task`    | After `run_rag_task`          | Faithfulness scoring for all answers |
+| `generate_rag_summary_task` | After scoring                 | Overall summary generation           |
 
 ### Legal research task
 
-| Task                 | Triggered by                     | What it does                                                                                          |
-| -------------------- | -------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| `run_legal_research` | `POST /api/project/research/`    | Runs `lr_research.run_research` for one `LegalResearch` row and stores the memo or a readable error   |
+| Task                 | Triggered by                  | What it does                                                                                        |
+| -------------------- | ----------------------------- | --------------------------------------------------------------------------------------------------- |
+| `run_legal_research` | `POST /api/project/research/` | Runs `lr_research.run_research` for one `LegalResearch` row and stores the memo or a readable error |
 
-The view queues the task with `transaction.on_commit`, so the worker never
-looks for a row that is not committed yet; if the broker refuses the job, the
-row is marked failed right away. The task body lives in
+The view queues the task with `transaction.on_commit`, so the worker never looks
+for a row that is not committed yet; if the broker refuses the job, the row is
+marked failed right away. The task body lives in
 `literev/libs/research/runner.py`:
 
 - It only starts a row that is still `pending` (a deleted row or a duplicate
   delivery is ignored), switching it to `running` in one `UPDATE`.
 - It builds the engine's ports (Elasticsearch case law, Fedlex statutes, the
   OpenAI or Hactar LLM) and its options from the stored request. `sources` is
-  always the explicit list of keys (every registered source whose index
-  exists when the user did not choose; sources without an index are dropped
-  from an explicit choice too, unless Elasticsearch cannot be asked), so the
-  engine can report the searched sources without results; a follow-up
-  gets the parent's question and short answer, without citation markers or
-  links, as `parent_context`. The ports touch no Django state, so the engine
-  may call them from its worker threads.
-- The engine's `on_progress(stage, percent, message)` callback writes
-  `stage` / `progress` / `message` at most once a second per stage (always on
-  a stage change), never moving progress backwards. Only the contract's
-  stages (`planning`, `statutes`, `case_law`, `reading`, `writing`,
-  `verifying`, `done`) are stored; anything else keeps the last valid stage.
-  Writes from the engine's worker threads close their database connection
-  afterwards.
+  always the explicit list of keys (every registered source whose index exists
+  when the user did not choose; sources without an index are dropped from an
+  explicit choice too, unless Elasticsearch cannot be asked), so the engine can
+  report the searched sources without results; a follow-up gets the parent's
+  question and short answer, without citation markers or links, as
+  `parent_context`. The ports touch no Django state, so the engine may call them
+  from its worker threads.
+- The engine's `on_progress(stage, percent, message)` callback writes `stage` /
+  `progress` / `message` at most once a second per stage (always on a stage
+  change), never moving progress backwards. Only the contract's stages
+  (`planning`, `statutes`, `case_law`, `reading`, `writing`, `verifying`,
+  `done`) are stored; anything else keeps the last valid stage. Writes from the
+  engine's worker threads close their database connection afterwards.
 - The engine's `on_snapshot(preview)` callback stores its partial results in
   `preview` through the same recorder: the same throttle (a snapshot that
-  arrives within the second goes out with the next write, or on a timer when
-  the second ends if nothing else is written, so the last reading of a stage
-  is not held back), the same filtered `UPDATE` on a running row (a deleted row
-  stops the job) and the same wall-clock check. `preview` is cleaned like the
-  memo, and cleared when the job starts, completes, fails or is expired. The
-  preview is best effort: a preview the database rejects is logged and the
-  progress written without it; the research goes on.
-- Partial case-law search failures reported by the search port are appended
-  to the memo's `verification.warnings`. The memo is cleaned before it is
-  stored (no NUL or other control characters, lone surrogates or non-finite
-  numbers), and a memo the database still rejects fails the research instead
-  of leaving it `running`.
+  arrives within the second goes out with the next write, or on a timer when the
+  second ends if nothing else is written, so the last reading of a stage is not
+  held back), the same filtered `UPDATE` on a running row (a deleted row stops
+  the job) and the same wall-clock check. `preview` is cleaned like the memo,
+  and cleared when the job starts, completes, fails or is expired. The preview
+  is best effort: a preview the database rejects is logged and the progress
+  written without it; the research goes on.
+- Partial case-law search failures reported by the search port are appended to
+  the memo's `verification.warnings`. The memo is cleaned before it is stored
+  (no NUL or other control characters, lone surrogates or non-finite numbers),
+  and a memo the database still rejects fails the research instead of leaving it
+  `running`.
 - Every write is a filtered `UPDATE`, never `save()`, so a research the user
   deleted mid-run is not re-created: the next progress write finds no running
   row and stops the job.
-- Any exception ends with `status="failed"`, the engine's `ResearchError`
-  stage, and a readable `error`: a fixed explanation when a known cause (time
-  limit, LLM, Elasticsearch, database, configuration) appears anywhere in the
-  exception chain, otherwise the engine's own message, otherwise a generic
-  one. Raw exception text (hosts, response bodies) goes to the log and Sentry,
-  never to the user.
+- Any exception ends with `status="failed"`, the engine's `ResearchError` stage,
+  and a readable `error`: a fixed explanation when a known cause (time limit,
+  LLM, Elasticsearch, database, configuration) appears anywhere in the exception
+  chain, otherwise the engine's own message, otherwise a generic one. Raw
+  exception text (hosts, response bodies) goes to the log and Sentry, never to
+  the user.
 
 Time limit: the job enforces `RESEARCH_TIME_LIMIT_S` (default 30 minutes)
-itself. Every progress report first checks the job's wall-clock deadline;
-past it, the job stops and ends `failed` with the time-limit message. The
-task also sets Celery's `soft_time_limit` / `time_limit`, but only a prefork
-worker enforces those: the compose deployment runs `--pool=threads`, which
-ignores them. Each LLM call has its own budget, retries included
-(`RESEARCH_LLM_DEADLINE_S`, kept to at most a third of the job's limit), so
-one slow call cannot use up the job, and a deleted or timed-out job stops
-within one call. A job whose worker was killed (deploy, OOM) cannot record
-anything, so every read of the research API marks pending or running rows
-failed once they have not been updated for `RESEARCH_TIME_LIMIT_S` plus 10
-minutes.
+itself. Every progress report first checks the job's wall-clock deadline; past
+it, the job stops and ends `failed` with the time-limit message. The task also
+sets Celery's `soft_time_limit` / `time_limit`, but only a prefork worker
+enforces those: the compose deployment runs `--pool=threads`, which ignores
+them. Each LLM call has its own budget, retries included
+(`RESEARCH_LLM_DEADLINE_S`, kept to at most a third of the job's limit), so one
+slow call cannot use up the job, and a deleted or timed-out job stops within one
+call. A job whose worker was killed (deploy, OOM) cannot record anything, so
+every read of the research API marks pending or running rows failed once they
+have not been updated for `RESEARCH_TIME_LIMIT_S` plus 10 minutes.
 
 Capacity: research jobs share the default queue and the worker slots
 (`CELERY_WORKER_CONCURRENCY`, 4 by default) with the project pipeline
 (collection, clustering, project RAG). So that research can never take every
 slot, `POST /api/project/research/` answers `429` once
-`RESEARCH_MAX_RUNNING_GLOBAL` research jobs (default 2) are pending or
-running across all users, on top of the per-user limit. Keep it below the
-worker concurrency. A long project backlog still delays research jobs, which
-stay `pending` until a slot frees up.
+`RESEARCH_MAX_RUNNING_GLOBAL` research jobs (default 2) are pending or running
+across all users, on top of the per-user limit. Keep it below the worker
+concurrency. A long project backlog still delays research jobs, which stay
+`pending` until a slot frees up.
 
 Optional dedicated queue (not enabled by default): to give research its own
 workers, route the task to a `research` queue and run a second worker for it.
@@ -173,9 +178,9 @@ celery -A config worker -l INFO --pool=threads --concurrency=2 -Q research \
 
 ### Embedding tasks
 
-| Task | Management commands | What it does |
-|---|---|---|
-| `cache_embeddings_task` | `cache_embeddings` | Pre-generate FAISS index |
+| Task                    | Management commands | What it does             |
+| ----------------------- | ------------------- | ------------------------ |
+| `cache_embeddings_task` | `cache_embeddings`  | Pre-generate FAISS index |
 
 ---
 
@@ -204,13 +209,15 @@ rag_workflow.apply_async()
 ```
 
 **chain**: tasks run sequentially, each passing its result to the next.  
-**chord**: a group of parallel tasks whose results are collected and passed to a callback.
+**chord**: a group of parallel tasks whose results are collected and passed to a
+callback.
 
 ---
 
 ## Progress Tracking
 
-Tasks update `Project.step` and `Project.step_number` during execution so the frontend can show progress:
+Tasks update `Project.step` and `Project.step_number` during execution so the
+frontend can show progress:
 
 ```python
 @app.task
@@ -219,9 +226,9 @@ def cluster_documents_task(project_id: int) -> None:
     project.step = "clustering"
     project.step_number = 3
     project.save()
-    
+
     # ... do clustering ...
-    
+
     project.step = "labeling"
     project.step_number = 4
     project.save()
@@ -261,39 +268,41 @@ celery -A config worker -l INFO \
   --prefetch-multiplier=${CELERY_WORKER_PREFETCH_MULTIPLIER:-1}
 ```
 
-The worker process shares the same Docker image as the Django app but runs a separate entrypoint.
+The worker process shares the same Docker image as the Django app but runs a
+separate entrypoint.
 
 ### Bounding concurrency
 
 Parallelism multiplies: Celery slots × documents answered in parallel inside a
 RAG run × the thread pools of the HTTP, BLAS and tokenizer libraries. On the
 previous app, unbounded nesting reached about 900 threads for about 130 queued
-RAG jobs, and a prefork worker died with `fork() called from a process already
-using GNU OpenMP` during clustering. The limits now are:
+RAG jobs, and a prefork worker died with
+`fork() called from a process already using GNU OpenMP` during clustering. The
+limits now are:
 
-| Setting | Default | Effect |
-|---|---|---|
-| `CELERY_WORKER_CONCURRENCY` | 4 | Celery slots per worker |
-| `CELERY_WORKER_PREFETCH_MULTIPLIER` | 1 | tasks a slot reserves; 1 keeps queued long jobs free for the next idle slot |
-| `RAG_MAX_WORKERS` | 6 | documents answered (and faithfulness scores computed) in parallel inside one RAG run |
-| `RAG_ACTIVE_RUN_MAX_AGE_S` | 21600 | a RAG run older than this no longer blocks a new run of its project |
-| `OMP_NUM_THREADS`, `OPENBLAS_NUM_THREADS`, `MKL_NUM_THREADS`, `NUMEXPR_NUM_THREADS` | 1 | native thread pools; set in the compose file and as defaults in `config/celery.py` |
-| `TOKENIZERS_PARALLELISM` | false | Hugging Face tokenizers thread pool |
+| Setting                                                                             | Default | Effect                                                                               |
+| ----------------------------------------------------------------------------------- | ------- | ------------------------------------------------------------------------------------ |
+| `CELERY_WORKER_CONCURRENCY`                                                         | 4       | Celery slots per worker                                                              |
+| `CELERY_WORKER_PREFETCH_MULTIPLIER`                                                 | 1       | tasks a slot reserves; 1 keeps queued long jobs free for the next idle slot          |
+| `RAG_MAX_WORKERS`                                                                   | 6       | documents answered (and faithfulness scores computed) in parallel inside one RAG run |
+| `RAG_ACTIVE_RUN_MAX_AGE_S`                                                          | 21600   | a RAG run older than this no longer blocks a new run of its project                  |
+| `OMP_NUM_THREADS`, `OPENBLAS_NUM_THREADS`, `MKL_NUM_THREADS`, `NUMEXPR_NUM_THREADS` | 1       | native thread pools; set in the compose file and as defaults in `config/celery.py`   |
+| `TOKENIZERS_PARALLELISM`                                                            | false   | Hugging Face tokenizers thread pool                                                  |
 
 The API also admits one RAG run per project at a time (HTTP 409 with
 `active_rag_id` while one is in progress), reuses a completed run with the same
 question over the same documents, and gives each run the Celery task id
-`project-rag-<id>`: deleting a run revokes its task (a queued task never
-starts; a running thread stops at its next write, since the pipeline saves its
-run with `force_update`, which fails instead of re-creating a deleted row).
+`project-rag-<id>`: deleting a run revokes its task (a queued task never starts;
+a running thread stops at its next write, since the pipeline saves its run with
+`force_update`, which fails instead of re-creating a deleted row).
 
 ### Pool selection
 
-| Pool | Use case |
-|---|---|
-| `threads` | Default container pool: the RAG, research and LLM tasks wait on I/O |
+| Pool      | Use case                                                             |
+| --------- | -------------------------------------------------------------------- |
+| `threads` | Default container pool: the RAG, research and LLM tasks wait on I/O  |
 | `prefork` | CPU-bound tasks (NLP, clustering); keep the native thread caps above |
-| `gevent` | High-concurrency I/O (not used by default) |
+| `gevent`  | High-concurrency I/O (not used by default)                           |
 
 ---
 
@@ -308,7 +317,9 @@ celery -A config.celery flower --port=5555
 
 ### Django admin task status
 
-`ProjectRAG.status` shows the current state of each RAG task. Failed tasks appear with `status="failed"` — check Sentry or the Celery worker logs for the traceback.
+`ProjectRAG.status` shows the current state of each RAG task. Failed tasks
+appear with `status="failed"` — check Sentry or the Celery worker logs for the
+traceback.
 
 ### Revoking a stuck task
 
@@ -342,7 +353,9 @@ def setup(celery_worker_parameters):
     yield
 ```
 
-**Do not mock Celery tasks** in integration tests — the project was burned by mock/real divergence in the past (see feedback memories). Use the real task runner with `task.apply()` (synchronous) for unit tests of task logic.
+**Do not mock Celery tasks** in integration tests — the project was burned by
+mock/real divergence in the past (see feedback memories). Use the real task
+runner with `task.apply()` (synchronous) for unit tests of task logic.
 
 ```python
 # Synchronous execution for unit tests
@@ -350,8 +363,8 @@ result = fetch_and_process_documents.apply(args=[project_id])
 assert result.successful()
 ```
 
-`config.settings.test` also sets `CELERY_TASK_ALWAYS_EAGER`, so a task queued
-by a view runs in-process. The research tests
+`config.settings.test` also sets `CELERY_TASK_ALWAYS_EAGER`, so a task queued by
+a view runs in-process. The research tests
 (`literev/tests/test_research_task.py`, `tests/api/test_research_api.py`) use
 both: `run_legal_research.apply()` for the task paths, and a `POST` inside
 `captureOnCommitCallbacks(execute=True)` for the end-to-end run, with a fake
@@ -377,18 +390,19 @@ def run_rag_task(self, project_rag_id: int) -> None:
         raise  # re-raise for Sentry capture
 ```
 
-Sentry SDK is configured in `prod.py` and automatically captures unhandled task exceptions.
+Sentry SDK is configured in `prod.py` and automatically captures unhandled task
+exceptions.
 
 ---
 
 ## Environment Variables
 
-| Variable | Description |
-|---|---|
-| `REDIS_HOST` | Redis hostname (default: `literev-redis`) |
-| `REDIS_PORT` | Redis port (default: `6379`) |
-| `REDIS_DB` | Redis database index (default: `0`) |
-| `REDIS_URL` | Full Redis URL (overrides HOST/PORT/DB if set) |
-| `REDIS_USERNAME` | Redis ACL username |
-| `REDIS_PASSWORD` | Redis ACL password |
-| `NUMBER_THREADS_ALLOWED` | Celery worker concurrency |
+| Variable                 | Description                                    |
+| ------------------------ | ---------------------------------------------- |
+| `REDIS_HOST`             | Redis hostname (default: `literev-redis`)      |
+| `REDIS_PORT`             | Redis port (default: `6379`)                   |
+| `REDIS_DB`               | Redis database index (default: `0`)            |
+| `REDIS_URL`              | Full Redis URL (overrides HOST/PORT/DB if set) |
+| `REDIS_USERNAME`         | Redis ACL username                             |
+| `REDIS_PASSWORD`         | Redis ACL password                             |
+| `NUMBER_THREADS_ALLOWED` | Celery worker concurrency                      |

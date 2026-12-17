@@ -1,0 +1,328 @@
+"""A dossier's themes: its decisions grouped by meaning, in the background.
+
+Every dossier's decisions are mapped as soon as they are collected (ADR
+0010): one embedding per decision (``HYBRID_EMBED_ENGINE``, cached per
+decision so a decision found again by another dossier costs nothing), a 2-D
+layout and themes from :func:`lr_clustering.semantic_themes` (each
+language's mean vector subtracted, so a French, a German and an Italian
+decision on one question share a theme), and one model call per theme for
+its title and summary, in the dossier's language, several themes at once.
+When the embedding engine fails the vectors come from TF-IDF reduced by a
+truncated SVD: a map split more by language, never no map.
+
+The map is stored as before (:class:`~literev.models.Cluster`, one per
+theme, ``order`` 1 for the largest; :class:`~literev.models.ClusterElement`,
+one point per decision) and drawn by the React interface from those
+coordinates.
+"""
+
+from __future__ import annotations
+
+import logging
+import threading
+
+from collections import Counter
+from collections.abc import Sequence
+from concurrent.futures import ThreadPoolExecutor
+from typing import TypedDict
+
+import distinctipy
+import joblib
+import numpy as np
+import numpy.typing as npt
+
+from django.conf import settings
+from django.core.cache import cache
+from django.db import connection, transaction
+from sklearn.decomposition import TruncatedSVD
+from sklearn.feature_extraction.text import TfidfVectorizer
+
+from literev.libs.embeddings import embed_texts
+from literev.models import Cluster, ClusterElement, Document, Project
+from lr_clustering import ClusterDescription, semantic_themes
+
+logger = logging.getLogger(__name__)
+
+# Characters of each decision embedded (about 2,300 tokens): the start of a
+# decision names the parties, the issue and, in most courts, the summary of
+# the reasoning.
+EMBED_CHARS = 8_000
+# Decisions per embedding request.
+EMBED_BATCH = 64
+# How long a decision's vector stays cached (seconds): a decision's text
+# does not change.
+VECTOR_TTL_S = 90 * 24 * 3600
+# Dimensions of the TF-IDF fallback.
+FALLBACK_DIMENSIONS = 128
+# Keywords stored per theme (``Cluster.topic``): the filter key, and what
+# the map shows when the title call failed.
+THEME_KEYWORDS = 8
+# Themes described at once.
+DESCRIBE_WORKERS = 4
+
+_WORD_RE = r"(?u)\b[^\W\d_]{4,}\b"
+
+
+def _vector_key(engine: str, document: Document) -> str:
+    """The cache key of a decision's vector: its source and record key, or
+    the project document's own id for one without a record key."""
+    if document.chamber and document.record_key:
+        return f"docvec:v1:{engine}:{document.chamber}:{document.record_key}"
+    return f"docvec:v1:{engine}:document:{document.pk}"
+
+
+def decision_vectors(
+    documents: Sequence[Document],
+) -> npt.NDArray[np.float64] | None:
+    """One embedding per decision, in order, cached per decision; ``None``
+    when the engine fails or returns a wrong count."""
+    engine = str(getattr(settings, "HYBRID_EMBED_ENGINE", "openai"))
+    keys = [_vector_key(engine, document) for document in documents]
+    cached = cache.get_many(keys)
+    missing = [i for i, key in enumerate(keys) if key not in cached]
+    fresh: dict[str, bytes] = {}
+    try:
+        for start in range(0, len(missing), EMBED_BATCH):
+            rows = missing[start : start + EMBED_BATCH]
+            texts = [
+                (documents[i].raw_document_text or " ")[:EMBED_CHARS]
+                for i in rows
+            ]
+            vectors = embed_texts(texts, engine)
+            if len(vectors) != len(rows):
+                logger.warning(
+                    "The embedding engine returned %d vectors for %d "
+                    "decisions.",
+                    len(vectors),
+                    len(rows),
+                )
+                return None
+            for i, vector in zip(rows, vectors):
+                fresh[keys[i]] = np.asarray(vector, dtype=np.float16).tobytes()
+    except Exception:  # the map must not depend on the engine
+        logger.warning("Embedding the decisions failed.", exc_info=True)
+        return None
+    if fresh:
+        cache.set_many(fresh, timeout=VECTOR_TTL_S)
+    stored = {**cached, **fresh}
+    return np.stack(
+        [
+            np.frombuffer(stored[key], dtype=np.float16).astype(np.float64)
+            for key in keys
+        ]
+    )
+
+
+def fallback_vectors(texts: Sequence[str]) -> npt.NDArray[np.float64]:
+    """TF-IDF reduced to at most ``FALLBACK_DIMENSIONS`` dimensions."""
+    matrix = TfidfVectorizer(
+        token_pattern=_WORD_RE, max_df=0.6, min_df=2, sublinear_tf=True
+    ).fit_transform([text or " " for text in texts])
+    dimensions = min(
+        FALLBACK_DIMENSIONS, matrix.shape[0] - 1, matrix.shape[1] - 1
+    )
+    if dimensions < 2:
+        return np.asarray(matrix.toarray(), dtype=np.float64)
+    reduced = TruncatedSVD(n_components=dimensions, random_state=5)
+    return np.asarray(reduced.fit_transform(matrix), dtype=np.float64)
+
+
+def theme_keywords(
+    texts: Sequence[str], themes: npt.NDArray[np.int64], count: int
+) -> list[str]:
+    """Per theme, its ``THEME_KEYWORDS`` most distinctive words (class-based
+    TF-IDF over each theme's texts), comma-separated."""
+    joined = [
+        " ".join(text for text, theme in zip(texts, themes) if theme == index)
+        for index in range(count)
+    ]
+    vectorizer = TfidfVectorizer(
+        token_pattern=_WORD_RE, max_df=0.8 if count > 2 else 1.0
+    )
+    try:
+        matrix = vectorizer.fit_transform(joined)
+    except ValueError:  # no word at all
+        return [""] * count
+    words = np.asarray(vectorizer.get_feature_names_out())
+    keywords = []
+    for row in range(count):
+        scores = matrix[row].toarray().ravel()
+        best = [
+            words[i]
+            for i in np.argsort(-scores)[:THEME_KEYWORDS]
+            if scores[i] > 0
+        ]
+        keywords.append(", ".join(best))
+    return keywords
+
+
+def theme_language(project: Project, documents: Sequence[Document]) -> str:
+    """The language a dossier's themes are titled in: its research's memo
+    language, else its decisions' most common one."""
+    research = project.research
+    result = research.result if research is not None else None
+    if isinstance(result, dict) and isinstance(result.get("language"), str):
+        return str(result["language"])[:2]
+    counts = Counter((document.language or "")[:2] for document in documents)
+    counts.pop("", None)
+    return counts.most_common(1)[0][0] if counts else "fr"
+
+
+# The theme of the decisions a former clustering left unplaced (projects
+# mapped before ADR 0010; every decision has a theme since).
+UNCLASSIFIED_PAPERS_TOPIC = "unclassified papers"
+UNCLASSIFIED_TOPIC_LABEL = "Unclassified decisions"
+UNCLASSIFIED_PAPERS_COLOR = "#9494b8"
+
+
+def get_color_map(topics: list[str]) -> tuple[list[str], list[str]]:
+    """The themes' topics and their colours, in the given order: distinct,
+    seeded colours, so a theme keeps its colour on every screen; the former
+    unclassified theme last, in grey.
+
+    Parameters
+    ----------
+    topics
+        The project's ``Cluster.topic`` values, by ``order``.
+
+    Returns
+    -------
+    tuple[list[str], list[str]]
+        The topics and one hex colour per topic.
+    """
+    kept = [topic for topic in topics if topic != UNCLASSIFIED_PAPERS_TOPIC]
+    colors = distinctipy.get_colors(n_colors=max(len(kept), 1), rng=5)
+    palette = [distinctipy.get_hex(color) for color in colors][: len(kept)]
+    if len(kept) < len(topics):
+        return [*kept, UNCLASSIFIED_PAPERS_TOPIC], [
+            *palette,
+            UNCLASSIFIED_PAPERS_COLOR,
+        ]
+    return kept, palette
+
+
+class MapPoint(TypedDict):
+    """One decision on a project's map."""
+
+    document_id: int
+    x: float
+    y: float
+    cluster_id: int
+    source: str
+    record_key: str
+    citation: str
+    language: str
+    year: int | None
+
+
+def theme_map(project: Project) -> list[MapPoint]:
+    """The project's map: one point per decision placed in a theme."""
+    elements = ClusterElement.objects.filter(
+        cluster__project=project
+    ).select_related("document")
+    return [
+        {
+            "document_id": element.document_id,
+            "x": round(element.pos_x, 4),
+            "y": round(element.pos_y, 4),
+            "cluster_id": element.cluster_id,
+            "source": element.document.chamber or "",
+            "record_key": element.document.record_key or "",
+            "citation": element.document.decision_type or "",
+            "language": (element.document.language or "")[:2],
+            "year": (
+                element.document.decision_date.year
+                if element.document.decision_date
+                else None
+            ),
+        }
+        for element in elements
+    ]
+
+
+def _describe(cluster: Cluster, language: str) -> ClusterDescription:
+    """Title and summary of one theme, empty when the call fails (the map
+    shows its keywords). Runs in a worker thread, which closes its own
+    database connection."""
+    from literev.libs.nlp import nlp_topic_description
+
+    try:
+        return nlp_topic_description(cluster, language=language)
+    except Exception:
+        logger.exception("Could not describe theme %s.", cluster.pk)
+        return ClusterDescription()
+    finally:
+        if threading.current_thread() is not threading.main_thread():
+            connection.close()
+
+
+def build_themes(project: Project) -> int:
+    """Map the project's decisions into themes; the number of themes.
+
+    The project's former themes are replaced. Decisions without text are
+    left off the map.
+    """
+    documents = [
+        document
+        for document in Document.objects.filter(project=project).order_by("pk")
+        if (document.raw_document_text or "").strip()
+    ]
+    if not documents:
+        Cluster.objects.filter(project=project).delete()
+        return 0
+    texts = [document.raw_document_text or "" for document in documents]
+    vectors = decision_vectors(documents)
+    if vectors is None:
+        vectors = fallback_vectors(texts)
+    languages = [(document.language or "")[:2] for document in documents]
+    layout = semantic_themes(vectors, languages)
+    keywords = theme_keywords(texts, layout.themes, layout.count)
+    with transaction.atomic():
+        Cluster.objects.filter(project=project).delete()
+        clusters = Cluster.objects.bulk_create(
+            [
+                Cluster(
+                    project=project,
+                    order=index + 1,
+                    topic=keywords[index] or f"theme {index + 1}",
+                )
+                for index in range(layout.count)
+            ]
+        )
+        ClusterElement.objects.bulk_create(
+            [
+                ClusterElement(
+                    document=document,
+                    cluster=clusters[int(layout.themes[row])],
+                    pos_x=float(layout.coordinates[row, 0]),
+                    pos_y=float(layout.coordinates[row, 1]),
+                )
+                for row, document in enumerate(documents)
+            ]
+        )
+    # How typical of its theme each decision is, where the selection table
+    # and the theme descriptions read it (``data_files.load_hdbscan_prob``).
+    joblib.dump(
+        layout.centrality,
+        settings.ARTICLE_DATA / f"hdbscan_scores_project_{project.pk}.pkl",
+    )
+    joblib.dump(
+        [document.pk for document in documents],
+        settings.ARTICLE_DATA / f"id_list_project_{project.pk}.pkl",
+    )
+    language = theme_language(project, documents)
+    with ThreadPoolExecutor(max_workers=DESCRIBE_WORKERS) as pool:
+        descriptions = list(
+            pool.map(lambda c: _describe(c, language), clusters)
+        )
+    for cluster, description in zip(clusters, descriptions):
+        cluster.label = description.label
+        cluster.summary = description.summary
+    Cluster.objects.bulk_update(clusters, ["label", "summary"])
+    logger.info(
+        "Project %s: %d decisions in %d themes.",
+        project.pk,
+        len(documents),
+        layout.count,
+    )
+    return layout.count

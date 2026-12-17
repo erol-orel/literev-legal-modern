@@ -3,20 +3,18 @@ from __future__ import annotations
 from itertools import chain
 from typing import Optional, TypedDict, cast
 
-from django.conf import settings
 from django.db.models import Count
 from django.db.models.query import QuerySet
 from django_stubs_ext import WithAnnotations
 
+from literev.libs.themes import get_color_map
 from literev.libs.utils import get_shared_projects_ids
 from literev.models import Cluster, Document, Project
-from literev.task_plotting import get_color_map
 
 __all__ = [
     "extract_refined_list",
     "get_color_map",
     "get_grouped_clusters",
-    "load_plot_data",
     "validate_project_access",
 ]
 
@@ -29,22 +27,6 @@ class TopicCountRow(TypedDict):
     topic: str
     label: str
     total_documents: int
-
-
-def load_plot_data(project_pk: int) -> dict[str, str]:
-    """Load the saved Bokeh div/script pair for a project."""
-    fname_project_div_plot = settings.PLOT_DATA / f"{project_pk}_div.html"
-    fname_project_script_plot = (
-        settings.PLOT_DATA / f"{project_pk}_script.html"
-    )
-
-    with open(fname_project_div_plot, "r") as file_pointer:
-        div_plot = file_pointer.read()
-
-    with open(fname_project_script_plot, "r") as file_pointer:
-        script_plot = file_pointer.read()
-
-    return {"div_plot": div_plot, "script_plot": script_plot}
 
 
 def extract_refined_list(
