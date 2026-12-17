@@ -2,6 +2,12 @@ Release Notes
 ---
 
 
+## [1.9.0](https://github.com/erol-orel/literev-legal-modern/compare/1.8.0...1.9.0) (2026-12-17)
+
+### Features
+
+* **dossier:** update a research with the lawyer's selection ([#185](https://github.com/erol-orel/literev-legal-modern/issues/185)) ([a125374](https://github.com/erol-orel/literev-legal-modern/commit/a125374f4de3dd011ba7dc5fe0864185104048c3))
+
 ## [1.8.0](https://github.com/erol-orel/literev-legal-modern/compare/1.7.0...1.8.0) (2026-12-17)
 
 ### Features
