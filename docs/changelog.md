@@ -2,6 +2,12 @@ Release Notes
 ---
 
 
+## [1.10.0](https://github.com/erol-orel/literev-legal-modern/compare/1.9.0...1.10.0) (2026-12-17)
+
+### Features
+
+* **dossier:** choose decisions from the theme map and outside the dossier ([#186](https://github.com/erol-orel/literev-legal-modern/issues/186)) ([cc19da0](https://github.com/erol-orel/literev-legal-modern/commit/cc19da0c4020d687b4b7cdc85eaa39a5e97a7219))
+
 ## [1.9.0](https://github.com/erol-orel/literev-legal-modern/compare/1.8.0...1.9.0) (2026-12-17)
 
 ### Features
