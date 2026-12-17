@@ -168,6 +168,10 @@ def build_query_prompt(
         :func:`dominant_language`); the query is written in it.
     courts
         Names of the courts the project searched.
+    other_themes
+        The keywords of the corpus's other clusters: the label is asked to
+        say what sets this one apart from them, so that two themes of one
+        corpus do not get the same title.
 
     Returns
     -------
@@ -190,6 +194,7 @@ def build_description_prompt(
     excerpts: Sequence[str],
     language: str,
     courts: Sequence[str],
+    other_themes: Sequence[str] = (),
 ) -> str:
     """Prompt asking for the cluster's label and summary as JSON.
 
@@ -215,6 +220,18 @@ def build_description_prompt(
         f"document {index}: {excerpt}"
         for index, excerpt in enumerate(excerpts, start=1)
     )
+    others = "\n".join(
+        f"- {keywords}" for keywords in other_themes if keywords
+    )
+    distinct = (
+        "The same corpus has other clusters, characterised by:\n"
+        f"{others}\n"
+        "The label must say what sets this cluster apart from them: leave "
+        "out the subject they all share and name the issue, stage or "
+        "situation proper to this one.\n\n"
+        if others
+        else ""
+    )
     return (
         "You are a Swiss lawyer analysing a cluster of court decisions from: "
         f"{_courts_phrase(courts)}.\n"
@@ -222,6 +239,7 @@ def build_description_prompt(
         f"characterise the cluster are: {keywords}.\n\n"
         "Excerpts from the most representative decisions of the cluster:\n"
         f"{documents or '(no excerpt available)'}\n\n"
+        f"{distinct}"
         f"Write in {_language_name(language)}:\n"
         '- "label": a title of 3 to 6 words naming the legal issue the '
         "decisions share, without court names, dates, case numbers or final "

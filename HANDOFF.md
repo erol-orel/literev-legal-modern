@@ -1522,7 +1522,9 @@ No paid run was needed; the effect on a new G1 run is not measured yet.
     language's mean taken out, PaCMAP (2D for the map, 8D for HDBSCAN, theme
     size from 5 % of the corpus), the noise attached to the nearest theme, class
     TF-IDF keywords, the titles and summaries written in parallel in the memo's
-    language. A research starts it on its own once its memo is stored
+    language, each beside the other themes' keywords so two themes do not get
+    the same title (research 197 had four « Indemnisation … » titles of seven).
+    A research starts it on its own once its memo is stored
     (`runner.start_themes`; a failure never touches the memo). The map is an SVG
     in React (`theme-map.tsx`). Removed: Optuna, Bokeh(JS), the spaCy
     preprocessing and early-results tasks of the chain, `NUMBER_TRIALS`,

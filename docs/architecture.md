@@ -201,7 +201,8 @@ started on its own when the memo is stored)
      HDBSCAN; noise attached to the nearest theme, themes largest first
   -> Django app stores Cluster (class TF-IDF keywords) and ClusterElement rows
   -> one LLM call per theme (in parallel) writes its title and summary, in the
-     memo's language, else its decisions' (lr_clustering.description prompts,
+     memo's language, else its decisions', told the other themes' keywords so
+     its title sets it apart (lr_clustering.description prompts,
      libs/nlp.py calls)
   -> the React theme map draws the points (libs/themes.theme_map)
 ```
