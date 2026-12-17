@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from typing import TypedDict, cast
 
-from django.conf import settings
 from django.db.models import Q, QuerySet
 from django.urls import reverse
 
@@ -11,7 +10,7 @@ from literev.libs.historical_functions import (
     sort_all_projects,
 )
 from literev.libs.pipeline import running_restart
-from literev.libs.utils import count_trials, get_shared_projects_ids
+from literev.libs.utils import get_shared_projects_ids
 from literev.models import ClusterElement, Document, Project, User
 
 
@@ -112,41 +111,11 @@ def build_project_progress(project: Project) -> ProjectProgress:
             "percentage": _percentage(current, project.total_documents),
         }
 
-    if step == "preparing":
-        current = (
-            Document.objects.filter(project=project)
-            .exclude(prepared_for_ngrams="")
-            .count()
-        )
-        return {
-            "kind": "progress",
-            "current": current,
-            "label": f"{current}/{project.total_documents}",
-            "max": project.total_documents,
-            "message": "Preparing documents",
-            "percentage": _percentage(current, project.total_documents),
-        }
-
-    if step == "clustering":
-        # Progress through the hyperparameter search, shown as a share: its
-        # trials mean nothing to the lawyer waiting for the clusters.
-        current = count_trials(project)
-        total_trials = int(settings.NUMBER_TRIALS)
-        percentage = _percentage(current, total_trials)
-        return {
-            "kind": "progress",
-            "current": current,
-            "label": f"{percentage}%",
-            "max": total_trials,
-            "message": "Clustering documents",
-            "percentage": percentage,
-        }
-
-    if step == "preprocessing":
+    if step == "themes":
         return {
             "kind": "status",
-            "label": "Preprocessing",
-            "message": "Preprocessing documents",
+            "label": "Themes",
+            "message": "Grouping the decisions into themes",
         }
 
     if step == "question-answering":
@@ -154,13 +123,6 @@ def build_project_progress(project: Project) -> ProjectProgress:
             "kind": "status",
             "label": "Question Answering",
             "message": "Generating question-answering results",
-        }
-
-    if step == "plotting":
-        return {
-            "kind": "status",
-            "label": "Plotting",
-            "message": "Creating plot results",
         }
 
     return {

@@ -6,20 +6,20 @@
 Swiss legal decisions (federal, cantonal and European Court of Human Rights) and
 federal statutes. The repository now has a split application layout:
 `src/backend/` contains the Django application, while `src/frontend/` contains
-the React single-page app. Every page is a React route: the public landing
-page `/`, the account pages under `/accounts/` (on django-allauth's headless
-API, see [ADR 0003](adr/0003-account-pages-in-react.md)), the dossiers
-(`/dossiers/`, `/dossiers/new/`, `/dossiers/<id>/`, see
+the React single-page app. Every page is a React route: the public landing page
+`/`, the account pages under `/accounts/` (on django-allauth's headless API, see
+[ADR 0003](adr/0003-account-pages-in-react.md)), the dossiers (`/dossiers/`,
+`/dossiers/new/`, `/dossiers/<id>/`, see
 [ADR 0007](adr/0007-dossier-single-object.md)), the case-law viewer
 (`/decision/<source>/<record_key>/`), the statute page
-(`/statute/<act>/<article>/`), `/coverage/` and the corpus review
-workflow (`/dossiers/corpus/<id>/`, `/project/<id>/`, `/project/<id>/selection/<refinement_id>/`,
-`/project/<id>/ask/[<rag_id>/]`, `/document/<id>/`).
-`src/frontend/src/lib/routes.ts` lists these paths and
+(`/statute/<act>/<article>/`), `/coverage/` and the corpus review workflow
+(`/dossiers/corpus/<id>/`, `/project/<id>/`,
+`/project/<id>/selection/<refinement_id>/`, `/project/<id>/ask/[<rag_id>/]`,
+`/document/<id>/`). `src/frontend/src/lib/routes.ts` lists these paths and
 `src/backend/literev/urls.py` serves the same ones through a minimal Django
-generic template, so a reload or a shared link opens the page. The pages share
-a React-owned navbar, shell, and client-side auth guard that mirrors Django
-login boundaries. The interface is in French by default, or German, Italian or
+generic template, so a reload or a shared link opens the page. The pages share a
+React-owned navbar, shell, and client-side auth guard that mirrors Django login
+boundaries. The interface is in French by default, or German, Italian or
 English, chosen in the browser (`src/frontend/src/i18n/`, see
 [ADR 0004](adr/0004-interface-languages.md)). Django renders only that shell,
 and the core reusable algorithms live in standalone libraries under repo-root
@@ -59,8 +59,8 @@ libs/
     tests/                package-local unit tests
   lr-clustering/
     pyproject.toml        standalone library metadata
-    src/lr_clustering/    TF-IDF, PaCMAP, HDBSCAN, and Optuna helpers; cluster
-                          label/summary prompts and reply parsing
+    src/lr_clustering/    semantic themes (language centring, PaCMAP, HDBSCAN);
+                          theme title/summary prompts and reply parsing
     tests/                package-local unit tests
   lr-refinement/
     pyproject.toml        standalone library metadata
@@ -119,11 +119,11 @@ Rules:
   `django.conf.settings`, or modules from `src/backend/literev/`.
 - Django-aware, app-local helper logic belongs in `src/backend/literev/libs/`.
 - Reusable framework-free code belongs in repo-root `libs/lr-*`.
-- A lib may depend on another lib, never the other way round: `lr-research`
-  uses `lr-fedlex` for statute citations (`lr_fedlex.references` is the only
-  citation grammar; the engine adds a thin layer for English forms and full
-  act names), and `lr-commentary` uses `lr-fedlex` to map a commentary's act
-  abbreviations to SR numbers.
+- A lib may depend on another lib, never the other way round: `lr-research` uses
+  `lr-fedlex` for statute citations (`lr_fedlex.references` is the only citation
+  grammar; the engine adds a thin layer for English forms and full act names),
+  and `lr-commentary` uses `lr-fedlex` to map a commentary's act abbreviations
+  to SR numbers.
 - Compatibility wrappers may still exist in legacy modules during the cutover,
   but they should delegate into repo-root `libs/` rather than hosting new shared
   logic.
@@ -192,15 +192,18 @@ Document.raw_document_text
 ### 3. Clustering
 
 ```text
-Preprocessed corpus
-  -> lr_clustering TF-IDF (the keywords; a corpus whose second language holds
-     a tenth of the documents is mapped from embeddings instead, each
-     language's mean vector taken out: `literev.libs.document_vectors`,
-     else TF-IDF splits the map by language)
-  -> lr_clustering PaCMAP + HDBSCAN + Optuna
-  -> Django app stores Cluster (TF-IDF keywords) and ClusterElement rows
-  -> one LLM call per cluster writes its label and summary, in the language of
-     its decisions (lr_clustering.description prompts, libs/nlp.py calls)
+Decisions of a project (a keyword search, or the decisions a research found:
+started on its own when the memo is stored)
+  -> libs/themes.py embeds each decision (HYBRID_EMBED_ENGINE; one vector per
+     decision cached 90 days in the Django cache; TF-IDF + SVD if embedding fails)
+  -> lr_clustering.semantic_themes: each language's mean vector taken out, so a
+     theme is a meaning and not a language; PaCMAP 2D for the map and 8D for
+     HDBSCAN; noise attached to the nearest theme, themes largest first
+  -> Django app stores Cluster (class TF-IDF keywords) and ClusterElement rows
+  -> one LLM call per theme (in parallel) writes its title and summary, in the
+     memo's language, else its decisions' (lr_clustering.description prompts,
+     libs/nlp.py calls)
+  -> the React theme map draws the points (libs/themes.theme_map)
 ```
 
 ### 4. Refinement
@@ -249,15 +252,15 @@ Doctrine: `import_commentaries` (weekly) rebuilds the commentary index from
 Onlinekommentar.ch (`lr_commentary`: list, fetch new or changed versions, split
 into margin paragraphs, map to SR numbers, alias swap); the statute article API
 adds the commentaries on the article and the coverage page counts them (see
-[doctrine.md](doctrine.md)). The engine's use of doctrine (`[D#]`) is designed in
-[legal-research.md](legal-research.md#doctrine-d).
+[doctrine.md](doctrine.md)). The engine's use of doctrine (`[D#]`) is designed
+in [legal-research.md](legal-research.md#doctrine-d).
 
 The decision viewer reads one document and, at request time, the links of its
 text (`lr_legal` citation spans resolved in one search, `lr_fedlex` statute
-references, Geneva acts in a Geneva decision) and the decisions citing it (« Cited by »: the query bodies of
-`lr_search.citing` in one `msearch` over every case-law index, passages
-classified by `lr_legal.classify_treatment`). Nothing is precomputed: a
-re-import is immediately visible.
+references, Geneva acts in a Geneva decision) and the decisions citing it («
+Cited by »: the query bodies of `lr_search.citing` in one `msearch` over every
+case-law index, passages classified by `lr_legal.classify_treatment`). Nothing
+is precomputed: a re-import is immediately visible.
 
 ## Testing and CI
 

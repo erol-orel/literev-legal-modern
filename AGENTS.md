@@ -19,8 +19,8 @@ Italian. Its core workflow:
    optionally reranked by a cross-encoder
 2. Preprocess and normalize the text per language (encoding fixes,
    abbreviations, mojibake)
-3. Vectorize (TF-IDF; for a corpus in several languages, language-centred
-   embeddings instead) → reduce dimensions (PaCMAP) → cluster (HDBSCAN)
+3. Group the decisions into themes by meaning: embeddings centred per language →
+   reduce dimensions (PaCMAP) → cluster (HDBSCAN), titled by the LLM
 4. Optionally run section-based RAG (Retrieval-Augmented Generation) for Q&A
    with citations, answered in the decision's language
 
@@ -68,7 +68,7 @@ For the current state of the work and open items, read [HANDOFF.md](HANDOFF.md).
 | PDF text         | pypdf ≥5 (full text of long entscheidsuche originals, OCR layer of scanned HUDOC decisions)                                               |
 | Reranking        | Cross-encoder over the BM25 top-K (local, remote URL, or Cohere), behind `RERANK_ENABLED`                                                 |
 | NLP              | spacy 3.8 (FR/DE/IT models), scikit-learn ≥1.5, lingua-language-detector 2                                                                |
-| Clustering       | HDBSCAN ≥0.8.33, PaCMAP ≥0.7.2, Optuna ≥3.6                                                                                               |
+| Clustering       | HDBSCAN ≥0.8.33, PaCMAP ≥0.7.2 over decision embeddings (themes by meaning)                                                               |
 | LLM / RAG        | OpenAI API ≥1.20 (`CHAT_MODEL`, text-embedding-3-large), langchain ≥0.3.6,<0.4, rago ≥0.14.3,<0.14.5 (0.14.5 broke `generate()`)          |
 | Hactar LLM       | UNIGE-hosted Ollama gateway (ollama ≥0.4.7) for generation, boolean-query conversion and embeddings                                       |
 | RAG evaluation   | ragas ≥0.2.14, plus the offline harness `scripts/eval_rag.py`                                                                             |
@@ -76,7 +76,7 @@ For the current state of the work and open items, read [HANDOFF.md](HANDOFF.md).
 | Report export    | python-docx (Word memo, imported lazily)                                                                                                  |
 | PDF export       | LibreOffice Writer headless (`soffice`, in the app image): converts the research memo's Word file to PDF                                  |
 | Deep learning    | PyTorch ≥2.5.1                                                                                                                            |
-| Visualization    | matplotlib ≥3.9, bokeh 3.8 (cluster map; pinned to the vendored BokehJS)                                                                  |
+| Visualization    | Theme map drawn in React (SVG); distinctipy (+ matplotlib) for theme colours                                                              |
 | Authentication   | django-allauth headless API under the React account pages, MFA (TOTP + recovery codes; QR code drawn by `uqr`), session login only        |
 | Error tracking   | Sentry SDK (production, errors only, no request bodies or log arguments, see `config/sentry.py`)                                          |
 | Task automation  | makim 1.29.0 (replaces Make); sugar for Docker Compose profiles                                                                           |
@@ -149,6 +149,7 @@ src/
         project_overview.py Project overview, refinements, filters, and cluster summary helpers
         project_workflows.py Shared project helpers: access checks, plot data, cluster grouping, RAG history removal
         table_selection.py Table-selection state shaping, iteration actions, pagination, and rendered filter metadata
+        themes.py          Themes by meaning: decision embeddings (cached), themes, map points, titles
         nlp.py             Cluster label + summary (one LLM call, in the decisions' language)
         rag_pdf.py         RAG answer generation (~1,960 lines)
         rag_classes.py     RAG wrapper classes (OpenAIChatGen, any chat model) and the Hactar (Ollama) client
@@ -167,7 +168,7 @@ src/
         table_choice.py    Interactive selection refinement
         scoring.py         Document scoring and ranking
         utils.py           Utility functions
-      tasks.py / task_clustering.py / task_plotting.py  Celery tasks
+      tasks.py / task_clustering.py  Celery tasks
       templatetags/        Django template tags, including frontend asset lookup
       management/commands/ Django CLI commands
       migrations/          Database migrations (never edit manually)
@@ -178,7 +179,6 @@ src/
     literev_core/          Shared NLP/clustering utilities
       boolean_query.py     Re-export of lr_query's natural-language → boolean query conversion
       preprocessing.py     Text normalization pipeline
-      clustering.py        PaCMAP + HDBSCAN implementation
     static/                Django-served static assets (images); the Vite build (bundle, fonts, favicon)
                            is served at /static/ beside them
     manage.py              Django entrypoint
@@ -215,7 +215,7 @@ libs/                      Framework-free packages (no Django imports), installe
   lr-search/               ES collection, metadata extraction, case-law index mapping (elision analyzer),
                            section index mapping, hybrid query builder, versioned-index + atomic alias-swap helpers
   lr-preprocessing/        Language-aware preprocessing and n-grams
-  lr-clustering/           TF-IDF, PaCMAP, HDBSCAN, Optuna, cluster label/summary prompts
+  lr-clustering/           Semantic themes (language centring, PaCMAP, HDBSCAN), theme title/summary prompts
   lr-rag/                  RAG payload, chunking, and cache-key helpers
   lr-refinement/           Refinement, highlighting, and score shaping
   lr-legal/                Legal text splitting, decision structure (facts/reasoning/operative), a decision's
@@ -291,16 +291,13 @@ Elasticsearch BM25 (boolean queries) ──► Document collection
 Optional: cross-encoder rerank of the top-K (RERANK_ENABLED)
     │
     ▼
-Language-aware normalization, FR/DE/IT (mojibake, abbreviations, encoding)
+Decision embeddings (cached), each language's mean taken out (libs/themes.py)
     │
     ▼
-TF-IDF vectorization (several languages: language-centred embeddings, libs/document_vectors.py)
+PaCMAP (2D map, 8D for clustering) → HDBSCAN → themes titled by the LLM
     │
     ▼
-PaCMAP dimensionality reduction (2D coordinates → ClusterElement)
-    │
-    ▼
-HDBSCAN clustering → Cluster + ClusterElement records
+Cluster + ClusterElement records → React theme map
     │
     ▼
 Optional: section-based RAG pipeline
@@ -598,7 +595,6 @@ Select via `DJANGO_SETTINGS_MODULE`:
 | `MIN_CONFIDENCE`                                                              | Meant as the minimum faithfulness score; currently ignored (see HANDOFF.md)                 |
 | `CLUSTERING_MIN_DOCUMENTS`                                                    | Minimum corpus size before clustering runs (default 20)                                     |
 | `NUMBER_THREADS_ALLOWED`                                                      | Parallelism for NLP/clustering                                                              |
-| `NUMBER_TRIALS` / `NUMBER_OPTUNA_JOBS`                                        | Hyperparameter optimization                                                                 |
 | `NUMBA_CACHE_DIR`                                                             | Writable Numba/PacMAP cache dir                                                             |
 | `SENTRY_DSN`                                                                  | Sentry error tracking (prod only)                                                           |
 | `SENTRY_TRACES_SAMPLE_RATE` / `SENTRY_PROFILES_SAMPLE_RATE`                   | Sentry trace / profile sampling (defaults 0.1 / 0)                                          |
@@ -963,7 +959,6 @@ Start at [docs/index.md](docs/index.md).
 | [src/backend/literev/libs/scoring.py](src/backend/literev/libs/scoring.py)                                                         | Document ranking and scoring                                      |
 | [src/backend/literev/libs/extract_minor_major.py](src/backend/literev/libs/extract_minor_major.py)                                 | French legal text section classification                          |
 | [src/backend/literev_core/preprocessing.py](src/backend/literev_core/preprocessing.py)                                             | Shared text normalization pipeline                                |
-| [src/backend/literev_core/clustering.py](src/backend/literev_core/clustering.py)                                                   | PaCMAP + HDBSCAN implementation                                   |
 | [src/backend/config/settings/](src/backend/config/settings/)                                                                       | All Django settings modules                                       |
 | [src/backend/config/celery.py](src/backend/config/celery.py)                                                                       | Celery app and task configuration                                 |
 | [src/backend/literev/management/commands/embed_sections_to_es.py](src/backend/literev/management/commands/embed_sections_to_es.py) | Section index build (from a case-law index)                       |

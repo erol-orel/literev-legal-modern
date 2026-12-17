@@ -5,22 +5,16 @@ import os
 from datetime import date
 from typing import Any, Iterator
 
-import pandas as pd
-
 from celery import chain
 from celery.result import AsyncResult
 from django.conf import settings
 from django.db import transaction
 from django.db.models.query import QuerySet
-from sklearn.feature_extraction.text import TfidfVectorizer
 
 # Local imports
 from config.celery import app
 from literev.libs.collectors import ElasticSearchCollector
 from literev.libs.data_files import get_es_scores
-from literev.libs.pipeline import (
-    update_pp_document,
-)
 from literev.libs.project_documents import ProjectDocuments
 from literev.libs.research.runner import execute_research
 from literev.libs.utils import (
@@ -30,22 +24,12 @@ from literev.libs.utils import (
     update_task_code,
 )
 from literev.models import (
-    Cluster,
-    ClusterElement,
     Document,
     Project,
     ProjectRAG,
     User,
 )
-from literev.task_clustering import back_clustering_documents
-from literev.task_plotting import back_plotting_documents
-from literev_core.clustering import pacmap_default
-from literev_core.preprocessing import (
-    create_ngrams,
-    prepare_document,
-    preprocess_documents,
-    update_prepared_document,
-)
+from literev.task_clustering import back_building_themes
 
 logger = logging.getLogger(__name__)
 
@@ -140,11 +124,7 @@ def launch_process(project: Project) -> bool:
         task_chain = chain(
             back_get_documents.si(project.id),
             get_nl_rag_ans.si(project.id),
-            back_preparing_documents.si(project.id),
-            back_preprocess_documents.si(project.id),
-            back_get_early_results.si(project.id),
-            back_clustering_documents.si(project.id),
-            back_plotting_documents.si(project.id),
+            back_building_themes.si(project.id),
         )
         task_chain.apply_async()
         project.is_running = True
@@ -386,169 +366,6 @@ def get_nl_rag_ans(self, project_id: int) -> None:
     return None
 
 
-@app.task(bind=True)
-def back_get_early_results(self, project_id: int) -> None:
-    """
-    Generates early reduction of dimensionality and create early 2d map in
-    cluster and cluster elements objects
-    """
-    project = Project.objects.get(id=project_id)
-    documents = (
-        Document.objects.filter(project=project)
-        .exclude(preprocessed_document__isnull=True)
-        .exclude(preprocessed_document="")
-    )
-
-    if documents.count() < CLUSTERING_MIN_DOCUMENTS:
-        return
-
-    pp_documents = [
-        pp_doc
-        for pp_doc in documents.values_list("preprocessed_document", flat=True)
-    ]
-
-    if not pp_documents:
-        logger.info("There are no preprocessed documents for research")
-        return
-
-    list_doc_ids = [
-        id_doc for id_doc in documents.values_list("id", flat=True)
-    ]
-
-    update_task_code(project, self.request.id)
-
-    cluster = Cluster.objects.create(
-        project=project, topic="Cluster from early results"
-    )
-
-    tfidfVectorizer = TfidfVectorizer()
-    tf_idf = tfidfVectorizer.fit_transform(pp_documents)
-
-    embedding_2d_array = pacmap_default(tf_idf)
-
-    embedding_df = pd.DataFrame(embedding_2d_array)
-
-    for i, doc_id in enumerate(list_doc_ids):
-        ClusterElement.objects.create(
-            document_id=doc_id,
-            cluster=cluster,
-            pos_x=embedding_df[0][i],
-            pos_y=embedding_df[1][i],
-        )
-
-    logger.info("Success preparing early results")
-
-
-@app.task(bind=True)
-def back_preparing_documents(self, project_id: int):
-    """
-    Prepares documents for n-gram extraction by processing raw document text.
-
-    Parameters
-    ----------
-    project_id : int
-        The ID of the project for which documents are prepared.
-    """
-
-    project = Project.objects.get(id=project_id)
-    project.step = "preparing"
-    project.save()
-
-    update_task_code(project, self.request.id)
-
-    documents = Document.objects.filter(project=project)
-    logger.info(f"Documents from Database: {documents.count()}")
-
-    # Getting all documents with no emtpy document_text field
-
-    document_list = [
-        document
-        for document in documents
-        if document.raw_document_text and not document.prepared_for_ngrams
-    ]
-
-    for document in document_list:
-        try:
-            result = prepare_document(document)
-            if result:
-                update_prepared_document(document, result)
-            else:
-                logger.info(
-                    f"Rejected Document ID: {document.raw_document_id}, PK: {document.pk}"
-                )
-        except:
-            logger.info(
-                f"Failed preparing Document ID: {document.raw_document_id}, PK: {document.pk}"
-            )
-
-    logger.info("Success preparing Documents")
-
-
-@app.task(bind=True)
-def back_preprocess_documents(self, project_id: int):
-    """
-    Processes documents to extract n-grams and other preprocess steps.
-
-    Parameters
-    ----------
-    project_id : int
-        The ID of the project for which documents are preprocessed.
-    """
-
-    project = Project.objects.get(id=project_id)
-    project.step = "preprocessing"
-    project.save()
-
-    update_task_code(project, self.request.id)
-
-    documents = Document.objects.filter(project=project)
-    document_pk_list = []
-    document_corpus_list = []
-    logger.info("Getting Documents from Database...")
-
-    document_corpus_list = [
-        document.prepared_for_ngrams
-        for document in documents
-        if document.prepared_for_ngrams
-    ]
-    document_pk_list = [
-        document.pk for document in documents if document.prepared_for_ngrams
-    ]
-    # Getting all documents with no emtpy document_text field
-    logger.info(f"Documents for ngrams: {len(document_pk_list)}")
-    try:
-        list_trigrams = create_ngrams(document_corpus_list)
-
-    except Exception as e:
-        logger.info(f"Failed in creating ngrams {e}")
-        return
-
-    try:
-        # using preprocessing_m from literev_core
-        preprocessed_corpus_list = preprocess_documents(list_trigrams)
-        logger.info("Getting preprocessed Documents")
-
-    except Exception as e:
-        logger.error("Literev_Core failed in preprocessing")
-        logger.error(e)
-        return
-
-    logger.info(
-        f"Equal number of Documents: {len(document_pk_list) == len(preprocessed_corpus_list)}"
-    )
-
-    for pk, pp_corpus in zip(document_pk_list, preprocessed_corpus_list):
-        try:
-            update_pp_document(pk, pp_corpus)
-
-        except Exception as e:
-            logger.error(f"Adding preprocessed Document failed. Doc ID: {pk}")
-            logger.error(e)
-            continue
-
-    logger.info("Success preprocessing Documents")
-
-
 @app.task
 def task_rag_result_table(
     project_rag_id: int,
@@ -763,8 +580,10 @@ def launch_update_process(
                     raw_document_id=document.raw_document_id,
                     raw_document_text=document.raw_document_text,
                     document_html_text=document.document_html_text,
-                    prepared_for_ngrams=document.prepared_for_ngrams,
                     procedure_year=document.procedure_year,
+                    chamber=document.chamber,
+                    record_key=document.record_key,
+                    language=document.language,
                 )
             )
 
@@ -782,11 +601,7 @@ def launch_update_process(
             back_get_update_documents.si(
                 old_project.id, new_project.id, pair_document_ids
             ),
-            back_preparing_documents.si(new_project.id),
-            back_preprocess_documents.si(new_project.id),
-            back_get_early_results.si(new_project.id),
-            back_clustering_documents.si(new_project.id),
-            back_plotting_documents.si(new_project.id),
+            back_building_themes.si(new_project.id),
         )
 
         task_chain.apply_async()

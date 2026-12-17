@@ -1,5 +1,4 @@
 from .models import (
-    ClusteringRunResult,
     ClusterPosition,
     ElasticsearchConnectionConfig,
     QueryDateRange,
@@ -25,7 +24,6 @@ __all__ = [
     "CaseLawHit",
     "CaseLawSearchPort",
     "ClusterPosition",
-    "ClusteringRunResult",
     "CourtLevel",
     "DoctrinePassage",
     "DoctrinePort",

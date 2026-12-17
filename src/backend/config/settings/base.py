@@ -563,8 +563,6 @@ mp.set_start_method("spawn", True)  # This needs to be set at the program start
 NUMBER_THREADS_ALLOWED = env.int(
     "NUMBER_THREADS_ALLOWED", default=mp.cpu_count()
 )
-NUMBER_TRIALS = env.int("NUMBER_TRIALS", default=10)
-NUMBER_OPTUNA_JOBS = env.int("NUMBER_OPTUNA_JOBS", default=5)
 NUMBER_ARTICLE_BY_PAGE = env.int("NUMBER_ARTICLE_BY_PAGE", default=30)
 
 

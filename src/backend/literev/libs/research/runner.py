@@ -621,6 +621,27 @@ def store_memo(research_id: int, memo: Any, *, fallback_title: str) -> bool:
     return bool(updated)
 
 
+def start_themes(research_id: int) -> None:
+    """Start the finished research's themes in the background (ADR 0010):
+    its decisions collected and grouped by meaning, never started by hand.
+    A research that found too few decisions has none; a failure to start
+    is logged, the memo stays."""
+    from literev.libs.research.analysis import (
+        AnalysisUnavailable,
+        start_analysis,
+    )
+
+    research = LegalResearch.objects.filter(pk=research_id).first()
+    if research is None:
+        return
+    try:
+        start_analysis(research.user, research)
+    except AnalysisUnavailable as exc:
+        logger.info("Research %s has no themes: %s", research_id, exc)
+    except Exception:
+        logger.exception("Themes of research %s did not start.", research_id)
+
+
 def execute_research(research_id: int) -> None:
     """Run a pending research job to completion or failure.
 
@@ -660,7 +681,8 @@ def execute_research(research_id: int) -> None:
             memo = run_engine(research, recorder)
         finally:
             recorder.close()
-        store_memo(research_id, memo, fallback_title=research.title)
+        if store_memo(research_id, memo, fallback_title=research.title):
+            start_themes(research_id)
     except Exception as exc:
         if any(
             isinstance(e, ResearchCancelled) for e in _exception_chain(exc)

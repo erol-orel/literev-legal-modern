@@ -42,16 +42,8 @@ class ProjectListsApiTests(APITestCase):
             name="Shared Running",
             query="#PROCESS-ALL-CORPUS-LITEREV-00",
             total_documents=4,
-            step="preparing",
+            step="themes",
             selected_indices=["chambre_civile"],
-        )
-        Document.objects.create(
-            project=self.shared_running_project,
-            prepared_for_ngrams="ready",
-        )
-        Document.objects.create(
-            project=self.shared_running_project,
-            prepared_for_ngrams="ready",
         )
 
         self.historical_project = Project.objects.create(
@@ -125,7 +117,7 @@ class ProjectListsApiTests(APITestCase):
         self.assertEqual(len(payload), 2)
         self.assertEqual(payload[0]["name"], "Shared Running")
         self.assertFalse(payload[0]["can_delete"])
-        self.assertEqual(payload[0]["progress"]["label"], "2/4")
+        self.assertEqual(payload[0]["progress"]["label"], "Themes")
         self.assertEqual(payload[1]["name"], "Running Alpha")
         self.assertTrue(payload[1]["can_delete"])
         self.assertEqual(payload[1]["progress"]["percentage"], 20)

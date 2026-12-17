@@ -122,34 +122,22 @@ export const corpusMessages = defineMessages({
     en: "to {date}",
   },
   clusterMap: {
-    fr: "Carte des groupes",
-    de: "Karte der Themengruppen",
-    it: "Mappa dei gruppi",
-    en: "Cluster map",
+    fr: "Carte des thèmes",
+    de: "Karte der Themen",
+    it: "Mappa dei temi",
+    en: "Theme map",
   },
   clusterMapDescription: {
-    fr: "Paysage thématique des décisions trouvées.",
-    de: "Thematische Übersicht der gefundenen Entscheide.",
-    it: "Panorama tematico delle decisioni trovate.",
-    en: "Topical landscape of the retrieved decisions.",
+    fr: "Chaque point est une décision, placée selon son sens : les décisions proches traitent de la même question, quelle que soit leur langue. Survolez un thème pour le repérer, cliquez sur un point pour ouvrir la décision.",
+    de: "Jeder Punkt ist ein Entscheid, nach seinem Inhalt platziert: nahe Entscheide behandeln dieselbe Frage, in welcher Sprache auch immer. Fahren Sie über ein Thema, um es hervorzuheben; klicken Sie auf einen Punkt, um den Entscheid zu öffnen.",
+    it: "Ogni punto è una decisione, collocata secondo il suo significato: le decisioni vicine trattano la stessa questione, in qualunque lingua. Passate sopra un tema per evidenziarlo, cliccate su un punto per aprire la decisione.",
+    en: "Each dot is a decision, placed by meaning: nearby decisions deal with the same question, whatever their language. Hover a theme to find it; click a dot to open the decision.",
   },
-  clusterMapUnavailable: {
-    fr: "Carte des groupes indisponible",
-    de: "Karte der Themengruppen nicht verfügbar",
-    it: "Mappa dei gruppi non disponibile",
-    en: "Cluster plot unavailable",
-  },
-  clusterMapFailed: {
-    fr: "La carte des groupes ne peut pas être affichée pour le moment.",
-    de: "Die Karte der Themengruppen kann im Moment nicht dargestellt werden.",
-    it: "Al momento non è possibile visualizzare la mappa dei gruppi.",
-    en: "The cluster plot could not be rendered right now.",
-  },
-  clusterMapRendering: {
-    fr: "Affichage de la carte des groupes…",
-    de: "Karte der Themengruppen wird dargestellt…",
-    it: "Visualizzazione della mappa dei gruppi…",
-    en: "Rendering cluster map…",
+  themeMapLabel: {
+    fr: "Carte de {decisions} décisions en {themes} thèmes",
+    de: "Karte von {decisions} Entscheiden in {themes} Themen",
+    it: "Mappa di {decisions} decisioni in {themes} temi",
+    en: "Map of {decisions} decisions in {themes} themes",
   },
   noClusters: {
     fr: "Ce projet n’a aucun groupe.",
@@ -316,12 +304,18 @@ export const corpusMessages = defineMessages({
       one: "Correspondance : {number} document",
       other: "Correspondances : {number} documents",
     },
-    de: { one: "Treffer: {number} Dokument", other: "Treffer: {number} Dokumente" },
+    de: {
+      one: "Treffer: {number} Dokument",
+      other: "Treffer: {number} Dokumente",
+    },
     it: {
       one: "Corrispondenze: {number} documento",
       other: "Corrispondenze: {number} documenti",
     },
-    en: { one: "Matches: {number} document", other: "Matches: {number} documents" },
+    en: {
+      one: "Matches: {number} document",
+      other: "Matches: {number} documents",
+    },
   },
   refinementLimit: {
     fr: "Limite d’affinages atteinte ({used}/{limit}).",
@@ -355,7 +349,12 @@ export const corpusMessages = defineMessages({
     it: "Ancora nessun affinamento. Ne crei uno per restringere il corpus e aprirlo nello spazio di selezione.",
     en: "No refinements yet. Build one to narrow the corpus and open it in the selection workspace.",
   },
-  byOwner: { fr: "par {owner}", de: "von {owner}", it: "di {owner}", en: "by {owner}" },
+  byOwner: {
+    fr: "par {owner}",
+    de: "von {owner}",
+    it: "di {owner}",
+    en: "by {owner}",
+  },
   deleteRefinementTitle: {
     fr: "Supprimer l’affinage ?",
     de: "Verfeinerung löschen?",

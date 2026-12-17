@@ -1,11 +1,3 @@
-from .core import (
-    ClusteringRunResult,
-    Objective,
-    PacMapHDBScan,
-    cluster_corpuses,
-    create_tfidf_matrix,
-    pacmap_default,
-)
 from .description import (
     LANGUAGE_NAMES,
     ClusterDescription,
@@ -15,19 +7,17 @@ from .description import (
     dominant_language,
     parse_description_reply,
 )
+from .themes import ThemeLayout, centre_languages, semantic_themes
 
 __all__ = [
     "LANGUAGE_NAMES",
     "ClusterDescription",
-    "ClusteringRunResult",
-    "Objective",
-    "PacMapHDBScan",
+    "ThemeLayout",
     "build_description_prompt",
     "build_query_prompt",
+    "centre_languages",
     "clean_label",
-    "cluster_corpuses",
-    "create_tfidf_matrix",
     "dominant_language",
-    "pacmap_default",
     "parse_description_reply",
+    "semantic_themes",
 ]

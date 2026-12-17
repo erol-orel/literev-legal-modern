@@ -185,6 +185,20 @@ class ResearchTaskTests(TestCase):
         self.assertEqual(options.parent_context, "")
         self.assertEqual(options.context_tokens, 128000)
 
+    def test_a_finished_research_starts_its_themes(self) -> None:
+        with patch("literev.libs.research.analysis.start_analysis") as start:
+            self._run(lambda on_progress: MEMO)
+        start.assert_called_once()
+        self.assertEqual(start.call_args.args[1].pk, self.research.pk)
+
+    def test_themes_that_cannot_start_leave_the_memo(self) -> None:
+        with patch(
+            "literev.libs.research.analysis.start_analysis",
+            side_effect=RuntimeError("broker down"),
+        ):
+            self._run(lambda on_progress: MEMO)
+        self.assertEqual(self.research.status, LegalResearch.STATUS_COMPLETED)
+
     def test_the_engine_reads_the_lawyer_s_answers_after_the_question(
         self,
     ) -> None:

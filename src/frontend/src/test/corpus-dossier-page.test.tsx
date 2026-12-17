@@ -60,7 +60,7 @@ function overview(
     refinements: [],
     filters: { refinement_limit: 5, refinement_count: 0, types },
     no_clusters: false,
-    plot: null,
+    map: [],
   };
 }
 

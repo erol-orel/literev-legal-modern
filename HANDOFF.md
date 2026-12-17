@@ -718,7 +718,7 @@ No paid run was needed; the effect on a new G1 run is not measured yet.
    `extract-chunks`) wrote the JSON files the removed ChromaDB embedding command
    read; the section indexes are now cut by `embed_sections_to_es`. Remove them,
    or point them at the section indexes.
-6. **Native cluster map** instead of the Bokeh embed on `/project/:id`.
+6. **Native cluster map**: done (item 68, the React theme map).
 7. **`MIN_CONFIDENCE` has no effect** (`rag_pdf.py` reads `RAG_MIN_CONFIDENCE`,
    which is never defined). Decide which name wins; turning it on hides
    low-confidence answers users see today. (`LITEREV_CACHE_ACTIVE` is read and
@@ -921,14 +921,11 @@ No paid run was needed; the effect on a new G1 run is not measured yet.
     gpt-6.2; the RAG answer cache is not keyed by model, so clear
     `LITEREV_CACHE_DIR` after changing `CHAT_MODEL`. `top_p` and the penalties
     are no longer sent on the OpenAI route (reasoning models reject them).
-40. **`NUMBER_TRIALS` below `NUMBER_OPTUNA_JOBS` gives no clustering**: zero
-    Optuna trials, and the project finishes silently without clusters. Clamp one
-    to the other or refuse the setting at start-up.
+40. **`NUMBER_TRIALS` below `NUMBER_OPTUNA_JOBS`**: gone with Optuna (item 68).
 41. **Small UI defects**: a few statute links point to articles that do not
     exist (« Art. 429 Abs. 1 StGB » in `SG_KG_001_AK-2012-372`, 404 in the
     console); a sentence whose citation the verifier removed can end in « …
-    Voir. ». (Python bokeh is now pinned to 3.8, the vendored BokehJS version:
-    environments that installed 3.9 must reinstall it.)
+    Voir. ».
 42. **Remedies and their deadlines: the cap now keeps them; check on a run.** On
     the benchmark question the plan named 53 provisions for 28 places, and the
     remedies issue ranked art. 81, 83 and 84 CPP before art. 396 and 399 CPP and
@@ -1515,6 +1512,23 @@ No paid run was needed; the effect on a new G1 run is not measured yet.
     from consid. 4.2). Not reproduced on 192: the review's AARP/167/2024 under
     two bases (192 does not cite it; the one-basis rule of item 63 stands). The
     prompt rules are not measured beyond the next G1 runs.
+
+68. **Themes by meaning, automatic, drawn in React (17 December 2026,
+    [ADR 0010](docs/adr/0010-dossier-in-steps.md) step 1).** The corpus analysis
+    grouped the decisions by words (TF-IDF, Optuna, a Bokeh map), so the Italian
+    and German decisions formed their own clusters, it took minutes and the map
+    was a Bokeh embed. Now one task, `back_building_themes` (`libs/themes.py`):
+    one embedding per decision (`HYBRID_EMBED_ENGINE`, cached 90 days), each
+    language's mean taken out, PaCMAP (2D for the map, 8D for HDBSCAN, theme
+    size from 5 % of the corpus), the noise attached to the nearest theme, class
+    TF-IDF keywords, the titles and summaries written in parallel in the memo's
+    language. A research starts it on its own once its memo is stored
+    (`runner.start_themes`; a failure never touches the memo). The map is an SVG
+    in React (`theme-map.tsx`). Removed: Optuna, Bokeh(JS), the spaCy
+    preprocessing and early-results tasks of the chain, `NUMBER_TRIALS`,
+    `NUMBER_OPTUNA_JOBS`, `fetch_documents`. Next steps of the ADR (the stepper,
+    « Interroger » over a selection, a theme or a decision and its neighbours)
+    are open.
 
 ## Frontend contract (still applies)
 

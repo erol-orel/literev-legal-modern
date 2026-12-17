@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date
-from typing import Any, NamedTuple, Protocol, runtime_checkable
+from typing import Any, Protocol, runtime_checkable
 
 
 @dataclass(frozen=True, slots=True)
@@ -47,16 +47,6 @@ class SearchDocumentMetadata:
     citation: str = ""
 
 
-class ClusteringRunResult(NamedTuple):
-    embedding_2d_array: Any
-    clusterer: Any
-    tf_idf: Any
-    columns_name: Any
-    best_score: float
-    number_neighbour: int
-
-
-@dataclass(frozen=True, slots=True)
 class ClusterPosition:
     document_id: int
     pos_x: float
