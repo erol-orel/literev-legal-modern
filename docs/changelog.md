@@ -2,6 +2,12 @@ Release Notes
 ---
 
 
+## [1.7.0](https://github.com/erol-orel/literev-legal-modern/compare/1.6.1...1.7.0) (2026-12-17)
+
+### Features
+
+* **dossier:** show the dossier as steps instead of tabs ([#183](https://github.com/erol-orel/literev-legal-modern/issues/183)) ([5efc05f](https://github.com/erol-orel/literev-legal-modern/commit/5efc05f8316397bf11f4f864f1ea7fbdb040f632))
+
 ## [1.6.1](https://github.com/erol-orel/literev-legal-modern/compare/1.6.0...1.6.1) (2026-12-17)
 
 ### Bug Fixes
