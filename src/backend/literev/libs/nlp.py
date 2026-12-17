@@ -441,7 +441,9 @@ def _augmenter() -> AugmentedBase:
     )
 
 
-def build_cluster_prompt(cluster: Cluster, language: str = "") -> str:
+def build_cluster_prompt(
+    cluster: Cluster, language: str = "", other_themes: Sequence[str] = ()
+) -> str:
     """
     Build the prompt that asks for a cluster's label and summary.
 
@@ -456,6 +458,9 @@ def build_cluster_prompt(cluster: Cluster, language: str = "") -> str:
         The cluster to describe; ``topic`` holds its TF-IDF keywords.
     language : str
         The language to write in; ``""``: the decisions' own.
+    other_themes : Sequence[str]
+        The keywords of the project's other clusters, so the label tells
+        this one apart from them.
 
     Returns
     -------
@@ -505,7 +510,9 @@ def build_cluster_prompt(cluster: Cluster, language: str = "") -> str:
         # For now only get the chunk which got the best score
         excerpts.append(" ".join(document_context[-1].split()))
 
-        prompt = build_description_prompt(keywords, excerpts, language, courts)
+        prompt = build_description_prompt(
+            keywords, excerpts, language, courts, other_themes
+        )
         if len(enc.encode(prompt)) > TOKEN_LIMIT:
             logger.warning(
                 "Reached token limit; stopping addition of further documents."
@@ -514,14 +521,14 @@ def build_cluster_prompt(cluster: Cluster, language: str = "") -> str:
             break
 
     full_prompt = build_description_prompt(
-        keywords, excerpts, language, courts
+        keywords, excerpts, language, courts, other_themes
     )
     logger.info("Full prompt: %d tokens.", len(enc.encode(full_prompt)))
     return full_prompt
 
 
 def nlp_topic_description(
-    cluster: Cluster, language: str = ""
+    cluster: Cluster, language: str = "", other_themes: Sequence[str] = ()
 ) -> ClusterDescription:
     """
     Describe a cluster with a short label and a summary, in one LLM call.
@@ -533,6 +540,9 @@ def nlp_topic_description(
     language : str
         The language to write in (the dossier's); ``""``: the language of
         the cluster's decisions.
+    other_themes : Sequence[str]
+        The keywords of the project's other clusters (see
+        ``build_cluster_prompt``).
 
     Returns
     -------
@@ -559,7 +569,7 @@ def nlp_topic_description(
             )
         )
 
-    prompt = build_cluster_prompt(cluster, language)
+    prompt = build_cluster_prompt(cluster, language, other_themes)
     reply = call_llm(
         prompt, max_tokens=DESCRIPTION_MAX_TOKENS, json_reply=True
     )

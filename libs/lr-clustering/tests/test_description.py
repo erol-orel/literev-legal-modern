@@ -50,6 +50,18 @@ def test_description_prompt_names_courts_and_language() -> None:
     assert "French" not in prompt
 
 
+def test_description_prompt_sets_the_cluster_apart_from_the_others() -> None:
+    prompt = build_description_prompt(
+        KEYWORDS, [], "fr", [], ["détention, indemnité", "", "frais, avocat"]
+    )
+
+    assert "- détention, indemnité\n- frais, avocat\n" in prompt
+    assert "what sets this cluster apart from them" in prompt
+    assert "other clusters" not in build_description_prompt(
+        KEYWORDS, [], "fr", []
+    )
+
+
 def test_description_prompt_without_courts_or_excerpts() -> None:
     prompt = build_description_prompt(KEYWORDS, [], "it", [])
 

@@ -240,14 +240,18 @@ def theme_map(project: Project) -> list[MapPoint]:
     ]
 
 
-def _describe(cluster: Cluster, language: str) -> ClusterDescription:
+def _describe(
+    cluster: Cluster, language: str, other_themes: list[str]
+) -> ClusterDescription:
     """Title and summary of one theme, empty when the call fails (the map
     shows its keywords). Runs in a worker thread, which closes its own
     database connection."""
     from literev.libs.nlp import nlp_topic_description
 
     try:
-        return nlp_topic_description(cluster, language=language)
+        return nlp_topic_description(
+            cluster, language=language, other_themes=other_themes
+        )
     except Exception:
         logger.exception("Could not describe theme %s.", cluster.pk)
         return ClusterDescription()
@@ -313,7 +317,14 @@ def build_themes(project: Project) -> int:
     language = theme_language(project, documents)
     with ThreadPoolExecutor(max_workers=DESCRIBE_WORKERS) as pool:
         descriptions = list(
-            pool.map(lambda c: _describe(c, language), clusters)
+            pool.map(
+                lambda c: _describe(
+                    c,
+                    language,
+                    [o.topic for o in clusters if o.pk != c.pk and o.topic],
+                ),
+                clusters,
+            )
         )
     for cluster, description in zip(clusters, descriptions):
         cluster.label = description.label

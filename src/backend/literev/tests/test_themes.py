@@ -91,6 +91,27 @@ class BuildThemesTests(TestCase):
         self.assertEqual(len(points), 24)
         self.assertEqual(points[0]["source"], "atf")
 
+    def test_each_title_is_asked_beside_the_other_themes(self) -> None:
+        with (
+            override_settings(ARTICLE_DATA=Path(self.tmp.name)),
+            patch(EMBED, side_effect=_fake_vectors),
+            patch(
+                DESCRIBE, return_value=ClusterDescription(label="T")
+            ) as describe,
+        ):
+            count = themes.build_themes(self.project)
+        topics = dict(
+            Cluster.objects.filter(project=self.project).values_list(
+                "pk", "topic"
+            )
+        )
+        self.assertEqual(describe.call_count, count)
+        for call in describe.call_args_list:
+            cluster = call.args[0]
+            others = call.kwargs["other_themes"]
+            self.assertNotIn(topics[cluster.pk], others)
+            self.assertEqual(len(others), count - 1)
+
     def test_vectors_are_cached_per_decision(self) -> None:
         with patch(EMBED, side_effect=_fake_vectors) as embed:
             self._build()
