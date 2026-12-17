@@ -2,6 +2,12 @@ Release Notes
 ---
 
 
+## [1.8.0](https://github.com/erol-orel/literev-legal-modern/compare/1.7.0...1.8.0) (2026-12-17)
+
+### Features
+
+* **dossier:** ask a theme, or a decision and its neighbours ([#184](https://github.com/erol-orel/literev-legal-modern/issues/184)) ([928fc4e](https://github.com/erol-orel/literev-legal-modern/commit/928fc4e87853fe80015bc6af230701c47ad7bc63))
+
 ## [1.7.0](https://github.com/erol-orel/literev-legal-modern/compare/1.6.1...1.7.0) (2026-12-17)
 
 ### Features
