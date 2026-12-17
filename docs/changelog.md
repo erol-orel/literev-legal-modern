@@ -2,6 +2,12 @@ Release Notes
 ---
 
 
+## [1.6.0](https://github.com/erol-orel/literev-legal-modern/compare/1.5.0...1.6.0) (2026-12-17)
+
+### Features
+
+* **research:** widen the co-citation pool and shape the chooser's pool by language and forum ([#181](https://github.com/erol-orel/literev-legal-modern/issues/181)) ([0a036c9](https://github.com/erol-orel/literev-legal-modern/commit/0a036c9100af281f65f3ede435897b22f5d2e3fc))
+
 ## [1.5.0](https://github.com/erol-orel/literev-legal-modern/compare/1.4.1...1.5.0) (2026-12-17)
 
 ### Features
