@@ -39,7 +39,7 @@ from sklearn.feature_extraction.text import TfidfVectorizer
 
 from literev.libs.embeddings import embed_texts
 from literev.models import Cluster, ClusterElement, Document, Project
-from lr_clustering import ClusterDescription, semantic_themes
+from lr_clustering import ClusterDescription, centre_languages, semantic_themes
 
 logger = logging.getLogger(__name__)
 
@@ -237,6 +237,70 @@ def theme_map(project: Project) -> list[MapPoint]:
             ),
         }
         for element in elements
+    ]
+
+
+NEIGHBOURS = 8
+
+
+class Neighbour(TypedDict):
+    """A decision close in meaning to another one of the same project."""
+
+    document_id: int
+    source: str
+    record_key: str
+    citation: str
+    year: int | None
+    similarity: float
+
+
+def neighbours(
+    project: Project, document_id: int, count: int = NEIGHBOURS
+) -> list[Neighbour] | None:
+    """The ``count`` decisions of the project closest in meaning to one of
+    them, closest first; ``None`` when the decision is not on its map.
+
+    Closeness is the cosine of the decisions' embeddings (cached per
+    decision by ``build_themes``), each language's mean taken out as for the
+    themes, so a German decision can be the neighbour of a French one. When
+    the engine fails, the map's coordinates serve instead.
+    """
+    elements = list(
+        ClusterElement.objects.filter(cluster__project=project)
+        .select_related("document")
+        .order_by("document_id")
+    )
+    row = next(
+        (i for i, e in enumerate(elements) if e.document_id == document_id),
+        None,
+    )
+    if row is None:
+        return None
+    documents = [element.document for element in elements]
+    vectors = decision_vectors(documents)
+    if vectors is not None:
+        languages = [(document.language or "")[:2] for document in documents]
+        centred = centre_languages(vectors, languages)
+        scores = centred @ centred[row]
+    else:
+        points = np.array([[e.pos_x, e.pos_y] for e in elements])
+        distances = np.linalg.norm(points - points[row], axis=1)
+        scores = 1.0 / (1.0 + distances)
+    order = [i for i in np.argsort(-scores, kind="stable") if i != row]
+    return [
+        {
+            "document_id": documents[i].pk,
+            "source": documents[i].chamber or "",
+            "record_key": documents[i].record_key or "",
+            "citation": documents[i].decision_type or "",
+            "year": (
+                documents[i].decision_date.year
+                if documents[i].decision_date
+                else None
+            ),
+            "similarity": round(float(scores[i]), 3),
+        }
+        for i in order[: max(0, count)]
     ]
 
 

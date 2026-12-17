@@ -112,6 +112,40 @@ class BuildThemesTests(TestCase):
             self.assertNotIn(topics[cluster.pk], others)
             self.assertEqual(len(others), count - 1)
 
+    def test_neighbours_share_the_meaning_across_languages(self) -> None:
+        with patch(EMBED, side_effect=_fake_vectors):
+            self._build()
+            tenancy = Document.objects.get(record_key="k0")
+            found = themes.neighbours(self.project, tenancy.pk, count=5)
+        assert found is not None
+        self.assertEqual(len(found), 5)
+        self.assertNotIn(tenancy.pk, [n["document_id"] for n in found])
+        texts = Document.objects.in_bulk([n["document_id"] for n in found])
+        languages = set()
+        for neighbour in found:
+            document = texts[neighbour["document_id"]]
+            text = document.raw_document_text or ""
+            self.assertTrue("bail" in text or "Miete" in text)
+            languages.add(document.language)
+        self.assertEqual(languages, {"fr", "de"})
+        similarities = [n["similarity"] for n in found]
+        self.assertEqual(similarities, sorted(similarities, reverse=True))
+
+    def test_neighbours_fall_back_to_the_map(self) -> None:
+        with patch(EMBED, side_effect=_fake_vectors):
+            self._build()
+        cache.clear()
+        document = Document.objects.get(record_key="k2")
+        with patch(EMBED, side_effect=RuntimeError("down")):
+            found = themes.neighbours(self.project, document.pk, count=3)
+        assert found is not None
+        self.assertEqual(len(found), 3)
+
+    def test_a_decision_off_the_map_has_no_neighbours(self) -> None:
+        with patch(EMBED, side_effect=_fake_vectors):
+            self._build()
+        self.assertIsNone(themes.neighbours(self.project, 10**9))
+
     def test_vectors_are_cached_per_decision(self) -> None:
         with patch(EMBED, side_effect=_fake_vectors) as embed:
             self._build()

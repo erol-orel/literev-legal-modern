@@ -22,6 +22,7 @@ import {
   ProjectOverviewSkeleton,
   SeeAllDocumentsButton,
 } from "@/components/project/project-overview-panel";
+import { useOpenAsk } from "@/hooks/use-open-ask";
 import { useProjectOverview } from "@/hooks/use-project-overview";
 import { useQuestionsAsked } from "@/hooks/use-questions-asked";
 import { Badge } from "@/components/ui/badge";
@@ -59,6 +60,7 @@ export function CorpusDossierPage() {
   const { projectId = "" } = useParams();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
+  const openAsk = useOpenAsk();
   const step = corpusStep(searchParams.get("tab"));
   const overview = useProjectOverview(projectId);
   // A link of before the steps (`?tab=caselaw`, `analysis`) is written again.
@@ -182,7 +184,11 @@ export function CorpusDossierPage() {
       />
       {step === "themes" ? (
         <>
-          <ProjectOverviewPanel projectId={projectId} overview={loaded} />
+          <ProjectOverviewPanel
+            projectId={projectId}
+            overview={loaded}
+            onAsk={finished ? openAsk : undefined}
+          />
           {finished && (
             <NextStepHint
               label={td("nextAsk")}

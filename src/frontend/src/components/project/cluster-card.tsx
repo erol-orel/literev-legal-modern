@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { FileText, Sparkles } from "lucide-react";
+import { FileText, MessagesSquare, Sparkles } from "lucide-react";
 import { Link } from "react-router";
 
 import { Badge } from "@/components/ui/badge";
@@ -37,9 +37,12 @@ import { routes } from "@/lib/routes";
 export function ClusterCard({
   projectId,
   cluster,
+  onAsk,
 }: {
   projectId: string;
   cluster: ClusterSummaryItem;
+  /** Opens « Interroger » on this theme's decisions; none: no button. */
+  onAsk?: () => void;
 }) {
   const t = useT(corpusMessages);
   const { api: apiUrls } = useAppContext();
@@ -84,11 +87,6 @@ export function ClusterCard({
     <Card>
       <CardHeader className="pb-3">
         <div className="flex items-start gap-3">
-          <span
-            className="mt-1 size-3 shrink-0 rounded-full"
-            style={{ backgroundColor: cluster.topic_color || "hsl(var(--muted-foreground))" }}
-            aria-hidden="true"
-          />
           <div className="min-w-0 flex-1">
             <CardTitle className="text-sm font-semibold leading-snug">
               {cluster.topic_label || t("cluster")}
@@ -140,13 +138,22 @@ export function ClusterCard({
                   </Badge>
                 )}
                 <span className="truncate">
-                  {[rep.decision_type, rep.result].filter(Boolean).join(" · ") ||
+                  {[rep.decision_type, rep.result]
+                    .filter(Boolean)
+                    .join(" · ") ||
                     (rep.procedure_type ? "" : t("representativeDocument"))}
                 </span>
               </Link>
             </TooltipTrigger>
             <TooltipContent>{t("openRepresentativeDocument")}</TooltipContent>
           </Tooltip>
+        )}
+
+        {onAsk && (
+          <Button variant="outline" size="sm" onClick={onAsk}>
+            <MessagesSquare className="size-4 text-primary-text" />
+            {t("askTheme")}
+          </Button>
         )}
       </CardContent>
     </Card>

@@ -409,7 +409,10 @@ All models live in
   `/api/project/historical/`, and `/api/project/projects/<id>/`
 - Project overview/refinement endpoints live under
   `/api/project/projects/<id>/overview/`, `/filters/preview/`, `/refinements/`,
-  `/clusters/<cluster_id>/summary/`, and `/ask-top-docs/`
+  `/clusters/<cluster_id>/summary/`, `/ask-top-docs/` and
+  `/neighbours/<document_id>/` (the project's decisions closest in meaning to
+  one of them: cosine of the cached embeddings, each language's mean taken out;
+  the map's coordinates when the engine fails)
 - Table-selection workspace endpoints live under
   `/api/project/tableselect/<project_id>/<refinement_id>/` for state loading,
   selection persistence, iteration activation/removal, iterate/reset actions,

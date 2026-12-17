@@ -29,20 +29,23 @@ function shorten(text: string): string {
  * Identity is never colour alone: every large theme is titled where its
  * decisions sit, the dots stay neutral, and the theme hovered or chosen in
  * the list is drawn in the accent colour. Hovering a dot names its decision
- * and theme; clicking it opens the decision.
+ * and theme; clicking it picks it (`onPick`). `picked` (a decision, then its
+ * neighbours) is drawn in the accent colour, the decision with a ring.
  */
 export function ThemeMap({
   points,
   themes,
   activeTheme,
   onActiveTheme,
-  onOpenDecision,
+  onPick,
+  picked = [],
 }: {
   points: MapPoint[];
   themes: ClusterSummaryItem[];
   activeTheme: number | null;
   onActiveTheme: (clusterId: number | null) => void;
-  onOpenDecision?: (point: MapPoint) => void;
+  onPick?: (point: MapPoint) => void;
+  picked?: number[];
 }) {
   const t = useT(corpusMessages);
   const [hovered, setHovered] = useState<Placed | null>(null);
@@ -90,6 +93,8 @@ export function ThemeMap({
   }, [placed, themes]);
 
   const focus = hovered?.cluster_id ?? activeTheme;
+  const pickedSet = useMemo(() => new Set(picked), [picked]);
+  const dimmed = focus != null || pickedSet.size > 0;
 
   if (placed.length === 0) return null;
   return (
@@ -105,24 +110,28 @@ export function ThemeMap({
         onMouseLeave={() => setHovered(null)}
       >
         {placed.map((p) => {
-          const active = focus != null && p.cluster_id === focus;
+          const active =
+            pickedSet.has(p.document_id) ||
+            (focus != null && p.cluster_id === focus);
+          const first = picked[0] === p.document_id;
           return (
             <circle
               key={p.document_id}
               cx={p.px}
               cy={p.py}
-              r={active ? 5 : 4}
+              r={first ? 7 : active ? 5 : 4}
               className={cn(
-                "cursor-pointer stroke-background transition-[fill,opacity]",
+                "cursor-pointer transition-[fill,opacity]",
+                first ? "stroke-foreground" : "stroke-background",
                 active
                   ? "fill-primary"
-                  : focus != null
-                    ? "fill-muted-foreground opacity-25"
-                    : "fill-muted-foreground opacity-55",
+                  : dimmed
+                  ? "fill-muted-foreground opacity-25"
+                  : "fill-muted-foreground opacity-55",
               )}
-              strokeWidth={active ? 2 : 1}
+              strokeWidth={first ? 2.5 : active ? 2 : 1}
               onMouseEnter={() => setHovered(p)}
-              onClick={() => onOpenDecision?.(p)}
+              onClick={() => onPick?.(p)}
             />
           );
         })}

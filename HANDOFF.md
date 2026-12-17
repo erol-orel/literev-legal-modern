@@ -1572,6 +1572,22 @@ No paid run was needed; the effect on a new G1 run is not measured yet.
     avec ma sélection » in « Réponse »; the scope's decision count in « Question
     ».
 
+71. **« Interroger » a theme, or a decision and its neighbours (17 December
+    2026, ADR 0010).**
+    `GET /api/project/projects/<id>/neighbours/<document_id>/`
+    (`libs/themes.neighbours`): the eight decisions of the dossier closest in
+    meaning, any language (cosine of the cached embeddings, each language's mean
+    taken out; the map's coordinates when the engine fails). On the theme map a
+    click picks a decision: its theme, « Ouvrir la décision », its neighbours
+    (highlighted on the map, listed with links) and « Interroger avec ses
+    voisines ». Each theme card has « Interroger ce thème ». « Interroger »
+    takes a scope (`?scope=theme:<id>` or `near:<document id>`,
+    `lib/ask-scope.ts`) besides the selection, chosen in a select above the
+    question; the run is asked to those decisions (`documents_ids`, no backend
+    change). The theme cards lost their colour dot (the map has neutral dots).
+    Left: « Mettre à jour avec ma sélection »; neighbours outside the dossier
+    (kNN over the `<source>_sections`) to add to it.
+
 ## Frontend contract (still applies)
 
 `src/frontend/` is a Vite + React + TypeScript SPA that Django serves through

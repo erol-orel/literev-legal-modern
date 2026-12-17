@@ -109,6 +109,39 @@ class ProjectOverviewApiTests(APITestCase):
             settings.LIMIT_NUMBER_REFINEMENTS,
         )
 
+    def test_neighbours_of_a_decision_on_the_map(self) -> None:
+        other = Document.objects.create(
+            project=self.project, raw_document_text="Housing rights again"
+        )
+        ClusterElement.objects.create(
+            cluster=self.cluster, document=other, pos_x=1.5, pos_y=1.0
+        )
+        url = reverse(
+            "api-project-neighbours", args=[self.project.id, self.document.id]
+        )
+        with patch("literev.libs.themes.decision_vectors", return_value=None):
+            response = self.client.get(url)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(
+            [n["document_id"] for n in response.json()["neighbours"]],
+            [other.id],
+        )
+
+        off_map = reverse(
+            "api-project-neighbours", args=[self.project.id, 10**9]
+        )
+        self.assertEqual(
+            self.client.get(off_map).status_code, status.HTTP_404_NOT_FOUND
+        )
+
+        stranger = get_user_model().objects.create_user(
+            username="stranger", email="s@example.com", password="x-pass-123"
+        )
+        self.client.force_authenticate(user=stranger)
+        self.assertEqual(
+            self.client.get(url).status_code, status.HTTP_404_NOT_FOUND
+        )
+
     def test_finished_project_is_labelled_finished(self) -> None:
         # The pipeline empties the step when it ends.
         Project.objects.filter(id=self.project.id).update(step="")

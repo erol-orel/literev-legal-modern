@@ -558,7 +558,10 @@ function DossierSteps({ research }: { research: Research }) {
     if (value === "answer") next.delete("tab");
     else next.set("tab", value);
     // The question shown belongs to « Interroger », the view to « Réponse ».
-    if (value !== "ask") next.delete("rag");
+    if (value !== "ask") {
+      next.delete("rag");
+      next.delete("scope");
+    }
     if (value !== "answer") next.delete("view");
     setSearchParams(next, { replace: true });
   };
