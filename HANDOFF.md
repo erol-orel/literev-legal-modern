@@ -1617,6 +1617,16 @@ No paid run was needed; the effect on a new G1 run is not measured yet.
     research without themes starts them (`libs/research/analysis.ensure_themes`,
     once an hour per research): 168 research of before had none and asked the
     lawyer to wait.
+75. **Long decisions no longer leave a theme untitled (17 December 2026).** A
+    theme's title read the best passage of its decisions by embedding all the
+    chunks of each: a competition-authority decision of 630,000 tokens broke the
+    embedding API's 300,000-token limit. Only the first `PASSAGE_SOURCE_CHARS`
+    (120,000) of a decision are searched, and a decision whose search fails is
+    skipped (`libs/nlp.build_cluster_prompt`). Seen when the 10 research
+    dossiers of production were grouped again with item 74: 6 to 9 themes each.
+    Those themes also show that research « found » lists hold off-topic practice
+    (Sanitas, Troesch: competition decisions in a detention-compensation
+    dossier).
 
 ## Frontend contract (still applies)
 
