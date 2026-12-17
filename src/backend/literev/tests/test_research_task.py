@@ -66,6 +66,8 @@ class FakeResearchOptions:
     context_tokens: int = 32768
     after_reading_reads: int = 4
     time_limit_s: float | None = None
+    lawyer_reads: tuple[tuple[str, str, str], ...] = ()
+    lawyer_excluded: tuple[tuple[str, str], ...] = ()
 
 
 @dataclass
@@ -590,8 +592,24 @@ class EngineOptionsTests(TestCase):
                 "context_tokens": 128000,
                 "after_reading_reads": 2,
                 "time_limit_s": 1200.0,
+                "lawyer_reads": (),
+                "lawyer_excluded": (),
             },
         )
+
+    def test_the_lawyer_s_selection_reaches_the_engine(self) -> None:
+        research = self._research()
+        research.options = {
+            "sources": [],
+            "languages": [],
+            "read": [
+                {"source": "atf", "record_key": "K1", "citation": "ATF 1"}
+            ],
+            "exclude": [{"source": "atf", "record_key": "K2", "citation": ""}],
+        }
+        options = runner.engine_options(research)
+        self.assertEqual(options["lawyer_reads"], (("atf", "K1", "ATF 1"),))
+        self.assertEqual(options["lawyer_excluded"], (("atf", "K2"),))
 
     @override_settings(RESEARCH_AFTER_READING_READS=0)
     def test_the_search_after_reading_can_be_turned_off(self) -> None:

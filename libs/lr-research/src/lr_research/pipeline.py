@@ -6,6 +6,7 @@ import copy
 import logging
 
 from collections.abc import Callable
+from dataclasses import replace
 from time import monotonic
 from typing import Any, TypeVar
 
@@ -31,6 +32,7 @@ from .choosing import choose_decisions
 from .forum_rates import forum_rate_record, forum_rate_round
 from .grounding import Grounding, apply_grounding, ground_sentences
 from .i18n import SWISS_LANGUAGES, guess_language, t
+from .lawyer import ExcludingCaseLaw, ExcludingSimilarCaseLaw, lawyer_first
 from .llm import RETRY_TOKEN_FACTOR, CallTrace
 from .memo import (
     assemble_memo,
@@ -277,6 +279,17 @@ def _run(
     sources = tuple(options.sources) if options.sources else None
     parent_context = options.parent_context or ""
     max_workers = max(1, options.max_workers)
+    excluded = frozenset(options.lawyer_excluded)
+    if excluded:
+        ports = replace(
+            ports,
+            case_law=ExcludingCaseLaw(ports.case_law, excluded),
+            similar_case_law=(
+                ExcludingSimilarCaseLaw(ports.similar_case_law, excluded)
+                if ports.similar_case_law is not None
+                else None
+            ),
+        )
     # The European Court's case law is searched only when the sources hold
     # it: the planner writes no ECtHR searches otherwise, and the engine
     # requests no Convention article from them (lr_research.procedure).
@@ -380,6 +393,15 @@ def _run(
         max_decisions=max(1, options.max_decisions),
         on_outcome=chosen_by,
     )
+    if options.lawyer_reads or excluded:
+        case_law.selected, case_law.lawyer = lawyer_first(
+            case_law.selected,
+            case_law.ranked,
+            options.lawyer_reads,
+            ports.case_law,
+            max_decisions=max(1, options.max_decisions),
+        )
+        case_law.lawyer["excluded"] = len(excluded)
     preview.decisions(case_law.selected, found=len(case_law.ranked))
     progress(
         "case_law",

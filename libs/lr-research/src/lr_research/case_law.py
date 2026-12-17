@@ -250,7 +250,9 @@ class CaseLawResult:
     of ``searches`` (empty for a failed one), and ``outcomes`` how each
     went (:func:`search_outcome`). ``chooser`` says who chose the decisions
     to read (:func:`lr_research.choosing.choose_decisions`): ``model``,
-    ``fallback:<error type>`` or ``ranking`` (nothing to choose from).
+    ``fallback:<error type>`` or ``ranking`` (nothing to choose from);
+    ``lawyer`` what became of the decisions the lawyer chose
+    (:func:`lr_research.lawyer.lawyer_first`), empty without any.
     """
 
     selected: list[Candidate]
@@ -263,6 +265,7 @@ class CaseLawResult:
     results: list[list[CaseLawHit]] = field(default_factory=list)
     outcomes: list[dict[str, Any]] = field(default_factory=list)
     chooser: str = ""
+    lawyer: dict[str, Any] = field(default_factory=dict)
 
 
 class SearchUnavailable(Exception):

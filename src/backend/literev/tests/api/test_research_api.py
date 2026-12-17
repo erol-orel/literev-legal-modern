@@ -127,6 +127,10 @@ def _word_text(content: bytes) -> str:
     return "\n".join(lines)
 
 
+# No decision chosen or set aside by the lawyer.
+NO_SELECTION: dict[str, list[Any]] = {"read": [], "exclude": []}
+
+
 class ResearchApiTestCase(APITestCase):
     def setUp(self) -> None:
         user_model = get_user_model()
@@ -284,7 +288,10 @@ class ResearchReadTests(ResearchApiTestCase):
         self.assertEqual(payload["status"], "completed")
         self.assertEqual(payload["stage"], "done")
         self.assertEqual(payload["progress"], 100)
-        self.assertEqual(payload["options"], {"sources": [], "languages": []})
+        self.assertEqual(
+            payload["options"],
+            {**NO_SELECTION, "sources": [], "languages": []},
+        )
         self.assertEqual(payload["result"], MEMO)
         self.assertIsNone(payload["parent"])
         self.assertTrue(payload["created_at"].endswith("Z"))
@@ -619,7 +626,11 @@ class ResearchRerunTests(ResearchApiTestCase):
         self.assertEqual(payload["question"], research.question)
         self.assertEqual(
             payload["options"],
-            {"sources": ["bundesgericht"], "languages": ["fr"]},
+            {
+                **NO_SELECTION,
+                "sources": ["bundesgericht"],
+                "languages": ["fr"],
+            },
         )
         self.assertEqual(payload["parent"], parent.pk)
         delay.assert_called_once_with(payload["id"])
@@ -635,6 +646,47 @@ class ResearchRerunTests(ResearchApiTestCase):
         with patch(DELAY):
             response = self._rerun(research)
         self.assertEqual(response.json()["facts"], facts)
+
+    def test_rerun_with_the_lawyer_s_selection(self) -> None:
+        research = self._research(
+            status=LegalResearch.STATUS_COMPLETED, result=MEMO
+        )
+        read = {
+            "source": "bundesgericht",
+            "record_key": "CH_BGer_6B_1_2020",
+            "citation": "6B_1/2020",
+        }
+        exclude = {"source": "atf", "record_key": "ATF_140_IV_1"}
+        with patch(DELAY), self.captureOnCommitCallbacks(execute=True):
+            response = self.client.post(
+                reverse("api-research-rerun", args=[research.pk]),
+                {"read": [read], "exclude": [exclude]},
+                format="json",
+            )
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        options = response.json()["options"]
+        self.assertEqual(options["read"], [read])
+        self.assertEqual(options["exclude"], [{**exclude, "citation": ""}])
+
+        # Updated again without a selection, the new one keeps it.
+        created = LegalResearch.objects.get(pk=response.json()["id"])
+        created.status = LegalResearch.STATUS_COMPLETED
+        created.save()
+        with patch(DELAY):
+            again = self._rerun(created)
+        self.assertEqual(again.json()["options"]["read"], [read])
+
+    def test_a_selection_with_an_unknown_source_is_refused(self) -> None:
+        research = self._research(
+            status=LegalResearch.STATUS_COMPLETED, result=MEMO
+        )
+        response = self.client.post(
+            reverse("api-research-rerun", args=[research.pk]),
+            {"read": [{"source": "nowhere", "record_key": "x"}]},
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(LegalResearch.objects.count(), 1)
 
     def test_failed_research_can_be_run_again(self) -> None:
         research = self._research(status=LegalResearch.STATUS_FAILED)
@@ -831,7 +883,11 @@ class ResearchCreateTests(ResearchApiTestCase):
         self.assertIsNone(payload["result"])
         self.assertEqual(
             payload["options"],
-            {"sources": ["bundesgericht", "vd_tc"], "languages": ["fr", "de"]},
+            {
+                **NO_SELECTION,
+                "sources": ["bundesgericht", "vd_tc"],
+                "languages": ["fr", "de"],
+            },
         )
         delay.assert_called_once_with(payload["id"])
         research = LegalResearch.objects.get(pk=payload["id"])
@@ -884,7 +940,8 @@ class ResearchCreateTests(ResearchApiTestCase):
             response = self._post({"question": QUESTION, "sources": None})
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
         self.assertEqual(
-            response.json()["options"], {"sources": [], "languages": []}
+            response.json()["options"],
+            {**NO_SELECTION, "sources": [], "languages": []},
         )
 
     def test_invalid_requests_are_rejected(self) -> None:
