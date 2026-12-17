@@ -61,10 +61,16 @@ logger = logging.getLogger(__name__)
 
 # Best-ranked candidates whose passages are read for citations, and the
 # forum's decisions (best forum_score first) read on top of them.
-AUTHORITY_POOL = 100
+AUTHORITY_POOL = 200
 FORUM_CITING = 10
-# Citing candidates from which a decision is an authority.
-COCITED_MIN = 3
+# Citing candidates from which a decision is an authority. Replayed on 55
+# stored runs (27 of G1, 28 of G2 to G8), a pool of 200 and a minimum of 2
+# (100 and 3 before) put 0.26 more gold decisions of G1 in the chooser's
+# pool and 0.29 more of G2 to G8, found 0.45 and 0.14 more among the first
+# 300, at no more lookups (AUTHORITY_LOOKUPS): ATF 142 IV 237 and 144 IV 202,
+# which the planner's wording found in 12 and 10 runs of 27, were found in
+# 22 and 14.
+COCITED_MIN = 2
 # Bonus of the most cited authority; the others get less by their rank.
 AUTHORITY_BONUS = 0.75
 # Authorities no search found that are looked up by their citation, and the

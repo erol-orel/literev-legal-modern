@@ -597,7 +597,7 @@ judgments applying it, when its words match at all. Citation chaining finds
 such decisions only after the reading, among the few the reader lists. After
 the fusion, `lr_research.authority.add_authorities` reads the decisions cited
 (`lr_research.citations`) in the matched passages of the best `AUTHORITY_POOL`
-(100) candidates and of the forum's best `FORUM_CITING` (10, by
+(200) candidates and of the forum's best `FORUM_CITING` (10, by
 `forum_score`): passages are where a search's terms are, so a decision cited
 there is cited for the point searched, not for the admissibility of an appeal. Every ATF of a list counts, also after the page or the
 references of the one before it (« ATF 143 IV 469 consid. 4.1 p. 472; 142
@@ -605,7 +605,7 @@ IV 129 … », « S. 246 f.; », « pag. 284; », « mit Hinweisen; », « et le
 références citées; », « ss; », « … et 142 IV 129 »). A decision's `Candidate.cited_by` is the number of
 those candidates citing it, under any of its citations (an ATF and its docket
 are one decision); a candidate never counts for itself. A decision cited by at
-least `COCITED_MIN` (3) of them is an authority:
+least `COCITED_MIN` (2) of them is an authority:
 
 - its `Candidate.authority` is `AUTHORITY_BONUS` (0.75) ×
   `(RANK_K + 1) / (RANK_K + 1 + r)`, `r` being the number of authorities cited
@@ -640,21 +640,33 @@ least `COCITED_MIN` (3) of them is an authority:
 
 The step reads no text and costs at most ten searches; it is model-free, so
 `scripts/replay_retrieval.py` measures it. Setting `AUTHORITY_POOL` to 0 turns
-it off. The bonus scale and the thresholds are first guesses, to tune with the
-replay (`--set lr_research.authority:AUTHORITY_BONUS=…`).
+it off. The bonus scale is a first guess, to tune with the replay
+(`--set lr_research.authority:AUTHORITY_BONUS=…`). The pool and the minimum
+were measured (December 2026, 55 stored runs replayed: 27 of G1, 28 of G2 to
+G8, each run's recorded searches on the same indexes): 200 and 2 against 100
+and 3 put 0.26 more gold decisions of G1 in the chooser's pool and 0.29 more
+of G2 to G8 (paired, standard error 0.13 and 0.10), with no more lookups. The
+leading decisions the planner's wording reaches only in some runs are found
+more often: ATF 142 IV 237 in 22 G1 runs of 27 against 12, ATF 144 IV 202 in
+14 against 10. Since `choosing.AUTHORITY_READS` reads the pool's authorities
+cited by `COCITED_MIN` decisions, a decision cited by two is now one of them.
 
 #### Choosing the reading set
 
 The fused ranking orders decisions by their keyword scores, which cannot tell
 a decision on the same legal issue from one that only shares its words. So
 the model then chooses the reading set (`lr_research.choosing`): it is shown
-the best `CHOOSING_POOL` (60) candidates — citation, court level (with the
+the best `CHOOSING_POOL` (54) candidates — citation, court level (with the
 canton of a cantonal court), date, what the searches say of it (« leading »,
 « cited by N » for an authority, « #N in a search » for its best rank in its
 level in any search, « forum court », the issues it ranks high for), title and
-two matched passages each — then up to `CHOOSING_FORUM` (6) decisions of the
-forum's courts not among them, best `forum_score` first (found by the forum's
-searches alone, they have no keyword score and would rank last), then up to
+two matched passages each — of which the decisions in another language than
+the question's (`language_factor` below 1, so leading ones excepted) take at
+most `CHOOSING_OTHER_LANGUAGE_SHARE` (0.15) unless nothing else is left, then
+up to `CHOOSING_FORUM` (12) decisions of the forum's courts not among them,
+best `forum_score` first (found by the forum's searches alone, they have no
+keyword score and would rank last; the slots the forum leaves empty go to the
+next ones of the ranking), then up to
 `CHOOSING_TOP_EXTRA` (12) decisions not shown yet that a search ranked within
 the first `CHOOSING_TOP_RANK + 1` (5) of their court level, best place first
 (the fusion ranks a decision many searches return mid-list above one a single
@@ -736,6 +748,27 @@ candidates than slots, the quota selection is kept unchanged (`chooser`
 `CHOOSING_TOP_EXTRA` and `CHOOSING_TOP_RANK` are module constants that the
 replay sets without a code change
 (`scripts/replay_retrieval.py --set lr_research.choosing:CHOOSING_TOP_EXTRA=6`).
+
+The pool's shape was measured in December 2026 by replaying 55 stored runs
+(27 of G1, 28 of G2 to G8: each run's recorded searches, on the same indexes,
+no model) and counting the gold decisions in the pool. Every Italian query
+returns the same few Italian decisions, which gather many contributions: they
+took 17 of the first 60 places of G1, a French question. Capping the other
+languages at 0.15 of the pool put 0.33 more gold decisions of G1 in it (0.07
+on G2 to G8); twelve forum slots taken from the ranking put 0.41 more of G1 in
+it (Geneva's awards, first of a forum search, ranked 100th to 600th by the
+fusion; one fewer in one run of G2 to G8). With the co-citation pool and
+minimum above, the pool holds 8.00 gold decisions of G1 against 6.81 (paired
+difference +1.19, standard error 0.15) and 2.18 of G2 to G8 against 1.89
+(+0.29, 0.10); its spread from run to run is unchanged (standard deviation
+1.25 against 1.22 on G1): about half the misses are decisions no search
+finds, depending on the planner's wording (HANDOFF item 68). Measured and left
+out: one place per issue (no change), fusing on one or two contributions,
+other fusion shares, a lower `OTHER_LANGUAGE_FACTOR`, and searches built from
+the plan's legal bases (each article and its act in every language, or two
+bases of an issue together: « 429 StPO 42 OR » finds ATF 142 IV 237 first, yet
+the 34 to 72 searches more drowned other gold decisions in the fusion, -0.4 to
+-1.9 on G1; given places of their own beside the ranking, they added none).
 
 Replayed on the eight gold questions (their recorded searches, 12 slots), the
 quota selection read 6 of the 30 gold decisions; the model's choice read 13

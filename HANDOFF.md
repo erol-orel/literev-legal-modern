@@ -1529,6 +1529,28 @@ No paid run was needed; the effect on a new G1 run is not measured yet.
     `NUMBER_OPTUNA_JOBS`, `fetch_documents`. Next steps of the ADR (the stepper,
     « Interroger » over a selection, a theme or a decision and its neighbours)
     are open.
+69. **Case-law retrieval: what reaches the chooser's pool, and its variance (17
+    December 2026).** Replayed offline on 55 stored runs (27 of G1, 28 of G2 to
+    G8, each run's recorded searches, no model), the pool now holds 8.00 gold
+    decisions of G1 against 6.81 and 2.18 of G2 to G8 against 1.89: the
+    co-citation step reads the best 200 candidates and needs two citing
+    decisions (`authority.AUTHORITY_POOL`, `COCITED_MIN`), decisions in another
+    language than the question's take at most 0.15 of the pool, and the forum
+    gets 12 of its places (`choosing.CHOOSING_OTHER_LANGUAGE_SHARE`,
+    `CHOOSING_POOL`, `CHOOSING_FORUM`; numbers in
+    [docs/legal-research.md](docs/legal-research.md)). Open: the run-to-run
+    spread is unchanged (standard deviation about 1.2 gold decisions of G1).
+    About half the gold misses are decisions no search returns, and whether one
+    does follows the planner's wording in the decision's own language (ATF 147
+    IV 73 only by a German « 20 OR Prostitution … » query, ATF 144 IV 202 only
+    by a French « 426 CPP … présomption innocence » one); the plan's legal bases
+    are steadier than its queries (art. 426 CPP is a basis in all 27 G1 plans,
+    queried in about half), but searches built from them (the article and its
+    act, two bases of an issue together) drowned other gold decisions in the
+    fusion. A lane of their own needs a better order than their rank (two thirds
+    of their first hits tie). Not yet measured: what the model reads from the
+    new pool (a run of `scripts/eval_research.py`), and `AUTHORITY_READS`, which
+    now also reads a decision cited by two.
 
 ## Frontend contract (still applies)
 
