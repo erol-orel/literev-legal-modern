@@ -23,6 +23,7 @@ import { ClusterCard } from "@/components/project/cluster-card";
 import { ThemeMap } from "@/components/project/theme-map";
 import { RefinementBuilder } from "@/components/project/refinement-builder";
 import { RefinementList } from "@/components/project/refinement-list";
+import { Disclosure } from "@/components/research/memo-section";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -56,6 +57,7 @@ import { useT } from "@/i18n/use-t";
 import { ApiError } from "@/lib/api-client";
 import type { AskScope } from "@/lib/ask-scope";
 import { routes } from "@/lib/routes";
+import { themeColours } from "@/lib/theme-colours";
 import { cn, formatDate, formatNumber } from "@/lib/utils";
 
 /**
@@ -72,11 +74,14 @@ export function ProjectOverviewPanel({
   overview,
   onAsk,
   choices,
+  onShowDecisions,
 }: {
   projectId: string;
   overview: ProjectOverview;
   onAsk?: (scope: AskScope) => void;
   choices?: DecisionChoices;
+  /** Lists a theme's decisions in « Décisions » (a research dossier). */
+  onShowDecisions?: (clusterId: number) => void;
 }) {
   const t = useT(corpusMessages);
   const { api: apiUrls } = useAppContext();
@@ -96,23 +101,11 @@ export function ProjectOverviewPanel({
     enabled: picked !== null && choices !== undefined,
     staleTime: Infinity,
   });
-  const pickedIds = picked
-    ? [
-        picked.document_id,
-        ...(neighbours.data?.neighbours.map((n) => n.document_id) ?? []),
-      ]
-    : [];
-
-  return (
-    <div className="space-y-6">
-      {!project.is_finish && (
-        <Card>
-          <CardContent className="py-4">
-            <ProgressDisplay progress={project.progress} />
-          </CardContent>
-        </Card>
-      )}
-
+  // A research's dossier: the figures and the refinements are advanced
+  // tools, the keywords left out of the theme cards.
+  const plain = choices !== undefined;
+  const colours = themeColours(overview.cluster_summaries);
+  const stats = (
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Stat
           label={t("documents")}
@@ -141,6 +134,39 @@ export function ProjectOverviewPanel({
           />
         )}
       </div>
+  );
+  const refinements = (
+    <aside className="space-y-6">
+          <RefinementBuilder
+            projectId={projectId}
+            filterTypes={overview.filters.types}
+            limit={overview.filters.refinement_limit}
+            count={overview.filters.refinement_count}
+          />
+          <RefinementList
+            projectId={projectId}
+            refinements={overview.refinements}
+          />
+</aside>
+  );
+  const pickedIds = picked
+    ? [
+        picked.document_id,
+        ...(neighbours.data?.neighbours.map((n) => n.document_id) ?? []),
+      ]
+    : [];
+
+  return (
+    <div className="space-y-6">
+      {!project.is_finish && (
+        <Card>
+          <CardContent className="py-4">
+            <ProgressDisplay progress={project.progress} />
+          </CardContent>
+        </Card>
+      )}
+
+      {!plain && stats}
 
       {overview.map.length > 0 && (
         <Card>
@@ -185,7 +211,7 @@ export function ProjectOverviewPanel({
         </Card>
       )}
 
-      <div className="grid gap-6 lg:grid-cols-[1fr_22rem]">
+      <div className={cn("grid gap-6", !plain && "lg:grid-cols-[1fr_22rem]")}>
         <section className="space-y-4">
           <h2 className="text-lg font-semibold text-foreground">
             {t("clusters")}
@@ -206,6 +232,13 @@ export function ProjectOverviewPanel({
                 <ClusterCard
                   projectId={projectId}
                   cluster={cluster}
+                  colour={colours.get(cluster.cluster_id)}
+                  plain={plain}
+                  onShowDecisions={
+                    onShowDecisions
+                      ? () => onShowDecisions(cluster.cluster_id)
+                      : undefined
+                  }
                   onAsk={
                     onAsk
                       ? () =>
@@ -221,19 +254,21 @@ export function ProjectOverviewPanel({
           )}
         </section>
 
-        <aside className="space-y-6">
-          <RefinementBuilder
-            projectId={projectId}
-            filterTypes={overview.filters.types}
-            limit={overview.filters.refinement_limit}
-            count={overview.filters.refinement_count}
-          />
-          <RefinementList
-            projectId={projectId}
-            refinements={overview.refinements}
-          />
-        </aside>
+        {!plain && refinements}
       </div>
+
+      {plain && (
+        <Disclosure
+          label={t("advancedTools")}
+          className="border-t pt-4"
+          printHidden
+        >
+          <div className="mt-4 space-y-6">
+            {stats}
+            <div className="grid gap-6 lg:grid-cols-2">{refinements}</div>
+          </div>
+        </Disclosure>
+      )}
     </div>
   );
 }

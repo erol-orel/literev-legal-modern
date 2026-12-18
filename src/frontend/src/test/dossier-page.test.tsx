@@ -77,7 +77,9 @@ describe("dossier routes", () => {
     expect(routes.dossier(12)).toBe("/dossiers/12/");
     expect(routes.dossier(12, "answer")).toBe("/dossiers/12/");
     expect(routes.dossier(12, "decisions")).toBe("/dossiers/12/?tab=decisions");
-    expect(routes.dossier(12, "ask", 5)).toBe("/dossiers/12/?tab=ask&rag=5");
+    expect(routes.dossierAsk(12, 5)).toBe(
+      "/dossiers/12/?ask=decisions&rag=5",
+    );
     expect(routes.corpusDossier(3)).toBe("/dossiers/corpus/3/");
     expect(routes.project(3)).toBe("/dossiers/corpus/3/");
     expect(routes.corpusDossier(3, "ask", 2)).toBe(
@@ -91,11 +93,12 @@ describe("dossier routes", () => {
   it.each([
     ["sources", "answer", "view=sources"],
     ["caselaw", "decisions", "tab=decisions"],
-    ["analysis", "ask", "tab=ask&rag=5"],
+    ["analysis", "answer", "rag=5&ask=decisions"],
+    ["ask", "answer", "rag=5&ask=decisions"],
   ])("opens the step of the old tab %s", (tab, step, query) => {
     expect(dossierStep(tab)).toBe(step);
     const params = new URLSearchParams({ tab, rag: "5" });
-    if (tab !== "analysis") params.delete("rag");
+    if (tab !== "analysis" && tab !== "ask") params.delete("rag");
     expect(currentDossierQuery(params)?.toString()).toBe(query);
   });
 
@@ -129,7 +132,8 @@ describe("dossier routes", () => {
     ["/research/12/", "/dossiers/12/"],
     ["/research/12/?tab=sources", "/dossiers/12/?view=sources"],
     ["/dossiers/12/?tab=caselaw", "/dossiers/12/?tab=decisions"],
-    ["/dossiers/12/?tab=analysis&rag=5", "/dossiers/12/?tab=ask&rag=5"],
+    ["/dossiers/12/?tab=analysis&rag=5", "/dossiers/12/?rag=5&ask=decisions"],
+    ["/dossiers/12/?tab=ask&rag=5", "/dossiers/12/?rag=5&ask=decisions"],
     [
       "/research/?q=D%C3%A9lai",
       `/dossiers/new/?${new URLSearchParams({ q: "Délai" }).toString()}`,
@@ -254,7 +258,7 @@ describe("DossierPage", () => {
     const steps = await screen.findByRole("navigation", {
       name: "Étapes du dossier",
     });
-    expect(within(steps).getAllByRole("button")).toHaveLength(5);
+    expect(within(steps).getAllByRole("button")).toHaveLength(4);
     const answer = within(steps).getByRole("button", { name: /Réponse/ });
     expect(answer).toHaveAttribute("aria-current", "step");
     expect(answer).toHaveTextContent("Vérifiée");
@@ -296,17 +300,9 @@ describe("DossierPage", () => {
     const step = (name: RegExp) => within(steps).getByRole("button", { name });
     expect(step(/Question/)).toHaveTextContent("Posée");
     expect(step(/Décisions/)).toHaveTextContent(/\d+ décisions?/);
-    // A research of before has no themes: they are to start, and
-    // « Interroger » waits for them.
+    // A research of before has no themes: they are to start.
     expect(step(/Thèmes/)).toHaveTextContent("À lancer");
-    expect(step(/Interroger/)).toHaveAttribute("aria-disabled", "true");
-    expect(step(/Interroger/)).toHaveAttribute(
-      "title",
-      "Disponible une fois les thèmes préparés (étape « Thèmes »).",
-    );
-
-    await user.click(step(/Interroger/));
-    expect(location()).toBe("/dossiers/12/");
+    expect(within(steps).queryByRole("button", { name: /Interroger/ })).toBeNull();
 
     await user.click(step(/Question/));
     expect(location()).toBe("/dossiers/12/?tab=question");
@@ -324,9 +320,63 @@ describe("DossierPage", () => {
     expect(location()).toBe("/dossiers/12/?tab=decisions");
     await user.click(screen.getByRole("button", { name: /Voir les thèmes/ }));
     expect(location()).toBe("/dossiers/12/?tab=themes");
+    await user.click(screen.getByRole("button", { name: /Lire la réponse/ }));
+    expect(location()).toBe("/dossiers/12/");
   });
 
-  it("counts the themes and the questions asked once the themes are ready", async () => {
+  it("guides the next steps after the memo", async () => {
+    const user = userEvent.setup();
+    mockFetch(backend);
+    renderApp("/dossiers/12/");
+    const guide = await screen.findByRole("navigation", {
+      name: "Et maintenant ?",
+    });
+    await user.click(
+      within(guide).getByRole("button", { name: /Vérifier les sources/ }),
+    );
+    expect(location()).toBe("/dossiers/12/?view=sources");
+    await user.click(
+      screen.getByRole("button", { name: "Mémo", pressed: false }),
+    );
+    await user.click(
+      within(guide).getByRole("button", { name: /Explorer les thèmes/ }),
+    );
+    expect(location()).toBe("/dossiers/12/?tab=themes");
+    await user.click(screen.getByRole("button", { name: /Réponse/ }));
+    await user.click(
+      within(guide).getByRole("button", { name: /Choisir et mettre à jour/ }),
+    );
+    expect(location()).toBe("/dossiers/12/?tab=decisions");
+  });
+
+  it("asks the dossier or the decisions under the memo", async () => {
+    const user = userEvent.setup();
+    mockFetch(backend);
+    renderApp("/dossiers/12/");
+    const ask = await screen.findByRole("region", {
+      name: "Poser une question",
+    });
+    const target = within(ask).getByRole("group", {
+      name: "À qui poser la question",
+    });
+    const dossier = within(target).getByRole("button", { name: "Au dossier" });
+    const decisions = within(target).getByRole("button", {
+      name: "Aux décisions",
+    });
+    expect(dossier).toHaveAttribute("aria-pressed", "true");
+    expect(within(ask).getByRole("textbox")).toBeInTheDocument();
+
+    await user.click(decisions);
+    expect(location()).toBe("/dossiers/12/?ask=decisions");
+    expect(decisions).toHaveAttribute("aria-pressed", "true");
+    // A research of before has no themes yet: where to prepare them.
+    await user.click(
+      within(ask).getByRole("button", { name: "Aller à « Thèmes »" }),
+    );
+    expect(location()).toBe("/dossiers/12/?tab=themes");
+  });
+
+  it("counts the themes once they are ready", async () => {
     mockFetch(
       withProjectLists((url) => {
         if (url === "/api/project/research/12/") {
@@ -354,9 +404,6 @@ describe("DossierPage", () => {
             },
           };
         }
-        if (url === "/api/project/rag/40/context/") {
-          return { body: { history: [{ id: 1 }] } };
-        }
         return backend(url, undefined);
       }),
     );
@@ -368,11 +415,6 @@ describe("DossierPage", () => {
       expect(
         within(steps).getByRole("button", { name: /Thèmes/ }),
       ).toHaveTextContent("2 thèmes"),
-    );
-    await waitFor(() =>
-      expect(
-        within(steps).getByRole("button", { name: /Interroger/ }),
-      ).toHaveTextContent("1 question posée"),
     );
   });
 
@@ -451,7 +493,7 @@ describe("DossierPage", () => {
     const answer = within(steps).getByRole("button", { name: /Réponse/ });
     expect(answer).toHaveAttribute("aria-current", "step");
     expect(answer).toHaveTextContent("En cours · 50 %");
-    for (const name of [/Décisions/, /Thèmes/, /Interroger/]) {
+    for (const name of [/Décisions/, /Thèmes/]) {
       const step = within(steps).getByRole("button", { name });
       expect(step).toHaveAttribute("aria-disabled", "true");
       expect(step).toHaveTextContent("Pas encore");

@@ -26,7 +26,8 @@ import {
 } from "@/api/research";
 import { ConfirmDialog } from "@/components/common/confirm-dialog";
 import { isOverviewRedirect } from "@/api/project-overview";
-import { DossierAnalysis } from "@/components/dossier/dossier-analysis";
+import { DossierAsk } from "@/components/dossier/dossier-ask";
+import { DossierGuide } from "@/components/dossier/dossier-guide";
 import {
   DossierDecisions,
   DossierThemes,
@@ -57,7 +58,6 @@ import { Spinner } from "@/components/ui/spinner";
 import { useAppContext } from "@/hooks/use-app-context";
 import { useDocumentTitle } from "@/hooks/use-document-title";
 import { useProjectOverview } from "@/hooks/use-project-overview";
-import { useQuestionsAsked } from "@/hooks/use-questions-asked";
 import { toast } from "@/hooks/use-toast";
 import { dossierMessages } from "@/i18n/messages/dossier";
 import { researchMessages } from "@/i18n/messages/research";
@@ -364,8 +364,12 @@ function CompletedState({ research }: { research: Research }) {
   return (
     <MemoFeedbackProvider researchId={research.id}>
       <MemoView memo={memo} question={research.question}>
+        <DossierGuide />
         <MemoFeedbackPanel />
-        <FollowUpBox
+        <DossierAsk
+          research={research}
+          followUp={
+            <FollowUpBox
           suggestions={memo.follow_up_questions}
           suggestionsTitle={memoLabels(memo.language).sections.followUp}
           language={memo.language}
@@ -380,8 +384,10 @@ function CompletedState({ research }: { research: Research }) {
                 languages: research.options.languages,
                 parent: research.id,
               },
-              (next) => navigate(routes.dossier(next.id)),
-            )
+                  (next) => navigate(routes.dossier(next.id)),
+                )
+              }
+            />
           }
         />
       </MemoView>
@@ -408,7 +414,7 @@ function PageSkeleton() {
   );
 }
 
-/** The stepper's shape (five steps) while the dossier loads. */
+/** The stepper's shape (four steps) while the dossier loads. */
 function StepperSkeleton() {
   return (
     <div
@@ -416,7 +422,7 @@ function StepperSkeleton() {
       data-testid="stepper-skeleton"
       aria-hidden="true"
     >
-      {[0, 1, 2, 3, 4].map((index) => (
+      {[0, 1, 2, 3].map((index) => (
         <Skeleton key={index} className="h-12 w-32 shrink-0 rounded-xl" />
       ))}
     </div>
@@ -428,12 +434,13 @@ function StepperSkeleton() {
  * its steps (ADR 0010). « Question »: the question, the facts given and
  * the scope. « Décisions »: every decision found. « Thèmes »: the corpus
  * analysis of those decisions (prepared on its own once the memo is
- * stored). « Interroger »: a question to each selected decision.
- * « Réponse »: progress while the research runs (polled every ~2 s), then
- * the memo, answer first, or its sources (`?view=sources`). The open step
- * is in `?tab=` (the answer when absent, the question asked in `?rag=`),
- * so a reload or a shared link opens the same one; the tabs of before
- * (`sources`, `caselaw`, `analysis`) open their step.
+ * stored). « Réponse »: progress while the research runs (polled every
+ * ~2 s), then the memo, answer first, or its sources (`?view=sources`);
+ * under the memo, « Et maintenant ? » and « Poser une question », to the
+ * dossier or to the decisions (`?ask=decisions`, the question asked in
+ * `?rag=`). The open step is in `?tab=` (the answer when absent), so a
+ * reload or a shared link opens the same one; the tabs of before
+ * (`sources`, `caselaw`, `analysis`, `ask`) open their step.
  */
 export function DossierPage() {
   return (
@@ -454,9 +461,6 @@ function useResearchSteps(research: Research): DossierStepItem<DossierStep>[] {
   const themesReady = themes
     ? themes.project.is_finish
     : analysis?.is_finish ?? false;
-  const questions = useQuestionsAsked(
-    analysis && themesReady ? String(analysis.project_id) : null,
-  );
   const failed = research.status === "failed";
 
   const notYet = (reason: string) =>
@@ -501,19 +505,6 @@ function useResearchSteps(research: Research): DossierStepItem<DossierStep>[] {
           }),
     },
     {
-      id: "ask",
-      label: t("stepAsk"),
-      ...(!memo
-        ? afterResearch
-        : !analysis
-        ? notYet(t("reasonNoThemes"))
-        : !themesReady
-        ? notYet(t("reasonThemesPreparing"))
-        : questions
-        ? { state: "done", note: t("stateQuestions", { count: questions }) }
-        : { state: "ready", note: t("stateAvailable") }),
-    },
-    {
       id: "answer",
       label: t("stepAnswer"),
       ...(isResearchActive(research.status)
@@ -541,10 +532,9 @@ const NEXT_STEP: Partial<
 > = {
   question: { step: "decisions", label: "nextDecisions" },
   decisions: { step: "themes", label: "nextThemes" },
-  themes: { step: "ask", label: "nextAsk" },
-  ask: { step: "answer", label: "nextAnswer" },
+  themes: { step: "answer", label: "nextAnswer" },
 };
-type NextLabel = "nextDecisions" | "nextThemes" | "nextAsk" | "nextAnswer";
+type NextLabel = "nextDecisions" | "nextThemes" | "nextAnswer";
 
 /**
  * The stepper and the open step, kept in `?tab=` without new history. The
@@ -560,12 +550,12 @@ function DossierSteps({ research }: { research: Research }) {
     const next = new URLSearchParams(searchParams);
     if (value === "answer") next.delete("tab");
     else next.set("tab", value);
-    // The question shown belongs to « Interroger », the view to « Réponse ».
-    if (value !== "ask") {
-      next.delete("rag");
-      next.delete("scope");
+    // The view and the question asked belong to « Réponse », the theme
+    // filter to « Décisions ».
+    if (value !== "answer") {
+      for (const key of ["view", "ask", "scope", "rag"]) next.delete(key);
     }
-    if (value !== "answer") next.delete("view");
+    if (value !== "decisions") next.delete("theme");
     setSearchParams(next, { replace: true });
   };
   const next = NEXT_STEP[step];
@@ -587,12 +577,6 @@ function DossierSteps({ research }: { research: Research }) {
       {step === "question" && <QuestionStep research={research} />}
       {step === "decisions" && <DossierDecisions research={research} />}
       {step === "themes" && <DossierThemes research={research} />}
-      {step === "ask" && (
-        <DossierAnalysis
-          research={research}
-          onOpenThemes={() => select("themes")}
-        />
-      )}
       {next && nextOpen && (
         <NextStepHint
           label={t(next.label)}
@@ -798,7 +782,7 @@ function Dossier() {
   const data = research.data;
 
   useScrollReset(id);
-  // A link of before the steps (`?tab=sources`, `caselaw`, `analysis`) is
+  // A link of before the steps (`?tab=sources`, `caselaw`, `analysis`, `ask`) is
   // written again with them.
   const [searchParams, setSearchParams] = useSearchParams();
   useEffect(() => {

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import type { ClusterSummaryItem, MapPoint } from "@/api/project-overview";
@@ -56,8 +56,9 @@ describe("ThemeMap", () => {
     expect(
       screen.getByRole("img", { name: /4 décisions en 2 thèmes/ }),
     ).toBeInTheDocument();
-    expect(screen.getByText("Tort moral")).toBeInTheDocument();
-    expect(screen.getByText("Frais de défense")).toBeInTheDocument();
+    // Titled on the map and in the legend.
+    expect(screen.getAllByText("Tort moral")).toHaveLength(2);
+    expect(screen.getAllByText("Frais de défense")).toHaveLength(2);
 
     const dots = container.querySelectorAll("circle");
     expect(dots).toHaveLength(4);
@@ -67,17 +68,30 @@ describe("ThemeMap", () => {
     expect(open).toHaveBeenCalledWith(expect.objectContaining(points[2]));
   });
 
-  it("draws the active theme in the accent colour", () => {
+  it("colours each theme, keeps the others faint and lists them in a legend", () => {
+    const onActive = vi.fn();
     const { container } = render(
       <ThemeMap
         points={points}
         themes={themes}
         activeTheme={20}
-        onActiveTheme={() => {}}
+        onActiveTheme={onActive}
       />,
     );
-    const accented = container.querySelectorAll("circle.fill-primary");
-    expect(accented).toHaveLength(2);
+    const dots = [...container.querySelectorAll("circle")];
+    expect(dots.map((dot) => dot.style.fill)).toEqual([
+      "var(--theme-1)",
+      "var(--theme-1)",
+      "var(--theme-2)",
+      "var(--theme-2)",
+    ]);
+    expect(container.querySelectorAll("circle.opacity-100")).toHaveLength(2);
+    expect(container.querySelectorAll("circle.opacity-20")).toHaveLength(2);
+
+    const legend = screen.getByRole("list", { name: "Légende des thèmes" });
+    const entry = within(legend).getByRole("button", { name: /Tort moral/ });
+    fireEvent.mouseEnter(entry);
+    expect(onActive).toHaveBeenCalledWith(10);
   });
 
   it("draws nothing without decisions", () => {

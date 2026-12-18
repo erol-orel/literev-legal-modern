@@ -15,13 +15,13 @@ export interface SelectionQuery {
 
 /**
  * The steps of a dossier page (ADR 0010), in the `?tab=` of its URL; the
- * answer when absent.
+ * answer when absent. A question to the decisions is asked under the memo
+ * (`?ask=decisions`, with `scope=` and `rag=`).
  */
 export const DOSSIER_STEPS = [
   "question",
   "decisions",
   "themes",
-  "ask",
   "answer",
 ] as const;
 export type DossierStep = (typeof DOSSIER_STEPS)[number];
@@ -30,7 +30,8 @@ export type DossierStep = (typeof DOSSIER_STEPS)[number];
 const OLD_DOSSIER_TABS: Record<string, DossierStep> = {
   sources: "answer",
   caselaw: "decisions",
-  analysis: "ask",
+  analysis: "answer",
+  ask: "answer",
 };
 
 /** The step a `?tab=` value names (an old tab's too); the answer for anything else. */
@@ -41,8 +42,9 @@ export function dossierStep(value: string | null): DossierStep {
 
 /**
  * The query string of a dossier link of before the steps, written with the
- * steps (`?tab=sources` is the answer's « Sources » view, `?view=sources`);
- * null when it has no old tab.
+ * steps (`?tab=sources` is the answer's « Sources » view, `?view=sources`;
+ * `?tab=ask` and `analysis` the question to the decisions under the memo,
+ * `?ask=decisions`); null when it has no old tab.
  */
 export function currentDossierQuery(
   params: URLSearchParams,
@@ -54,6 +56,7 @@ export function currentDossierQuery(
   if (step === "answer") next.delete("tab");
   else next.set("tab", step);
   if (tab === "sources") next.set("view", "sources");
+  if (tab === "ask" || tab === "analysis") next.set("ask", "decisions");
   return next;
 }
 
@@ -97,15 +100,14 @@ export const routes = {
   dossiers: "/dossiers/",
   /** Start a dossier; `q` pre-fills the question. */
   newDossier: (q?: string) => withQuery("/dossiers/new/", { q }),
-  /**
-   * A dossier; `step` is the open step (the answer when absent), `rag` the
-   * question to show in « Interroger ».
-   */
-  dossier: (id: number | string, step?: DossierStep, rag?: number | string) =>
+  /** A dossier; `step` is the open step (the answer when absent). */
+  dossier: (id: number | string, step?: DossierStep) =>
     withQuery(`/dossiers/${id}/`, {
       tab: step === "answer" ? undefined : step,
-      rag,
     }),
+  /** A dossier's question to its decisions, under the memo; `rag` the one shown. */
+  dossierAsk: (id: number | string, rag?: number | string) =>
+    withQuery(`/dossiers/${id}/`, { ask: "decisions", rag }),
   /** A corpus dossier: a keyword-search project (themes, questions). */
   corpusDossier: (
     id: number | string,

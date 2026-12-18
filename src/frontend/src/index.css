@@ -256,6 +256,18 @@
     --shadow-color: 224 40% 20%;
 
     --radius: 0.625rem;
+
+    /* Theme map: the categorical palette (dataviz reference, fixed order).
+       Past three, colours alone cannot tell every pair apart: each theme is
+       also titled on the map and named in the legend. */
+    --theme-1: #257de0;
+    --theme-2: #f47230;
+    --theme-3: #00b894;
+    --theme-4: #f2a600;
+    --theme-5: #ee7fac;
+    --theme-6: #008a17;
+    --theme-7: #6a4ce2;
+    --theme-8: #ec4647;
   }
 
   .dark {
@@ -295,6 +307,14 @@
     --input: 224 18% 22%;
     --ring: 42 91% 61%;
 
+    --theme-1: #338ced;
+    --theme-2: #e76624;
+    --theme-3: #00a888;
+    --theme-4: #d28e05;
+    --theme-5: #e24d8b;
+    --theme-6: #0aac23;
+    --theme-7: #9887ef;
+    --theme-8: #eb6263;
     --sidebar: 224 32% 5%;
     --sidebar-foreground: 220 14% 74%;
     --sidebar-border: 224 20% 13%;
@@ -387,6 +407,14 @@
     --success: 152 60% 28%;
     --warning: 30 90% 32%;
     --border: 220 14% 85%;
+    --theme-1: #257de0;
+    --theme-2: #f47230;
+    --theme-3: #00b894;
+    --theme-4: #f2a600;
+    --theme-5: #ee7fac;
+    --theme-6: #008a17;
+    --theme-7: #6a4ce2;
+    --theme-8: #ec4647;
   }
 
   html {

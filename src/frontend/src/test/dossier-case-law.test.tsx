@@ -23,6 +23,8 @@ import { TestProviders } from "@/test/research-test-utils";
 import { SOURCES } from "@/test/fixtures/sources";
 import { mapped } from "@/test/fixtures/overview";
 
+const location = () => screen.getByTestId("location").textContent;
+
 vi.mock("@/lib/navigation", () => ({
   assignLocation: vi.fn(),
   currentPath: () => "/dossiers/12/",
@@ -187,7 +189,7 @@ describe("caseLawRows", () => {
   });
 });
 
-describe("the steps « Décisions », « Thèmes » and « Interroger »", () => {
+describe("the steps « Décisions » and « Thèmes »", () => {
   it("lists every decision found with its link and filters them", async () => {
     const user = userEvent.setup();
     mockFetch(backend());
@@ -391,12 +393,9 @@ describe("the steps « Décisions », « Thèmes » and « Interroger »", () =>
     expect(
       within(steps).getByRole("button", { name: /Thèmes/ }),
     ).toHaveTextContent("En préparation");
-    expect(
-      within(steps).getByRole("button", { name: /Interroger/ }),
-    ).toHaveAccessibleDescription("Disponible quand les thèmes sont prêts.");
   });
 
-  it("points « Interroger » to the themes before there are any", async () => {
+  it("points the question to the decisions to the themes before there are any", async () => {
     const user = userEvent.setup();
     mockFetch(backend());
     renderApp("/dossiers/12/?tab=ask");
@@ -613,6 +612,98 @@ describe("« Mettre à jour avec ma sélection »", () => {
     expect(fetchCalls(fetch)).toContain(
       "GET /api/project/projects/40/neighbours/11/outside/",
     );
+  });
+});
+
+describe("the themes of a research dossier", () => {
+  /** The found decisions on the map: ACPR/1/2020 in theme 1, AARP/9/2024 in 2. */
+  function themed(): Extra {
+    const overview = mapped();
+    overview.map = [
+      { ...overview.map[0], source: "chambre_penale", record_key: "ACPR_1_2020" },
+      { ...overview.map[2], source: "chambre_penale", record_key: "AARP_9_2024" },
+    ];
+    return (url) => {
+      if (url === "/api/project/research/12/") {
+        return {
+          body: researchFixture({
+            result: memo,
+            analysis: {
+              project_id: 40,
+              mode: "found",
+              query: "",
+              is_finish: true,
+              is_running: false,
+              step: "",
+              total_documents: 3,
+              collected_documents: 3,
+            },
+          }),
+        };
+      }
+      if (url === "/api/project/projects/40/overview/") {
+        return { body: overview };
+      }
+      return undefined;
+    };
+  }
+
+  it("keeps the expert tools under « Avancé » and opens a theme's decisions", async () => {
+    const user = userEvent.setup();
+    mockFetch(backend(themed()));
+    renderApp("/dossiers/12/?tab=themes");
+
+    const advanced = await screen.findByRole("button", {
+      name: /Outils avancés/,
+    });
+    expect(advanced).toHaveAttribute("aria-expanded", "false");
+    // Plain: the theme's title, not its keywords.
+    expect(screen.queryByText(/bail, congé, locataire/)).not.toBeInTheDocument();
+
+    const loyer = screen
+      .getAllByRole("button", { name: /Voir ses décisions/ })
+      .at(-1) as HTMLElement;
+    await user.click(loyer);
+    expect(location()).toBe("/dossiers/12/?tab=decisions&theme=2");
+    expect(await screen.findByText(/décisions? sur/)).toHaveTextContent(
+      `1 décision sur ${memo.case_law.length + 2}`,
+    );
+    expect(
+      screen.getByRole("link", { name: "Ouvrir la décision AARP/9/2024" }),
+    ).toBeInTheDocument();
+
+    await user.click(
+      screen.getByRole("button", { name: /Effacer les filtres/ }),
+    );
+    expect(location()).toBe("/dossiers/12/?tab=decisions");
+    expect(
+      screen.getByRole("link", { name: "Ouvrir la décision ACPR/1/2020" }),
+    ).toBeInTheDocument();
+  });
+
+  it("asks a theme's decisions under the memo", async () => {
+    const user = userEvent.setup();
+    mockFetch(
+      backend((url) => {
+        const answer = themed()(url);
+        if (answer) return answer;
+        if (url.startsWith("/api/project/rag/40/context/")) {
+          return { status: 404, body: { detail: "none" } };
+        }
+        return undefined;
+      }),
+    );
+    renderApp("/dossiers/12/?tab=themes");
+    await user.click(
+      (
+        await screen.findAllByRole("button", { name: /Interroger ce thème/ })
+      )[0],
+    );
+    expect(location()).toMatch(/^\/dossiers\/12\/\?ask=decisions&scope=/);
+    const ask = screen.getByRole("region", { name: "Poser une question" });
+    expect(
+      within(ask).getByRole("button", { name: "Aux décisions" }),
+    ).toHaveAttribute("aria-pressed", "true");
   });
 });
 

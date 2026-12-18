@@ -43,17 +43,27 @@ reachable once its data exists:
    regions with their titles, points sized by rank, the decisions read marked; a
    theme lists its decisions, courts, years and languages, and selects or
    excludes them in one click.
-4. **Interroger.** A question to a set of decisions: the selection, a theme, the
-   best N, or one decision and its neighbours. Each decision is answered from
-   its own sections (section RAG, with citations); a synthesis cites the
-   answers. Answers stay in the dossier.
-5. **Réponse.** The verified memo, as today. « Mettre à jour avec ma sélection »
+4. **Réponse.** The verified memo, as today. « Mettre à jour avec ma sélection »
    (step 2: each decision « À lire » or « Écarter ») runs the research again
    with the decisions to read first and those set aside, which no search of the
-   run brings back.
+   run brings back. Under the memo, « Et maintenant ? » (check the sources,
+   explore the themes, choose and update, ask) and one place to ask, « Poser une
+   question »: to the dossier (a follow-up research) or to the decisions — the
+   selection, a theme, the best N, or one decision and its neighbours, each
+   answered from its own sections (section RAG, with citations), the answers
+   kept in the dossier.
 
 The memo is the default view of a finished dossier; the stepper says what is
 ready and what runs.
+
+**Amended (18 December 2026).** « Interroger » was a fifth step at first. Two
+places to ask (the follow-up under the memo, « Interroger » beside it) made the
+lawyer choose before knowing the difference, so the question to the decisions
+moved under the memo, beside the follow-up, and the dossier has four steps. A
+theme opens « Décisions » filtered by it (« Voir ses décisions »), the themes
+have one colour each on the map, in its legend, on their cards and in the
+filter, and the figures, keywords and refinements of a research dossier's themes
+sit behind « Outils avancés ».
 
 ## Alternatives rejected
 
