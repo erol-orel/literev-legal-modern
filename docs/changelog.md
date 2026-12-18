@@ -2,6 +2,12 @@ Release Notes
 ---
 
 
+## [1.12.0](https://github.com/erol-orel/literev-legal-modern/compare/1.11.1...1.12.0) (2026-12-18)
+
+### Features
+
+* **dossier:** ask under the memo, theme colours and a simpler themes step ([#189](https://github.com/erol-orel/literev-legal-modern/issues/189)) ([b71ec56](https://github.com/erol-orel/literev-legal-modern/commit/b71ec56091076ff4bc73a17028f5bb946a20aaeb))
+
 ## [1.11.1](https://github.com/erol-orel/literev-legal-modern/compare/1.11.0...1.11.1) (2026-12-17)
 
 ### Bug Fixes
