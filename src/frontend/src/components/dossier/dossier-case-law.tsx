@@ -9,7 +9,7 @@ import {
   X,
 } from "lucide-react";
 import { useMemo, useState } from "react";
-import { Link, useNavigate } from "react-router";
+import { Link, useNavigate, useSearchParams } from "react-router";
 
 import { isOverviewRedirect } from "@/api/project-overview";
 import {
@@ -52,6 +52,7 @@ import { useT } from "@/i18n/use-t";
 import { ApiError } from "@/lib/api-client";
 import { errorMessage } from "@/lib/errors";
 import { routes } from "@/lib/routes";
+import { themeColours } from "@/lib/theme-colours";
 import { cn } from "@/lib/utils";
 import {
   caseLawRows,
@@ -187,8 +188,16 @@ function AnalysisOverview({
   research: Research;
 }) {
   const overview = useProjectOverview(projectId);
-  const openAsk = useOpenAsk();
+  const openAsk = useOpenAsk("answer");
   const choices = useDecisionChoices(research.id, research.options);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const showDecisions = (clusterId: number) => {
+    const next = new URLSearchParams(searchParams);
+    next.set("tab", "decisions");
+    next.set("theme", String(clusterId));
+    setSearchParams(next);
+    window.scrollTo({ top: 0, left: 0 });
+  };
   const data =
     overview.data && !isOverviewRedirect(overview.data) ? overview.data : null;
   if (data?.project.is_finish) {
@@ -199,6 +208,7 @@ function AnalysisOverview({
           overview={data}
           onAsk={openAsk}
           choices={choices}
+          onShowDecisions={showDecisions}
         />
         <SelectionBar research={research} choices={choices} />
       </div>
@@ -346,7 +356,51 @@ function DecisionList({
     setFilters((current) => ({ ...current, ...patch }));
     setShown(PAGE);
   };
-  const kept = useMemo(() => filterCaseLaw(rows, filters), [rows, filters]);
+  // « Voir ses décisions » of a theme: `?theme=<cluster id>`.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const overview = useProjectOverview(research.analysis?.project_id ?? null);
+  const themes =
+    overview.data &&
+    !isOverviewRedirect(overview.data) &&
+    overview.data.project.is_finish &&
+    !overview.data.no_clusters
+      ? overview.data
+      : null;
+  const themeOf = useMemo(
+    () =>
+      new Map(
+        (themes?.map ?? []).map((point) => [
+          `${point.source}|${point.record_key}`,
+          point.cluster_id,
+        ]),
+      ),
+    [themes],
+  );
+  const colours = useMemo(
+    () => themeColours(themes?.cluster_summaries ?? []),
+    [themes],
+  );
+  const themeParam = Number(searchParams.get("theme"));
+  const theme =
+    themes &&
+    themes.cluster_summaries.some((item) => item.cluster_id === themeParam)
+      ? themeParam
+      : null;
+  const setTheme = (value: number | null) => {
+    const next = new URLSearchParams(searchParams);
+    if (value === null) next.delete("theme");
+    else next.set("theme", String(value));
+    setSearchParams(next, { replace: true });
+    setShown(PAGE);
+  };
+  const kept = useMemo(() => {
+    const matching = filterCaseLaw(rows, filters);
+    return theme === null
+      ? matching
+      : matching.filter(
+          (row) => themeOf.get(`${row.source}|${row.record_key}`) === theme,
+        );
+  }, [rows, filters, theme, themeOf]);
   const levels = useMemo(() => countBy(rows, (row) => row.level), [rows]);
   const statuses = useMemo(
     () => ({
@@ -363,7 +417,8 @@ function DecisionList({
     filters.text !== "" ||
     filters.level !== "all" ||
     filters.status !== "all" ||
-    filters.issue !== "all";
+    filters.issue !== "all" ||
+    theme !== null;
   const olderMemo =
     rows.length > 0 && rows.every((row) => !row.court && !row.title);
 
@@ -478,6 +533,39 @@ function DecisionList({
             </SelectContent>
           </Select>
         )}
+        {themes && (
+          <Select
+            value={theme === null ? "all" : String(theme)}
+            onValueChange={(value) =>
+              setTheme(value === "all" ? null : Number(value))
+            }
+          >
+            <SelectTrigger
+              className="w-auto min-w-44 max-w-72"
+              aria-label={t("themeLabel")}
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">{t("themeAll")}</SelectItem>
+              {themes.cluster_summaries.map((item) => (
+                <SelectItem
+                  key={item.cluster_id}
+                  value={String(item.cluster_id)}
+                >
+                  <span className="inline-flex items-center gap-2">
+                    <span
+                      aria-hidden
+                      className="size-2.5 shrink-0 rounded-full"
+                      style={{ background: colours.get(item.cluster_id) }}
+                    />
+                    {item.topic_label}
+                  </span>
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
         <Select
           value={filters.sort}
           onValueChange={(value) =>
@@ -505,7 +593,10 @@ function DecisionList({
           <Button
             variant="ghost"
             size="sm"
-            onClick={() => update({ ...NO_FILTERS, sort: filters.sort })}
+            onClick={() => {
+              update({ ...NO_FILTERS, sort: filters.sort });
+              setTheme(null);
+            }}
           >
             <X aria-hidden /> {t("clearFilters")}
           </Button>

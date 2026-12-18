@@ -63,7 +63,7 @@ function ResearchAnalysisWorkspace({
     <AnalysisWorkspace
       projectId={projectId}
       overview={data}
-      ragHref={(id) => routes.dossier(researchId, "ask", id)}
+      ragHref={(id) => routes.dossierAsk(researchId, id)}
     />
   );
 }

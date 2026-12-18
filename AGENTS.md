@@ -40,10 +40,11 @@ Both workflows meet in one object, the **dossier**
 landing page for signed-in users) holds the research and the corpus projects,
 and a dossier `/dossiers/<id>/` has the steps
 ([ADR 0010](docs/adr/0010-dossier-in-steps.md)) « Question », « Décisions »
-(every decision found), « Thèmes » (the theme map of its corpus analysis), «
-Interroger » (a question to each selected decision) and « Réponse » (the memo,
-with « Sources » beside it: what it cites and read); a keyword-search project is
-a corpus dossier `/dossiers/corpus/<id>/` with « Thèmes » and « Interroger »
+(every decision found), « Thèmes » (the theme map of its corpus analysis) and «
+Réponse » (the memo, with « Sources » beside it: what it cites and read, and «
+Poser une question » under it: to the dossier or to each selected decision); a
+keyword-search project is a corpus dossier `/dossiers/corpus/<id>/` with «
+Thèmes » and « Interroger »
 ([ADR 0008](docs/adr/0008-corpus-analysis-of-a-research.md)). The navigation has
 three entries: Dossiers, Nouveau dossier, Couverture.
 
@@ -378,8 +379,8 @@ All models live in
   `/accounts/signup/`, `/accounts/password/reset/[key/<key>/]`,
   `/accounts/confirm-email/<key>/` and `/accounts/`, `/dossiers/`,
   `/dossiers/new/[?q=]`,
-  `/dossiers/<id>/[?tab=question|decisions|themes|ask&rag=][?view=sources]` (the
-  old `?tab=sources|caselaw|analysis` open their step),
+  `/dossiers/<id>/[?tab=question|decisions[&theme=]|themes][?view=sources][?ask=decisions&scope=&rag=]`
+  (the old `?tab=sources|caselaw|analysis|ask` open their step),
   `/dossiers/corpus/<id>/[?tab=ask&rag=]`, `/decision/<source>/<record_key>/`,
   `/statute/<act>/<article>/[?lang=]`, `/coverage/`, `/search/`,
   `/project/<id>/selection/<refinement_id>/?iteration=&page=&sort=`,

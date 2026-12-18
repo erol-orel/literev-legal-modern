@@ -4,6 +4,7 @@ import type { ClusterSummaryItem, MapPoint } from "@/api/project-overview";
 import { corpusMessages } from "@/i18n/messages/corpus";
 import { useT } from "@/i18n/use-t";
 import { placePoints, themeAreas, type Placed } from "@/lib/theme-areas";
+import { themeColours } from "@/lib/theme-colours";
 import { cn } from "@/lib/utils";
 
 const WIDTH = 720;
@@ -26,14 +27,16 @@ function shorten(text: string): string {
 /**
  * The map of a dossier's themes: one dot per decision, placed by meaning
  * (decisions on the same question sit together, whatever their language).
- * Each theme is a soft area around its central decisions, titled where
- * they sit (the largest first, a title that would cover another left to
- * the hover and the list): identity is never colour alone, the dots stay
- * neutral, and the theme hovered or chosen in the list is drawn in the
- * accent colour. A few far-off decisions sit at the edge of the frame
- * rather than shrinking every theme. Hovering a dot names its decision
- * and theme; clicking it picks it (`onPick`). `picked` (a decision, then its
- * neighbours) is drawn in the accent colour, the decision with a ring.
+ * Each theme has its colour (`lib/theme-colours.ts`: the eight largest)
+ * and a soft area around its central decisions, titled where they sit (the
+ * largest first, a title that would cover another left to the legend):
+ * past three themes colour alone cannot tell every pair apart, so the
+ * titles and the legend under the map name them. Hovering a theme (on the
+ * map or in the legend) dims the others. A few far-off decisions sit at
+ * the edge of the frame rather than shrinking every theme. Hovering a dot
+ * names its decision and theme; clicking it picks it (`onPick`). `picked`
+ * (a decision, then its neighbours) stays bright, the others dim, the
+ * decision with a ring.
  */
 export function ThemeMap({
   points,
@@ -53,6 +56,9 @@ export function ThemeMap({
   const t = useT(corpusMessages);
   const [hovered, setHovered] = useState<Placed | null>(null);
 
+  const colours = useMemo(() => themeColours(themes), [themes]);
+  const colourOf = (id: number) =>
+    colours.get(id) ?? "hsl(var(--muted-foreground))";
   const placed = useMemo<Placed[]>(() => {
     if (points.length === 0) return [];
     return placePoints(points, WIDTH, HEIGHT, PAD);
@@ -124,11 +130,14 @@ export function ThemeMap({
             points={area.hull.map(([x, y]) => `${x},${y}`).join(" ")}
             strokeWidth={AREA_PAD}
             strokeLinejoin="round"
+            style={{ fill: colourOf(area.id), stroke: colourOf(area.id) }}
             className={cn(
-              "transition-[fill,stroke,opacity]",
+              "transition-opacity",
               focus === area.id
-                ? "fill-primary/15 stroke-primary/15"
-                : "fill-muted-foreground/[0.07] stroke-muted-foreground/[0.07]",
+                ? "opacity-25"
+                : focus != null
+                ? "opacity-[0.04]"
+                : "opacity-[0.12]",
             )}
             onMouseEnter={() => onActiveTheme(area.id)}
             onMouseLeave={() => onActiveTheme(null)}
@@ -145,16 +154,13 @@ export function ThemeMap({
               cx={p.px}
               cy={p.py}
               r={first ? 7 : active ? 5 : 4}
+              style={{ fill: colourOf(p.cluster_id) }}
               className={cn(
-                "cursor-pointer transition-[fill,opacity]",
+                "cursor-pointer transition-opacity",
                 first ? "stroke-foreground" : "stroke-background",
-                active
-                  ? "fill-primary"
-                  : dimmed
-                  ? "fill-muted-foreground opacity-25"
-                  : "fill-muted-foreground opacity-55",
+                active ? "opacity-100" : dimmed ? "opacity-20" : "opacity-85",
               )}
-              strokeWidth={first ? 2.5 : active ? 2 : 1}
+              strokeWidth={first ? 2.5 : 1}
               onMouseEnter={() => setHovered(p)}
               onClick={() => onPick?.(p)}
             />
@@ -180,6 +186,37 @@ export function ThemeMap({
           </text>
         ))}
       </svg>
+      <ul
+        className="mt-3 flex flex-wrap gap-x-4 gap-y-1.5 text-xs"
+        aria-label={t("themeLegend")}
+      >
+        {themes.map((theme) => (
+          <li key={theme.cluster_id}>
+            <button
+              type="button"
+              className={cn(
+                "inline-flex max-w-72 items-center gap-1.5 rounded text-left text-foreground/90 transition-opacity hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring",
+                focus != null && focus !== theme.cluster_id && "opacity-45",
+              )}
+              aria-pressed={activeTheme === theme.cluster_id}
+              onMouseEnter={() => onActiveTheme(theme.cluster_id)}
+              onMouseLeave={() => onActiveTheme(null)}
+              onFocus={() => onActiveTheme(theme.cluster_id)}
+              onBlur={() => onActiveTheme(null)}
+            >
+              <span
+                aria-hidden
+                className="size-2.5 shrink-0 rounded-full"
+                style={{ background: colourOf(theme.cluster_id) }}
+              />
+              <span className="truncate">{theme.topic_label}</span>
+              <span className="text-muted-foreground">
+                {theme.total_documents}
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
       {hovered && (
         <div
           className="pointer-events-none absolute z-10 max-w-64 rounded-md border bg-popover px-2.5 py-1.5 text-xs text-popover-foreground shadow-md"

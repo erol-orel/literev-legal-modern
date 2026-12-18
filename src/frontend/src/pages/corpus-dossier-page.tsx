@@ -111,11 +111,14 @@ export function CorpusDossierPage() {
   if (project.research_id != null) {
     return (
       <Navigate
-        to={routes.dossier(
-          project.research_id,
-          step,
-          searchParams.get("rag") ?? undefined,
-        )}
+        to={
+          step === "ask"
+            ? routes.dossierAsk(
+                project.research_id,
+                searchParams.get("rag") ?? undefined,
+              )
+            : routes.dossier(project.research_id, step)
+        }
         replace
       />
     );

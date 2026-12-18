@@ -256,12 +256,6 @@ export const dossierMessages = defineMessages({
     it: "Disponibile quando i temi sono pronti.",
     en: "Available once the themes are ready.",
   },
-  reasonNoThemes: {
-    fr: "Disponible une fois les thèmes préparés (étape « Thèmes »).",
-    de: "Verfügbar, sobald die Themen vorbereitet sind (Schritt «Themen»).",
-    it: "Disponibile una volta preparati i temi (fase «Temi»).",
-    en: "Available once the themes are prepared (the “Themes” step).",
-  },
   nextDecisions: {
     fr: "Voir les décisions",
     de: "Entscheide ansehen",
@@ -392,6 +386,13 @@ export const dossierMessages = defineMessages({
     de: "Gefundene Entscheide",
     it: "Decisioni trovate",
     en: "Decisions found",
+  },
+  themeLabel: { fr: "Thème", de: "Thema", it: "Tema", en: "Theme" },
+  themeAll: {
+    fr: "Tous les thèmes",
+    de: "Alle Themen",
+    it: "Tutti i temi",
+    en: "All themes",
   },
   markRead: {
     fr: "À lire",
@@ -743,5 +744,99 @@ export const dossierMessages = defineMessages({
     de: "Zu «Themen»",
     it: "Vai a «Temi»",
     en: "Go to “Themes”",
+  },
+
+  // « Poser une question », under the memo
+  askTitle: {
+    fr: "Poser une question",
+    de: "Eine Frage stellen",
+    it: "Porre una domanda",
+    en: "Ask a question",
+  },
+  askTarget: {
+    fr: "À qui poser la question",
+    de: "Wem die Frage stellen",
+    it: "A chi porre la domanda",
+    en: "Whom to ask",
+  },
+  askDossier: {
+    fr: "Au dossier",
+    de: "Dem Dossier",
+    it: "Al dossier",
+    en: "The dossier",
+  },
+  askDecisions: {
+    fr: "Aux décisions",
+    de: "Den Entscheiden",
+    it: "Alle decisioni",
+    en: "The decisions",
+  },
+  askDossierHint: {
+    fr: "Une nouvelle recherche, qui part de cette réponse.",
+    de: "Eine neue Recherche, die von dieser Antwort ausgeht.",
+    it: "Una nuova ricerca, che parte da questa risposta.",
+    en: "A new research, starting from this answer.",
+  },
+  askDecisionsHint: {
+    fr: "Une réponse par décision : toutes celles retenues, un thème, ou une décision et ses voisines.",
+    de: "Eine Antwort pro Entscheid: alle ausgewählten, ein Thema oder ein Entscheid und seine Nachbarn.",
+    it: "Una risposta per decisione: tutte quelle selezionate, un tema, o una decisione e le sue vicine.",
+    en: "One answer per decision: all those selected, a theme, or a decision and its neighbours.",
+  },
+
+  // « Et maintenant ? », after the memo
+  guideTitle: {
+    fr: "Et maintenant ?",
+    de: "Und jetzt?",
+    it: "E ora?",
+    en: "What next?",
+  },
+  guideSources: {
+    fr: "Vérifier les sources",
+    de: "Quellen prüfen",
+    it: "Verificare le fonti",
+    en: "Check the sources",
+  },
+  guideSourcesBody: {
+    fr: "Ce que la réponse cite et ce qu’elle a lu.",
+    de: "Was die Antwort zitiert und was sie gelesen hat.",
+    it: "Ciò che la risposta cita e ciò che ha letto.",
+    en: "What the answer cites and what it read.",
+  },
+  guideThemes: {
+    fr: "Explorer les thèmes",
+    de: "Themen erkunden",
+    it: "Esplorare i temi",
+    en: "Explore the themes",
+  },
+  guideThemesBody: {
+    fr: "Les décisions trouvées, regroupées par sens.",
+    de: "Die gefundenen Entscheide, nach Sinn gruppiert.",
+    it: "Le decisioni trovate, raggruppate per significato.",
+    en: "The decisions found, grouped by meaning.",
+  },
+  guideChoose: {
+    fr: "Choisir et mettre à jour",
+    de: "Auswählen und aktualisieren",
+    it: "Scegliere e aggiornare",
+    en: "Choose and update",
+  },
+  guideChooseBody: {
+    fr: "Marquez les décisions à lire ou à écarter, puis relancez.",
+    de: "Markieren Sie Entscheide zum Lesen oder Ausschliessen, dann neu starten.",
+    it: "Segni le decisioni da leggere o da scartare, poi rilanci.",
+    en: "Mark decisions to read or set aside, then run again.",
+  },
+  guideAsk: {
+    fr: "Poser une question",
+    de: "Eine Frage stellen",
+    it: "Porre una domanda",
+    en: "Ask a question",
+  },
+  guideAskBody: {
+    fr: "Au dossier ou à chaque décision.",
+    de: "Dem Dossier oder jedem Entscheid.",
+    it: "Al dossier o a ciascuna decisione.",
+    en: "To the dossier or to each decision.",
   },
 });

@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { FileText, MessagesSquare, Sparkles } from "lucide-react";
+import { FileText, ListFilter, MessagesSquare, Sparkles } from "lucide-react";
 import { Link } from "react-router";
 
 import { Badge } from "@/components/ui/badge";
@@ -33,16 +33,25 @@ import { routes } from "@/lib/routes";
  * One cluster of the project overview: its label (or, for clusters described
  * before labels existed, its keywords), the keywords as secondary text, the
  * summary or a button to generate it, and the most central decision.
+ * `colour` is the theme's colour on the map; `plain` (a research dossier)
+ * leaves the keywords out, the title and summary saying what it is about.
  */
 export function ClusterCard({
   projectId,
   cluster,
   onAsk,
+  onShowDecisions,
+  colour,
+  plain = false,
 }: {
   projectId: string;
   cluster: ClusterSummaryItem;
   /** Opens « Interroger » on this theme's decisions; none: no button. */
   onAsk?: () => void;
+  /** Lists this theme's decisions in « Décisions »; none: no button. */
+  onShowDecisions?: () => void;
+  colour?: string;
+  plain?: boolean;
 }) {
   const t = useT(corpusMessages);
   const { api: apiUrls } = useAppContext();
@@ -81,12 +90,19 @@ export function ClusterCard({
   const rep = cluster.representative_document;
   // The keywords are secondary text only when a label leads the card;
   // otherwise they are the title already.
-  const showKeywords = Boolean(cluster.label && cluster.keywords);
+  const showKeywords = !plain && Boolean(cluster.label && cluster.keywords);
 
   return (
     <Card>
       <CardHeader className="pb-3">
         <div className="flex items-start gap-3">
+          {colour && (
+            <span
+              aria-hidden
+              className="mt-1 size-3 shrink-0 rounded-full"
+              style={{ background: colour }}
+            />
+          )}
           <div className="min-w-0 flex-1">
             <CardTitle className="text-sm font-semibold leading-snug">
               {cluster.topic_label || t("cluster")}
@@ -149,11 +165,21 @@ export function ClusterCard({
           </Tooltip>
         )}
 
-        {onAsk && (
-          <Button variant="outline" size="sm" onClick={onAsk}>
-            <MessagesSquare className="size-4 text-primary-text" />
-            {t("askTheme")}
-          </Button>
+        {(onAsk || onShowDecisions) && (
+          <div className="flex flex-wrap gap-2">
+            {onShowDecisions && (
+              <Button variant="outline" size="sm" onClick={onShowDecisions}>
+                <ListFilter className="size-4 text-primary-text" />
+                {t("showThemeDecisions")}
+              </Button>
+            )}
+            {onAsk && (
+              <Button variant="outline" size="sm" onClick={onAsk}>
+                <MessagesSquare className="size-4 text-primary-text" />
+                {t("askTheme")}
+              </Button>
+            )}
+          </div>
         )}
       </CardContent>
     </Card>

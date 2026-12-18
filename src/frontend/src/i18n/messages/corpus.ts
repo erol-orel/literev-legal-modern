@@ -218,6 +218,24 @@ export const corpusMessages = defineMessages({
     it: "Nessuna decisione simile fuori dal dossier.",
     en: "No close decision outside the dossier.",
   },
+  showThemeDecisions: {
+    fr: "Voir ses décisions",
+    de: "Seine Entscheide anzeigen",
+    it: "Vedere le sue decisioni",
+    en: "See its decisions",
+  },
+  advancedTools: {
+    fr: "Outils avancés : chiffres et affinage",
+    de: "Erweiterte Werkzeuge: Zahlen und Verfeinerung",
+    it: "Strumenti avanzati: cifre e affinamento",
+    en: "Advanced tools: figures and refinement",
+  },
+  themeLegend: {
+    fr: "Légende des thèmes",
+    de: "Legende der Themen",
+    it: "Legenda dei temi",
+    en: "Theme legend",
+  },
   mapPickHint: {
     fr: "Cliquez sur un point pour voir la décision et ses voisines.",
     de: "Klicken Sie auf einen Punkt, um den Entscheid und seine Nachbarn zu sehen.",

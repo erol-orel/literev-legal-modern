@@ -1627,6 +1627,18 @@ No paid run was needed; the effect on a new G1 run is not measured yet.
     Those themes also show that research « found » lists hold off-topic practice
     (Sanitas, Troesch: competition decisions in a detention-compensation
     dossier).
+76. **A simpler dossier, themes in colour (18 December 2026).** Four steps
+    instead of five: the question to the decisions left its step « Interroger »
+    for « Poser une question » under the memo, beside the follow-up (« Au
+    dossier » / « Aux décisions », `?ask=decisions`); the old `?tab=ask` and
+    `analysis` links open it. After the memo, « Et maintenant ? » guides: check
+    the sources, explore the themes, choose and update, ask. Each theme has a
+    colour (eight validated against colour blindness, light and dark) on the
+    map, in a legend, on its card and in the theme filter of « Décisions »; «
+    Voir ses décisions » opens that filter. In a research dossier, a theme's
+    keywords, the figures and the refinements sit behind « Outils avancés ».
+    Open: the off-topic practice in « found » lists (item 75) and the measure of
+    the dense leg on the four indexed sources.
 
 ## Frontend contract (still applies)
 
