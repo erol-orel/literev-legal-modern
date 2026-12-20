@@ -109,6 +109,13 @@ MAX_SEARCHES = 96
 # An issue's first queries in a language of the forum's courts, each also
 # run on those courts alone.
 FORUM_QUERIES = 2
+# The leading decisions' own series: each issue's first query in the
+# question's language runs there too, never cut by the budget. Research 218
+# relied on art. 336b CO and never read ATF 149 III 304, the leading case on
+# the objection it requires: run on every court, the query ranked it below
+# dozens of cantonal decisions.
+LEADING_SOURCES: tuple[str, ...] = ("atf",)
+LEADING_QUERIES = 1
 # A search contributes (RANK_K + 1) / (RANK_K + 1 + rank): 1.0 for the first
 # decision of a court level, about 0.5 for the seventh.
 RANK_K = 5
@@ -212,7 +219,7 @@ _SWISS_RESPONDENT_RE = re.compile(
 _TAG_RE = re.compile(r"</?(?:em|mark|b|strong|i|span)(?:\s[^>]*)?>", re.I)
 
 
-SearchKind = Literal["keyword", "forum", "similar", "after_reading"]
+SearchKind = Literal["keyword", "forum", "leading", "similar", "after_reading"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -221,7 +228,9 @@ class Search:
 
     ``kind`` is ``keyword`` for the planner's keyword queries (rule,
     adverse and ECHR), ``forum`` for a keyword query run only on the
-    courts of the forum canton (``cantons``), ``similar`` for a semantic
+    courts of the forum canton (``cantons``), ``leading`` for a keyword
+    query run only on the leading decisions (``LEADING_SOURCES``), ``similar``
+    for a semantic
     search of the dense leg, whose ``query`` is the natural-language text
     embedded and whose ``issues`` are empty for the whole question, and
     ``after_reading`` for a keyword query written after the reading for an
@@ -362,8 +371,8 @@ def forum_decisions(
 
 
 def search_kind(search: Search) -> str:
-    """What a search looks for: ``forum``, ``similar``, ``after_reading``,
-    ``rule``, ``adverse`` or ``echr``."""
+    """What a search looks for: ``forum``, ``leading``, ``similar``,
+    ``after_reading``, ``rule``, ``adverse`` or ``echr``."""
     if search.kind != "keyword":
         return search.kind
     if search.sources and set(search.sources) <= set(INTERNATIONAL_SOURCES):
@@ -413,6 +422,9 @@ def search_from_record(
     built: SearchKind = "keyword"
     if kind == "forum":
         built = "forum"
+    elif kind == "leading":
+        built = "leading"
+        scope = _leading_sources(sources)
     elif kind == "similar":
         built = "similar"
     elif kind == "after_reading":
@@ -460,6 +472,13 @@ def _forum_queries(
     return None
 
 
+def _leading_sources(
+    sources: tuple[str, ...] | None,
+) -> tuple[str, ...]:
+    """The leading decisions' sources among ``sources`` (``None``: all)."""
+    return tuple(s for s in LEADING_SOURCES if sources is None or s in sources)
+
+
 def build_searches(
     plan: Plan,
     *,
@@ -486,7 +505,9 @@ def build_searches(
         The searches to run, best first, and the keyword searches the cap
         left out. Each issue's searches of the forum canton's courts (its
         first ``FORUM_QUERIES`` queries in the forum's language) come first
-        and are never dropped. The keyword searches follow, queries with the
+        and are never dropped, then, never dropped either, its first
+        ``LEADING_QUERIES`` queries in the question's language run on the
+        leading decisions alone (``LEADING_SOURCES``). The keyword searches follow, queries with the
         same words merged, each issue's first query in every language before
         any second query; :func:`~lr_research.search_budget.budget_searches`
         merges the near duplicates and keeps ``MAX_SEARCHES`` of them, each
@@ -532,6 +553,23 @@ def build_searches(
                 ),
                 f"forum:{plan.forum_canton}",
             )
+    leading = _leading_sources(sources)
+    if leading and plan.language in languages:
+        for issue in plan.issues:
+            for query in issue.queries.get(plan.language, [])[
+                :LEADING_QUERIES
+            ]:
+                add(
+                    Search(
+                        plan.language,
+                        query,
+                        leading,
+                        (issue.id,),
+                        False,
+                        kind="leading",
+                    ),
+                    "leading",
+                )
     priority = len(order)
 
     pools = [i.queries for i in plan.issues] + [

@@ -805,6 +805,9 @@ def test_search_trace_reports_queries_and_coverage(
     for query, languages, sources in case_law.calls:
         if sources == ("echr",):
             assert languages in {("en",), ("fr",)}
+        elif sources == ("atf",):
+            # Each issue's first query, on the leading decisions.
+            assert languages == ("fr",)
         elif languages == ():
             assert sources is None
             assert query in {"ATF 113 Ib 155", "6B_909/2015"}
@@ -901,9 +904,12 @@ def test_options_restrict_languages_and_international(
         ResearchOptions(languages=("fr",), include_international=False),
         case_law=case_law,
     )
+    # No ECHR search; only the leading decisions' series is scoped.
     assert {
-        languages for _, languages, sources in case_law.calls if sources
-    } == set()
+        (languages, sources)
+        for _, languages, sources in case_law.calls
+        if sources
+    } == {(("fr",), ("atf",))}
     assert {
         languages for query, languages, _ in case_law.calls if languages
     } == {("fr",)}
@@ -1063,7 +1069,8 @@ def test_a_failed_search_is_a_warning(llm, corpus, statutes) -> None:
     )
     warnings = memo["verification"]["warnings"]
     # Counted, never quoted: the queries carry the client's facts.
-    assert any("1 des " in w and "ont échoué" in w for w in warnings)
+    # The query ran on every court and on the leading decisions.
+    assert any("2 des " in w and "ont échoué" in w for w in warnings)
     assert not any("prostitution" in w for w in warnings)
 
 

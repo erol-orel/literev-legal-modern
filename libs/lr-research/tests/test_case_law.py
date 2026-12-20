@@ -118,6 +118,13 @@ def test_build_searches_deduplicates_and_scopes_languages() -> None:
         include_international=True,
     )
     assert dropped == []
+    # Each issue's first query in the question's language, on the leading
+    # decisions alone, first: never cut.
+    assert searches[0] == Search(
+        "fr", "tort moral détention", ("atf",), ("I1", "I2"), False, "leading"
+    )
+    assert [s.kind for s in searches].count("leading") == 1
+    searches = searches[1:]
     assert searches[0] == Search(
         "fr", "tort moral détention", None, ("I1", "I2"), False
     )
@@ -178,7 +185,7 @@ def test_queries_on_different_articles_are_two_searches(
             sources=None,
             include_international=False,
         )
-        return [search.query for search in searches]
+        return [s.query for s in searches if s.kind != "leading"]
 
     assert queries() == ["art. 9 Cst arbitraire", "arbitraire art. 29 Cst"]
     monkeypatch.setattr(case_law, "QUERY_KEY_STEMS", False)
@@ -193,7 +200,19 @@ def test_build_searches_without_echr() -> None:
         include_international=True,
     )
     assert {s.language for s in searches} == {"fr"}
-    assert all(s.sources == ("atf", "bundesgericht") for s in searches)
+    assert all(
+        s.sources
+        == (("atf",) if s.kind == "leading" else ("atf", "bundesgericht"))
+        for s in searches
+    )
+    # Without the leading series, no search on it.
+    only, _ = build_searches(
+        _plan(),
+        languages=["fr"],
+        sources=("bundesgericht",),
+        include_international=False,
+    )
+    assert not any(s.kind == "leading" for s in only)
     without, _ = build_searches(
         _plan(),
         languages=["fr"],
