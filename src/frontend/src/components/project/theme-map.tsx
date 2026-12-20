@@ -3,7 +3,12 @@ import { useMemo, useState } from "react";
 import type { ClusterSummaryItem, MapPoint } from "@/api/project-overview";
 import { corpusMessages } from "@/i18n/messages/corpus";
 import { useT } from "@/i18n/use-t";
-import { placePoints, themeAreas, type Placed } from "@/lib/theme-areas";
+import {
+  placePoints,
+  themeAreas,
+  titleY,
+  type Placed,
+} from "@/lib/theme-areas";
 import { themeColours } from "@/lib/theme-colours";
 import { cn } from "@/lib/utils";
 
@@ -31,9 +36,11 @@ function shorten(text: string): string {
  * and a soft area around its central decisions, titled where they sit (the
  * largest first, a title that would cover another left to the legend):
  * past three themes colour alone cannot tell every pair apart, so the
- * titles and the legend under the map name them. Hovering a theme (on the
- * map or in the legend) dims the others. A few far-off decisions sit at
- * the edge of the frame rather than shrinking every theme. Hovering a dot
+ * titles and the legend under the map name them (a small area's title
+ * above it, not on its decisions). Hovering a theme (on the map or in the
+ * legend) dims the others. Far-off decisions are brought near the others
+ * rather than shrinking every theme, and near-identical ones are spread so
+ * that each shows (`lib/theme-areas.ts`). Hovering a dot
  * names its decision and theme; clicking it picks it (`onPick`). `picked`
  * (a decision, then its neighbours) stays bright, the others dim, the
  * decision with a ring.
@@ -89,11 +96,12 @@ export function ThemeMap({
       const title = shorten(theme.topic_label);
       const half = (title.length * LABEL_CHAR_WIDTH) / 2;
       const x = Math.min(WIDTH - half - 4, Math.max(half + 4, area.x));
+      const y = titleY(area.hull, area.y, LABEL_HEIGHT, AREA_PAD);
       const box = {
         x0: x - half,
         x1: x + half,
-        y0: area.y - LABEL_HEIGHT / 2,
-        y1: area.y + LABEL_HEIGHT / 2,
+        y0: y - LABEL_HEIGHT / 2,
+        y1: y + LABEL_HEIGHT / 2,
       };
       if (
         taken.some(
@@ -103,7 +111,7 @@ export function ThemeMap({
       )
         return [];
       taken.push(box);
-      return [{ id: theme.cluster_id, x, y: area.y, title }];
+      return [{ id: theme.cluster_id, x, y, title }];
     });
   }, [areas, themes]);
 
