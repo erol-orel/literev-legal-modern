@@ -1664,6 +1664,16 @@ No paid run was needed; the effect on a new G1 run is not measured yet.
     `DossierShare(owner, viewer)`, set in the admin: `literev` sees and works on
     every dossier of `sebastien` and `nicolas`, the later ones too, marked « De
     sebastien » in the list; only the owner deletes.
+80. **An outside review of G1 research 215 (20 December 2026).** Checked against
+    the decisions: ACPR/604/2022 sets CHF 29'409 of economic damage beside CHF
+    8'100 of moral damages, of which CHF 5'600 for 24 days of detention;
+    ACPR/532/2018's CHF 26'100 is moral damages (dispositif ch. 3), not the lost
+    earnings, which were refused. Fixed: the « taux à vérifier » warning on ATF
+    149 IV 289 (a sum « inférieure à 200 fr. » is a point of comparison, and a
+    stored warning the check no longer finds is dropped when served), and the
+    range note says that both ends are working assumptions, not a forecast.
+    Open: the 429/431 CPP conclusions of the draft by period, and the forum's
+    competent court (the Geneva labour case, research 217).
 
 ## Frontend contract (still applies)
 

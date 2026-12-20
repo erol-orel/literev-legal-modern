@@ -204,6 +204,13 @@ def test_the_awarded_rate_and_the_courts_steps_are_not_reported() -> None:
         "Entre CHF 120 par jour [S3] et CHF 180 par jour [S2].",
         # No decision.
         "La cliente peut demander CHF 200 par jour.",
+        # A point of comparison, not the rate given (G1 dossier of 20
+        # December 2026, ATF 149 IV 289: CHF 35 awarded).
+        "Selon [S3], le risque est une indemnité nettement inférieure à "
+        "200 fr. par jour.",
+        "Laut [S3] liegt die Genugtuung deutlich unter CHF 200 pro Tag.",
+        "Per [S3], meno di CHF 200 al giorno.",
+        "Under [S3], well below CHF 200 per day.",
     ):
         assert rate_mismatches(_memo(text)) == [], text
 
@@ -307,6 +314,29 @@ def test_a_served_memo_gets_the_warning_once() -> None:
         "Taux journalier à vérifier : CHF 120 par jour est attribué à "
         "AARP/167/2024 [S3], qui a alloué CHF 60 par jour"
     )
+
+
+def test_a_stored_rate_warning_the_check_no_longer_finds_is_dropped() -> None:
+    # G1 dossier of 20 December 2026: « nettement inférieure à 200 fr. par
+    # jour » was taken for a rate given by ATF 149 IV 289.
+    memo = _memo(
+        "Selon [S3], le risque est une indemnité nettement inférieure à "
+        "200 fr. par jour."
+    )
+    stale = (
+        "Taux journalier à vérifier : CHF 200 par jour est attribué à "
+        "AARP/167/2024 [S3], qui a alloué CHF 60 par jour (« … »)."
+    )
+    memo["verification"] = {
+        "warnings": ["Autre avertissement.", stale],
+        "unverified": 2,
+    }
+    served = memo_with_rate_check(memo)
+    assert served["verification"] == {
+        "warnings": ["Autre avertissement."],
+        "unverified": 1,
+    }
+    assert memo["verification"]["warnings"][1] == stale
 
 
 def test_a_memo_without_a_verification_report_is_left_alone() -> None:
