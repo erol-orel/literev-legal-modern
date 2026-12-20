@@ -1713,6 +1713,11 @@ No paid run was needed; the effect on a new G1 run is not measured yet.
     statute's ceiling, computes each time limit and protection period from the
     question's dates, rests each head on its own paragraph and court; the
     planner orders the missing facts by impact.
+86. **Generality, step 4 (20 December 2026).** The forum-rate round reads the
+    line's basis from the reads (`forum_rates.line_basis`): the detention's
+    measured queries for its family, else the article and act in each forum
+    language with `RATE_WORDS`, and comparable awards for any duration. The
+    other rate rules (`content_rules`) already took any basis.
 
 ## Frontend contract (still applies)
 
