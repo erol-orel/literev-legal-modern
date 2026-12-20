@@ -30,6 +30,7 @@ from django.db import connection, transaction
 from django.db.models import Q, QuerySet
 from django.utils import timezone
 
+from literev.libs.dossier_sharing import owner_ids
 from literev.libs.sources import source_info
 from literev.libs.text_cleaning import clean_text
 from literev.models import LegalResearch, Project
@@ -188,14 +189,17 @@ def normalize_languages(languages: Iterable[str] | None) -> list[str]:
 
 
 def find_parent(user: User, parent_id: int) -> LegalResearch:
-    """Return the user's completed research ``parent_id`` for a follow-up.
+    """Return the completed research ``parent_id`` for a follow-up, the
+    user's or one shared with them.
 
     Raises
     ------
     ValueError
         When it does not exist, belongs to someone else or is not completed.
     """
-    parent = LegalResearch.objects.filter(pk=parent_id, user=user).first()
+    parent = LegalResearch.objects.filter(
+        pk=parent_id, user_id__in=owner_ids(user)
+    ).first()
     if parent is None:
         raise ValueError("The research to follow up on does not exist.")
     if parent.status != LegalResearch.STATUS_COMPLETED:
@@ -318,12 +322,13 @@ def accent_insensitive_pattern(text: str) -> str:
 
 
 def user_research(user: User, search: str = "") -> QuerySet[LegalResearch]:
-    """The user's research, newest first, after expiring dead jobs.
+    """The user's research and the research shared with them, newest
+    first, after expiring dead jobs.
 
     ``search`` keeps the research whose title or question contains it,
     ignoring case and accents.
     """
-    queryset = LegalResearch.objects.filter(user=user)
+    queryset = LegalResearch.objects.filter(user_id__in=owner_ids(user))
     expire_stale_research(queryset)
     pattern = accent_insensitive_pattern(search[:LIST_FILTER_MAX_CHARS])
     if pattern:
@@ -361,8 +366,18 @@ def research_page(
     research older than that id, so a page never repeats or skips a row
     when research is created or deleted meanwhile.
     """
-    queryset = user_research(user, search).only(
-        "id", "question", "title", "status", "created_at", "parent_id"
+    queryset = (
+        user_research(user, search)
+        .only(
+            "id",
+            "question",
+            "title",
+            "status",
+            "created_at",
+            "parent_id",
+            "user__username",
+        )
+        .select_related("user")
     )
     window = queryset.order_by("-id")
     if before is not None:
@@ -386,8 +401,11 @@ def active_research_count(user: User) -> int:
 
 
 def get_user_research(user: User, research_id: int) -> LegalResearch | None:
-    """The user's research ``research_id``, or ``None``."""
-    queryset = LegalResearch.objects.filter(user=user, pk=research_id)
+    """The research ``research_id``, the user's or one shared with them, or
+    ``None``."""
+    queryset = LegalResearch.objects.filter(
+        user_id__in=owner_ids(user), pk=research_id
+    )
     expire_stale_research(queryset)
     return queryset.first()
 
@@ -633,7 +651,7 @@ def rerun_research(
     options = research_options_payload(research)
     parent = research.parent
     if parent is not None and (
-        parent.user_id != user.pk
+        parent.user_id not in owner_ids(user)
         or parent.status != LegalResearch.STATUS_COMPLETED
     ):
         parent = None

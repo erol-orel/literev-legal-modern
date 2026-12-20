@@ -18,6 +18,7 @@ from literev.api.serializers import (
     ProjectDocumentRAGSerializer,
     ProjectRAGSerializer,
 )
+from literev.libs.dossier_sharing import owner_ids
 from literev.libs.rag_runs import (
     RagRunConflict,
     accessible_rag_answers,
@@ -44,7 +45,7 @@ class ProjectRAGbyProjectIdAPIView(APIView):
         project = get_object_or_404(Project, pk=project_id)
 
         if (
-            project.user != request.user
+            project.user_id not in owner_ids(cast(User, request.user))
             and project.id not in get_shared_projects_ids()
         ):
             raise PermissionDenied(
@@ -92,7 +93,7 @@ class ProjectRAGbyProjectIdAPIView(APIView):
 
         project = get_object_or_404(Project, pk=project_id)
         if (
-            project.user != request.user
+            project.user_id not in owner_ids(cast(User, request.user))
             and project_id not in get_shared_projects_ids()
         ):
             raise PermissionDenied(

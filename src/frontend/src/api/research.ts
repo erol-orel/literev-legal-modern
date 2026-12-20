@@ -96,6 +96,8 @@ export interface ResearchSummary {
   progress: number;
   created_at: string;
   parent: number | null;
+  /** The owner's username when the dossier is shared with the user. */
+  shared_by?: string | null;
 }
 
 /** One page of `GET /api/project/research/?page=&q=`. */
@@ -143,6 +145,8 @@ export interface Research {
   result: ResearchMemo | null;
   /** Its corpus analysis (map and questions), null until one is started. */
   analysis: ResearchAnalysis | null;
+  /** The owner's username when the dossier is shared with the user. */
+  shared_by?: string | null;
 }
 
 export interface MemoFacts {
@@ -1367,6 +1371,7 @@ export function normalizeResearch(raw: unknown): Research {
     preview: normalizePreview(research.preview),
     result: research.result ? normalizeMemo(research.result) : null,
     analysis: normalizeAnalysis(research.analysis),
+    shared_by: str(research.shared_by) || null,
   };
 }
 
@@ -1384,6 +1389,7 @@ function normalizeSummary(raw: unknown): ResearchSummary {
     progress: num(summary.progress),
     created_at: str(summary.created_at),
     parent: parent == null || parent === "" ? null : num(parent),
+    shared_by: str(summary.shared_by) || null,
   };
 }
 

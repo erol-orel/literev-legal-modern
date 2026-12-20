@@ -21,6 +21,8 @@ export interface ProjectListItem {
   step_label: string;
   is_finish: boolean;
   is_shared: boolean;
+  /** The owner's username when the project is shared with the user. */
+  shared_by?: string | null;
   can_delete: boolean;
   can_restart: boolean;
   can_open_project: boolean;

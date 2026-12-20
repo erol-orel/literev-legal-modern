@@ -3,6 +3,7 @@ from __future__ import annotations
 from django.db.models import Case, Q, When
 from django.db.models.query import QuerySet
 
+from literev.libs.dossier_sharing import owner_ids
 from literev.libs.utils import get_shared_projects_ids
 from literev.models import (
     ClusterElement,
@@ -62,7 +63,7 @@ def filter_and_sort_projects(
 
     """
     projects_queryset = Project.objects.filter(
-        (Q(user=user) & Q(is_finish=True))
+        (Q(user_id__in=owner_ids(user)) & Q(is_finish=True))
         | Q(id__in=get_shared_projects_ids())
     ).filter(research__isnull=True)
 
@@ -118,7 +119,7 @@ def sort_all_projects(user: User, sort_type: str) -> QuerySet[Project]:
 
     """
     projects_query_set = Project.objects.filter(
-        (Q(user=user) & Q(is_finish=True))
+        (Q(user_id__in=owner_ids(user)) & Q(is_finish=True))
         | Q(id__in=get_shared_projects_ids())
     ).filter(research__isnull=True)
 

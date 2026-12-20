@@ -7,6 +7,7 @@ from django.db.models import Count
 from django.db.models.query import QuerySet
 from django_stubs_ext import WithAnnotations
 
+from literev.libs.dossier_sharing import owner_ids
 from literev.libs.themes import get_color_map
 from literev.libs.utils import get_shared_projects_ids
 from literev.models import Cluster, Document, Project
@@ -69,7 +70,9 @@ def validate_project_access(user, project_id: int) -> Optional[Project]:
     shared_projects = get_shared_projects_ids()
     if (
         project_id in shared_projects
-        or Project.objects.filter(user=user, id=project_id).exists()
+        or Project.objects.filter(
+            user_id__in=owner_ids(user), id=project_id
+        ).exists()
     ):
         return Project.objects.filter(id=project_id).first()
     return None

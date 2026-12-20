@@ -1446,7 +1446,8 @@ Validation and status codes:
   `lang` one of `fr`, `de`, `it`.
 - `400` for invalid feedback: `rating` must be `1`, `-1` or `null`, `comment`
   at most 2,000 characters, `not_relevant` ids of the memo's `case_law`.
-- `404` for another user's research, an unknown source or a missing decision or
+- `404` for another user's research (unless shared with the user; deleting
+  one answers `404` to anyone but its owner), an unknown source or a missing decision or
   article.
 - `400` for a `mode` other than `note` or `full`.
 - `409` for `report.docx`, `report.pdf` and `feedback` before the research is
@@ -1480,7 +1481,8 @@ Research summary (list items):
   "stage": "done",
   "progress": 100,
   "created_at": "2026-11-30T10:00:00Z",
-  "parent": null
+  "parent": null,
+  "shared_by": null
 }
 ```
 
@@ -1506,9 +1508,16 @@ Research object:
   "created_at": "...",
   "updated_at": "...",
   "preview": null,
-  "result": null
+  "result": null,
+  "shared_by": null
 }
 ```
+
+`shared_by` is the owner's username when the research is another user's,
+shared with the signed-in user (`DossierShare`, ADR 0011), and `null` on the
+user's own. The list holds both; the user sees, exports, re-runs, analyses,
+gives feedback on and follows up a shared research like their own (a re-run or
+follow-up is theirs), and only the owner deletes it.
 
 `preview` is the engine's latest snapshot while the research is `running`
 (see "Partial results"), and `null` otherwise: before the first snapshot,

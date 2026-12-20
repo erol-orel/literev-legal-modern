@@ -1,5 +1,6 @@
 from rest_framework.permissions import BasePermission
 
+from literev.libs.dossier_sharing import owner_ids
 from literev.libs.utils import get_shared_projects_ids
 
 
@@ -13,7 +14,7 @@ class IsProjectRAGOwner(BasePermission):
         # of the project
         return (
             obj.project.id in get_shared_projects_ids()
-            or obj.project.user == request.user
+            or obj.project.user_id in owner_ids(request.user)
         )
 
 
@@ -24,4 +25,4 @@ class IsProjectRAGDocumentOwner(BasePermission):
 
     def has_object_permission(self, request, view, obj):
         # For ProjectRAG and ProjectDocumentRAG, check if the user is the owner of the project
-        return obj.project_rag.project.user == request.user
+        return obj.project_rag.project.user_id in owner_ids(request.user)
