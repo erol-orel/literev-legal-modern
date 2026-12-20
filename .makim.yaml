@@ -517,7 +517,7 @@ groups:
           canton). Requests are made one at a time, --delay seconds apart. Acts
           no longer in force are deleted; --recreate true imports every act
           into a new index and swaps the alias when all imported; --remove
-          deletes acts ("BE 161.1"). Weekly cron. See docs/statutes.md.
+          deletes acts (BE 161.1). Weekly cron. See docs/statutes.md.
           e.g. makim django.import-lexwork --cantons BE --acts "161.1" --dry-run true
         env-files: .env
         args:
@@ -534,7 +534,7 @@ groups:
             type: string
             default: "false"
           remove:
-            help: Comma-separated acts to delete from the index, each a canton and a number ("BE 161.1").
+            help: Comma-separated acts to delete from the index, each a canton and a number (BE 161.1).
             type: string
             default: ""
           delay:
