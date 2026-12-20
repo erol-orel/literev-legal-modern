@@ -2,6 +2,12 @@ Release Notes
 ---
 
 
+## [1.15.1](https://github.com/erol-orel/literev-legal-modern/compare/1.15.0...1.15.1) (2026-12-20)
+
+### Bug Fixes
+
+* **research:** read every canton, every Geneva act and every court's dockets ([#197](https://github.com/erol-orel/literev-legal-modern/issues/197)) ([08c9096](https://github.com/erol-orel/literev-legal-modern/commit/08c90968129bef7a4667c3be2220d18eb53e9001))
+
 ## [1.15.0](https://github.com/erol-orel/literev-legal-modern/compare/1.14.2...1.15.0) (2026-12-20)
 
 ### Features
