@@ -2,6 +2,12 @@ Release Notes
 ---
 
 
+## [1.15.4](https://github.com/erol-orel/literev-legal-modern/compare/1.15.3...1.15.4) (2026-12-20)
+
+### Bug Fixes
+
+* **research:** read the forum's daily rate on any legal basis ([#200](https://github.com/erol-orel/literev-legal-modern/issues/200)) ([7233c09](https://github.com/erol-orel/literev-legal-modern/commit/7233c09d8cf6b0418610652ad668b50833a37816))
+
 ## [1.15.3](https://github.com/erol-orel/literev-legal-modern/compare/1.15.2...1.15.3) (2026-12-20)
 
 ### Bug Fixes
