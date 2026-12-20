@@ -105,6 +105,12 @@ class SilgeneveParseError(ValueError):
     """The page is not a silgeneve act page, or holds no article."""
 
 
+class SilgeneveNoArticle(SilgeneveParseError):
+    """The act page holds no article: a treaty, an agreement or a historical
+    act written as running text (rsGE A 1 01, the Act of Union of 1814;
+    A 1 02, a treaty of 1749; K 1 22, a cross-border agreement)."""
+
+
 # Client ----------------------------------------------------------------------
 
 
@@ -534,6 +540,9 @@ _NUM = rf"\d{{1,4}}(?:[A-Z]{{1,2}}|[a-z](?![a-zà-ÿ]))?(?:{_LATIN})?"
 _HEADER_RE = re.compile(
     rf"^Art\.?\s*(?P<num>{_NUM})(?![\wÀ-ÿ])\s*(?P<heading>.*)$"
 )
+# The one article of a single-article act (rsGE L 5 15: « Article unique »).
+_UNIQUE_RE = re.compile(r"^Article\s+unique\b\.?\s*(?P<heading>.*)$", re.I)
+UNIQUE_ARTICLE = "unique"
 _REPEALED_GROUP_RE = re.compile(r"^\[\s*Art\.?")
 _GROUP_NUMBER_RE = re.compile(rf"(?<![\w])(?:{_NUM})(?![\wÀ-ÿ])")
 _ABBREVIATION_RE = re.compile(r"\((?P<abbreviation>[^()]{1,40})\)\s*$")
@@ -762,6 +771,10 @@ class _Builder:
         if header is not None:
             self._start(header.group("num"), header.group("heading"))
             return
+        unique = _UNIQUE_RE.match(text)
+        if unique is not None and not self.articles and self._article is None:
+            self._start(UNIQUE_ARTICLE, unique.group("heading"))
+            return
         if self._article is not None:
             # « I. Principe », « Dissolution »: a note inside the article.
             self._article.paragraphs.append(_Paragraph("", text))
@@ -825,7 +838,11 @@ class _Builder:
         self._article = None
         if article is None:
             return
-        designation = normalize_article(article.number)
+        designation = (
+            UNIQUE_ARTICLE
+            if article.number == UNIQUE_ARTICLE
+            else normalize_article(article.number)
+        )
         if not designation:
             self.skipped.append(f"Art. {article.number}")
             return
@@ -891,7 +908,7 @@ def parse_silgeneve_act(document: bytes | str) -> ParsedAct:
     if not number or not header.title:
         raise SilgeneveParseError("not a silgeneve act page")
     if not builder.articles:
-        raise SilgeneveParseError(f"rsGE {number}: no article found")
+        raise SilgeneveNoArticle(f"rsGE {number}: no article found")
     version_date = header.modified or max(
         [header.in_force, *header.history], default=""
     )

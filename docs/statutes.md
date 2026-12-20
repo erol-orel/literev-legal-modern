@@ -948,6 +948,14 @@ second space an underscore and a dot `p` (`E 4 10` → `rsg_e4_10`,
 unique abbreviation. The import reads the act pages, one at a time, two
 seconds apart, with a User-Agent that names the application only.
 
+A single-article act (« Article unique », rsGE L 5 15) is indexed with the
+article `unique`. A page holding no article at all (`SilgeneveNoArticle`:
+the Act of Union of 1814, treaties and agreements written as running text,
+27 of the 820 acts of the table on 20 December 2026) is skipped and listed,
+not failed; more than `MAX_SKIPPED_SHARE` (10 %) of a run of at least
+`SKIPPED_SHARE_MIN_ACTS` (20) acts skipped fails it, as a parser that no
+longer reads the pages would.
+
 ### Index
 
 The Geneva documents have the fields and the mapping of `fedlex_articles`

@@ -17,6 +17,7 @@ from lr_fedlex import (
     GenevaAct,
     SilgeneveClient,
     SilgeneveError,
+    SilgeneveNoArticle,
     SilgeneveNotFound,
     SilgeneveParseError,
     import_geneva_act,
@@ -174,6 +175,21 @@ def test_version_without_modification_date_falls_back_to_entry_into_force() -> (
 def test_page_that_is_no_act_is_refused() -> None:
     with pytest.raises(SilgeneveParseError):
         parse_silgeneve_act(b"<html><body><p>Erreur</p></body></html>")
+
+
+def test_a_single_article_act_has_its_article_unique() -> None:
+    # rsGE L 5 15 (LOECA, 1878): « Article unique ».
+    act = parse_silgeneve_act(page("loeca"))
+    assert act.sr == "L 5 15"
+    [article] = act.articles
+    assert article.article == "unique"
+    assert article.paragraphs[0].text.startswith("Tout entrepreneur est tenu")
+
+
+def test_an_act_without_articles_is_told_apart() -> None:
+    # rsGE A 1 01, the Act of Union of 1814, is running text.
+    with pytest.raises(SilgeneveNoArticle, match="A 1 01: no article"):
+        parse_silgeneve_act(page("acu"))
 
 
 # Client ----------------------------------------------------------------------

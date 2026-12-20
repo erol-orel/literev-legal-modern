@@ -25,7 +25,10 @@ keeps serving the previous one. ``--remove`` deletes acts (repealed, or
 imported by mistake) and does nothing else.
 
 A failed act never stops the run; the failures are listed at the end and
-make the run exit non-zero. The coverage page counts the index again as
+make the run exit non-zero. An act without articles (a treaty, an
+agreement, a historical act written as running text) is skipped and listed,
+unless more than ``MAX_SKIPPED_SHARE`` of the acts of a run of at least
+``SKIPPED_SHARE_MIN_ACTS`` are. The coverage page counts the index again as
 the run ends. silgeneve changes when the Grand Council adopts amendments:
 a weekly run keeps the index current.
 
@@ -71,6 +74,7 @@ from lr_fedlex import (
     GenevaCatalogue,
     SilgeneveClient,
     SilgeneveError,
+    SilgeneveNoArticle,
     geneva_catalogue,
     import_geneva_act,
     indexed_versions,
@@ -82,6 +86,14 @@ from lr_search import alias_state, swap_alias
 
 #: Failures listed in the final error message.
 MAX_LISTED_FAILURES = 50
+# Acts without articles (treaties, agreements, historical acts written as
+# running text: 27 of the 820 acts of the rsGE table on 20 December 2026)
+# are skipped, not failed; more than this share of the acts skipped means
+# the parser no longer reads silgeneve's pages, and fails the run.
+MAX_SKIPPED_SHARE = 0.1
+# The share is measured on runs of at least this many acts (a full run, not
+# two acts named on the command line).
+SKIPPED_SHARE_MIN_ACTS = 20
 
 
 def _split(value: str | None) -> list[str]:
@@ -140,6 +152,7 @@ class _Tally:
     articles: int = 0
     repealed: int = 0
     failures: list[str] = dataclasses.field(default_factory=list)
+    skipped: list[str] = dataclasses.field(default_factory=list)
 
 
 class Command(BaseCommand):
@@ -306,6 +319,10 @@ class Command(BaseCommand):
             prefix = f"[{position}/{len(numbers)}] rsGE {number}"
             try:
                 result = import_geneva_act(client, number, catalogue=catalogue)
+            except SilgeneveNoArticle:
+                tally.skipped.append(number)
+                self.stdout.write(f"{prefix}: no article (skipped)")
+                continue
             except Exception as exc:
                 tally.failures.append(f"{number}: {exc}")
                 self.stderr.write(self.style.WARNING(f"{prefix}: {exc}"))
@@ -362,6 +379,20 @@ class Command(BaseCommand):
             f"Imported {tally.imported}/{total} acts, {tally.articles} "
             f"articles ({tally.repealed} repealed articles left out)."
         )
+        if tally.skipped:
+            summary += (
+                f" {len(tally.skipped)} acts without articles skipped: "
+                + ", ".join(tally.skipped[:MAX_LISTED_FAILURES])
+                + "."
+            )
+        if (
+            total >= SKIPPED_SHARE_MIN_ACTS
+            and len(tally.skipped) > MAX_SKIPPED_SHARE * total
+        ):
+            tally.failures.append(
+                f"{len(tally.skipped)} of {total} acts without articles: "
+                "the parser no longer reads silgeneve's pages"
+            )
         if target.es is None:
             self.stdout.write(f"{summary} Dry run: nothing written.")
         else:
