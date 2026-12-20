@@ -2,6 +2,12 @@ Release Notes
 ---
 
 
+## [1.14.1](https://github.com/erol-orel/literev-legal-modern/compare/1.14.0...1.14.1) (2026-12-20)
+
+### Bug Fixes
+
+* **research:** a sum written as a comparison is not a daily rate given ([#194](https://github.com/erol-orel/literev-legal-modern/issues/194)) ([9f01dd7](https://github.com/erol-orel/literev-legal-modern/commit/9f01dd7d9d9f7c33456fca20443dfd184281aed3))
+
 ## [1.14.0](https://github.com/erol-orel/literev-legal-modern/compare/1.13.1...1.14.0) (2026-12-20)
 
 ### Features
