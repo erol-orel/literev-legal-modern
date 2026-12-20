@@ -2,6 +2,12 @@ Release Notes
 ---
 
 
+## [1.15.5](https://github.com/erol-orel/literev-legal-modern/compare/1.15.4...1.15.5) (2026-12-20)
+
+### Bug Fixes
+
+* **statutes:** skip the Geneva acts without articles, read single-article acts ([#201](https://github.com/erol-orel/literev-legal-modern/issues/201)) ([9634e40](https://github.com/erol-orel/literev-legal-modern/commit/9634e402d2bd8f720d7703a2e43dde3c3d3a52bc))
+
 ## [1.15.4](https://github.com/erol-orel/literev-legal-modern/compare/1.15.3...1.15.4) (2026-12-20)
 
 ### Bug Fixes
