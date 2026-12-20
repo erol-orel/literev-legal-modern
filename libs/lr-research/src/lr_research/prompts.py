@@ -1016,7 +1016,8 @@ argument, in order]}.
 numbers, with markers: one per head of claim, its figure reserved \
 (« chiffrage réservé » in {language}: the calculation is a working basis, \
 never the main prayer), each with its interest and the date it runs from; \
-a subsidiary prayer never repeats the main one's figure].
+a subsidiary prayer never repeats the main one's figure; one prayer per \
+legal basis and period it governs, never two for the same harm and period].
 - "risks": [the main risk first, one or two sentences each, and how to \
 mitigate it, the risk and its mitigation with the marker of the source they \
 rest on, in the memo's language and without a label; do not repeat the \

@@ -1245,6 +1245,52 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "en": "Procedure, costs, court holidays, limitation and waiver of "
         "claims under the employment contract.",
     },
+    "procedure.court.criminal": {
+        "fr": "compétence chambre pénale de recours recours contre les "
+        "ordonnances du Ministère public indemnité",
+        "de": "Zuständigkeit Beschwerdekammer Strafsachen Beschwerde gegen "
+        "Verfügungen der Staatsanwaltschaft Entschädigung",
+        "it": "competenza corte dei reclami penali reclamo contro i decreti "
+        "del Ministero pubblico indennità",
+        "en": "competence criminal appeals chamber objection to the public "
+        "prosecutor's orders compensation",
+    },
+    "procedure.court.employment": {
+        "fr": "compétence tribunal des prud'hommes litiges découlant du "
+        "contrat de travail appels",
+        "de": "Zuständigkeit Arbeitsgericht Streitigkeiten aus dem "
+        "Arbeitsverhältnis Berufung",
+        "it": "competenza pretura tribunale del lavoro controversie derivanti "
+        "dal contratto di lavoro appelli",
+        "en": "competence labour court disputes under the employment "
+        "contract appeals",
+    },
+    "procedure.court.generic": {
+        "fr": "compétence juridiction connaît {question}",
+        "de": "Zuständigkeit Gericht beurteilt {question}",
+        "it": "competenza giurisdizione giudica {question}",
+        "en": "competence court hears {question}",
+    },
+    "statute.forum_court": {
+        "fr": "Juridiction compétente du canton du for et voies de recours "
+        "devant elle.",
+        "de": "Zuständiges Gericht des Gerichtsstandskantons und "
+        "Rechtsmittel an dieses.",
+        "it": "Giurisdizione competente del cantone del foro e rimedi "
+        "davanti ad essa.",
+        "en": "Competent court of the forum canton and the remedies before "
+        "it.",
+    },
+    "procedure.why.civil_remedies": {
+        "fr": "Voies de recours contre le jugement et leurs délais : appel "
+        "ou recours cantonal, puis recours au Tribunal fédéral.",
+        "de": "Rechtsmittel gegen den Entscheid und ihre Fristen: Berufung "
+        "oder Beschwerde im Kanton, dann Beschwerde an das Bundesgericht.",
+        "it": "Rimedi contro la decisione e i loro termini: appello o "
+        "reclamo cantonale, poi ricorso al Tribunale federale.",
+        "en": "Remedies against the judgment and their time limits: "
+        "cantonal appeal or objection, then appeal to the Federal Court.",
+    },
     "procedure.why.interest": {
         "fr": "Taux de l'intérêt lorsqu'aucun autre n'est fixé : l'intérêt "
         "à demander sur les montants.",

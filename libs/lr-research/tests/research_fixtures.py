@@ -1423,7 +1423,9 @@ def writing_response(system: str, user: str) -> dict[str, Any]:
             },
         ],
         "facts": {
-            "summary": "Détention provisoire de 4,5 mois.",
+            # A time limit in the facts is told, not one to observe.
+            "summary": "Détention provisoire de 4,5 mois, au-delà du délai "
+            "fixé à la détention.",
             "assumptions": ["Classement de la procédure."],
             "missing_facts": ["Revenus effectifs de la cliente."],
         },

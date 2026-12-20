@@ -2214,10 +2214,21 @@ def test_employment_claims_get_their_procedure_in_german() -> None:
     assert "Art. 336b OR" in added and "Art. 243 ZPO" in added
     assert "Art. 74 BGG" in added
     # The court holidays: the code's and the Federal Supreme Court's.
-    assert "Art. 145 ZPO" in added
-    assert plan.issues[0].bases[-1].reference == "Art. 46 BGG"
+    assert "Art. 145 ZPO" in added and "Art. 46 BGG" in added
+    # The remedies against the judgment and their time limits (research
+    # 217 left them « à confirmer »), last.
+    for remedy in (
+        "Art. 308 ZPO",
+        "Art. 311 ZPO",
+        "Art. 319 ZPO",
+        "Art. 321 ZPO",
+        "Art. 100 BGG",
+    ):
+        assert remedy in added
+    bases = {basis.reference: basis for basis in plan.issues[0].bases}
     # The reason becomes the article's relevance: in the memo language.
-    assert plan.issues[0].bases[-1].why.startswith("Verfahren, Kosten")
+    assert bases["Art. 46 BGG"].why.startswith("Verfahren, Kosten")
+    assert bases["Art. 100 BGG"].why.startswith("Rechtsmittel gegen")
 
 
 @pytest.mark.parametrize(

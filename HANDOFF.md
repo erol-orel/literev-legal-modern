@@ -1674,6 +1674,14 @@ No paid run was needed; the effect on a new G1 run is not measured yet.
     range note says that both ends are working assumptions, not a forecast.
     Open: the 429/431 CPP conclusions of the draft by period, and the forum's
     competent court (the Geneva labour case, research 217).
+81. **General methods from the reviews of research 215 and 217 (20 December
+    2026).** Every fix applies to all research: the forum canton's competent
+    court is searched in its law for the claim's area (articles on competence,
+    on top of the cap); employment claims get their remedies (art. 308, 311,
+    319, 321 CPC, art. 100 LTF); a duration in the client's facts is no deadline
+    to support; the conclusions give one prayer per legal basis and period,
+    never two for the same harm. Open: the Geneva statute index holds 33 curated
+    acts, not the whole rsGE (the LTPH, E 3 10, is missing).
 
 ## Frontend contract (still applies)
 
