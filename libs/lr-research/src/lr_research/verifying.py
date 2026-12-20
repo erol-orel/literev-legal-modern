@@ -1948,7 +1948,17 @@ def _figure_texts(
 ) -> Iterator[tuple[_Field, list[str], str, bool]]:
     """Every model-written text, with its unit's citations, for a
     ``deadline`` field (procedure step, next action) the step's name, and
-    whether it describes a decision (a reader field)."""
+    whether it tells what happened rather than what to do: a reader field
+    (what a decision decided) or the client's facts (« licenciée le
+    lendemain de la fin du délai de protection »)."""
+    facts = memo["facts"]
+    told = [
+        facts,
+        *(
+            facts.get(key)
+            for key in ("assumptions", "missing_facts", "established")
+        ),
+    ]
     for item in _fields(memo):
         citations = (
             item.unit.container.get("citations", []) if item.unit else []
@@ -1959,7 +1969,7 @@ def _figure_texts(
             step = (
                 container.get("step", "") or container.get("action", "")
             ) or item.get()
-        yield item, citations, step, False
+        yield item, citations, step, any(item.container is c for c in told)
     for decision in memo["case_law"]:
         for item in _reader_fields(decision):
             yield item, [decision["id"]], "", True
@@ -2024,9 +2034,9 @@ def _check_field_figures(
     """:func:`check_figures` on one text field.
 
     A reader field tells what happened in the decision (« elle a déposé sa
-    note cinq jours après l'échéance du délai »): a time limit there is the
-    case's, not the client's, and needs no statute; its figures are still
-    checked against the decision.
+    note cinq jours après l'échéance du délai »), and the facts what
+    happened to the client: a time limit there is told, not one to observe,
+    and needs no statute; the figures are still checked.
     """
     text = item.get()
     doubtful = False

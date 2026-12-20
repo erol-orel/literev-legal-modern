@@ -2413,7 +2413,9 @@ each is a warning, and `verification.unverified` counts them (with the
 deadlines no statute supports, the daily rates attributed to a decision
 that did not award them and an undetermined calculation). A deadline no
 cited statute supports still ends with « (à vérifier) » in the memo's
-language. A statute's durations include the German declined number words
+language. A duration in the client's facts (`facts.summary`, assumptions,
+missing and established facts) is told, not a deadline to support: research
+217 flagged « délai sans base légale » on the facts' own period. A statute's durations include the German declined number words
 and one-word time limits: « während dreier Monate » (art. 209 al. 3 CPC),
 « zweier Jahre », « einer Woche », « binnen Monatsfrist », « Jahresfrist »,
 « Dreimonatsfrist », so a deadline « innert drei Monaten » citing art. 209
@@ -3288,7 +3290,9 @@ and a memo stored before has none of them (see "Older memos" below).
 - `conclusions`: the prayers for relief to file, at most five, without list
   numbers: one per head of claim, its figure reserved (« chiffrage
   réservé », the calculation being a working basis and never the main
-  prayer), each with its interest and the date it runs from. They replace `draft` (title and outline),
+  prayer), each with its interest and the date it runs from; when different
+  legal bases govern different periods, one prayer per basis and period,
+  never two for the same harm over the same period. They replace `draft` (title and outline),
   which v2 memos no longer have; a stored `draft` stays readable.
 
 The writer's optional v2 fields are read tolerantly: one next step given as an
@@ -3433,6 +3437,22 @@ decisions a research can read (12, 4 chained and 2 authority reads) the
 brief keeps its first detail level with 128,000 tokens (162,000 of 352,500
 characters, `test_writing_budget`); the memo lists only the articles it
 cites and the procedural ones.
+
+The same employment claims also get their remedies: art. 308, 311, 319 and
+321 CPC (appeal or objection, and their time limits) and art. 100 LTF
+(research 217, a dismissal after a burn-out, gave neither the cantonal
+remedy nor its time limit). And whatever the area, the forum canton's
+competent court is searched (`procedure.forum_court_queries`,
+`statutes._forum_court_articles`): each matching supplement names its
+courts in words (« compétence tribunal des prud'hommes litiges découlant du
+contrat de travail appels », « Zuständigkeit Arbeitsgericht … »), otherwise the query is the
+procedure issue's question; each query is searched in the canton's law
+(`canton` set) in every language of the forum, and up to 3 articles whose
+heading or opening speaks of competence (« compétence », « connaît »,
+« zuständig », « beurteilt ») are kept for the procedure issue, requested
+like the procedural articles (on top of the cap). Research 217 wrote
+« autorité compétente à déterminer »: the planner had listed no Geneva act
+and the searches kept only the acts it listed.
 
 The bases an issue's own queries name come first under both caps
 (`planning.KEEP_QUERIED_BASES`, `lr_research.mentions`): the plan keeps at

@@ -67,6 +67,10 @@ class Supplement:
     only_if: re.Pattern[str] | None = None
     bases_enough: int = 0
     weak_articles: frozenset[str] = frozenset()
+    # i18n key of the query that finds, in the forum canton's law, the
+    # court that hears the area's claims and the remedies against it
+    # (:func:`forum_court_queries`).
+    court_query: str = ""
 
 
 # Public-law employment, not heard under the CPC: searched in the folded
@@ -162,6 +166,7 @@ SUPPLEMENTS: tuple[Supplement, ...] = (
             ("LTF", "46"),
         ),
         why="procedure.why.criminal_compensation",
+        court_query="procedure.court.criminal",
     ),
     # The costs decided before the compensation: costs charged to an
     # acquitted accused who caused the proceedings (art. 426 al. 2) in
@@ -224,6 +229,30 @@ SUPPLEMENTS: tuple[Supplement, ...] = (
             ("LTF", "46"),
         ),
         why="procedure.why.employment",
+        excluded_by=_PUBLIC_STAFF_RE,
+        excluded_by_written=_STAFF_ACT_RE,
+        only_if=_EMPLOYMENT_CLAIM_RE,
+        bases_enough=2,
+        weak_articles=_EMPLOYMENT_WEAK,
+        court_query="procedure.court.employment",
+    ),
+    # The remedies against the first-instance judgment of an employment
+    # claim and their time limits: appeal or objection (art. 308, 319 CPC),
+    # 30 days, 10 in summary procedure (art. 311, 321 CPC), then the
+    # Federal Court within 30 days (art. 100 LTF). Research 217 (an abusive
+    # dismissal) left the cantonal remedies and every time limit after the
+    # judgment « à confirmer ».
+    Supplement(
+        act="CO",
+        articles=range(319, 363),
+        provisions=(
+            ("CPC", "308"),
+            ("CPC", "311"),
+            ("CPC", "319"),
+            ("CPC", "321"),
+            ("LTF", "100"),
+        ),
+        why="procedure.why.civil_remedies",
         excluded_by=_PUBLIC_STAFF_RE,
         excluded_by_written=_STAFF_ACT_RE,
         only_if=_EMPLOYMENT_CLAIM_RE,
@@ -459,34 +488,7 @@ def add_procedural_bases(plan: Plan) -> list[str]:
         return []
     language = plan.language
     added: list[str] = []
-    told = " ".join(
-        [
-            plan.facts,
-            *(i.question for i in plan.issues),
-            *(b.reference for i in plan.issues for b in i.bases),
-        ]
-    )
-    for supplement in SUPPLEMENTS:
-        if not any(_shows_area(i, supplement) for i in plan.issues):
-            continue
-        if (
-            supplement.only_if
-            and not supplement.only_if.search(fold(told))
-            and not (
-                supplement.bases_enough
-                and len(_planned_articles(plan, supplement))
-                >= supplement.bases_enough
-            )
-        ):
-            continue
-        if (
-            supplement.excluded_by
-            and supplement.excluded_by.search(fold(told))
-        ) or (
-            supplement.excluded_by_written
-            and supplement.excluded_by_written.search(told)
-        ):
-            continue
+    for supplement in applicable_supplements(plan):
         target = _target(plan)
         why = t(supplement.why, language)
         for act, article in supplement.provisions:
@@ -509,6 +511,81 @@ def add_procedural_bases(plan: Plan) -> list[str]:
     added += _request_interest_rate(plan)
     added += _request_convention_articles(plan)
     return added
+
+
+def applicable_supplements(plan: Plan) -> list[Supplement]:
+    """The :data:`SUPPLEMENTS` whose area the plan shows: an article of the
+    area among its bases, what ``only_if`` asks for (or enough articles of
+    the area), nothing that ``excluded_by`` forbids."""
+    if not plan.issues:
+        return []
+    told = " ".join(
+        [
+            plan.facts,
+            *(i.question for i in plan.issues),
+            *(b.reference for i in plan.issues for b in i.bases),
+        ]
+    )
+    found: list[Supplement] = []
+    for supplement in SUPPLEMENTS:
+        if not any(_shows_area(i, supplement) for i in plan.issues):
+            continue
+        if (
+            supplement.only_if
+            and not supplement.only_if.search(fold(told))
+            and not (
+                supplement.bases_enough
+                and len(_planned_articles(plan, supplement))
+                >= supplement.bases_enough
+            )
+        ):
+            continue
+        if (
+            supplement.excluded_by
+            and supplement.excluded_by.search(fold(told))
+        ) or (
+            supplement.excluded_by_written
+            and supplement.excluded_by_written.search(told)
+        ):
+            continue
+        found.append(supplement)
+    return found
+
+
+def forum_court_queries(plan: Plan, language: str) -> list[str]:
+    """Queries, in ``language``, for the forum canton's articles naming the
+    court that hears the claim and the remedies against its judgment.
+
+    A memo that says « autorité compétente à déterminer » leaves the
+    lawyer the first question of the procedure; the planner seldom lists
+    the canton's court organisation act, whose number differs from canton
+    to canton. Each applicable supplement's ``court_query`` (the area's
+    words: « prud'hommes », « contrat de travail »), else one query from
+    the procedure issue's own question. Searched in the forum's law by
+    :func:`lr_research.statutes.resolve_statutes`.
+    """
+    if not plan.issues:
+        return []
+    queries = [
+        t(supplement.court_query, language)
+        for supplement in applicable_supplements(plan)
+        if supplement.court_query
+    ]
+    if not queries:
+        queries = [
+            t(
+                "procedure.court.generic",
+                language,
+                question=_target(plan).question,
+            )
+        ]
+    return list(dict.fromkeys(queries))
+
+
+def court_issue(plan: Plan) -> str:
+    """The id of the issue the forum's court articles go to: the procedure
+    issue, else the last one."""
+    return _target(plan).id if plan.issues else ""
 
 
 _PARAGRAPH_WORD = {

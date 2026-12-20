@@ -12,7 +12,7 @@ from rapidfuzz import fuzz
 
 from lr_contracts.research import StatuteArticle, StatutePort
 
-from . import planning
+from . import planning, procedure
 from .i18n import SWISS_LANGUAGES, t
 from .mentions import is_queried, issue_queries, named_articles
 from .model import Plan, PlannedIssue, StatuteEntry
@@ -30,6 +30,18 @@ logger = logging.getLogger(__name__)
 MAX_STATUTES = 28
 SEARCH_RESULTS_PER_ISSUE = 2
 STATUTE_SEARCH_SIZE = 5
+# The forum canton's articles on its competent court
+# (:func:`lr_research.procedure.forum_court_queries`): at most this many,
+# from searches this large (federal law fills most of a result list).
+FORUM_COURT_ARTICLES = 3
+FORUM_COURT_SEARCH_SIZE = 30
+# What an article on a court's competence says, on folded text: its
+# heading (« Compétence », « Zuständigkeit ») or its rule (« Le Tribunal …
+# connaît : »).
+_COMPETENCE_RE = re.compile(
+    r"\bcompeten\w*|\bconnai(?:t|ssent)\b|\bzustandig\w*|\bbeurteil\w*"
+    r"|\bjurisdiction\b|\bhears?\b|\bgiudic\w*"
+)
 
 
 @dataclass(slots=True)
@@ -91,15 +103,15 @@ class _Lookup:
                 return found
         return None
 
-    def search(self, query: str, lang: str) -> list[StatuteArticle]:
+    def search(
+        self, query: str, lang: str, size: int = STATUTE_SEARCH_SIZE
+    ) -> list[StatuteArticle]:
         # Only a forum asks for the canton's law: a port knowing none keeps
         # its federal signature.
         options = {"canton": self.canton} if self.canton else {}
         try:
             return list(
-                self.port.search(
-                    query, lang=lang, size=STATUTE_SEARCH_SIZE, **options
-                )
+                self.port.search(query, lang=lang, size=size, **options)
             )
         except Exception:
             # The query is built from the user's facts: log its size only.
@@ -355,6 +367,10 @@ def resolve_statutes(
         done += 1
         on_step(done, total)
 
+    for key in _forum_court_articles(plan, lookup, entries, language):
+        if key not in requested:
+            requested.append(key)
+
     if lookup.failures:
         warn(t("warn.statutes_unavailable", language))
     ordered = sorted(entries.values(), key=lambda e: not e.from_plan)
@@ -388,6 +404,52 @@ def resolve_statutes(
     return StatuteResult(
         entries=kept, considered=len(entries), warnings=warnings, cut=cut
     )
+
+
+def _forum_court_articles(
+    plan: Plan,
+    lookup: _Lookup,
+    entries: dict[tuple[str, str], StatuteEntry],
+    language: str,
+) -> list[tuple[str, str]]:
+    """Add the forum canton's articles on the court that hears the claim
+    (:func:`lr_research.procedure.forum_court_queries`) to ``entries`` and
+    return their keys, to be kept on top of the cap.
+
+    Searched in each statute language of the run; only the canton's law is
+    kept (federal law is the supplements'), and only an article on a
+    court's competence (:data:`_COMPETENCE_RE` in its heading or opening
+    words), at most :data:`FORUM_COURT_ARTICLES`. Without a forum, or a
+    canton the port has no law of, nothing is added.
+    """
+    if not lookup.canton:
+        return []
+    issue = procedure.court_issue(plan)
+    keys: list[tuple[str, str]] = []
+    for lang in dict.fromkeys(lookup.languages):
+        for query in procedure.forum_court_queries(plan, lang):
+            for article in lookup.search(query, lang, FORUM_COURT_SEARCH_SIZE):
+                if len(keys) >= FORUM_COURT_ARTICLES:
+                    return keys
+                key = _key(article)
+                opening = f"{article.heading} {article.text[:200]}"
+                if (
+                    key in keys
+                    or not article.canton
+                    or not _COMPETENCE_RE.search(fold(opening))
+                ):
+                    continue
+                if key not in entries:
+                    entries[key] = StatuteEntry(
+                        article=article,
+                        paragraph="",
+                        letter="",
+                        relevance=t("statute.forum_court", language),
+                        issues=[issue],
+                        from_plan=False,
+                    )
+                keys.append(key)
+    return keys
 
 
 def _issue_turns(

@@ -652,6 +652,8 @@ def test_unsupported_statements_numbers_and_deadlines_are_flagged(
     # A time limit without a statute is flagged; one with art. 396 is not.
     assert any("Requête au Tribunal fédéral" in w for w in warnings)
     assert not any("Recours contre la décision" in w for w in warnings)
+    # A time limit in the client's facts needs no statute.
+    assert not any("délai fixé à la détention" in w for w in warnings)
     # The marker after a time limit must be the statute that sets it.
     art_429 = memo["legal_bases"][0]["id"]
     assert any(

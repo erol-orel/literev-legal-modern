@@ -844,7 +844,9 @@ def test_writing_brief_fits_the_context_budget() -> None:
         )
         for n in range(12)
     ]
-    budget = 60000
+    # The most compact brief of this oversized research; raised by 1,000 when
+    # the conclusions rule (one prayer per basis and period) left 7 to spare.
+    budget = 61000
     system, user = fit_writing_messages(
         QUESTION,
         budget_chars=budget,
