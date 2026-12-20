@@ -268,8 +268,8 @@ def test_a_geneva_citation_is_not_corrected_into_another_source() -> None:
         short_answer=(
             # Its marker names another source: not a wrong prefix.
             "La Chambre a alloué 300 fr. par jour (AARP/9001/2099) [S1]. "
-            # Another number, or a chamber outside the criminal ones.
-            "Voir l'AARP/9002/2099. Voir l'ATA/9001/2099. "
+            # Another number, or another year.
+            "Voir l'AARP/9002/2099. Voir l'ATA/9001/2098. "
             "La réparation est due [L1]."
         ),
     )
@@ -277,7 +277,7 @@ def test_a_geneva_citation_is_not_corrected_into_another_source() -> None:
 
     assert memo["short_answer"] == "La réparation est due [L1]."
     warnings = " ".join(verification["warnings"])
-    for label in ("AARP/9001/2099", "AARP/9002/2099", "ATA/9001/2099"):
+    for label in ("AARP/9001/2099", "AARP/9002/2099", "ATA/9001/2098"):
         assert label in warnings
     assert "devient" not in warnings
 

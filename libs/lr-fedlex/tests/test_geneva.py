@@ -63,7 +63,15 @@ def test_catalogue_lists_distinct_numbers_and_abbreviations() -> None:
         a.casefold() for act in GENEVA_ACTS for a in act.all_abbreviations
     ]
     assert len(abbreviations) == len(set(abbreviations))
-    assert len(geneva_catalogue()) == len(GENEVA_ACTS)
+    # Every act of the rsGE table, the curated ones first with their
+    # aliases: the LTPH (E 3 10) is in no curated list.
+    catalogue = geneva_catalogue()
+    assert len(catalogue) > 800
+    assert [act.number for act in list(catalogue)[: len(GENEVA_ACTS)]] == [
+        act.number for act in GENEVA_ACTS
+    ]
+    assert catalogue.find("LTPH").number == "E 3 10"
+    assert catalogue.find("LaLEI").number == "F 2 10"
 
 
 @pytest.mark.parametrize(

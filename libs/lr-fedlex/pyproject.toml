@@ -30,6 +30,7 @@ include = ["lr_fedlex*"]
 lr_fedlex = [
   "catalogue_acts.json",
   "py.typed",
+  "rsge_acts.json",
 ]
 
 [tool.pytest.ini_options]

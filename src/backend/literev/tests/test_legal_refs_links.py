@@ -32,6 +32,16 @@ def test_build_standards_refs_links_federal_cantonal_and_plain() -> None:
     assert by_token["LPAC.20"]["url"] == (
         "https://silgeneve.ch/legis/data/rsg_b5_05.htm"
     )
+    # Any act of the catalogues, not only the codes lr_legal maps.
+    more = {
+        r["token"]: r["url"]
+        for r in _build_standards_refs("LTr.9;LTPH.1;LP.82")
+    }
+    assert more["LTr.9"] == (
+        "https://www.fedlex.admin.ch/eli/cc/1966/57_57_57/fr#art_9"
+    )
+    assert more["LTPH.1"] == "https://silgeneve.ch/legis/data/rsg_e3_10.htm"
+    assert more["LP.82"].endswith("#art_82")
     # A truly unmapped code stays as plain text.
     assert by_token["XYZ.1"]["url"] is None
     assert by_token["XYZ.1"]["label"] == "XYZ art. 1"
@@ -55,9 +65,11 @@ def test_build_standards_refs_keeps_written_citations() -> None:
         "Art. 1 of Protocol No. 1 to the ECHR",
         "art. 336c al. 1 let. b CO",
     ]
+    # The Convention is in the federal collection (RS 0.101).
+    cedh = "https://www.fedlex.admin.ch/eli/cc/1974/2151_2151_2151/fr"
     assert [r["url"] for r in refs] == [
-        None,
-        None,
+        f"{cedh}#art_3",
+        None,  # « § 1 » is not read: the label stays plain text
         None,
         f"{FEDLEX_CO}#art_336_c",
     ]

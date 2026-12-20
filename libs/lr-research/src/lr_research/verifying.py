@@ -426,11 +426,10 @@ class StatuteSource:
     article: StatuteArticle
 
 
-# Geneva criminal chambers number their rulings per year: the Chambre pénale
-# d'appel et de révision (AARP, OARP) and the Chambre pénale de recours
-# (ACPR, OCPR). « AARP/434/2014 » written for the ACPR/434/2014 given is a
-# wrong chamber prefix, not another decision.
-_GENEVA_CRIMINAL_PREFIXES = frozenset({"AARP", "OARP", "ACPR", "OCPR"})
+# Cantonal courts number their rulings per chamber and year: « AARP/434/2014 »
+# written for the ACPR/434/2014 given (two Geneva criminal chambers), or
+# « ZK 2026 12 » for the BK 2026 12 given, is a wrong chamber prefix, not
+# another decision. Any canton's letter prefixes.
 _CANTONAL_KEY_RE = re.compile(
     r"cant:(?P<pre>[A-Z]{2,6})(?P<year>\d{4})(?P<num>\d+)$"
 )
@@ -501,12 +500,12 @@ class SourceIndex:
     def match_sibling_chamber(
         self, citation: DecisionCitation
     ) -> tuple[str, str] | None:
-        """The given Geneva ruling a citation names with the wrong chamber.
+        """The given cantonal ruling a citation names with the wrong chamber.
 
-        A citation of a Geneva criminal chamber (AARP, OARP, ACPR, OCPR)
-        that matches no retrieved decision designates the one retrieved
-        ruling of another of these chambers with the same number and
-        year, when there is exactly one.
+        A cantonal citation (letter prefix, year, number) that matches no
+        retrieved decision designates the one retrieved cantonal ruling
+        with another letter prefix and the same number and year, when
+        there is exactly one.
 
         Returns
         -------
@@ -514,7 +513,7 @@ class SourceIndex:
             ``(source id, right prefix)``, or ``None``.
         """
         cited = _CANTONAL_KEY_RE.match(citation.key)
-        if not cited or cited["pre"] not in _GENEVA_CRIMINAL_PREFIXES:
+        if not cited:
             return None
         found: set[tuple[str, str]] = set()
         for source in self.decisions.values():
@@ -522,7 +521,6 @@ class SourceIndex:
                 other = _CANTONAL_KEY_RE.match(key)
                 if (
                     other
-                    and other["pre"] in _GENEVA_CRIMINAL_PREFIXES
                     and other["pre"] != cited["pre"]
                     and other["year"] == cited["year"]
                     and other["num"] == cited["num"]

@@ -21,6 +21,7 @@ from lr_fedlex import (
     SilgeneveParseError,
     import_geneva_act,
     parse_silgeneve_act,
+    rsge_table_acts,
     rsge_table_numbers,
 )
 
@@ -319,13 +320,33 @@ def test_import_keeps_catalogue_aliases_and_refuses_another_act() -> None:
         import_geneva_act(client, "LPA")  # type: ignore[arg-type]
 
 
-def test_the_rsge_table_gives_every_act_s_number_once() -> None:
-    table = (
-        '<a href="htm/rsg_a1_01.htm">A 1 01</a>'
-        '<a href="htm/rsg_e3_10.htm">E 3 10</a>'
-        "<a href='htm/rsg_e3_10p03.htm'>E 3 10.03</a>"
-        '<a href="htm/rsg_e3_10.htm">E 3 10</a>'
-        '<a href="htm/rsg_e4_55p0.htm">E 4 55.0</a>'
-        '<a href="content.htm">Contenu</a>'
+def _row(slug: str, number: str, title: str) -> str:
+    return (
+        f'<tr><td><p><a href="htm/rsg_{slug}.htm">{number}</a></p></td>'
+        f"<td><p>{title}</p></td></tr>"
+    )
+
+
+def test_the_rsge_table_gives_every_act_once() -> None:
+    table = "".join(
+        (
+            _row("a1_01", "A 1 01", "Acte d&#8217;union (AcU-GE-CH)"),
+            _row(
+                "e3_10",
+                "E 3 10",
+                "Loi sur le Tribunal des\nprud'hommes (LTPH)",
+            ),
+            _row("e3_10p03", "E 3 10.03", "Règlement (RTPH)"),
+            _row(
+                "e3_10", "E 3 10", "Loi sur le Tribunal des prud'hommes (LTPH)"
+            ),
+            _row("e4_55p0", "E 4 55.0", "Loi autorisant (L-CLDPA)"),
+            '<tr><td><a href="content.htm">Contenu</a></td></tr>',
+        )
     ).encode("windows-1252")
     assert rsge_table_numbers(table) == ["A 1 01", "E 3 10", "E 3 10.03"]
+    ltph = rsge_table_acts(table)[1]
+    assert (ltph.abbreviation, ltph.title) == (
+        "LTPH",
+        "Loi sur le Tribunal des prud'hommes",
+    )

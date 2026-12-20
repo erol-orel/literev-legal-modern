@@ -12,7 +12,7 @@ from lr_contracts.research import (
     LLMPort,
 )
 
-from .i18n import normalize_language, t
+from .i18n import canton_name, normalize_language, t
 from .llm import CallTrace, SchemaError, as_text, as_text_list, call_json
 from .mentions import Article, is_queried, named_articles
 from .model import (
@@ -564,27 +564,99 @@ def fold_issue(
                 kept.append(query)
 
 
-# Names of a canton and of its main towns in the four languages, folded
-# (lower case, no accents): what makes a question name its forum.
-_CANTON_NAMES: dict[str, tuple[str, ...]] = {
-    "GE": ("geneve", "genf", "ginevra", "geneva", "genevois", "genevoise"),
-    "VD": ("vaud", "waadt", "lausanne", "vaudois", "vaudoise"),
-    "NE": ("neuchatel", "neuenburg"),
-    "JU": ("delemont",),
-    "FR": ("fribourg", "freiburg", "friburgo"),
-    "VS": ("valais", "wallis", "vallese", "sion", "sitten"),
-    "BE": ("berne", "bern", "berna", "bernois", "bienne", "biel"),
-    "TI": ("tessin", "ticino", "lugano", "bellinzona", "locarno"),
-    "ZH": ("zurich", "zurigo", "zurcher", "winterthur"),
-    "BS": ("bale", "basel", "basilea", "basler"),
-    "LU": ("lucerne", "luzern", "lucerna", "luzerner"),
-    "SG": ("st. gallen", "st gallen", "saint-gall", "san gallo"),
-    "AG": ("aargau", "argovie", "argovia", "aarau"),
-    "GR": ("graubunden", "grisons", "grigioni", "chur", "coire"),
+# The main towns and adjectives of each canton, folded (lower case, no
+# accents); with the canton's names in the four languages
+# (:func:`~lr_research.i18n.canton_name`), what makes a question name its
+# forum. Every canton of :data:`~lr_research.model.CANTON_LANGUAGES`.
+_CANTON_TOWNS: dict[str, tuple[str, ...]] = {
+    "AG": ("aarau", "aargauer", "argovien", "argovienne"),
+    "AI": ("innerrhoden", "rhodes-interieures"),
+    "AR": ("ausserrhoden", "rhodes-exterieures", "herisau"),
+    "BE": (
+        "bernois",
+        "bernoise",
+        "bienne",
+        "biel",
+        "thun",
+        "thoune",
+        "berner",
+    ),
+    "BL": ("liestal", "baselland", "basel-land", "bale-campagne"),
+    "BS": ("bale", "basel", "basilea", "basler", "bale-ville"),
+    "FR": ("fribourgeois", "fribourgeoise", "freiburger"),
+    "GE": ("genevois", "genevoise", "genfer"),
+    "GL": ("glarner",),
+    "GR": ("chur", "coire", "davos", "bundner"),
+    "JU": ("delemont", "porrentruy", "jurassien", "jurassienne"),
+    "LU": ("luzerner", "lucernois", "lucernoise"),
+    "NE": ("neuchatelois", "neuchateloise", "la chaux-de-fonds"),
+    "NW": ("stans", "nidwaldner"),
+    "OW": ("sarnen", "obwaldner"),
+    "SG": (
+        "st. gallen",
+        "st gallen",
+        "saint-gall",
+        "san gallo",
+        "st. galler",
+        "saint-gallois",
+    ),
+    "SH": ("schaffhauser",),
+    "SO": ("solothurner", "olten", "soleurois"),
+    "SZ": ("schwyzer",),
+    "TG": ("frauenfeld", "thurgauer", "thurgovien"),
+    "TI": (
+        "lugano",
+        "bellinzona",
+        "locarno",
+        "mendrisio",
+        "tessinois",
+        "ticinese",
+    ),
+    "UR": ("altdorf", "urner"),
+    "VD": (
+        "lausanne",
+        "vaudois",
+        "vaudoise",
+        "yverdon",
+        "montreux",
+        "nyon",
+        "vevey",
+    ),
+    "VS": (
+        "sion",
+        "sitten",
+        "valaisan",
+        "valaisanne",
+        "walliser",
+        "martigny",
+        "brig",
+        "brigue",
+        "visp",
+        "monthey",
+        "sierre",
+    ),
+    "ZG": ("zuger",),
+    "ZH": ("zurcher", "zuricher", "zurichois", "winterthur"),
 }
+
+
+def _canton_names(code: str) -> tuple[str, ...]:
+    names = {
+        fold(canton_name(code, language))
+        for language in ("fr", "de", "it", "en")
+    }
+    return tuple(sorted(names | set(_CANTON_TOWNS.get(code, ()))))
+
+
 _CANTON_RES = {
-    code: re.compile(r"\b(?:" + "|".join(map(re.escape, names)) + r")\b")
-    for code, names in _CANTON_NAMES.items()
+    code: re.compile(
+        r"\b(?:"
+        + "|".join(
+            map(re.escape, sorted(_canton_names(code), key=len, reverse=True))
+        )
+        + r")\b"
+    )
+    for code in CANTON_LANGUAGES
 }
 
 
@@ -614,5 +686,26 @@ def canton_in(question: str) -> str:
     fédéral à Lausanne » leaves the canton unknown.
     """
     folded = _FEDERAL_SEAT_RE.sub(" ", fold(question or ""))
-    found = [code for code, name in _CANTON_RES.items() if name.search(folded)]
+    spans = {
+        code: [match.span() for match in pattern.finditer(folded)]
+        for code, pattern in _CANTON_RES.items()
+    }
+    # A name inside another canton's longer name is not that canton:
+    # « Bâle » in « Bâle-Campagne », « Appenzell » in « Appenzell
+    # Rhodes-Intérieures ».
+    found = [
+        code
+        for code, own in spans.items()
+        if any(
+            not any(
+                other != code
+                and a <= start
+                and end <= b
+                and (a, b) != (start, end)
+                for other, theirs in spans.items()
+                for a, b in theirs
+            )
+            for start, end in own
+        )
+    ]
     return found[0] if len(found) == 1 else ""

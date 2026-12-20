@@ -162,10 +162,19 @@ def test_no_search_without_cited_decisions() -> None:
     client.search.assert_not_called()
 
 
-def test_a_generated_act_links_in_federal_decisions_only(
+def test_a_generated_act_a_geneva_act_abbreviates_links_in_federal_decisions_only(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    # ``LPers`` in a Geneva decision is the canton's staff act.
+    # ``LCI`` is the Geneva building act (rsGE L 5 05), whatever generated
+    # federal act bears the abbreviation; ``LPers``, which no Geneva act
+    # bears, is the federal staff act in a Geneva decision too.
+    lci = FedlexAct(
+        sr="999.1",
+        eli="eli/cc/2001/999",
+        abbreviations=(("fr", "LCI"),),
+        titles=(("fr", "Loi fédérale fictive"),),
+        kind="act",
+    )
     lpers = FedlexAct(
         sr="172.220.1",
         eli="eli/cc/2001/123",
@@ -177,22 +186,27 @@ def test_a_generated_act_links_in_federal_decisions_only(
     monkeypatch.setattr(
         catalogue_module,
         "_current",
-        catalogue_module.CatalogueSource(ActCatalogue(CATALOGUE, [lpers])),
+        catalogue_module.CatalogueSource(
+            ActCatalogue(CATALOGUE, [lci, lpers])
+        ),
     )
-    text = "Vu l'art. 12 LPers et l'art. 429 CPP."
+    text = "Vu l'art. 12 LCI, l'art. 3 LPers et l'art. 429 CPP."
 
     def linked(source: str, text: str = text) -> list[str | None]:
         links = decision_links(
             text, source=source, record_key="x", client=MagicMock()
         )
-        return [link["sr"] for link in links]
+        return [link["sr"] for link in links if not link.get("canton")]
 
     assert linked("bundesgericht") == ["172.220.1", "312.0"]
-    assert linked("chambre_administrative") == ["312.0"]
-    # Unless the decision names the federal act.
-    assert linked(
-        "chambre_administrative", "Vu l'art. 12 LPers (RS 172.220.1)."
-    ) == ["172.220.1"]
+    assert linked("chambre_administrative") == ["172.220.1", "312.0"]
+    geneva = decision_links(
+        text,
+        source="chambre_administrative",
+        record_key="x",
+        client=MagicMock(),
+    )
+    assert [link["canton"] for link in geneva if link.get("canton")] == ["GE"]
 
 
 # As the Geneva administrative chamber writes it.

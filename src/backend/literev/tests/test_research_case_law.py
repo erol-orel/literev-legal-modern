@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import os
 
+from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -1622,3 +1623,67 @@ class TestDocumentLookup:
         client.get.side_effect = ESConnectionError("down")
         with pytest.raises(case_law.CaseLawUnavailable):
             case_law.fetch_decision("atf", "X", client=client)
+
+
+class _CollectionsClient:
+    """Elasticsearch answering the courts of a source's collections."""
+
+    def __init__(self) -> None:
+        self.calls = 0
+
+    def search(self, **kwargs: Any) -> dict[str, Any]:
+        self.calls += 1
+        assert kwargs["aggs"]["collections"]["terms"]["field"] == (
+            "collector_name.keyword"
+        )
+        return {
+            "aggregations": {
+                "collections": {
+                    "buckets": [
+                        {
+                            "key": "caph",
+                            "courts": {
+                                "buckets": [
+                                    {
+                                        "key": "Cour de justice, Chambre des "
+                                        "prud'hommes"
+                                    }
+                                ]
+                            },
+                        },
+                        # Two courts named: no single court of the collection.
+                        {
+                            "key": "dccr",
+                            "courts": {
+                                "buckets": [{"key": "A"}, {"key": "B"}]
+                            },
+                        },
+                    ]
+                }
+            }
+        }
+
+
+def test_a_decision_is_named_after_its_collection_s_court() -> None:
+    # Audit of research 218: CAPH/50/2006 was shown as « Chambre Civile »,
+    # the label of the index the Geneva export put it in.
+    from django.core.cache import cache
+
+    cache.clear()
+    client = _CollectionsClient()
+    with patch.object(case_law, "elasticsearch_client", lambda: client):
+        caph = case_law.decision_metadata(
+            "chambre_civile", {"collector_name": "caph"}, "1861942"
+        )
+        mixed = case_law.decision_metadata(
+            "chambre_civile", {"collector_name": "dccr"}, "1"
+        )
+        own = case_law.decision_metadata(
+            "chambre_civile", {"collector_name": "caph", "court": "X"}, "2"
+        )
+    assert caph["court"] == "Cour de justice, Chambre des prud'hommes"
+    info = case_law.source_info("chambre_civile")
+    assert mixed["court"] == (info.label if info else "")
+    assert own["court"] == "X"
+    assert client.calls == 1
+    cache.clear()

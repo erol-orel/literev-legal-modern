@@ -3003,3 +3003,21 @@ def test_the_writer_keeps_an_award_apart_from_a_stated_rate() -> None:
         "one per head of claim or hypothesis the calculation does not" in text
     )
     assert "never another case's award" in text
+
+
+@pytest.mark.parametrize(
+    ("question", "canton"),
+    [
+        # Every canton is a forum, not only those the gold set had.
+        ("Kündigung eines Angestellten in Solothurn", "SO"),
+        ("Arbeitsgericht Frauenfeld, fristlose Entlassung", "TG"),
+        ("Zuger Obergericht, Mietzins", "ZG"),
+        ("Kantonsgericht Appenzell Ausserrhoden", "AR"),
+        ("bail résilié à Bâle-Campagne", "BL"),
+        ("Mietrecht in Basel", "BS"),
+        ("divorce dans le canton du Jura", "JU"),
+        ("Ehescheidung in Schwyz", "SZ"),
+    ],
+)
+def test_every_canton_can_be_the_forum(question: str, canton: str) -> None:
+    assert canton_in(question) == canton

@@ -613,6 +613,23 @@ def test_generated_acts_in_a_text_that_is_not_federal(
     assert parsed is not None and parsed.sr == sr
 
 
+def test_a_geneva_text_reads_every_federal_act_no_geneva_act_bears(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # The whole rsGE is known: « LPers », which no Geneva act bears, is the
+    # federal act in a Geneva decision; « LPA » stays the Geneva act.
+    _use(monkeypatch, ActCatalogue(CATALOGUE, [LPERS]))
+    (federal,) = extract_references(
+        "art. 12 LPers", federal=False, canton="GE"
+    )
+    assert (federal.sr, federal.canton) == ("172.220.1", None)
+    (local,) = extract_references("art. 62 LPA", federal=False, canton="GE")
+    assert (local.cantonal_sr, local.canton) == ("E 5 10", "GE")
+    # Another canton's collection is not known: the act stays unresolved.
+    (other,) = extract_references("art. 12 LPers", federal=False, canton="VD")
+    assert other.sr is None
+
+
 LAMAL = FedlexAct(
     sr="832.10",
     eli="eli/cc/1995/1328_1328_1328",

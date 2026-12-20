@@ -301,14 +301,6 @@ _NOT_A_COURT = {"CH", "SR", "RS", "AS", "RO", "FF", "BB", "CHF", "EUR"}
 _EXTRA_CANTONAL: tuple[
     tuple[re.Pattern[str], Callable[[re.Match[str]], str]], ...
 ] = (
-    # Neuchâtel « CACIV.2016.26 » (the engine keys four letters at most).
-    (
-        re.compile(
-            r"(?<![\w.])(?P<pre>[A-Z]{5,6})\.(?P<year>\d{4})\.(?P<num>\d{1,5})"
-            r"(?!\w|\.\d)"
-        ),
-        lambda m: f"cant:{m['pre']}{m['year']}{int(m['num'])}",
-    ),
     # Vaud « CACI 20 janvier 2015/35 »: the key of « CACI 2015/35 ».
     (
         re.compile(
@@ -316,19 +308,6 @@ _EXTRA_CANTONAL: tuple[
             rf"(?i:{_MONTHS})\s+(?P<year>\d{{4}})\s*/\s*(?P<num>\d{{1,5}})\b"
         ),
         lambda m: f"cant:{m['pre']}{m['year']}{int(m['num'])}",
-    ),
-    # Ticino « 38.2014.61 » (chamber, year, number).
-    (
-        re.compile(
-            r"(?<![\w.,/])(?P<chamber>\d{1,2})\.(?P<year>(?:19|20)\d{2})"
-            r"\.(?P<num>\d{1,5})(?![\w/]|[.,]\d)"
-        ),
-        lambda m: f"cant:TI{int(m['chamber'])}.{m['year']}.{int(m['num'])}",
-    ),
-    # Zurich « FV230138 », « LB180012-O ».
-    (
-        re.compile(r"(?<![\w/.-])(?P<pre>[A-Z]{2})(?P<num>\d{6})(?!\d)"),
-        lambda m: f"cant:ZH{m['pre']}{m['num']}",
     ),
 )
 

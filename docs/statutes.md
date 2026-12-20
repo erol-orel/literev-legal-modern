@@ -1028,9 +1028,13 @@ About 3,000 articles in force (December 2026).
 One act is imported by its rsGE number (`import_silgeneve --acts "F 3
 20"`). The statute API finds any act by its rsGE number or its abbreviation
 with the canton, and the research's searches find its articles; the
-citation parser knows the catalogue's acts only. To have an act's citations
-recognised, add it to `GENEVA_ACTS` with its rsGE number, abbreviation and
-title as the table of contents gives them.
+citation parser knows every act of the table: the packaged
+`lr_fedlex/rsge_acts.json` (rsGE number, abbreviation and title of the 820
+acts, written by `scripts/build_rsge_catalogue.py` from the table; run it when
+acts are added or repealed) completes `GENEVA_ACTS`, whose entries keep their
+aliases. In a Geneva text, an abbreviation no Geneva act bears is read as the
+federal act's, curated or not; in another canton's text a non-curated federal
+act still needs its SR number or title.
 
 ### Parsing
 
