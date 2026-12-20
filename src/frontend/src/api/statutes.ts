@@ -71,13 +71,21 @@ export interface StatuteCoverage {
   catalogue_in_force_on: string | null;
 }
 
+/** One canton's acts in the cantonal statute index (LexWork). */
+export interface CantonalStatuteCoverage extends StatuteCoverage {
+  /** Two-letter canton code. */
+  canton: string;
+}
+
 /**
  * The federal statute index and the Geneva one, each null when it is
- * missing or unavailable.
+ * missing or unavailable, and the other cantons' acts, canton by canton
+ * (empty when none is indexed).
  */
 export interface StatuteIndexes {
   federal: StatuteCoverage | null;
   geneva: StatuteCoverage | null;
+  cantons: CantonalStatuteCoverage[];
 }
 
 /**
@@ -176,6 +184,29 @@ export function normalizeStatuteCoverage(
   };
 }
 
+/** The cantons of the cantonal statute index (`cantonal_statutes`). */
+export function normalizeCantonalCoverage(
+  raw: unknown,
+): CantonalStatuteCoverage[] {
+  const items = record(raw)?.cantonal_statutes;
+  if (!Array.isArray(items)) return [];
+  return items.flatMap((item) => {
+    const data = record(item);
+    const canton = typeof data?.canton === "string" ? data.canton : "";
+    if (!data || !canton) return [];
+    return [
+      {
+        canton,
+        acts: count(data.acts) ?? 0,
+        articles: count(data.articles) ?? 0,
+        built_on: isoDate(data.built_on),
+        latest_version_date: isoDate(data.latest_version_date),
+        catalogue_in_force_on: null,
+      },
+    ];
+  });
+}
+
 export function normalizeCommentaryCoverage(
   raw: unknown,
 ): CommentaryCoverage | null {
@@ -231,6 +262,7 @@ export async function fetchIndexCoverage(
   return {
     federal: normalizeStatuteCoverage(raw),
     geneva: normalizeStatuteCoverage(raw, "geneva_statutes"),
+    cantons: normalizeCantonalCoverage(raw),
     commentaries: normalizeCommentaryCoverage(raw),
   };
 }
@@ -308,14 +340,16 @@ function useIndexCoverage<T>(select: (coverage: IndexCoverage) => T) {
 const selectStatutes = ({
   federal,
   geneva,
+  cantons,
 }: IndexCoverage): StatuteIndexes => ({
   federal,
   geneva,
+  cantons,
 });
 const selectCommentaries = (coverage: IndexCoverage) => coverage.commentaries;
 
-/** The size of the statute indexes, federal and Geneva, for the coverage
- * page. */
+/** The size of the statute indexes, federal and cantonal, for the
+ * coverage page. */
 export function useStatuteCoverage() {
   return useIndexCoverage(selectStatutes);
 }

@@ -114,10 +114,20 @@ class FakeElasticsearch:
         filters = {
             field: value
             for clause in query.get("filter", [])
-            for field, value in clause["term"].items()
+            for field, value in clause.get("term", {}).items()
+        }
+        prefixes = {
+            field: value
+            for clause in query.get("filter", [])
+            for field, value in clause.get("prefix", {}).items()
         }
         hits = []
         for doc in self.docs.values():
+            if any(
+                not str(doc[field]).startswith(value)
+                for field, value in prefixes.items()
+            ):
+                continue
             if "lang" in filters and doc["lang"] != filters["lang"]:
                 continue
             if "article" in filters and doc["article"] != filters["article"]:

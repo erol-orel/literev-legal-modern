@@ -1,5 +1,5 @@
-"""Statute API: one article of a federal act (Fedlex) or of a Geneva act
-(silgeneve), with the commentaries on a federal article (onlinekommentar.ch),
+"""Statute API: one article of a federal act (Fedlex), a Geneva act
+(silgeneve) or an act of a canton publishing on LexWork, with the commentaries on a federal article (onlinekommentar.ch),
 the decisions that apply a federal article, and the coverage of the statute
 and commentary indexes."""
 
@@ -14,6 +14,7 @@ from rest_framework.views import APIView
 
 from literev.libs.commentaries import article_commentaries
 from literev.libs.coverage import (
+    cantonal_statute_coverage,
     commentary_coverage,
     geneva_statute_coverage,
     statute_coverage,
@@ -45,15 +46,18 @@ class StatuteArticleAPIView(APIView):
     """``GET /api/project/statutes/<act>/<article>/?lang=fr``.
 
     ``act`` is an abbreviation in any language (``CPP``, ``StPO``), an SR
-    number, or a Geneva designation: an rsGE number (``E 5 10``) or an
-    abbreviation with the canton (``LPA/GE``, ``LPA-GE``; ``LPA/VD``
-    answers 404 like any act outside the indexes); ``article`` is the
-    article number (``429``, ``5a``). When the article is not available in
-    ``lang``, another language is returned (see the ``lang`` field of the
-    response); a Geneva article is French, with ``canton`` ``GE``.
+    number, a Geneva designation: an rsGE number (``E 5 10``) or an
+    abbreviation with the canton (``LPA/GE``, ``LPA-GE``), or the
+    designation of an act of a canton publishing on LexWork: the canton
+    and its number (``BE 161.1``) or its abbreviation with the canton
+    (``GSOG/BE``, ``LOJM BE``; ``LPA/VD`` answers 404 like any act outside
+    the indexes); ``article`` is the article number (``429``, ``5a``).
+    When the article is not available in ``lang``, another language is
+    returned (see the ``lang`` field of the response); a cantonal article
+    carries its ``canton`` (a Geneva article is French).
     ``commentaries`` lists the commentaries on a federal article
     (onlinekommentar.ch, in ``lang`` when translated, with their
-    attribution), empty when there is none, for a Geneva article, or when
+    attribution), empty when there is none, for a cantonal article, or when
     the commentary index is unavailable. 503 when the statute index is
     missing or failing.
     """
@@ -141,7 +145,8 @@ class StatuteCoverageAPIView(APIView):
 
     ``{"statutes": {acts, articles, built_on, latest_version_date,
     catalogue_in_force_on}, "geneva_statutes": {acts, articles, built_on,
-    latest_version_date}, "commentaries": {commentaries, mapped, acts,
+    latest_version_date}, "cantonal_statutes": [{canton, acts, articles,
+    built_on, latest_version_date}], "commentaries": {commentaries, mapped, acts,
     paragraphs, latest_date, built_on}}`` for the coverage page, each
     ``null`` when its index is missing or unavailable. Cached for a day.
     """
@@ -153,6 +158,7 @@ class StatuteCoverageAPIView(APIView):
             {
                 "statutes": statute_coverage(),
                 "geneva_statutes": geneva_statute_coverage(),
+                "cantonal_statutes": cantonal_statute_coverage(),
                 "commentaries": commentary_coverage(),
             },
             status=status.HTTP_200_OK,

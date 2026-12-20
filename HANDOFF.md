@@ -1720,6 +1720,17 @@ No paid run was needed; the effect on a new G1 run is not measured yet.
     measured queries for its family, else the article and act in each forum
     language with `RATE_WORDS`, and comparable awards for any duration. The
     other rate rules (`content_rules`) already took any basis.
+87. **Generality, step 5 (20 December 2026): the other cantons' statutes.** 19
+    cantons publish on LexWork (JSON listing and act tree, no key):
+    `lr_fedlex.lexwork` reads them and `manage.py import_lexwork` fills
+    `CANTONAL_INDEX` (`cantonal_articles`, `sr` « BE 161.1 », every language of
+    the act). The store reads « LOJM/BE » / « BE 161.1 », searches the forum
+    canton's law, and the research reads a bare unresolved abbreviation as the
+    forum's act first. Open: the first import (about three hours) and its weekly
+    cron (`docs/statutes.md`); VD (JSON API + AKN XHTML) and NE (Word HTML) need
+    their own parsers; ZH, SZ, JU and TI are PDF only (LexFind lists them).
+    Cantonal articles have no « Décisions qui appliquent cet article » and are
+    not linked in decision texts.
 
 ## Frontend contract (still applies)
 

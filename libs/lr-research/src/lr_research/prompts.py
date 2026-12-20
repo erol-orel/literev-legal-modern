@@ -1199,10 +1199,11 @@ def _statute_block(
     if article.heading:
         head += f" — {article.heading}"
     act = article.act_title or article.act_abbr
-    # The canton's own collection (« rsGE E 4 10 »), never the federal
-    # RS for a cantonal act.
+    # The canton's own collection (« rsGE E 4 10 », « cantonal law
+    # BE 161.1 »: the number names its canton), never the federal RS for a
+    # cantonal act.
     collection = (
-        ("rsGE" if article.canton == "GE" else f"{article.canton} law")
+        ("rsGE" if article.canton == "GE" else "cantonal law")
         if article.canton
         else "RS"
     )

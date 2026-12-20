@@ -148,6 +148,7 @@ index built by `manage.py import_silgeneve`; see [statutes.md](../statutes.md).
 | `FEDLEX_INDEX`          | `fedlex_articles`                               | Elasticsearch alias of the index with one document per federal statute article and language (the documents live in `<alias>-<timestamp>`)                                                                                                                                                                    |
 | `FEDLEX_CATALOGUE_PATH` | `$LITEREV_CACHE_DIR/fedlex/catalogue_acts.json` | Catalogue of the federal acts in force: written by `build_fedlex_catalogue`, read by every process (again within 30 s of a change); the packaged placeholder (curated acts) is used while it does not exist. The cache volume is shared by web and Celery, so no `.env` change is needed                     |
 | `RSGE_INDEX`            | `rsge_articles`                                 | Elasticsearch alias of the Geneva statute index, one document per article of the Geneva acts imported from silgeneve.ch by `manage.py import_silgeneve` (same mapping as `FEDLEX_INDEX`, documents in `<alias>-<timestamp>`); read beside it by the statute API and, for a Geneva forum, by the research job |
+| `CANTONAL_INDEX`        | `cantonal_articles`                             | Elasticsearch alias of the cantonal statute index: the acts in force of the 19 cantons publishing on LexWork, imported by `manage.py import_lexwork`, one document per article and language, `sr` the canton and the act's number (`BE 161.1`; same mapping as `FEDLEX_INDEX`); read beside it by the statute API and, for a forum in one of these cantons, by the research job |
 
 ### Legal Doctrine
 
@@ -215,7 +216,9 @@ before the reply, so with `RESEARCH_LLM_MODEL` on a reasoning model watch for
 if they appear.
 
 The statute index names, `FEDLEX_INDEX` (default `fedlex_articles`) and
-`RSGE_INDEX` (default `rsge_articles`), are read by the research job too.
+`RSGE_INDEX` (default `rsge_articles`), and the cantonal one,
+`CANTONAL_INDEX` (default `cantonal_articles`), are read by the research job
+too.
 
 The access-log horizon is separate from the research retention on purpose: the
 log shows who opened a research, so it outlives the research it refers to (a

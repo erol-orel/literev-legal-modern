@@ -21,7 +21,7 @@ import type { TextKey } from "@/i18n/catalog";
 import { coverageMessages } from "@/i18n/messages/coverage";
 import { useT } from "@/i18n/use-t";
 import type { Source } from "@/lib/context";
-import { groupSources } from "@/lib/sources";
+import { cantonName, groupSources } from "@/lib/sources";
 import { formatDate, formatNumber } from "@/lib/utils";
 
 /** Shown while a count loads, and when it is unknown. */
@@ -342,6 +342,68 @@ function GenevaStatuteSection() {
   );
 }
 
+/**
+ * The acts of the other cantons (LexWork), one row per canton, shown once
+ * one is imported.
+ */
+function CantonalStatuteSection() {
+  const t = useT(coverageMessages);
+  const cantons = useStatuteCoverage().data?.cantons ?? [];
+  if (!cantons.length) return null;
+  const title = t("cantonalStatutesTitle");
+  return (
+    <Card>
+      <CardContent className="space-y-3 p-4 sm:p-5">
+        <div className="space-y-1">
+          <h2 className="text-base font-semibold text-foreground">{title}</h2>
+          <p className="text-xs text-muted-foreground">
+            {t("cantonalStatutesDescription")}
+          </p>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <caption className="sr-only">{title}</caption>
+            <thead>
+              <tr className="text-xs text-muted-foreground">
+                <th scope="col" className="pb-1.5 pr-3 text-left font-medium">
+                  {t("cantonColumn")}
+                </th>
+                <th scope="col" className="px-3 pb-1.5 text-right font-medium">
+                  {t("acts")}
+                </th>
+                <th scope="col" className="px-3 pb-1.5 text-right font-medium">
+                  {t("statuteArticles")}
+                </th>
+                <th scope="col" className="pb-1.5 pl-3 text-left font-medium">
+                  {t("latestVersion")}
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {cantons.map((canton) => (
+                <tr key={canton.canton} className="border-t">
+                  <th scope="row" className="py-1.5 pr-3 text-left font-normal">
+                    {cantonName(canton.canton)}
+                  </th>
+                  <td className="px-3 py-1.5 text-right tabular-nums">
+                    {formatNumber(canton.acts)}
+                  </td>
+                  <td className="px-3 py-1.5 text-right tabular-nums">
+                    {formatNumber(canton.articles)}
+                  </td>
+                  <td className="py-1.5 pl-3 tabular-nums">
+                    {formatDate(canton.latest_version_date)}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
 function CommentaryFacts({ coverage }: { coverage: CommentaryCoverage }) {
   const t = useT(coverageMessages);
   return (
@@ -411,10 +473,12 @@ export function CoveragePage() {
   const status = useSourceStatusQuery();
   const statutes = useStatuteCoverage();
   useDocumentTitle(t("title"));
-  // The articles of both statute indexes, federal and Geneva.
-  const indexes = [statutes.data?.federal, statutes.data?.geneva].filter(
-    (coverage) => coverage != null,
-  );
+  // The articles of every statute index: federal, Geneva, other cantons.
+  const indexes = [
+    statutes.data?.federal,
+    statutes.data?.geneva,
+    ...(statutes.data?.cantons ?? []),
+  ].filter((coverage) => coverage != null);
   const articles =
     indexes.length > 0
       ? indexes.reduce((total, coverage) => total + coverage.articles, 0)
@@ -517,6 +581,7 @@ export function CoveragePage() {
         ))}
         <StatuteSection />
         <GenevaStatuteSection />
+        <CantonalStatuteSection />
         <CommentarySection />
         <p className="text-xs text-muted-foreground">{t("refreshed")}</p>
       </div>

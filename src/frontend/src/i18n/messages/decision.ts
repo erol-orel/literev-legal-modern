@@ -622,10 +622,10 @@ export const decisionMessages = defineMessages({
     en: "Decisions applying this article",
   },
   noCitedByForCanton: {
-    fr: "La liste des décisions qui appliquent un article n’existe pas encore pour les lois genevoises.",
-    de: "Die Liste der Entscheide, die einen Artikel anwenden, gibt es für Genfer Erlasse noch nicht.",
-    it: "L’elenco delle decisioni che applicano un articolo non esiste ancora per le leggi ginevrine.",
-    en: "The list of decisions applying an article does not exist yet for Geneva statutes.",
+    fr: "La liste des décisions qui appliquent un article n’existe pas encore pour les lois cantonales.",
+    de: "Die Liste der Entscheide, die einen Artikel anwenden, gibt es für kantonale Erlasse noch nicht.",
+    it: "L’elenco delle decisioni che applicano un articolo non esiste ancora per le leggi cantonali.",
+    en: "The list of decisions applying an article does not exist yet for cantonal statutes.",
   },
   // Commentaries on an article (onlinekommentar.ch, CC BY 4.0)
   commentariesTitle: {

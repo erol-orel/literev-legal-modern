@@ -165,7 +165,46 @@ describe("StatutePage", () => {
     ).toHaveTextContent("Art. 62 LPA");
     expect(screen.getByText(/rsGE E 5 10/)).toBeInTheDocument();
     expect(
-      screen.getByText(/n’existe pas encore pour les lois genevoises/),
+      screen.getByText(/n’existe pas encore pour les lois cantonales/),
+    ).toBeInTheDocument();
+    expect(
+      fetchCalls(fetch).some((call) => call.includes("/cited-by/")),
+    ).toBe(false);
+  });
+
+  it("shows another canton's article by its number, in its languages", async () => {
+    const url = "https://www.belex.sites.be.ch/app/fr/texts_of_law/161.1";
+    const fetch = backend({
+      "/api/project/statutes/BE%20161.1/2/?lang=fr": {
+        body: {
+          ...statuteFixture,
+          sr: "BE 161.1",
+          act_abbr: "LOJM",
+          act_title: "Loi sur l'organisation des autorités judiciaires",
+          article: "2",
+          heading: "Autorités judiciaires",
+          url,
+          canton: "BE",
+        },
+      },
+    });
+    renderApp(routes.statute("BE 161.1", "2", "fr"));
+    expect(
+      await screen.findByRole("heading", { level: 1 }),
+    ).toHaveTextContent("Art. 2 LOJM");
+    expect(screen.getByText(/^BE 161\.1/)).toBeInTheDocument();
+    expect(screen.queryByText(/RS BE 161\.1|rsGE/)).toBeNull();
+    expect(
+      screen.getByRole("link", { name: /belex\.sites\.be\.ch/ }),
+    ).toHaveAttribute("href", url);
+    // Bern publishes in German too: the article can be read in it.
+    expect(
+      within(
+        screen.getByRole("navigation", { name: "Langue de l’article" }),
+      ).getByRole("link", { name: "de" }),
+    ).toHaveAttribute("href", "/statute/BE%20161.1/2/?lang=de");
+    expect(
+      screen.getByText(/n’existe pas encore pour les lois cantonales/),
     ).toBeInTheDocument();
     expect(
       fetchCalls(fetch).some((call) => call.includes("/cited-by/")),

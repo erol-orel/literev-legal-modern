@@ -137,9 +137,11 @@ function StatuteCard({
               <span className="font-normal text-muted-foreground">
                 {" · "}
                 {fill(
-                  basis.canton === "GE"
-                    ? labels.genevaNumber
-                    : labels.classifiedNumber,
+                  !basis.canton
+                    ? labels.classifiedNumber
+                    : basis.canton === "GE"
+                      ? labels.genevaNumber
+                      : labels.cantonalNumber,
                   { sr: basis.sr },
                 )}
               </span>

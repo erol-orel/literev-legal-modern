@@ -869,8 +869,9 @@ ACT_ALIASES = {
 class FakeStatutes:
     """In-memory statute index (French only) with alias lookup.
 
-    A cantonal article answers its rsGE number, like the Geneva store, and
-    is searched only for its canton's forum.
+    A cantonal article answers its number (the rsGE number, ``BE 161.1``)
+    and its abbreviation with the canton (``GSOG/BE``), like the cantonal
+    stores, and is searched only for its canton's forum.
     """
 
     def __init__(
@@ -896,7 +897,7 @@ class FakeStatutes:
             stored
             for stored in self.articles
             if (
-                act == stored.sr
+                act in (stored.sr, f"{stored.act_abbr}/{stored.canton}")
                 if stored.canton
                 else ACT_ALIASES.get(stored.act_abbr, stored.act_abbr)
                 == canonical

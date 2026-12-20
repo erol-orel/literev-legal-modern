@@ -126,7 +126,17 @@ export function verifiedPassage(
  * Geneva act, else Fedlex. Names, the same in every language.
  */
 export function statuteSite(url: string): string {
-  return url.startsWith("https://silgeneve.ch/") ? "SILGENEVE" : "Fedlex";
+  if (url.startsWith("https://silgeneve.ch/")) return "SILGENEVE";
+  let host: string;
+  try {
+    host = new URL(url).hostname;
+  } catch {
+    return "Fedlex";
+  }
+  // A canton's collection (LexWork) by its site; federal law is Fedlex's.
+  return host && !host.endsWith("fedlex.admin.ch")
+    ? host.replace(/^www\./, "")
+    : "Fedlex";
 }
 
 /** The readable reference of a statute: its label, else `article act`. */

@@ -9,10 +9,10 @@ export const coverageMessages = defineMessages({
     en: "Source coverage",
   },
   description: {
-    fr: "Les tribunaux et autorités consultés par la recherche, avec le nombre de décisions indexées et les dates de la plus ancienne et de la plus récente, ainsi que les lois fédérales et genevoises. Une décision postérieure à la date la plus récente de sa source ne peut pas encore figurer dans les résultats.",
-    de: "Die von der Suche erfassten Gerichte und Behörden mit der Zahl der indexierten Entscheide und den Daten des ältesten und des neuesten, sowie die Bundeserlasse und die Genfer Erlasse. Ein Entscheid, der neuer ist als das neueste Datum seiner Quelle, kann noch nicht in den Ergebnissen sein.",
-    it: "I tribunali e le autorità consultati dalla ricerca, con il numero di decisioni indicizzate e le date della meno recente e della più recente, nonché le leggi federali e ginevrine. Una decisione più recente dell’ultima data della sua fonte non può ancora figurare nei risultati.",
-    en: "The courts and authorities the search reads, with the number of decisions indexed and the dates of the oldest and the newest, and the federal and Geneva statutes. A decision newer than its source's newest date cannot be in the results yet.",
+    fr: "Les tribunaux et autorités consultés par la recherche, avec le nombre de décisions indexées et les dates de la plus ancienne et de la plus récente, ainsi que les lois fédérales et cantonales. Une décision postérieure à la date la plus récente de sa source ne peut pas encore figurer dans les résultats.",
+    de: "Die von der Suche erfassten Gerichte und Behörden mit der Zahl der indexierten Entscheide und den Daten des ältesten und des neuesten, sowie die Bundeserlasse und die kantonalen Erlasse. Ein Entscheid, der neuer ist als das neueste Datum seiner Quelle, kann noch nicht in den Ergebnissen sein.",
+    it: "I tribunali e le autorità consultati dalla ricerca, con il numero di decisioni indicizzate e le date della meno recente e della più recente, nonché le leggi federali e cantonali. Una decisione più recente dell’ultima data della sua fonte non può ancora figurare nei risultati.",
+    en: "The courts and authorities the search reads, with the number of decisions indexed and the dates of the oldest and the newest, and the federal and cantonal statutes. A decision newer than its source's newest date cannot be in the results yet.",
   },
   decisions: {
     fr: "Décisions",
@@ -157,11 +157,24 @@ export const coverageMessages = defineMessages({
     en: "Geneva statutes (SILGENEVE)",
   },
   genevaStatutesDescription: {
-    fr: "Les lois et règlements genevois en vigueur (rsGE) que les décisions et les recherches citent le plus, article par article, en français.",
-    de: "Die geltenden Genfer Gesetze und Reglemente (rsGE), die Entscheide und Recherchen am häufigsten zitieren, Artikel für Artikel, auf Französisch.",
-    it: "Le leggi e i regolamenti ginevrini in vigore (rsGE) più citati dalle decisioni e dalle ricerche, articolo per articolo, in francese.",
-    en: "The Geneva acts and regulations in force (rsGE) that decisions and research cite most, article by article, in French.",
+    fr: "Les lois et règlements genevois en vigueur (rsGE), article par article, en français.",
+    de: "Die geltenden Genfer Gesetze und Reglemente (rsGE), Artikel für Artikel, auf Französisch.",
+    it: "Le leggi e i regolamenti ginevrini in vigore (rsGE), articolo per articolo, in francese.",
+    en: "The Geneva acts and regulations in force (rsGE), article by article, in French.",
   },
+  cantonalStatutesTitle: {
+    fr: "Lois des autres cantons",
+    de: "Recht der übrigen Kantone",
+    it: "Leggi degli altri cantoni",
+    en: "Statutes of the other cantons",
+  },
+  cantonalStatutesDescription: {
+    fr: "Les actes en vigueur des cantons qui publient leur recueil systématique sur LexWork, article par article, dans chaque langue où le canton les publie. Les actes publiés seulement en PDF n'y sont pas.",
+    de: "Die geltenden Erlasse der Kantone, die ihre systematische Sammlung auf LexWork veröffentlichen, Artikel für Artikel, in jeder Sprache, in der der Kanton sie veröffentlicht. Nur als PDF veröffentlichte Erlasse fehlen.",
+    it: "Gli atti in vigore dei cantoni che pubblicano la loro raccolta sistematica su LexWork, articolo per articolo, in ogni lingua in cui il cantone li pubblica. Gli atti pubblicati solo in PDF non vi figurano.",
+    en: "The acts in force of the cantons publishing their systematic collection on LexWork, article by article, in each language the canton publishes them in. Acts published as PDF only are not included.",
+  },
+  cantonColumn: { fr: "Canton", de: "Kanton", it: "Cantone", en: "Canton" },
   acts: { fr: "Actes", de: "Erlasse", it: "Atti", en: "Acts" },
   statuteArticles: {
     fr: "Articles",

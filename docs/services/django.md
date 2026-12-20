@@ -322,7 +322,7 @@ Django by:
 | GET    | `/api/project/decisions/<source>/<path:record_key>/cited-by/?page=` | the decisions citing it, 20 per page (one `msearch`); `400` for a page outside 1–50, `404` as above, `503` when ES is unreachable                                                  |
 | GET    | `/api/project/decisions/<source>/<path:record_key>/history/`        | its subsequent history (appeal rulings) and how many decisions cite it (one `msearch`); `404` as above, `503` when ES is unreachable                                               |
 | GET    | `/api/project/statutes/<act>/<article>/cited-by/?lang=&page=`       | « Décisions qui appliquent cet article »: the decisions citing the article, 20 per page, with their outcome (one `msearch`); `?count=1` counts only; counts and pages cached an hour; `400` for a `lang` other than fr/de/it or a page outside 1–50, `404` for an article not in the statute index or a Geneva article, `503` when ES is unreachable |
-| GET    | `/api/project/statutes/coverage/`                                   | the statute indexes' acts, articles and build date, federal (`statutes`) and Geneva (`geneva_statutes`), and the commentaries indexed (`commentaries`), for the coverage page, each `null` when its index is missing, cached a day and counted again when `import_fedlex`, `import_silgeneve` or `import_commentaries` ends |
+| GET    | `/api/project/statutes/coverage/`                                   | the statute indexes' acts, articles and build date, federal (`statutes`), Geneva (`geneva_statutes`) and per canton (`cantonal_statutes`), and the commentaries indexed (`commentaries`), for the coverage page, each `null` when its index is missing, cached a day and counted again when `import_fedlex`, `import_silgeneve`, `import_lexwork` or `import_commentaries` ends |
 
 Rules the endpoints enforce:
 
@@ -533,6 +533,19 @@ page's Geneva count is computed again as it ends. Run weekly
 its rsGE number or its abbreviation with the canton (`E 5 10`, `LPA/GE`), with
 `canton` `GE`; its `cited-by/` answers 404. See
 [statutes.md](../statutes.md#geneva-statutes-silgeneve).
+
+`import_lexwork` imports the acts in force of the 19 cantons publishing on
+LexWork (`lr_fedlex.LEXWORK_HOSTS`: Bern, Fribourg, Valais, Aargau, …) into the
+cantonal statute index (the alias `settings.CANTONAL_INDEX`, default
+`cantonal_articles`, same mapping as the federal one), one document per article
+and language: every canton, or those of `--cantons`, every act in force with a
+structured text, or the numbers of `--acts` (one canton). Requests are made one
+at a time, `--delay` seconds apart (default 1). Acts a canton no longer lists in
+force are deleted; `--recreate`, `--remove` (`BE 161.1`) and `--dry-run` work as
+for `import_silgeneve`. Run weekly (`makim django.import-lexwork`, about three
+hours). The statute API serves such an article by its number or its
+abbreviation with the canton (`BE 161.1`, `LOJM/BE`), with its `canton`. See
+[statutes.md](../statutes.md#statutes-of-the-other-cantons-lexwork).
 
 `export_research_feedback` writes the lawyers' feedback on research memos as
 JSON lines (question, memo provisions and decisions with the ones flagged as not

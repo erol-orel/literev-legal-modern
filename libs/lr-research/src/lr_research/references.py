@@ -40,7 +40,11 @@ from dataclasses import dataclass, replace
 from lr_contracts.research import StatuteArticle
 from lr_fedlex.articles import expand_article_range, normalize_article
 from lr_fedlex.catalogue import find_act, normalize_act_key
-from lr_fedlex.geneva import geneva_act_designation, geneva_catalogue
+from lr_fedlex.geneva import (
+    geneva_act_designation,
+    geneva_catalogue,
+    split_canton,
+)
 from lr_fedlex.references import StatuteReference, extract_references
 from lr_fedlex.references import parse_reference as parse_statute
 
@@ -615,13 +619,17 @@ def find_references(
     ]
 
 
-def act_variants(reference: ArticleReference) -> list[str]:
+def act_variants(reference: ArticleReference, canton: str = "") -> list[str]:
     """Return the act spellings to try against the statute port, best first.
 
     The canonical abbreviation first, then the spelling as written when it
     differs; a Geneva act by its rsGE number only, since the port reads a
-    bare abbreviation as federal. The statute port itself falls back across
-    languages.
+    bare abbreviation as federal. With ``canton`` (the forum's), an act
+    written without its canton that lr_fedlex left unresolved (no SR
+    number: not an act of the catalogue, or one whose abbreviation a
+    cantonal act may bear, such as ``LPers``) is first read as the canton's
+    (``LPers/VD``), then as written. The statute port itself falls back
+    across languages.
     """
     if reference.canton:
         return [reference.sr] if reference.sr else []
@@ -629,6 +637,14 @@ def act_variants(reference: ArticleReference) -> list[str]:
     for value in (reference.act, reference.written_act):
         if value and value not in variants:
             variants.append(value)
+    code = (canton or "").strip().upper()
+    if code and not reference.sr:
+        local = [
+            f"{value}/{code}"
+            for value in variants
+            if split_canton(value)[1] is None
+        ]
+        variants = [*dict.fromkeys(local), *variants]
     return variants
 
 

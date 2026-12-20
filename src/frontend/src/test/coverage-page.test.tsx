@@ -2,6 +2,7 @@ import { render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
+  normalizeCantonalCoverage,
   normalizeCommentaryCoverage,
   normalizeStatuteCitedBy,
   normalizeStatuteCoverage,
@@ -346,6 +347,52 @@ describe("CoveragePage", () => {
     expect(screen.getByText(formatNumber(7053 + 4210))).toBeInTheDocument();
   });
 
+  it("lists the other cantons' statutes, one row per canton", async () => {
+    mockFetch(
+      backend({
+        ...STATUTES,
+        cantonal_statutes: [
+          {
+            canton: "BE",
+            acts: 690,
+            articles: 21000,
+            built_on: "2026-12-21",
+            latest_version_date: "2026-12-01",
+          },
+          {
+            canton: "VS",
+            acts: 650,
+            articles: 18000,
+            built_on: "2026-12-21",
+            latest_version_date: "2026-11-01",
+          },
+        ],
+      }),
+    );
+    renderCoverage();
+    const table = (
+      await screen.findByRole("heading", { name: "Lois des autres cantons" })
+    ).closest("div.space-y-3") as HTMLElement;
+    const rows = within(table)
+      .getAllByRole("row")
+      .slice(1)
+      .map((row) =>
+        within(row)
+          .getAllByRole("cell")
+          .map((cell) => cell.textContent),
+      );
+    expect(rows).toEqual([
+      [formatNumber(690), formatNumber(21000), formatDate("2026-12-01")],
+      [formatNumber(650), formatNumber(18000), formatDate("2026-11-01")],
+    ]);
+    expect(within(table).getByRole("rowheader", { name: "Berne" })).toBeTruthy();
+    expect(within(table).getByRole("rowheader", { name: "Valais" })).toBeTruthy();
+    // The page's total counts every statute index.
+    expect(
+      screen.getByText(formatNumber(7053 + 21000 + 18000)),
+    ).toBeInTheDocument();
+  });
+
   it("says when the statute or doctrine index is not available", async () => {
     mockFetch(backend({ statutes: null, commentaries: null }));
     renderCoverage();
@@ -422,6 +469,28 @@ describe("statute API normalizers", () => {
       latest_version_date: null,
       catalogue_in_force_on: null,
     });
+  });
+
+  it("reads the cantons of the cantonal statute index", () => {
+    expect(normalizeCantonalCoverage({ cantonal_statutes: null })).toEqual([]);
+    expect(
+      normalizeCantonalCoverage({
+        cantonal_statutes: [
+          { canton: "BE", acts: 2, articles: "x" },
+          { acts: 3 },
+          "garbage",
+        ],
+      }),
+    ).toEqual([
+      {
+        canton: "BE",
+        acts: 2,
+        articles: 0,
+        built_on: null,
+        latest_version_date: null,
+        catalogue_in_force_on: null,
+      },
+    ]);
   });
 
   it("reads the commentary coverage, or null when the index is missing", () => {

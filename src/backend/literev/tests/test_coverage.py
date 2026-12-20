@@ -18,8 +18,10 @@ from rest_framework.test import APITestCase
 
 from literev.libs import coverage
 from literev.libs.coverage import (
+    cantonal_statute_coverage,
     commentary_coverage,
     geneva_statute_coverage,
+    refresh_cantonal_statute_coverage,
     refresh_commentary_coverage,
     refresh_geneva_statute_coverage,
     refresh_statute_coverage,
@@ -46,6 +48,7 @@ def _clear_cache() -> Iterator[None]:
     keys = (
         coverage.STATUTE_COVERAGE_CACHE_KEY,
         coverage.GENEVA_COVERAGE_CACHE_KEY,
+        coverage.CANTONAL_COVERAGE_CACHE_KEY,
         coverage.COMMENTARY_COVERAGE_CACHE_KEY,
     )
     cache.delete_many(keys)
@@ -267,6 +270,52 @@ def test_import_refreshes_the_commentary_coverage() -> None:
     assert found is not None and found["commentaries"] == 403
 
 
+def test_cantonal_index_counted_canton_by_canton() -> None:
+    client = _client()
+    versions = [
+        IndexedVersion("BE 161.1", "de", "2026-05-01", "2026-12-31", 118, 118),
+        IndexedVersion("BE 161.1", "fr", "2026-05-01", "2026-12-31", 118, 118),
+        IndexedVersion("BE 155.21", "de", "2025-01-01", "", 90, 90),
+        IndexedVersion("AG 621.111", "de", "2026-01-01", "", 12, 12),
+    ]
+    with (
+        mock.patch.object(coverage, "alias_state", return_value=ALIAS),
+        mock.patch.object(
+            coverage,
+            "indexed_versions",
+            side_effect=[iter(versions), iter(versions[:1])],
+        ) as calls,
+    ):
+        found = cantonal_statute_coverage(client)
+        assert cantonal_statute_coverage(client) == found
+        refresh_cantonal_statute_coverage(client)
+        refreshed = cantonal_statute_coverage(client)
+    assert calls.call_args_list[0].args == (client, "cantonal_articles")
+    assert found == [
+        {
+            "canton": "AG",
+            "acts": 1,
+            "articles": 12,
+            "built_on": "2026-12-01",
+            "latest_version_date": "2026-01-01",
+        },
+        {
+            "canton": "BE",
+            "acts": 2,
+            "articles": 208,
+            "built_on": "2026-12-01",
+            "latest_version_date": "2026-05-01",
+        },
+    ]
+    assert refreshed is not None and [c["canton"] for c in refreshed] == ["BE"]
+
+
+def test_an_empty_cantonal_index_is_none() -> None:
+    missing = AliasState(alias="cantonal_articles", indices=(), concrete=False)
+    with mock.patch.object(coverage, "alias_state", return_value=missing):
+        assert cantonal_statute_coverage(_client()) is None
+
+
 class StatuteCoverageApiTests(APITestCase):
     def test_sign_in_is_required(self) -> None:
         response = self.client.get(reverse("api-statute-coverage"))
@@ -301,9 +350,10 @@ class StatuteCoverageApiTests(APITestCase):
             "latest_date": "2026-12-08",
             "built_on": "2026-12-12",
         }
-        for found, local, commentaries in (
-            (figures, geneva, doctrine),
-            (None, None, None),
+        cantons: list[dict[str, Any]] = [{"canton": "BE", **geneva}]
+        for found, local, others, commentaries in (
+            (figures, geneva, cantons, doctrine),
+            (None, None, None, None),
         ):
             with (
                 mock.patch(
@@ -313,6 +363,10 @@ class StatuteCoverageApiTests(APITestCase):
                 mock.patch(
                     "literev.api.statutes.geneva_statute_coverage",
                     return_value=local,
+                ),
+                mock.patch(
+                    "literev.api.statutes.cantonal_statute_coverage",
+                    return_value=others,
                 ),
                 mock.patch(
                     "literev.api.statutes.commentary_coverage",
@@ -326,6 +380,7 @@ class StatuteCoverageApiTests(APITestCase):
                 {
                     "statutes": found,
                     "geneva_statutes": local,
+                    "cantonal_statutes": others,
                     "commentaries": commentaries,
                 },
             )
