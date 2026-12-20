@@ -26,6 +26,8 @@ import re
 
 from dataclasses import dataclass, replace
 
+from lr_fedlex.catalogue import find_act
+
 from .i18n import t
 from .model import Plan, PlannedBasis, PlannedIssue
 from .references import (
@@ -43,6 +45,9 @@ _ACT_NAMES: dict[str, dict[str, str]] = {
     "CO": {"fr": "CO", "de": "OR", "it": "CO", "en": "CO"},
     "CPC": {"fr": "CPC", "de": "ZPO", "it": "CPC", "en": "CPC"},
     "CEDH": {"fr": "CEDH", "de": "EMRK", "it": "CEDU", "en": "ECHR"},
+    "LP": {"fr": "LP", "de": "SchKG", "it": "LEF", "en": "DEBA"},
+    "LPGA": {"fr": "LPGA", "de": "ATSG", "it": "LPGA", "en": "ATSG"},
+    "PA": {"fr": "PA", "de": "VwVG", "it": "PA", "en": "APA"},
 }
 _ARTICLE_WORD = {"fr": "art.", "de": "Art.", "it": "art.", "en": "art."}
 
@@ -261,6 +266,193 @@ SUPPLEMENTS: tuple[Supplement, ...] = (
     ),
 )
 
+
+@dataclass(frozen=True, slots=True)
+class Family:
+    """The procedure of one branch of law: how a claim is brought, the
+    remedies and their time limits, the court holidays, the appeal to the
+    Federal Court. ``cantonal_provisions``: those requested instead when
+    the forum is a canton whose own procedure act governs before its
+    authorities (an administrative decision of a canton is challenged
+    under the canton's act, not the PA); its articles on the competent
+    authority and the time limit are searched in the canton's law
+    (:func:`forum_court_queries`)."""
+
+    name: str
+    provisions: tuple[tuple[str, str], ...]
+    why: str
+    court_query: str
+    cantonal_provisions: tuple[tuple[str, str], ...] | None = None
+
+
+# Every claim falls under one of the procedures of Swiss law, which the
+# classified compilation (RS) orders by branch: civil law and civil
+# procedure (RS 2), debt enforcement (RS 281), criminal law (RS 3), social
+# insurance (RS 83), the rest of public law. Each family's provisions are
+# the ones every claim of the branch meets, whatever its area: research 217
+# (a dismissal) lacked art. 62 CPC (the claim is brought when conciliation
+# is requested, which meets the 180 days of art. 336b CO), and areas without
+# a supplement (a lease, a family, a debt, an administrative decision) got
+# no remedy and no time limit at all.
+FAMILIES: dict[str, Family] = {
+    "civil": Family(
+        "civil",
+        (
+            ("CPC", "62"),
+            ("CPC", "197"),
+            ("CPC", "209"),
+            ("CPC", "308"),
+            ("CPC", "311"),
+            ("CPC", "319"),
+            ("CPC", "321"),
+            ("CPC", "145"),
+            ("LTF", "72"),
+            ("LTF", "74"),
+            ("LTF", "100"),
+            ("LTF", "46"),
+        ),
+        "procedure.why.family.civil",
+        "procedure.court.civil",
+    ),
+    "enforcement": Family(
+        "enforcement",
+        (
+            ("LP", "17"),
+            ("LP", "56"),
+            ("LP", "74"),
+            ("LP", "80"),
+            ("LP", "82"),
+            ("CPC", "251"),
+            ("CPC", "319"),
+            ("CPC", "321"),
+            ("LTF", "72"),
+            ("LTF", "100"),
+        ),
+        "procedure.why.family.enforcement",
+        "procedure.court.enforcement",
+    ),
+    "criminal": Family(
+        "criminal",
+        (
+            ("CPP", "382"),
+            ("CPP", "393"),
+            ("CPP", "396"),
+            ("CPP", "398"),
+            ("CPP", "399"),
+            ("CPP", "89"),
+            ("LTF", "78"),
+            ("LTF", "100"),
+            ("LTF", "46"),
+        ),
+        "procedure.why.family.criminal",
+        "procedure.court.criminal",
+    ),
+    "social": Family(
+        "social",
+        (
+            ("LPGA", "52"),
+            ("LPGA", "56"),
+            ("LPGA", "60"),
+            ("LPGA", "38"),
+            ("LTF", "82"),
+            ("LTF", "100"),
+            ("LTF", "46"),
+        ),
+        "procedure.why.family.social",
+        "procedure.court.social",
+    ),
+    "administrative": Family(
+        "administrative",
+        (
+            ("PA", "44"),
+            ("PA", "48"),
+            ("PA", "50"),
+            ("PA", "22a"),
+            ("LTF", "82"),
+            ("LTF", "86"),
+            ("LTF", "89"),
+            ("LTF", "100"),
+            ("LTF", "46"),
+        ),
+        "procedure.why.family.administrative",
+        "procedure.court.administrative",
+        cantonal_provisions=(
+            ("LTF", "82"),
+            ("LTF", "86"),
+            ("LTF", "89"),
+            ("LTF", "100"),
+            ("LTF", "46"),
+        ),
+    ),
+}
+# Ties between families go to the one first here: a criminal case cites
+# the civil law of damages (art. 41, 49 CO) for its compensation.
+_FAMILY_ORDER = (
+    "criminal",
+    "social",
+    "enforcement",
+    "administrative",
+    "civil",
+)
+# Acts every branch cites: the Constitution, the Federal Court act, the
+# Convention.
+_CROSS_CUTTING_SR = frozenset({"101", "173.110", "0.101"})
+
+
+def _family_of_sr(sr: str) -> str:
+    """The branch of law of an act by its RS number (``""``: none)."""
+    if not sr or sr in _CROSS_CUTTING_SR or sr.startswith("0."):
+        return ""
+    if sr.startswith(("31", "32")):
+        return "criminal"
+    if sr.startswith("281"):
+        return "enforcement"
+    if sr.startswith("83"):
+        return "social"
+    if sr.startswith("2"):
+        return "civil"
+    return "administrative"
+
+
+def plan_families(plan: Plan) -> list[str]:
+    """The procedures the plan's claims fall under: the branch most of the
+    planner's own federal bases belong to (ties: :data:`_FAMILY_ORDER`),
+    and debt enforcement beside it when the planner cites the LP. Private
+    law relied on by public staff (« LPers », « fonctionnaire ») is public
+    law."""
+    counts: dict[str, int] = {}
+    told = " ".join(
+        [plan.facts, *(i.question for i in plan.issues)]
+        + [b.reference for i in plan.issues for b in i.bases]
+    )
+    public_staff = bool(
+        _PUBLIC_STAFF_RE.search(fold(told)) or _STAFF_ACT_RE.search(told)
+    )
+    for issue in plan.issues:
+        for basis in issue.bases:
+            if basis.added:
+                continue
+            reference = parse_reference(basis.reference)
+            if reference is None or reference.canton:
+                continue
+            act = find_act(reference.act)
+            family = _family_of_sr(act.sr) if act is not None else ""
+            if family == "civil" and public_staff:
+                family = "administrative"
+            if family:
+                counts[family] = counts.get(family, 0) + 1
+    if not counts:
+        return []
+    best = max(
+        _FAMILY_ORDER,
+        key=lambda name: (counts.get(name, 0), -_FAMILY_ORDER.index(name)),
+    )
+    families = [best]
+    if best != "enforcement" and counts.get("enforcement"):
+        families.append("enforcement")
+    return families
+
+
 # Provisions a supplement requests for the area that are rules of
 # substance, not of procedure: listed when the memo cites them, like the
 # planner's own.
@@ -399,6 +591,9 @@ _FEDERAL_COURT = re.compile(
     r"court|\b(?:tf|bger)\b"
 )
 _HOLIDAYS = re.compile(r"\bferies?\b|\bferie\b|gerichtsferien|court holidays?")
+_OBJECTION = re.compile(
+    r"\brecours\b|beschwerde|reclamo|\bricorso\b|objection|\bappeal\b"
+)
 
 # The steps of the procedures :data:`SUPPLEMENTS` requests: the claim,
 # each remedy and its time limit, the court holidays. Research 46 and 47
@@ -463,12 +658,87 @@ REQUIRED_STEPS: tuple[RequiredStep, ...] = (
             r" agire|leave to sue"
         ),
     ),
+    # The steps of every branch's procedure (:data:`FAMILIES`): when the
+    # action is pending (art. 62 CPC: a forfeiture time limit such as art.
+    # 336b CO is met by the conciliation request), the civil appeal and
+    # objection, the complaint and the objection of debt enforcement, the
+    # objection and appeal against an administrative or a social-insurance
+    # decision.
+    RequiredStep(
+        "272",
+        "62",
+        "procedure.step.lis_pendens",
+        ("1",),
+        re.compile(
+            r"litispendance|rechtshangigkeit|litispendenza|lis pendens"
+            r"|requete de conciliation|schlichtungsgesuch"
+            r"|istanza di conciliazione|conciliation request"
+        ),
+        first=True,
+    ),
+    RequiredStep(
+        "272",
+        "311",
+        "procedure.step.appeal",
+        ("1",),
+        re.compile(r"\bappel\b|berufung|appello|\bappeal\b"),
+        unless=_FEDERAL_COURT,
+    ),
+    RequiredStep(
+        "272",
+        "321",
+        "procedure.step.decision_objection",
+        ("1", "2"),
+        _OBJECTION,
+        unless=_FEDERAL_COURT,
+    ),
+    RequiredStep(
+        "281.1",
+        "17",
+        "procedure.step.enforcement_complaint",
+        ("2",),
+        re.compile(r"\bplainte\b|beschwerde|reclamo|complaint"),
+        unless=_FEDERAL_COURT,
+    ),
+    RequiredStep(
+        "281.1",
+        "74",
+        "procedure.step.payment_order_objection",
+        ("1",),
+        re.compile(r"opposition|rechtsvorschlag|opposizione|objection"),
+    ),
+    RequiredStep(
+        "830.1",
+        "52",
+        "procedure.step.insurer_objection",
+        ("1",),
+        re.compile(r"opposition|einsprache|opposizione|objection"),
+    ),
+    RequiredStep(
+        "830.1",
+        "60",
+        "procedure.step.decision_appeal",
+        ("1",),
+        _OBJECTION,
+        unless=_FEDERAL_COURT,
+    ),
+    RequiredStep(
+        "172.021",
+        "50",
+        "procedure.step.decision_appeal",
+        ("1",),
+        _OBJECTION,
+        unless=_FEDERAL_COURT,
+    ),
     # Whether court holidays suspend the time limits of the code: art. 89
     # CPP (none in criminal procedure), art. 145 CPC and art. 46 LTF (when
-    # time limits do not run).
+    # time limits do not run), art. 56 LP, 38 LPGA and 22a PA.
     RequiredStep("312.0", "89", "procedure.holidays", (), _HOLIDAYS),
     RequiredStep("272", "145", "procedure.holidays", (), _HOLIDAYS),
     RequiredStep("173.110", "46", "procedure.holidays", (), _HOLIDAYS),
+    RequiredStep("281.1", "56", "procedure.holidays", (), _HOLIDAYS),
+    RequiredStep("830.1", "38", "procedure.holidays", (), _HOLIDAYS),
+    RequiredStep("172.021", "22a", "procedure.holidays", (), _HOLIDAYS),
 )
 
 
@@ -504,6 +774,31 @@ def add_procedural_bases(plan: Plan) -> list[str]:
                     why,
                     added=True,
                     procedural=procedural,
+                    requested=True,
+                )
+            )
+            added.append(reference)
+    for name in plan_families(plan):
+        family = FAMILIES[name]
+        provisions = (
+            family.cantonal_provisions
+            if plan.forum_canton and family.cantonal_provisions is not None
+            else family.provisions
+        )
+        target = _target(plan)
+        why = t(family.why, language)
+        for act, article in provisions:
+            if _listed(plan, act, article, True):
+                continue
+            reference = _reference(act, article, "", language)
+            if any(b.reference == reference for b in target.bases):
+                continue
+            target.bases.append(
+                PlannedBasis(
+                    reference,
+                    why,
+                    added=True,
+                    procedural=True,
                     requested=True,
                 )
             )
@@ -570,6 +865,9 @@ def forum_court_queries(plan: Plan, language: str) -> list[str]:
         t(supplement.court_query, language)
         for supplement in applicable_supplements(plan)
         if supplement.court_query
+    ]
+    queries += [
+        t(FAMILIES[name].court_query, language) for name in plan_families(plan)
     ]
     if not queries:
         queries = [

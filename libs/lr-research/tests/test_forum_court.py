@@ -118,11 +118,14 @@ def test_without_a_forum_no_canton_s_law_is_searched() -> None:
 
 
 def test_the_area_s_words_make_the_query_else_the_procedure_issue() -> None:
-    [query] = forum_court_queries(_plan("GE"), "de")
-    assert "Arbeitsgericht" in query
+    # The area's court first, then the branch's (civil procedure).
+    employment, civil = forum_court_queries(_plan("GE"), "de")
+    assert "Arbeitsgericht" in employment
+    assert "Zivilgericht" in civil
+    # No federal act shows the branch of law: the question itself.
     plan = _plan("GE")
     plan.facts = ""
-    plan.issues[0].bases = [PlannedBasis("art. 41 CO", "")]
+    plan.issues[0].bases = []
     plan.issues[1].bases = []
     [query] = forum_court_queries(plan, "fr")
     assert query.endswith("Quelle procédure et quels délais ?")

@@ -13,7 +13,7 @@ from typing import Any
 
 import pytest
 
-from research_fixtures import ALL_ARTICLES, FakeStatutes
+from research_fixtures import ALL_ARTICLES, FakeStatutes, without_families
 
 from lr_contracts.research import CaseLawHit
 from lr_research.content_rules import (
@@ -51,7 +51,7 @@ from lr_research.model import (
     RegimeChange,
 )
 from lr_research.planning import canton_in, fold_issue
-from lr_research.procedure import add_procedural_bases
+from lr_research.procedure import add_procedural_bases, plan_families
 from lr_research.prompts import WRITING_SYSTEM
 from lr_research.quantum import basis_key, build_comparables, rate_groups
 from lr_research.reading import (
@@ -2140,7 +2140,7 @@ def test_criminal_compensation_gets_its_procedure() -> None:
         "fr", "art. 429 al. 1 let. c CPP", procedure="Procédure et délais"
     )
     added = add_procedural_bases(plan)
-    assert added == [
+    assert added[:11] == [
         "art. 318 CPP",
         "art. 393 CPP",
         "art. 396 CPP",
@@ -2153,6 +2153,8 @@ def test_criminal_compensation_gets_its_procedure() -> None:
         "art. 426 CPP",
         "art. 442 CPP",
     ]
+    # And the criminal procedure every criminal case gets.
+    assert added[11:] == ["art. 382 CPP", "art. 398 CPP", "art. 78 LTF"]
     assert [b.reference for b in plan.issues[1].bases] == added
     assert all(b.added for b in plan.issues[1].bases)
 
@@ -2258,8 +2260,12 @@ def test_compensation_without_detention_gets_no_detention_period() -> None:
     assert "art. 220 CPP" not in add_procedural_bases(plan)
 
 
-def test_unrelated_plans_get_nothing() -> None:
-    assert add_procedural_bases(_plan("fr", "art. 271 CO")) == []
+def test_unrelated_plans_get_their_branch_s_procedure_only() -> None:
+    # A lease (art. 271 CO) gets no area supplement, but the civil
+    # procedure: how the claim is brought, the remedies, their time limits.
+    added = add_procedural_bases(_plan("fr", "art. 271 CO"))
+    assert without_families(added, "fr") == []
+    assert {"art. 62 CPC", "art. 311 CPC", "art. 100 LTF"} <= set(added)
 
 
 def _issues_plan(language: str, *issues: tuple[str, list[str]]) -> Plan:
@@ -2384,8 +2390,11 @@ def test_public_staff_law_gets_no_civil_procedure(
     issues: list[tuple[str, list[str]]],
 ) -> None:
     # Review: public-law employment is not heard under the CPC (art. 243
-    # CPC, art. 74 LTF do not govern it).
-    assert add_procedural_bases(_issues_plan("fr", *issues)) == []
+    # CPC, art. 74 LTF do not govern it): its procedure is the
+    # administrative one.
+    added = add_procedural_bases(_issues_plan("fr", *issues))
+    assert without_families(added, "fr") == []
+    assert not any("CPC" in reference for reference in added)
 
 
 def test_a_company_named_pg_is_no_staff_law() -> None:
@@ -2399,7 +2408,9 @@ def test_a_company_named_pg_is_no_staff_law() -> None:
         "de",
         ("Kündigung einer Staatsangestellten", ["§ 18 PG", "Art. 336 OR"]),
     )
-    assert add_procedural_bases(public) == []
+    added = add_procedural_bases(public)
+    assert without_families(added, "de") == []
+    assert not any("ZPO" in reference for reference in added)
 
 
 # G8 (audit C1): a fall on an icy outdoor staircase, the building owner's
@@ -2451,7 +2462,8 @@ def test_an_article_of_the_contract_alone_brings_no_employment_procedure(
     # times, and the step « Einsprache gegen die Kündigung ».
     plan = _issues_plan(language, *issues)
     plan.facts = facts
-    assert add_procedural_bases(plan) == []
+    # The civil procedure of a liability claim, not the employment one.
+    assert without_families(add_procedural_bases(plan), language) == []
 
 
 @pytest.mark.parametrize(
@@ -3021,3 +3033,52 @@ def test_the_writer_keeps_an_award_apart_from_a_stated_rate() -> None:
 )
 def test_every_canton_can_be_the_forum(question: str, canton: str) -> None:
     assert canton_in(question) == canton
+
+
+@pytest.mark.parametrize(
+    ("bases", "families", "expected"),
+    [
+        # Debt enforcement: the LP's remedies and the civil procedure.
+        (
+            ("art. 82 LP", "art. 84 LP"),
+            ["enforcement"],
+            {"art. 17 LP", "art. 74 LP", "art. 251 CPC", "art. 72 LTF"},
+        ),
+        # A contract claim with a payment order: the civil procedure and
+        # the LP beside it.
+        (
+            ("art. 97 CO", "art. 102 CO", "art. 82 LP"),
+            ["civil", "enforcement"],
+            {"art. 62 CPC", "art. 311 CPC", "art. 74 LP"},
+        ),
+        # Social insurance: the insurer's objection, the appeal.
+        (
+            ("art. 28 LAI", "art. 7 LPGA"),
+            ["social"],
+            {"art. 52 LPGA", "art. 60 LPGA", "art. 82 LTF"},
+        ),
+        # Federal administrative law: the appeal against the decision.
+        (
+            ("art. 62 LEI",),
+            ["administrative"],
+            {"art. 44 PA", "art. 50 PA", "art. 82 LTF"},
+        ),
+    ],
+)
+def test_every_branch_gets_its_procedure(
+    bases: tuple[str, ...], families: list[str], expected: set[str]
+) -> None:
+    plan = _plan("fr", *bases)
+    assert plan_families(plan) == families
+    added = add_procedural_bases(plan)
+    assert expected <= set(added)
+
+
+def test_a_cantonal_administrative_case_gets_the_federal_court_only() -> None:
+    # A cantonal decision is appealed under cantonal law: the PA does not
+    # apply, only the LTF does.
+    plan = _plan("fr", "art. 62 LEI")
+    plan.forum_canton = "GE"
+    added = add_procedural_bases(plan)
+    assert not any(reference.endswith(" PA") for reference in added)
+    assert "art. 82 LTF" in added

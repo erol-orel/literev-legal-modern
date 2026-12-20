@@ -3438,6 +3438,25 @@ brief keeps its first detail level with 128,000 tokens (162,000 of 352,500
 characters, `test_writing_budget`); the memo lists only the articles it
 cites and the procedural ones.
 
+Every plan also gets the procedure of its branch of law
+(`procedure.FAMILIES`, `procedure.plan_families`): the RS number of each
+federal act the planner cites names its branch (2xx civil, 281 debt
+enforcement, 31x/32x criminal, 83x social insurance, any other
+administrative; the Constitution, the LTF and the conventions name none),
+the branch most of them belong to wins, and debt enforcement is added
+beside it when the planner cites the LP. Private law relied on by public
+staff (« LPers », « fonctionnaire ») is administrative. Civil: art. 62
+(lis pendens), 197, 209, 308, 311, 319, 321 and 145 CPC, art. 72, 74, 100
+and 46 LTF; debt enforcement: art. 17, 56, 74, 80 and 82 LP, art. 251, 319
+and 321 CPC, art. 72 and 100 LTF; criminal: art. 382, 393, 396, 398, 399
+and 89 CPP, art. 78, 100 and 46 LTF; social insurance: art. 52, 56, 60 and
+38 LPGA, art. 82, 100 and 46 LTF; administrative: art. 44, 48, 50 and 22a
+PA, art. 82, 86, 89, 100 and 46 LTF, or only the LTF when the forum is a
+canton (its own law governs the appeal). They are requested like the
+area supplements' articles, after them, and each family's competent court
+is searched in the forum canton's law. Before, a lease, a debt, a social
+insurance or a permit got no remedy at all.
+
 The same employment claims also get their remedies: art. 308, 311, 319 and
 321 CPC (appeal or objection, and their time limits) and art. 100 LTF
 (research 217, a dismissal after a burn-out, gave neither the cantonal
@@ -3525,7 +3544,13 @@ the objection, art. 396 al. 1 CPP; the appeal, art. 399 al. 1 and 3 CPP;
 the Federal Supreme Court, art. 100 al. 1 LTF; the objection to a
 dismissal, art. 336b al. 1 and 2 CO, only when the lawyer's question speaks
 of a dismissal (`RequiredStep.only_if`); leave to sue, art. 209 al. 3 CPC; the
-court holidays, art. 89 CPP, 145 CPC, 46 LTF) that the memo lists and no
+lis pendens, art. 62 al. 1 CPC (the act that meets a time limit to sue,
+such as the 180 days of art. 336b CO: the conciliation request); the civil
+appeal and objection, art. 311 al. 1 and 321 al. 1 and 2 CPC; the complaint
+and the objection of debt enforcement, art. 17 al. 2 and 74 al. 1 LP; the
+insurer's objection and the appeal, art. 52 al. 1 and 60 al. 1 LPGA; the
+appeal against a federal decision, art. 50 al. 1 PA; the court holidays,
+art. 89 CPP, 145 CPC, 46 LTF, 56 LP, 38 LPGA, 22a PA) that the memo lists and no
 procedure step cites is stated: the writer's step on it, found by its
 title (« Recours contre l'ordonnance de classement », « Berufung »,
 « Recours au Tribunal fédéral », « Féries judiciaires »…), gets the quoted
