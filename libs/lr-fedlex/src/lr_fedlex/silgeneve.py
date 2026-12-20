@@ -63,11 +63,13 @@ from .geneva import (
     geneva_article_document,
     geneva_catalogue,
     normalize_rsge_number,
+    rsge_slug,
     rsge_url,
 )
 from .parser import ParsedAct, ParsedArticle, render_item
 
 __all__ = [
+    "SILGENEVE_TABLE_URL",
     "USER_AGENT",
     "GenevaActImport",
     "SilgeneveClient",
@@ -76,11 +78,16 @@ __all__ = [
     "SilgeneveParseError",
     "import_geneva_act",
     "parse_silgeneve_act",
+    "rsge_table_numbers",
 ]
 
 logger = logging.getLogger(__name__)
 
 USER_AGENT = "literev-silgeneve/0.12 (statute index)"
+#: The systematic table of the rsGE: every act in force, one link each.
+SILGENEVE_TABLE_URL = (
+    f"https://{SILGENEVE_HOST}/legis/program/books/rsg/toc.htm"
+)
 _RETRY_STATUSES = frozenset({429, 500, 502, 503, 504})
 
 
@@ -186,6 +193,37 @@ class SilgeneveClient:
     def fetch_act(self, number: str) -> bytes:
         """The page of the act with rsGE number ``number``."""
         return self.get(rsge_url(number))
+
+    def fetch_table(self) -> bytes:
+        """The systematic table of the rsGE (:data:`SILGENEVE_TABLE_URL`)."""
+        return self.get(SILGENEVE_TABLE_URL)
+
+
+_TABLE_LINK_RE = re.compile(
+    r"""href=["'][^"']*?rsg_([a-z]\d_\w+?)\.htm""", re.I
+)
+
+
+def rsge_table_numbers(document: bytes | str) -> list[str]:
+    """The rsGE numbers the systematic table links to, in its order.
+
+    A link is ``htm/rsg_e3_10.htm`` (:func:`lr_fedlex.geneva.rsge_slug`). A
+    page name that no rsGE number gives back (``a1_11p0``) is left out: the
+    import fetches an act by its number.
+    """
+    numbers: list[str] = []
+    for slug in _TABLE_LINK_RE.findall(_decode(document)):
+        letter, rest = slug[:2], slug[3:]
+        number = normalize_rsge_number(
+            f"{letter[0]} {letter[1]} {rest.replace('p', '.')}"
+        )
+        if (
+            number is not None
+            and rsge_slug(number) == slug.lower()
+            and number not in numbers
+        ):
+            numbers.append(number)
+    return numbers
 
 
 # HTML blocks -----------------------------------------------------------------
