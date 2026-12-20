@@ -1249,12 +1249,32 @@ are only assigned when the memo is written.
       "leading": false,
       "status": "pending | read | failed"
     }
+  ],
+  "found": [
+    {
+      "citation": "6B_1234/2020",
+      "source": "bundesgericht",
+      "record_key": "...",
+      "court": "Tribunal fédéral",
+      "level": "federal",
+      "canton": "CH",
+      "decision_date": "2021-03-01",
+      "language": "fr",
+      "title": "...",
+      "rank": 1,
+      "issues": ["I1"],
+      "read": true
+    }
   ]
 }
 ```
 
 `statutes` appears once the statutes stage has finished, `decisions` and
-`decisions_found` (decisions the searches found) once the case-law search has.
+`decisions_found` (decisions the searches found) once the case-law search has,
+and `found` right after: every decision found, best first, as the memo's
+`search_trace.found` lists them (`memo.found_records`, the `read` flag as the
+decisions selected for reading stand then), so the lawyer can go through them
+in « Décisions » while the decisions are read.
 `from_plan` is false for a provision found by keyword search (provisional). A
 decision with `status` `read` also carries the memo's case-law fields (below,
 without `id`): `holding`, `relevance`, `facts`, `relevance_level`, `stance`,
@@ -1262,6 +1282,23 @@ without `id`): `holding`, `relevance`, `facts`, `relevance_level`, `stance`,
 `quote_verified`, `points`, `cited`, `outcome`, `amounts` (with their
 `kind`); `failed` means the reading failed (the memo will list the decision
 from its database summary).
+
+### Waiting for the memo
+
+Measured on production (G1, 20 December 2026, one research at a time,
+`RESEARCH_MAX_WORKERS` 4): planning and statutes 80 s, case-law search 35 s,
+reading 250 s (12 decisions, then the chained ones, the search after reading
+and the forum's daily rates, one round after the other), writing 140 s (one
+model call), verifying 10 s: about 8.5 minutes; two research at once take 11
+to 12 minutes each (the model calls slow down). With 8 reads in parallel
+(the default since): reading 180 s, about 7 minutes in all, and two research at
+once 7.5 to 8 minutes each, with the same G1 scores (9 to 10 of the 16 gold
+decisions). The dossier page says what is left from these figures
+(`lib/research-eta.ts`: the seconds of the stages still to come and the share
+of the current one left, scaled by the research's own pace so far, between
+0.75 and 2), offers a browser notification at the end (`lib/notify.ts`: asked
+for on the progress card, shown only while the page is in the background) and
+opens « Décisions » on `preview.found` as soon as there is one.
 
 ## REST API
 

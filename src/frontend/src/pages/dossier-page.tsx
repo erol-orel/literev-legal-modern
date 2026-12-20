@@ -59,6 +59,7 @@ import { useAppContext } from "@/hooks/use-app-context";
 import { useDocumentTitle } from "@/hooks/use-document-title";
 import { useProjectOverview } from "@/hooks/use-project-overview";
 import { toast } from "@/hooks/use-toast";
+import { notifyInBackground } from "@/lib/notify";
 import { dossierMessages } from "@/i18n/messages/dossier";
 import { researchMessages } from "@/i18n/messages/research";
 import { formatList, languageName } from "@/i18n/format";
@@ -486,7 +487,15 @@ function useResearchSteps(research: Research): DossierStepItem<DossierStep>[] {
             state: "done",
             note: t("stateDecisions", { count: foundCount(memo) }),
           }
-        : afterResearch),
+        : research.preview?.found.length && !failed
+          ? {
+              // Found while the decisions are read: provisional.
+              state: "ready",
+              note: t("stateDecisions", {
+                count: research.preview.found.length,
+              }),
+            }
+          : afterResearch),
     },
     {
       id: "themes",
@@ -754,12 +763,23 @@ function AnswerStep({ research }: { research: Research }) {
 
 /** « Réponse »: the research's progress, its failure or its memo. */
 function AnswerTab({ research }: { research: Research }) {
+  const [searchParams, setSearchParams] = useSearchParams();
   if (isResearchActive(research.status)) {
+    const browseFound = () => {
+      const next = new URLSearchParams(searchParams);
+      next.set("tab", "decisions");
+      next.delete("view");
+      setSearchParams(next, { replace: true });
+      window.scrollTo({ top: 0, left: 0 });
+    };
     return (
       <MemoLayout>
         <ResearchProgress research={research} />
         {research.preview ? (
-          <ResearchPreview preview={research.preview} />
+          <ResearchPreview
+            preview={research.preview}
+            onBrowseFound={browseFound}
+          />
         ) : (
           <MemoSkeleton />
         )}
@@ -820,13 +840,16 @@ function Dossier() {
       return;
     }
     void queryClient.invalidateQueries({ queryKey: researchKeys.lists() });
+    const subject = data.result?.title || data.title || data.question;
     if (data.status === "failed") {
       toast({ variant: "destructive", title: t("failedTitle") });
+      notifyInBackground(t("failedTitle"), subject);
     } else if (data.status === "completed") {
+      notifyInBackground(t("memoReadyToast"), subject);
       toast({
         variant: "success",
         title: t("memoReadyToast"),
-        description: data.result?.title || data.title || data.question,
+        description: subject,
       });
     }
   }, [data, queryClient, t]);

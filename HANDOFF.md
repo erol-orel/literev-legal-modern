@@ -1648,6 +1648,17 @@ No paid run was needed; the effect on a new G1 run is not measured yet.
     near-identical decisions on a small sunflower and titles a low area above
     it.
 
+78. **A shorter, better-told wait (20 December 2026).** Measured on G1: about
+    8.5 minutes for one research (planning and statutes 80 s, case law 35 s,
+    reading 250 s, writing 140 s, verifying 10 s), 11 to 12 when two run at
+    once. `RESEARCH_MAX_WORKERS` now defaults to 8: 7 minutes alone, 7.5 to 8
+    for two at once, the same G1 scores (decisions 9, 10, 10 of 16; statutes 25
+    to 26 of 26; key points 9 to 10 of 10). While it runs, the dossier says
+    about how long is left, offers a browser notification at the end, and opens
+    « Décisions » on every decision found (`preview.found`) as soon as the
+    courts are searched, to mark decisions to read or set aside. No e-mail:
+    production sends none (`EMAIL_BACKEND` is the console backend).
+
 ## Frontend contract (still applies)
 
 `src/frontend/` is a Vite + React + TypeScript SPA that Django serves through

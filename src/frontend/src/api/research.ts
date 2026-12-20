@@ -604,6 +604,8 @@ export interface ResearchPreview {
   /** Decisions the searches found; null until the case-law search is done. */
   decisions_found: number | null;
   decisions: PreviewDecision[];
+  /** Every decision the searches found, best first; empty until then. */
+  found: FoundDecision[];
 }
 
 /** The lawyer's feedback on a memo (`/api/project/research/<id>/feedback/`). */
@@ -1324,6 +1326,9 @@ export function normalizePreview(raw: unknown): ResearchPreview | null {
       id: "",
       status: oneOf(decision.status, PREVIEW_STATUSES, "pending"),
     })),
+    found: list(preview.found, foundDecision).filter(
+      (entry) => entry.source.length > 0 && entry.record_key.length > 0,
+    ),
   };
 }
 

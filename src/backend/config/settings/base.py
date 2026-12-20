@@ -226,7 +226,9 @@ RESEARCH_LLM_MAX_OUTPUT_TOKENS = _env_int(
 )
 # Decisions read in depth per research, and how many are read in parallel.
 RESEARCH_MAX_DECISIONS = _env_int("RESEARCH_MAX_DECISIONS", 12)
-RESEARCH_MAX_WORKERS = _env_int("RESEARCH_MAX_WORKERS", 4)
+# 8 read in 180 s what 4 read in 250 s, and two research at once no longer
+# slow each other down (G1 on production, docs/legal-research.md).
+RESEARCH_MAX_WORKERS = _env_int("RESEARCH_MAX_WORKERS", 8)
 # Search after reading (docs/legal-research.md, « Searching again after
 # reading »): decisions read at most, on top of RESEARCH_MAX_DECISIONS, for
 # the issues no decision read is a source for; 0 turns the round off.

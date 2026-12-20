@@ -113,6 +113,13 @@ class Preview:
         self._state["decisions_found"] = found
         self._send()
 
+    def found(self, records: list[dict[str, Any]]) -> None:
+        """Every decision the searches found, best first (the memo's
+        ``search_trace.found``, :func:`~lr_research.memo.found_records`):
+        the lawyer can go through them while the decisions are read."""
+        self._state["found"] = records
+        self._send()
+
     def read(self, read: ReadDecision) -> None:
         """One completed reading: its checked record, or its failure.
 

@@ -460,11 +460,17 @@ export const dossierMessages = defineMessages({
     it: "Disponibile quando la ricerca è terminata.",
     en: "Available once the research is finished.",
   },
+  caseLawProvisional: {
+    fr: "Recherche en cours : la liste est provisoire et se complète à mesure que les décisions sont lues. Vous pouvez déjà marquer celles à lire ou à écarter ; la mise à jour sera possible une fois la réponse prête.",
+    de: "Recherche läuft: Die Liste ist vorläufig und wird ergänzt, während die Entscheide gelesen werden. Sie können bereits markieren, welche zu lesen oder auszuschliessen sind; aktualisieren können Sie, sobald die Antwort bereit ist.",
+    it: "Ricerca in corso: l’elenco è provvisorio e si completa man mano che le decisioni vengono lette. Può già segnare quelle da leggere o da scartare; l’aggiornamento sarà possibile quando la risposta sarà pronta.",
+    en: "Research running: the list is provisional and fills in as decisions are read. You can already mark those to read or set aside; you can update once the answer is ready.",
+  },
   caseLawWaiting: {
-    fr: "Les décisions trouvées s’afficheront ici une fois la recherche terminée.",
-    de: "Die gefundenen Entscheide erscheinen hier, sobald die Recherche abgeschlossen ist.",
-    it: "Le decisioni trovate appariranno qui al termine della ricerca.",
-    en: "The decisions found will show here once the research is done.",
+    fr: "Les décisions trouvées s’afficheront ici dès la fin des recherches dans les tribunaux, quelques minutes avant la réponse.",
+    de: "Die gefundenen Entscheide erscheinen hier, sobald die Suche in den Gerichten abgeschlossen ist, einige Minuten vor der Antwort.",
+    it: "Le decisioni trovate appariranno qui al termine delle ricerche nei tribunali, qualche minuto prima della risposta.",
+    en: "The decisions found will show here once the courts have been searched, a few minutes before the answer.",
   },
   themesWaiting: {
     fr: "Les thèmes seront préparés une fois la recherche terminée.",

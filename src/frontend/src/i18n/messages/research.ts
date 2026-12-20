@@ -307,6 +307,48 @@ export const researchMessages = defineMessages({
       other: "{count} of {total} read",
     },
   },
+  leftMinutes: {
+    fr: { one: "environ {count} min restante", other: "environ {count} min restantes" },
+    de: { one: "noch etwa {count} Min.", other: "noch etwa {count} Min." },
+    it: { one: "circa {count} min rimanente", other: "circa {count} min rimanenti" },
+    en: { one: "about {count} min left", other: "about {count} min left" },
+  },
+  leftSoon: {
+    fr: "presque terminé",
+    de: "fast fertig",
+    it: "quasi finito",
+    en: "almost done",
+  },
+  notifyMe: {
+    fr: "Me prévenir à la fin",
+    de: "Mich am Ende benachrichtigen",
+    it: "Avvisarmi alla fine",
+    en: "Notify me when done",
+  },
+  notifyOn: {
+    fr: "Une notification vous préviendra à la fin.",
+    de: "Eine Benachrichtigung meldet das Ende.",
+    it: "Una notifica la avviserà alla fine.",
+    en: "A notification will tell you when it is done.",
+  },
+  browseFound: {
+    fr: {
+      one: "Parcourir la décision trouvée",
+      other: "Parcourir les {count} décisions trouvées",
+    },
+    de: {
+      one: "Den gefundenen Entscheid durchsehen",
+      other: "Die {count} gefundenen Entscheide durchsehen",
+    },
+    it: {
+      one: "Sfogliare la decisione trovata",
+      other: "Sfogliare le {count} decisioni trovate",
+    },
+    en: {
+      one: "Browse the decision found",
+      other: "Browse the {count} decisions found",
+    },
+  },
   decisionsFound: {
     fr: {
       one: "{count} trouvée par les recherches",

@@ -1,13 +1,16 @@
-import { Check, Hourglass } from "lucide-react";
+import { Bell, BellRing, Check, Hourglass } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { stageIndex, stageStates, type Research } from "@/api/research";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { researchMessages } from "@/i18n/messages/research";
 import { useT } from "@/i18n/use-t";
+import { askNotify, notifyPermission } from "@/lib/notify";
+import { secondsLeft } from "@/lib/research-eta";
 import { RESEARCH_STAGE_INFO } from "@/lib/research-labels";
 import { clampPercent, cn } from "@/lib/utils";
 
@@ -54,6 +57,11 @@ export function ResearchProgress({ research }: { research: Research }) {
   const states = stageStates(research.status, current);
   const pending = research.status === "pending";
   const message = pending ? t("queued") : research.message || t("working");
+  const left =
+    pending || elapsed === null
+      ? null
+      : secondsLeft(research.stage, percent, elapsed / 1000);
+  const [permission, setPermission] = useState(notifyPermission);
 
   return (
     <Card className="border-primary/30">
@@ -79,15 +87,38 @@ export function ResearchProgress({ research }: { research: Research }) {
                   {t("elapsed", { time: formatElapsed(elapsed) })}
                 </span>
               )}
+              {left !== null && (
+                <span className="text-xs font-medium text-foreground">
+                  {left < 60
+                    ? t("leftSoon")
+                    : t("leftMinutes", { count: Math.ceil(left / 60) })}
+                </span>
+              )}
               <span className="text-sm font-semibold text-foreground">
                 {Math.round(percent)}%
               </span>
             </span>
           </div>
           <Progress value={percent} aria-label={t("progressLabel")} />
-          <p className="text-xs leading-relaxed text-muted-foreground">
-            {t("canLeave")}
-          </p>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs leading-relaxed text-muted-foreground">
+              {t("canLeave")}
+            </p>
+            {permission === "default" && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => void askNotify().then(setPermission)}
+              >
+                <Bell aria-hidden /> {t("notifyMe")}
+              </Button>
+            )}
+            {permission === "granted" && (
+              <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                <BellRing className="size-3.5" aria-hidden /> {t("notifyOn")}
+              </span>
+            )}
+          </div>
         </div>
 
         <ol
