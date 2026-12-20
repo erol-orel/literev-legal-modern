@@ -2,6 +2,12 @@ Release Notes
 ---
 
 
+## [1.15.2](https://github.com/erol-orel/literev-legal-modern/compare/1.15.1...1.15.2) (2026-12-20)
+
+### Bug Fixes
+
+* **research:** give every branch of law its procedure, remedies and time limits ([#198](https://github.com/erol-orel/literev-legal-modern/issues/198)) ([1440d73](https://github.com/erol-orel/literev-legal-modern/commit/1440d73f4bc4f1573eff6e0fe87a60c853445f7a))
+
 ## [1.15.1](https://github.com/erol-orel/literev-legal-modern/compare/1.15.0...1.15.1) (2026-12-20)
 
 ### Bug Fixes
