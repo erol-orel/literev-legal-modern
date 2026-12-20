@@ -945,19 +945,23 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "fr": "Les décisions lues partent en règle générale de {rate} par "
         "jour {markers}, puis adaptent ce taux de base aux circonstances du "
         "cas ({awarded}) : pris comme hypothèse basse, il donne une "
-        "fourchette de {result}.",
+        "fourchette de {result}. Les deux bornes sont des hypothèses de "
+        "calcul, non une prévision de l'indemnité.",
         "de": "Die gelesenen Entscheide gehen in der Regel von {rate} pro "
         "Tag aus {markers} und passen diesen Basisansatz den Umständen des "
         "Falls an ({awarded}): Als untere Annahme ergibt er eine Spanne von "
-        "{result}.",
+        "{result}. Beide Enden sind Rechenannahmen, keine Prognose der "
+        "Entschädigung.",
         "it": "Le decisioni lette partono di regola da {rate} al giorno "
         "{markers}, poi adattano questa tariffa di base alle circostanze del "
         "caso ({awarded}): presa come ipotesi inferiore, dà una forchetta di "
-        "{result}.",
+        "{result}. Entrambi i limiti sono ipotesi di calcolo, non una "
+        "previsione dell'indennità.",
         "en": "The decisions read generally start from {rate} per day "
         "{markers}, then adapt this base rate to the circumstances of the "
         "case ({awarded}): taken as the low assumption, it gives a range of "
-        "{result}.",
+        "{result}. Both ends are working assumptions, not a forecast of the "
+        "award.",
     },
     "calculation.range_note_base_rate": {
         "fr": "Les décisions lues partent en règle générale de {rate} par "

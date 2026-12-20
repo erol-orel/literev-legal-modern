@@ -2121,6 +2121,33 @@ _RATE_RULE_RE = re.compile(
     r"|\bas a rule\b|\bin principle\b|\bguideline\w*"
 )
 
+# What makes a sum a point of comparison rather than a rate given, right
+# before it, on folded text: « une indemnité nettement inférieure à 200 fr.
+# par jour » (the G1 dossier of 20 December 2026, of ATF 149 IV 289, which
+# awarded CHF 35), « deutlich unter CHF 200 », « below CHF 200 ».
+_RATE_COMPARISON_RE = re.compile(
+    r"(?:(?:\binferieur\w*|\bsuperieur\w*|\binferior\w*|\bsuperior\w*)\s+a"
+    r"|\bmoins de|\bplus de|\bau[- ]dela de|\ben deca de"
+    r"|\bunter(?:halb)?|\buber(?:halb)?|\bweniger als|\bmehr als"
+    r"|\bmeno di|\bpiu di|\bbelow|\babove|\bless than|\bmore than"
+    r"|\bunder|\bover"
+    r")\s*$"
+)
+
+
+def _without_comparisons(text: str) -> str:
+    """``text`` with each sum written as a point of comparison
+    (:data:`_RATE_COMPARISON_RE`) blanked out."""
+    for figure in reversed(find_money(text)):
+        before = fold(text[max(0, figure.start - 40) : figure.start])
+        if _RATE_COMPARISON_RE.search(before):
+            text = (
+                text[: figure.start]
+                + " " * (figure.end - figure.start)
+                + text[figure.end :]
+            )
+    return text
+
 
 @dataclass(frozen=True, slots=True)
 class RateMismatch:
@@ -2253,7 +2280,9 @@ def rate_mismatches(memo: Mapping[str, Any]) -> list[RateMismatch]:
     :data:`_RATE_STEP_RE`), a rule or a reference rate
     (:data:`_RATE_RULE_RE`: « en principe », « tarif ») or denies
     (:data:`~lr_research.content_rules.NEGATION_RE`: « ne constituent pas
-    un tarif acquis »), and so is a decision that awarded no daily rate. In
+    un tarif acquis »), and so is a decision that awarded no daily rate. A
+    sum written as a point of comparison (« inférieure à 200 fr. par
+    jour »: :data:`_RATE_COMPARISON_RE`) is not a rate given. In
     the G1 dossier of 12 December 2026, AARP/167/2024 awarded CHF 60 a day
     while its row read CHF 120, the rate it halved.
     """
@@ -2287,6 +2316,7 @@ def rate_mismatches(memo: Mapping[str, Any]) -> list[RateMismatch]:
             plain = sentence
             for low, high, _ in find_quotations(sentence):
                 plain = plain[:low] + " " * (high - low) + plain[high:]
+            plain = _without_comparisons(plain)
             written = sorted(per_day_values(plain))
             folded = fold(plain)
             if not written or any(
@@ -2325,31 +2355,35 @@ def rate_mismatches(memo: Mapping[str, Any]) -> list[RateMismatch]:
 
 def memo_with_rate_check(memo: Mapping[str, Any]) -> dict[str, Any]:
     """The memo with a warning for each daily rate it writes for a decision
-    that the decision did not award (:func:`rate_mismatches`), added to
-    ``verification.warnings`` when missing and counted in
-    ``verification.unverified``: memos stored before the check get it when
-    served and exported, without changing what is stored. A memo without a
-    verification report is returned as it is."""
+    that the decision did not award (:func:`rate_mismatches`), in
+    ``verification.warnings`` and counted in ``verification.unverified``:
+    memos stored before the check get it when served and exported, and a
+    stored rate warning the check no longer finds (a sum written as a point
+    of comparison, since 20 December 2026) is dropped, without changing what
+    is stored. A memo without a verification report is returned as it is."""
     result = dict(memo)
     verification = memo.get("verification")
     if not isinstance(verification, Mapping):
         return result
     language = str(memo.get("language") or "fr")
-    warnings = [str(w) for w in verification.get("warnings") or []]
-    new = [
-        message
-        for message in dict.fromkeys(
+    stored = [str(w) for w in verification.get("warnings") or []]
+    current = list(
+        dict.fromkeys(
             t("warn.rate_mismatch", language, **mismatch.values())
             for mismatch in rate_mismatches(memo)
         )
-        if message not in warnings
-    ]
-    if not new:
+    )
+    prefix = t("warn.rate_mismatch", language).split("{", 1)[0]
+    kept = [w for w in stored if not w.startswith(prefix) or w in current]
+    warnings = [*kept, *(w for w in current if w not in kept)]
+    if warnings == stored:
         return result
     checked = dict(verification)
-    checked["warnings"] = [*warnings, *new]
+    checked["warnings"] = warnings
     if isinstance(checked.get("unverified"), int):
-        checked["unverified"] += len(new)
+        checked["unverified"] = max(
+            0, checked["unverified"] + len(warnings) - len(stored)
+        )
     result["verification"] = checked
     return result
 

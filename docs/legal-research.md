@@ -2452,14 +2452,19 @@ sentence telling a step of the court's computation (« de base », « réduit »
 « as a rule »), a denial (« les 200 fr. par jour ne constituent pas un tarif
 acquis »), quoting the decision (its quotations are left out) or naming two
 decisions is not checked: it says no award, or whose rate it is cannot be
-told. The G1 dossier of 12 December 2026 read CHF 120 a day
+told. A sum written as a point of comparison (« inférieure à 200 fr. par
+jour », « unter », « meno di », « below »: `verifying._RATE_COMPARISON_RE`)
+is not a rate given: in the G1 dossier of 20 December 2026, the reader wrote
+that ATF 149 IV 289 shows an award « nettement inférieure à 200 fr. par
+jour », and the check took the CHF 200 for the decision's rate. The G1 dossier of 12 December 2026 read CHF 120 a day
 for AARP/167/2024 in its table, where the decision lowered CHF 200 to 120
 for a long excess detention, halved it to 60 for the claimant's standard of
 living and awarded « CHF 25'500.- (425 x CHF 60.-) ». The engine adds the
 warnings at verification, counted in `verification.unverified`; memos
 stored before are checked when served by the detail endpoint and when
 exported (`verifying.memo_with_rate_check`, which adds a missing warning
-once and counts it, without changing what is stored), and the exports list
+once and counts it, and drops a stored one the check no longer finds,
+without changing what is stored), and the exports list
 them under « À vérifier » after the amounts (`report.normalize_memo`'s
 `rate_checks`). The verification line counts them as « taux attribué à une
 décision » (`toVerifyKinds.rate`).
@@ -2844,7 +2849,8 @@ and a memo stored before has none of them (see "Older memos" below).
     décisions lues partent en règle générale de CHF 100 par jour [S6]
     [S7], puis adaptent ce taux de base aux circonstances du cas (CHF 35
     [S6], CHF 30 [S7]) : pris comme hypothèse basse, il donne une
-    fourchette de CHF 13'700 – 27'400. ») and `warn.calculation_range_base`
+    fourchette de CHF 13'700 – 27'400. Les deux bornes sont des hypothèses
+    de calcul, non une prévision de l'indemnité. ») and `warn.calculation_range_base`
     replaces `warn.calculation_range_comparable` (a lawyer's review of G1
     research 192 read the former note as a rate no decision awarded). A
     lower rate the model wrote itself is kept, unless it is below half the
