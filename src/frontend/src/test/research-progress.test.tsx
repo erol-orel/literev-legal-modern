@@ -1,5 +1,5 @@
-import { render, screen, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { RESEARCH_STAGES, type ResearchStage } from "@/api/research";
 import { ResearchProgress } from "@/components/research/research-progress";
@@ -33,7 +33,43 @@ function renderProgress(
   return screen.getByRole("list", { name: "Étapes de la recherche" });
 }
 
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
 describe("ResearchProgress", () => {
+  it("says about how long is left", () => {
+    render(
+      <ResearchProgress
+        research={researchFixture({
+          status: "running",
+          stage: "planning",
+          progress: 0,
+          created_at: new Date().toISOString(),
+          result: null,
+        })}
+      />,
+    );
+    expect(screen.getByText(/^environ \d+ min restantes$/)).toBeInTheDocument();
+  });
+
+  it("asks once to notify the lawyer at the end", async () => {
+    const requestPermission = vi.fn().mockResolvedValue("granted");
+    vi.stubGlobal(
+      "Notification",
+      Object.assign(vi.fn(), { permission: "default", requestPermission }),
+    );
+    renderProgress("reading", 60, "Lecture…");
+    fireEvent.click(screen.getByRole("button", { name: /Me prévenir à la fin/ }));
+    await waitFor(() =>
+      expect(
+        screen.getByText("Une notification vous préviendra à la fin."),
+      ).toBeInTheDocument(),
+    );
+    expect(requestPermission).toHaveBeenCalledOnce();
+  });
+
+
   it("says the lawyer can leave while the research goes on", () => {
     renderProgress("reading", 50, "Lecture…");
     expect(

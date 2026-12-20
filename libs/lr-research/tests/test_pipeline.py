@@ -438,6 +438,14 @@ def test_snapshots_grow_with_the_run_and_hold_only_checked_material(
     selected = next(s for s in snapshots if "decisions" in s)
     assert selected["decisions_found"] >= len(selected["decisions"])
     assert {d["status"] for d in selected["decisions"]} == {"pending"}
+    # Every decision found, as the memo's trace will list it, right after
+    # the decisions selected.
+    with_found = snapshots[snapshots.index(selected) + 1]
+    assert with_found["found"]
+    assert set(with_found["found"][0]) == set(memo["search_trace"]["found"][0])
+    assert [d["citation"] for d in with_found["found"]] == [
+        d["citation"] for d in memo["search_trace"]["found"]
+    ][: len(with_found["found"])]
 
     # Readings arrive one by one and are never taken back.
     read_counts = [

@@ -6,6 +6,7 @@ import {
   Gavel,
   Hourglass,
   ListChecks,
+  ListFilter,
   TriangleAlert,
 } from "lucide-react";
 import type { ReactNode } from "react";
@@ -18,6 +19,7 @@ import {
   type ResearchPreview as Preview,
 } from "@/api/research";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { researchMessages } from "@/i18n/messages/research";
 import { useLocale, useT } from "@/i18n/use-t";
@@ -184,7 +186,14 @@ function DecisionRow({
  * holding after the memo's checks, the verified passage). Headings follow
  * the language of the question.
  */
-export function ResearchPreview({ preview }: { preview: Preview }) {
+export function ResearchPreview({
+  preview,
+  onBrowseFound,
+}: {
+  preview: Preview;
+  /** Opens every decision found (« Décisions »), once there are some. */
+  onBrowseFound?: () => void;
+}) {
   const t = useT(researchMessages);
   const locale = useLocale();
   const labels = memoLabels(preview.language);
@@ -328,6 +337,17 @@ export function ResearchPreview({ preview }: { preview: Preview }) {
             <p lang={locale} className="text-xs text-muted-foreground">
               {t("previewDecisionsNote")}
             </p>
+            {onBrowseFound && preview.found.length > 0 && (
+              <Button
+                lang={locale}
+                variant="outline"
+                size="sm"
+                onClick={onBrowseFound}
+              >
+                <ListFilter aria-hidden />
+                {t("browseFound", { count: preview.found.length })}
+              </Button>
+            )}
             {decisions.length > 0 ? (
               <ul className="space-y-2">
                 {decisions.map((decision) => (

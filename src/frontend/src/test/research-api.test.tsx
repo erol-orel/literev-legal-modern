@@ -196,6 +196,7 @@ describe("research API types", () => {
       statutes: [{ label: "Art. 429 CPP", url: "", from_plan: true }],
       // Not yet searched: the count stays unknown, never 0.
       decisions_found: null,
+      found: [],
     });
     // Preview decisions carry no memo id and only known statuses.
     expect(early?.decisions[0]).toMatchObject({

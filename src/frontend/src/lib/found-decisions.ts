@@ -1,4 +1,8 @@
-import type { CourtLevel, ResearchMemo } from "@/api/research";
+import type {
+  CourtLevel,
+  ResearchMemo,
+  ResearchPreview,
+} from "@/api/research";
 import { caseLawAnnex } from "@/lib/research-memo";
 
 /** What the research did with a decision it found. */
@@ -88,6 +92,44 @@ export function caseLawRows(memo: ResearchMemo): CaseLawRow[] {
     });
   }
   return rows;
+}
+
+/**
+ * The decisions found by a research still running (`preview.found`), best
+ * first, each read one with what its reading wrote: the provisional list
+ * the lawyer can go through before the memo.
+ */
+export function previewRows(preview: ResearchPreview): CaseLawRow[] {
+  const read = new Map(
+    preview.decisions
+      .filter((d) => d.status === "read" && d.source && d.record_key)
+      .map((d) => [`${d.source}/${d.record_key}`, d]),
+  );
+  const seen = new Set<string>();
+  return preview.found.flatMap((found) => {
+    const key = `${found.source}/${found.record_key}`;
+    if (seen.has(key)) return [];
+    seen.add(key);
+    const entry = read.get(key);
+    return [
+      {
+        key,
+        source: found.source,
+        record_key: found.record_key,
+        citation: found.citation || found.record_key,
+        court: found.court,
+        canton: found.canton,
+        level: found.level,
+        decision_date: found.decision_date,
+        title: found.title,
+        rank: found.rank,
+        issues: found.issues,
+        status: entry ? ("read" as const) : ("found" as const),
+        outcome: entry?.outcome ?? "",
+        holding: entry?.holding ?? "",
+      },
+    ];
+  });
 }
 
 export interface CaseLawFilters {

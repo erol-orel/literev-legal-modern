@@ -514,6 +514,25 @@ describe("research routes", () => {
       "href",
       expect.stringMatching(/^\/decision\/bundesgericht\/FIXTURE_CH_BGer/),
     );
+
+    // Every decision found can be gone through before the memo.
+    const steps = screen.getByRole("navigation", { name: "Étapes du dossier" });
+    expect(
+      within(steps).getByRole("button", { name: /Décisions/ }),
+    ).toHaveTextContent("2 décisions");
+    fireEvent.click(
+      within(decisions).getByRole("button", {
+        name: "Parcourir les 2 décisions trouvées",
+      }),
+    );
+    expect(
+      await screen.findByText(/Recherche en cours : la liste est provisoire/),
+    ).toBeInTheDocument();
+    const list = screen.getByRole("region", { name: "Décisions trouvées" });
+    expect(
+      within(list).getByRole("link", { name: "Ouvrir la décision ACPR/7/2022" }),
+    ).toBeInTheDocument();
+    expect(list).toHaveTextContent("Lue");
   });
 
   it("updates a completed memo as a new research, after confirmation", async () => {

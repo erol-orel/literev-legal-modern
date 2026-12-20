@@ -57,6 +57,7 @@ import { cn } from "@/lib/utils";
 import {
   caseLawRows,
   countBy,
+  previewRows,
   filterCaseLaw,
   NO_FILTERS,
   type CaseLawFilters,
@@ -91,18 +92,42 @@ const LEVEL_KEYS = {
 export function DossierDecisions({ research }: { research: Research }) {
   const t = useT(dossierMessages);
   const memo = research.result;
-  if (!memo) {
+  const preview = research.preview;
+  const memoRows = useMemo(() => (memo ? caseLawRows(memo) : null), [memo]);
+  const runningRows = useMemo(
+    () => (!memo && preview?.found.length ? previewRows(preview) : null),
+    [memo, preview],
+  );
+  if (memo && memoRows) {
     return (
-      <EmptyState
-        icon={Scale}
-        title={t(
-          isResearchActive(research.status) ? "caseLawWaiting" : "noMemoTitle",
-        )}
-        className="py-10"
+      <DecisionList
+        rows={memoRows}
+        issues={memo.issues}
+        language={memo.language}
+        research={research}
       />
     );
   }
-  return <DecisionList memo={memo} research={research} />;
+  if (preview && runningRows) {
+    return (
+      <DecisionList
+        rows={runningRows}
+        issues={preview.issues}
+        language={preview.language}
+        research={research}
+        provisional
+      />
+    );
+  }
+  return (
+    <EmptyState
+      icon={Scale}
+      title={t(
+        isResearchActive(research.status) ? "caseLawWaiting" : "noMemoTitle",
+      )}
+      className="py-10"
+    />
+  );
 }
 
 /**
@@ -341,15 +366,21 @@ function AnalysisStart({
 }
 
 function DecisionList({
-  memo,
+  rows,
+  issues: allIssues,
+  language,
   research,
+  provisional = false,
 }: {
-  memo: ResearchMemo;
+  rows: CaseLawRow[];
+  issues: { id: string; question: string }[];
+  language: string;
   research: Research;
+  /** The research still runs: the list grows as decisions are read. */
+  provisional?: boolean;
 }) {
   const t = useT(dossierMessages);
   const choices = useDecisionChoices(research.id, research.options);
-  const rows = useMemo(() => caseLawRows(memo), [memo]);
   const [filters, setFilters] = useState<CaseLawFilters>(NO_FILTERS);
   const [shown, setShown] = useState(PAGE);
   const update = (patch: Partial<CaseLawFilters>) => {
@@ -410,7 +441,7 @@ function DecisionList({
     }),
     [rows],
   );
-  const issues = memo.issues.filter((issue) =>
+  const issues = allIssues.filter((issue) =>
     rows.some((row) => row.issues.includes(issue.id)),
   );
   const filtered =
@@ -438,6 +469,11 @@ function DecisionList({
           {t("decisionsHeading")}
         </h2>
         <p className="text-sm text-muted-foreground">{t("caseLawLead")}</p>
+        {provisional && (
+          <p className="text-sm text-primary-text" role="status">
+            {t("caseLawProvisional")}
+          </p>
+        )}
         {olderMemo && (
           <p className="text-sm text-warning">{t("caseLawOlderMemo")}</p>
         )}
@@ -613,7 +649,7 @@ function DecisionList({
             <DecisionRow
               key={row.key}
               row={row}
-              language={memo.language}
+              language={language}
               choice={choices.choiceOf(row.source, row.record_key)}
               onChoice={(choice) =>
                 choices.toggle(

@@ -37,6 +37,7 @@ from .llm import RETRY_TOKEN_FACTOR, CallTrace
 from .memo import (
     assemble_memo,
     drop_uncited_statutes,
+    found_records,
     mark_cited_in_body,
     state_required_steps,
 )
@@ -403,6 +404,7 @@ def _run(
         )
         case_law.lawyer["excluded"] = len(excluded)
     preview.decisions(case_law.selected, found=len(case_law.ranked))
+    preview.found(found_records(case_law))
     progress(
         "case_law",
         54,
