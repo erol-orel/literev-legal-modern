@@ -15,11 +15,13 @@
 * :mod:`lr_fedlex.parser` - split an act into articles and paragraphs.
 * :mod:`lr_fedlex.index` / :mod:`lr_fedlex.store` - the ``fedlex_articles``
   Elasticsearch index and the ``StatutePort`` implementations over it and
-  the Geneva index.
+  the cantonal indexes.
 * :mod:`lr_fedlex.geneva` - Geneva acts (rsGE): numbers, the acts the import
   covers, designations (``E 4 10``, ``LPA/GE``) and index documents.
 * :mod:`lr_fedlex.silgeneve` - download and parse Geneva acts from
   silgeneve.ch.
+* :mod:`lr_fedlex.lexwork` - download and parse the acts of the 19 cantons
+  publishing on LexWork (Bern, Fribourg, Valais, Aargau, ...).
 * :mod:`lr_fedlex.htmlcheck` - repair words the XML glued together using
   the HTML manifestation of the same version.
 * :mod:`lr_fedlex.importer` - download, parse and build index documents.
@@ -119,6 +121,26 @@ from .inventory import (
     list_acts,
     write_catalogue_file,
 )
+from .lexwork import (
+    CANTONAL_INDEX_NAME,
+    LEXWORK_HOSTS,
+    CantonalAct,
+    CantonalActImport,
+    LexWorkClient,
+    LexWorkError,
+    LexWorkListing,
+    LexWorkNoArticle,
+    LexWorkNotFound,
+    LexWorkParseError,
+    cantonal_act_kind,
+    cantonal_article_document,
+    cantonal_designation,
+    cantonal_sr,
+    import_cantonal_act,
+    parse_lexwork_act,
+    parse_lexwork_index,
+    split_cantonal_sr,
+)
 from .parser import (
     FedlexParseError,
     ParsedAct,
@@ -162,6 +184,7 @@ from .status import (
 )
 from .store import (
     ACT_KIND_WEIGHTS,
+    CantonalStatuteStore,
     CombinedStatuteStore,
     ElasticsearchStatuteStore,
     GenevaStatuteStore,
@@ -174,6 +197,7 @@ __all__ = [
     "ACT_KINDS",
     "ACT_KIND_WEIGHTS",
     "CANTON",
+    "CANTONAL_INDEX_NAME",
     "CANTONAL_SUFFIXES",
     "CATALOGUE",
     "CATALOGUE_RECHECK_S",
@@ -182,6 +206,7 @@ __all__ = [
     "INDEX_NAME",
     "INVENTORY_PAGE",
     "LANGUAGES",
+    "LEXWORK_HOSTS",
     "MAPPING_VERSION",
     "MAX_DROP_SHARE",
     "MAX_PRUNED_ACTS",
@@ -197,6 +222,9 @@ __all__ = [
     "ActCatalogue",
     "ActImport",
     "ArticleCitationForms",
+    "CantonalAct",
+    "CantonalActImport",
+    "CantonalStatuteStore",
     "CatalogueBuild",
     "CatalogueRefusal",
     "CatalogueSource",
@@ -213,6 +241,12 @@ __all__ = [
     "GenevaStatuteStore",
     "IndexSize",
     "IndexedVersion",
+    "LexWorkClient",
+    "LexWorkError",
+    "LexWorkListing",
+    "LexWorkNoArticle",
+    "LexWorkNotFound",
+    "LexWorkParseError",
     "ParsedAct",
     "ParsedArticle",
     "PublishedFormats",
@@ -238,6 +272,10 @@ __all__ = [
     "build_inventory_query",
     "build_latest_versions_query",
     "build_versions_query",
+    "cantonal_act_kind",
+    "cantonal_article_document",
+    "cantonal_designation",
+    "cantonal_sr",
     "catalogue_json",
     "catalogue_problems",
     "catalogue_source",
@@ -253,6 +291,7 @@ __all__ = [
     "geneva_kind",
     "html_article_words",
     "import_act",
+    "import_cantonal_act",
     "import_geneva_act",
     "index_mapping",
     "index_size",
@@ -270,6 +309,8 @@ __all__ = [
     "normalize_rsge_number",
     "obsolete_srs",
     "parse_act",
+    "parse_lexwork_act",
+    "parse_lexwork_index",
     "parse_reference",
     "parse_silgeneve_act",
     "prune_refusal",
@@ -287,6 +328,7 @@ __all__ = [
     "settled_version",
     "shrink_refusal",
     "split_canton",
+    "split_cantonal_sr",
     "stale_delete_refusal",
     "stale_documents_query",
     "statute_from_source",

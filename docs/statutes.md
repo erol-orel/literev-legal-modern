@@ -1145,4 +1145,137 @@ written again unchanged (silgeneve gives no list of the acts changed).
 - The link opens the act's page, not the article: silgeneve has no anchors.
 - Search is in French only (Geneva law exists in French only): the research's
   German and Italian queries do not search it.
-- Other cantons have no statute index: their acts stay unresolved, as before.
+- The other cantons' acts are in their own index when the canton publishes
+  on LexWork (see below).
+
+## Statutes of the other cantons (LexWork)
+
+Nineteen cantons publish their systematic collection on LexWork, the platform
+behind `gesetzessammlungen.ag.ch`: AG, AI, AR, BE, BL, BS, FR, GL, GR, LU, NW,
+OW, SG, SH, SO, TG, UR, VS and ZG (`lr_fedlex.LEXWORK_HOSTS`, the hosts as of
+December 2026). Their acts in force are indexed article by article in
+`CANTONAL_INDEX` (default `cantonal_articles`), with the mapping of
+`fedlex_articles`, by `lr_fedlex.lexwork` and `manage.py import_lexwork`. The
+other cantons are not indexed: ZH, SZ, JU and TI publish PDFs only (TI's HTML
+answers a JavaScript challenge), VD and NE their own formats (VD a JSON API with
+Akoma Ntoso XHTML, NE Word-exported HTML), and Geneva has its own index (above).
+
+### Source format
+
+Each host answers two JSON requests, no key needed:
+
+- `GET /api/de/texts_of_law/lightweight_index?show_abrogated=false`: every act
+  in force, by systematic category, with its number, title and
+  `structured_document_id` (`null`: the act is published as a PDF only, and
+  skipped). Bern lists 712 acts, Basel-Stadt 1067, Appenzell Ausserrhoden 332
+  (66 of them PDF only).
+- `GET /api/de/texts_of_law/<number>/show_as_json` (the number URL-encoded:
+  Glarus numbers such as `IV G/1/7` contain slashes): the act in force,
+  `selected_version.json_content.document`, with a header (title and
+  abbreviation per language) and a tree of nodes
+  `{type: title|article|paragraph|enumeration, number{lang}, text{lang}, html_content{lang}, children}`,
+  every language the canton publishes the act in (German and French in Bern,
+  Fribourg and Valais; German, Italian and Romansh in Graubünden, of which
+  German and Italian are read).
+
+`version_dates_str` (« Aktuelle Version in Kraft seit: 01.05.2026 bis:
+31.12.2026 ») gives `version_date` and `valid_until`. A repealed article or
+paragraph is « … »: the article is left out (and counted), the paragraph
+dropped. LexWork's change marks (`*`) and zero-width spaces are removed. Article
+numbers are read with or without `§` (Aargau numbers its paragraphs `§ 1`).
+
+### Index
+
+The fields of `fedlex_articles`, per article and language:
+
+| Field          | Cantonal value                                                                                         |
+| -------------- | ------------------------------------------------------------------------------------------------------ |
+| `sr`           | the canton and the act's number: `BE 161.1` (never a federal SR number, unique across cantons)         |
+| `act_abbr`     | the abbreviation in the document's language: `GSOG` (de), `LOJM` (fr); empty when the act has none     |
+| `act_abbrs`    | every abbreviation, bare and with the canton: `GSOG`, `LOJM`, `GSOG/BE`, `LOJM/BE`                     |
+| `lang`         | each language the canton publishes the act in (fr, de, it)                                             |
+| `url`          | the act's page in that language, `https://www.belex.sites.be.ch/app/fr/texts_of_law/161.1` (no anchor) |
+| `version_date` | the date the version in force took effect                                                              |
+| `valid_until`  | the end of that version when LexWork gives one, else empty                                             |
+| `act_kind`     | `core` (the constitution), `act` (laws), `ordinance` (ordinances, regulations), `other`, by the title  |
+
+Document id: `{sr}:{lang}:{article}` (`BE 161.1:fr:2`). The canton is not a
+field: the store filters on the prefix of `sr` and sets `StatuteArticle.canton`
+from it.
+
+### Designations
+
+`lr_fedlex.cantonal_designation` reads the act of a LexWork canton:
+
+- by its number: `BE 161.1`, `161.1/BE`;
+- by its abbreviation with the canton: `GSOG/BE`, `LOJM BE`, `VRPG (BE)` (the
+  markers of `split_canton`, as for Geneva).
+
+`CantonalStatuteStore.get` reads the article in the requested language, else in
+the act's other languages; an abbreviation that several acts of the canton bear
+finds nothing. `CantonalStatuteStore.search(query, lang=..., canton=...)`
+searches one canton's articles in `lang`, and when the canton has none in that
+language (Aargau in French) in its other languages, the first with a match.
+`CombinedStatuteStore` routes a Geneva designation to the Geneva store, a
+LexWork canton's to the cantonal store and the rest to the federal one, and with
+a `canton` whose law is indexed adds its best articles after the federal results
+(at most half of `size`).
+
+In a research whose forum canton is a LexWork canton, the planner's « art. 12
+LPers/VD » form is read as above; an abbreviation written without the canton
+that lr_fedlex left unresolved (not an act of the catalogue, or one a cantonal
+act may bear) is looked up first as the forum canton's act (`LOJM/BE`), then as
+written (`lr_research.references.act_variants`). The forum's competent court is
+searched in its law like Geneva's. The memo and the statute page show such an
+article's number as is (`BE 161.1`), and its source by the canton's site
+(`belex.sites.be.ch`).
+
+### Import
+
+```bash
+python manage.py import_lexwork --cantons BE --acts "161.1,155.21" --dry-run
+python manage.py import_lexwork                # every canton (weekly)
+python manage.py import_lexwork --cantons BE,FR,VS
+python manage.py import_lexwork --remove "BE 161.1"
+python manage.py import_lexwork --recreate     # new index, alias swapped when every act imported
+```
+
+For each canton the listing is read, then each act with a structured text, one
+request at a time, `--delay` seconds apart (1 by default), with the User-Agent
+`literev-lexwork/<version> (statute index)`. Every language of an act is written
+with `index_documents`, like the federal and Geneva acts: in place by stable id,
+the articles no longer in the act deleted, unless the answer is older than the
+indexed version or would remove more than a few percent of the act's articles.
+The acts of a canton the index holds but the canton no longer lists in force
+(repealed) are deleted, once its listing was read (a listing that fails removes
+nothing). An act without articles is skipped and listed; a failed act never
+stops the run, which exits non-zero and lists the failures. The coverage page
+lists the index canton by canton, counted again as the run ends.
+
+The nineteen cantons hold about 11,500 acts in force; a full run is about three
+hours at one request a second. On the server, once deployed:
+
+1. `makim django.import-lexwork --cantons BE --dry-run true` (optional);
+2. `makim django.import-lexwork` creates `cantonal_articles` and imports every
+   canton;
+3. the crontab gets a weekly run:
+
+```cron
+# m h dom mon dow
+37 1 * * 3 flock -n /home/deploy/lexwork-import.lock /home/deploy/deploy/dc.sh run --rm --no-deps -T literev python manage.py import_lexwork >> /home/deploy/logs/cron-lexwork.log 2>&1
+```
+
+### Limitations
+
+- ZH, SZ, JU, TI (PDF only), VD and NE (own formats) are not indexed: their acts
+  stay unresolved. LexFind (`lexfind.ch`) lists every canton's acts and serves
+  their PDFs, the way to cover them later.
+- Acts published as PDF only on LexWork (intercantonal agreements, some older
+  acts: 122 in Obwalden, 66 in Appenzell Ausserrhoden) are skipped.
+- One version: the text in force (future versions are not read).
+- The link opens the act's page, not the article.
+- Cantonal articles have no « Décisions qui appliquent cet article », and their
+  citations in decisions are not linked (Geneva's are).
+- The citation parser has no catalogue of these acts: a bare abbreviation is
+  read as the forum canton's only in a research (above), not in the text of a
+  decision.

@@ -277,6 +277,24 @@ French) after them, at most half of `size` (at least one), so the forum's law
 never displaces a federal article; without `canton` only federal law is
 searched.
 
+### Cantonal statute index `cantonal_articles`
+
+The acts in force of the nineteen cantons publishing on LexWork (AG, AI, AR, BE,
+BL, BS, FR, GL, GR, LU, NW, OW, SG, SH, SO, TG, UR, VS, ZG) are indexed in
+`CANTONAL_INDEX` (default `cantonal_articles`), with the mapping and fields of
+`fedlex_articles`, one document per article and language the canton publishes it
+in ([statutes.md](statutes.md#statutes-of-the-other-cantons-lexwork)). `sr` is
+the canton and the act's number (`BE 161.1`) and `StatuteArticle.canton` the
+canton. Such an act is designated by that number (`BE 161.1`, `161.1/BE`) or by
+its abbreviation with the canton (`LOJM/BE`, `GSOG BE`); with a forum canton of
+the index, the planner's references written without the canton and left
+unresolved by lr_fedlex (`art. 2 LOJM`) are looked up first as the forum's act,
+then as written, and `StatutePort.search(..., canton=...)` adds the forum's best
+articles after the federal ones, in the run's language when the canton publishes
+in it, else in its other languages. The memo shows such an article's number as
+is (`BE 161.1`, never `RS BE 161.1`). VD, NE, ZH, SZ, JU and TI are not indexed
+(their own formats or PDFs only): their acts stay unresolved.
+
 ## Pipeline
 
 `lr_research.run_research(question, ports, options, on_progress, on_snapshot)`
@@ -287,7 +305,7 @@ through `on_snapshot(preview: dict)` (see "Partial results" below):
 | Stage       | Percent | What happens                                                                                                                                                                                                |
 | ----------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `planning`  | 0–15    | LLM analyses the question: language, facts as stated, missing facts, legal issues, the forum canton; for each issue the candidate legal bases (article references), keyword search queries in French, German and Italian (one without the claim's article for a side point the courts decide apart from it: the lawfulness of an activity, the validity of a contract, proof of income). |
-| `statutes`  | 15–30   | Resolve every candidate reference with `StatutePort.get` (with the forum canton `GE`, the Geneva acts too: « art. 4 LREC », « art. 62 LPA/GE »); add `StatutePort.search` hits per issue (with `canton="GE"` for a Geneva forum); deduplicate; keep at most 28 plus the articles the engine requests: the forum's procedural articles, the claim's own, the interest rate and the Convention articles searched, first, whoever listed them (`procedure.py`), then the issues taking turns so each keeps its first references, and each issue's acts taking turns among its references (the appeal to the Federal Supreme Court, art. 100 LTF, after a dozen CPP articles was cut).                                                                                             |
+| `statutes`  | 15–30   | Resolve every candidate reference with `StatutePort.get` (with the forum canton `GE`, the Geneva acts too: « art. 4 LREC », « art. 62 LPA/GE »; with a forum of the cantonal index, its acts: « art. 2 LOJM », « art. 2 LOJM/BE »); add `StatutePort.search` hits per issue (with `canton` the forum's when its law is indexed); deduplicate; keep at most 28 plus the articles the engine requests: the forum's procedural articles, the claim's own, the interest rate and the Convention articles searched, first, whoever listed them (`procedure.py`), then the issues taking turns so each keeps its first references, and each issue's acts taking turns among its references (the appeal to the Federal Supreme Court, art. 100 LTF, after a dozen CPP articles was cut).                                                                                             |
 | `case_law`  | 30–55   | Run each issue's searches of the forum canton's courts and its keyword queries, each language its share of the budget, through `CaseLawSearchPort.search` (with `RESEARCH_DENSE_ENABLED`, also one semantic search per issue and one for the question through `SimilarCaseLawPort.similar`, court decisions only); fuse the results by rank; rank higher the decisions the decisions found keep citing, and look up those no search found (co-citation); the model chooses the decisions to read among the best 60 and the forum's best 6 (fallback: the best decisions per level, so the memo is not all one court, and up to 2 of the forum's courts, which the model's choice keeps); practice at most a quarter of them. |
 | `reading`   | 55–80   | For each kept decision (bounded concurrency), LLM reads the excerpts below and extracts: holding, relevance to the issue, pinpoint (consid.), a verbatim quote, and any amounts awarded (at most 24 kept, the awards first, then the claims, the other sums and the costs, in the reader's order; a warning says when the cap cuts, and `ReadDecision.amounts_found` keeps the reader's count). Then up to 4 decisions the reads cite (citation chaining) and up to 2 leading decisions with the evidence of an authority are read ("Citation chaining and authority reads" below). Last, when an issue still has no decision read as its source, one search after reading: one model call writes new queries for those issues from what the reads taught, and up to 4 more decisions are read ("Searching again after reading" below). |
 | `writing`   | 80–95   | LLM writes the memo JSON (schema below), citing only the provided statutes (`L1`, `L2`, …) and decisions (`S1`, `S2`, …).                                                                                   |

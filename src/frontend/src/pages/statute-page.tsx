@@ -138,8 +138,10 @@ function StatuteView() {
   }
 
   const title = `Art. ${data.article} ${data.act_abbr}`;
-  // No « Décisions qui appliquent cet article » for Geneva yet.
-  const geneva = Boolean(data.canton);
+  // No « Décisions qui appliquent cet article » for cantonal law yet.
+  const cantonal = Boolean(data.canton);
+  // Geneva law is French; another canton's may be in several languages.
+  const geneva = data.canton === "GE";
   return (
     <div className="space-y-6" lang={data.lang || undefined}>
       <header className="space-y-3">
@@ -147,7 +149,11 @@ function StatuteView() {
           <p className="text-xs text-muted-foreground">
             {[
               data.sr &&
-                (geneva ? `rsGE ${data.sr}` : t("srNumber", { sr: data.sr })),
+                (geneva
+                  ? `rsGE ${data.sr}`
+                  : cantonal
+                    ? data.sr
+                    : t("srNumber", { sr: data.sr })),
               data.version_date &&
                 t("articleVersion", { date: formatDate(data.version_date) }),
             ]
@@ -211,7 +217,7 @@ function StatuteView() {
           <h2 className="text-base font-semibold text-foreground">
             {t("statuteCitedByTitle")}
           </h2>
-          {geneva ? (
+          {cantonal ? (
             <p className="text-sm text-muted-foreground">
               {t("noCitedByForCanton")}
             </p>

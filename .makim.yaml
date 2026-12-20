@@ -507,6 +507,70 @@ groups:
           fi
           echo "[II] silgeneve import done."
 
+      import-lexwork:
+        help: |
+          Import the acts in force of the 19 cantons publishing on LexWork
+          (Bern, Fribourg, Valais, Aargau, ...) into the cantonal statute index
+          (CANTONAL_INDEX alias, default cantonal_articles): one document per
+          article and language, for every canton or those given with
+          --cantons, every act in force or the numbers given with --acts (one
+          canton). Requests are made one at a time, --delay seconds apart. Acts
+          no longer in force are deleted; --recreate true imports every act
+          into a new index and swaps the alias when all imported; --remove
+          deletes acts ("BE 161.1"). Weekly cron. See docs/statutes.md.
+          e.g. makim django.import-lexwork --cantons BE --acts "161.1" --dry-run true
+        env-files: .env
+        args:
+          cantons:
+            help: Comma-separated canton codes (BE,FR,VS); empty = every canton on LexWork.
+            type: string
+            default: ""
+          acts:
+            help: Comma-separated act numbers of the one canton of --cantons; empty = every act in force.
+            type: string
+            default: ""
+          recreate:
+            help: Import every act into a new index and swap the alias when all imported (true or false; not with --cantons).
+            type: string
+            default: "false"
+          remove:
+            help: Comma-separated acts to delete from the index, each a canton and a number ("BE 161.1").
+            type: string
+            default: ""
+          delay:
+            help: Seconds between two requests.
+            type: string
+            default: "1"
+          dry-run:
+            help: Download and parse only, write nothing (true or false).
+            type: string
+            default: "false"
+        run: |
+          CMD="python manage.py import_lexwork --delay ${{ args.delay }}"
+          if [[ -n "${{ args.cantons }}" ]]; then
+            CMD="$CMD --cantons '${{ args.cantons }}'"
+          fi
+          if [[ -n "${{ args.acts }}" ]]; then
+            CMD="$CMD --acts '${{ args.acts }}'"
+          fi
+          if [[ -n "${{ args.remove }}" ]]; then
+            CMD="$CMD --remove '${{ args.remove }}'"
+          fi
+          if [[ "${{ args.recreate }}" == "true" ]]; then
+            CMD="$CMD --recreate"
+          fi
+          if [[ "${{ args.dry_run }}" == "true" ]]; then
+            CMD="$CMD --dry-run"
+          fi
+
+          if [[ "${{ env.USE_CONTAINER }}" == "true" ]]; then
+            sugar compose run --service literev --cmd "$CMD" -- --rm
+          else
+            cd ./src/backend/
+            eval "$CMD"
+          fi
+          echo "[II] LexWork import done."
+
       build-fedlex-catalogue:
         help: |
           List the federal acts in force from the Fedlex SPARQL endpoint into

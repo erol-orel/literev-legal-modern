@@ -1,0 +1,60 @@
+{
+ "182": [
+  {
+   "id": 522,
+   "systematic_number": "101.1",
+   "systematic_category_id": 182,
+   "title": "Verfassung des Kantons Bern (KV)",
+   "abrogated": false,
+   "structured_document_id": 33807
+  }
+ ],
+ "90": [
+  {
+   "id": 100,
+   "systematic_number": "161.1",
+   "systematic_category_id": 90,
+   "title": "Gesetz über die Organisation der Gerichtsbehörden und der Staatsanwaltschaft (GSOG)",
+   "abrogated": false,
+   "structured_document_id": 37196
+  }
+ ],
+ "68": [
+  {
+   "id": 163,
+   "systematic_number": "211.1",
+   "systematic_category_id": 68,
+   "title": "Gesetz betreffend die Einführung des Schweizerischen Zivilgesetzbuches (EG ZGB)",
+   "abrogated": false,
+   "structured_document_id": 36131
+  }
+ ],
+ "374": [
+  {
+   "id": 466,
+   "systematic_number": "155.21",
+   "systematic_category_id": 374,
+   "title": "Gesetz über die Verwaltungsrechtspflege (VRPG)",
+   "abrogated": false,
+   "structured_document_id": 37736
+  }
+ ],
+ "999": [
+  {
+   "id": 1,
+   "systematic_number": "999.9",
+   "systematic_category_id": 999,
+   "title": "Abrogated act",
+   "abrogated": true,
+   "structured_document_id": 1
+  },
+  {
+   "id": 2,
+   "systematic_number": "998.1",
+   "systematic_category_id": 999,
+   "title": "Konkordat (PDF)",
+   "abrogated": false,
+   "structured_document_id": null
+  }
+ ]
+}

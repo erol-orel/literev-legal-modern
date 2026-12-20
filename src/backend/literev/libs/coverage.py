@@ -5,12 +5,14 @@ the dates of its oldest and newest ones (``libs.search.get_source_status``,
 ``GET /api/project/search/sources/``) and, here, the federal statute index:
 its acts and articles, when it was built and the date of the catalogue of
 acts in force it was built from (what ``manage.py fedlex_status`` reports),
-and the Geneva statute index (``settings.RSGE_INDEX``) the same way, without
-a catalogue date. The sources are cached for an hour. Counting a statute
+the Geneva statute index (``settings.RSGE_INDEX``) the same way, without
+a catalogue date, and the cantonal one (``settings.CANTONAL_INDEX``) canton
+by canton. The sources are cached for an hour. Counting a statute
 index reads every act version (several seconds), so it is cached for a day
-and computed again by ``import_fedlex`` and ``import_silgeneve`` when an
-import ends (:func:`refresh_statute_coverage`,
-:func:`refresh_geneva_statute_coverage`).
+and computed again by ``import_fedlex``, ``import_silgeneve`` and
+``import_lexwork`` when an import ends (:func:`refresh_statute_coverage`,
+:func:`refresh_geneva_statute_coverage`,
+:func:`refresh_cantonal_statute_coverage`).
 
 The commentaries of onlinekommentar.ch (legal doctrine) are counted the same
 way: works, those on an act of the statute index, the acts they comment,
@@ -31,15 +33,23 @@ from elasticsearch import ApiError, TransportError
 
 from literev.libs.commentaries import commentary_store
 from literev.libs.statutes import elasticsearch_client
-from lr_fedlex import article_count, catalogue_source, indexed_versions
+from lr_fedlex import (
+    article_count,
+    catalogue_source,
+    indexed_versions,
+    split_cantonal_sr,
+)
 from lr_search import alias_state
 
 __all__ = [
     "STATUTE_COVERAGE_TTL",
+    "CantonalCoverage",
     "CommentaryCoverage",
     "StatuteCoverage",
+    "cantonal_statute_coverage",
     "commentary_coverage",
     "geneva_statute_coverage",
+    "refresh_cantonal_statute_coverage",
     "refresh_commentary_coverage",
     "refresh_geneva_statute_coverage",
     "refresh_statute_coverage",
@@ -50,6 +60,7 @@ logger = logging.getLogger(__name__)
 
 STATUTE_COVERAGE_CACHE_KEY = "literev:coverage:statutes"
 GENEVA_COVERAGE_CACHE_KEY = "literev:coverage:geneva_statutes"
+CANTONAL_COVERAGE_CACHE_KEY = "literev:coverage:cantonal_statutes"
 COMMENTARY_COVERAGE_CACHE_KEY = "literev:coverage:commentaries"
 # The index changes only when an import runs, and the import computes the
 # coverage again as it ends: a day is the longest it can be out of date.
@@ -67,6 +78,12 @@ class StatuteCoverage(TypedDict):
     built_on: str | None
     latest_version_date: str | None
     catalogue_in_force_on: NotRequired[str | None]
+
+
+class CantonalCoverage(StatuteCoverage):
+    """One canton's acts in the cantonal statute index."""
+
+    canton: str
 
 
 class CommentaryCoverage(TypedDict):
@@ -189,6 +206,65 @@ def _compute(
             )
     cache.set(key, {"statutes": coverage}, STATUTE_COVERAGE_TTL)
     return coverage
+
+
+def cantonal_statute_coverage(
+    client: Any | None = None,
+) -> list[CantonalCoverage] | None:
+    """The acts and articles of each canton of the cantonal statute index
+    (``settings.CANTONAL_INDEX``), by canton code, cached like
+    :func:`statute_coverage`; ``None`` when it is missing or unavailable."""
+    cached = cache.get(CANTONAL_COVERAGE_CACHE_KEY)
+    if isinstance(cached, dict):
+        return cached.get("cantons")
+    return _compute_cantonal(client)
+
+
+def refresh_cantonal_statute_coverage(client: Any | None = None) -> None:
+    """:func:`refresh_statute_coverage` for the cantonal statute index
+    (``import_lexwork``)."""
+    _compute_cantonal(client, refresh=True)
+
+
+def _compute_cantonal(
+    client: Any | None, *, refresh: bool = False
+) -> list[CantonalCoverage] | None:
+    es = client if client is not None else elasticsearch_client()
+    alias = settings.CANTONAL_INDEX
+    key = CANTONAL_COVERAGE_CACHE_KEY
+    try:
+        state = alias_state(es, alias)
+        versions = list(indexed_versions(es, alias)) if state.exists else []
+        built_on = _built_on(es, state.indices) if state.exists else None
+    except (ApiError, TransportError) as error:
+        logger.warning(
+            "Statute coverage of %s unknown: %s", alias, type(error).__name__
+        )
+        if refresh and isinstance(cache.get(key), dict):
+            return None
+        cache.set(key, {"cantons": None}, STATUTE_COVERAGE_FAILURE_TTL)
+        return None
+    by_canton: dict[str, list[Any]] = {}
+    for version in versions:
+        located = split_cantonal_sr(version.sr)
+        if located is not None:
+            by_canton.setdefault(located[0], []).append(version)
+    cantons: list[CantonalCoverage] | None = [
+        {
+            "canton": canton,
+            "acts": size.acts,
+            "articles": size.articles,
+            "built_on": built_on,
+            "latest_version_date": max(
+                version.version_date for version in held
+            )
+            or None,
+        }
+        for canton, held in sorted(by_canton.items())
+        for size in (article_count(held),)
+    ] or None
+    cache.set(key, {"cantons": cantons}, STATUTE_COVERAGE_TTL)
+    return cantons
 
 
 def commentary_coverage(

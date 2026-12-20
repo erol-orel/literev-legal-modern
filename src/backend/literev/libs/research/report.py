@@ -923,8 +923,16 @@ def statute_label(basis: dict[str, Any]) -> str:
 
 
 def classified_number(basis: dict[str, Any], labels: dict[str, Any]) -> str:
-    """``RS 312.0``, or ``rsGE E 5 10`` for a Geneva article."""
-    label = "genevaNumber" if basis["canton"] == "GE" else "classifiedNumber"
+    """``RS 312.0``, ``rsGE E 5 10`` for a Geneva article, ``BE 161.1``
+    for another canton's (its ``sr`` names the canton)."""
+    canton = basis["canton"]
+    label = (
+        "classifiedNumber"
+        if not canton
+        else "genevaNumber"
+        if canton == "GE"
+        else "cantonalNumber"
+    )
     return fill(labels[label], sr=basis["sr"])
 
 

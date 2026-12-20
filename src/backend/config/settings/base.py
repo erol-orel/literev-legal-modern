@@ -289,6 +289,15 @@ FEDLEX_INDEX = os.environ.get("FEDLEX_INDEX", "").strip() or "fedlex_articles"
 # mapping as FEDLEX_INDEX, in an index of its own. Read beside it by the
 # statute API and, for a Geneva forum, the legal research assistant.
 RSGE_INDEX = os.environ.get("RSGE_INDEX", "").strip() or "rsge_articles"
+# Elasticsearch alias of the acts of the cantons publishing on LexWork (Bern,
+# Fribourg, Valais, Aargau, ...: ``manage.py import_lexwork``), one document
+# per article and language, ``sr`` the canton and the act's number
+# (``BE 161.1``): the same mapping as FEDLEX_INDEX, in an index of its own.
+# Read beside it by the statute API and, for a forum in one of these
+# cantons, the legal research assistant.
+CANTONAL_INDEX = (
+    os.environ.get("CANTONAL_INDEX", "").strip() or "cantonal_articles"
+)
 # The catalogue of every federal act in force is FEDLEX_CATALOGUE_PATH, below
 # LITEREV_CACHE_DIR (cache block).
 

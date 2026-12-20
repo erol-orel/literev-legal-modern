@@ -42,6 +42,7 @@ from literev.libs.research.report import (
     build_research_docx,
     case_law_groups,
     cited_provisions,
+    classified_number,
     covered_by_step,
     decision_path,
     economic_heads,
@@ -2908,3 +2909,17 @@ class TestLength:
             # Page 1 holds all of « L'essentiel », its verification last.
             assert "détails dans l\u2019application" in first
             assert "Faits : établi et à démontrer" not in first
+
+
+def test_a_statute_number_names_its_collection() -> None:
+    labels = memo_labels("fr")
+    assert classified_number({"sr": "312.0", "canton": ""}, labels) == (
+        "RS 312.0"
+    )
+    assert classified_number({"sr": "E 5 10", "canton": "GE"}, labels) == (
+        "rsGE E 5 10"
+    )
+    # Another canton's number names it already: never « RS BE 161.1 ».
+    assert classified_number({"sr": "BE 161.1", "canton": "BE"}, labels) == (
+        "BE 161.1"
+    )

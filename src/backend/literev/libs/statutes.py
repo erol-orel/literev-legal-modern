@@ -52,6 +52,7 @@ from lr_contracts import StatuteArticle
 from lr_fedlex import (
     MAPPING_VERSION,
     ActImport,
+    CantonalStatuteStore,
     CatalogueSource,
     CombinedStatuteStore,
     ElasticsearchStatuteStore,
@@ -152,7 +153,8 @@ def elasticsearch_client() -> Any:
 
 def get_statute_store(client: Any | None = None) -> CombinedStatuteStore:
     """``StatutePort`` over the configured statute indexes (aliases):
-    federal law (``FEDLEX_INDEX``) and Geneva law (``RSGE_INDEX``).
+    federal law (``FEDLEX_INDEX``), Geneva law (``RSGE_INDEX``) and the
+    law of the cantons publishing on LexWork (``CANTONAL_INDEX``).
 
     ``client`` defaults to :func:`elasticsearch_client`; the research runner
     passes the client it shares with the case-law search.
@@ -161,6 +163,7 @@ def get_statute_store(client: Any | None = None) -> CombinedStatuteStore:
     return CombinedStatuteStore(
         ElasticsearchStatuteStore(es, index=settings.FEDLEX_INDEX),
         GenevaStatuteStore(es, index=settings.RSGE_INDEX),
+        CantonalStatuteStore(es, index=settings.CANTONAL_INDEX),
     )
 
 

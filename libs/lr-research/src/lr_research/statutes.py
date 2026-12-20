@@ -91,7 +91,7 @@ class _Lookup:
         # The statute port falls back across languages itself; only the
         # spelling of the act varies here.
         lang = self.languages[0]
-        for act in act_variants(reference):
+        for act in act_variants(reference, self.canton):
             key = (act, reference.article, lang)
             if key not in self.cache:
                 try:

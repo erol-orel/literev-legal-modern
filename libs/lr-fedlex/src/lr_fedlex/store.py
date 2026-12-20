@@ -2,10 +2,12 @@
 
 :class:`ElasticsearchStatuteStore` reads the federal index
 (``fedlex_articles``), :class:`GenevaStatuteStore` the Geneva one
-(``rsge_articles``, :mod:`lr_fedlex.geneva`), and
-:class:`CombinedStatuteStore` both: a Geneva designation (rsGE number, or an
-abbreviation with a Geneva marker) is read from the Geneva index, everything
-else from the federal one.
+(``rsge_articles``, :mod:`lr_fedlex.geneva`), :class:`CantonalStatuteStore`
+the other cantons' (``cantonal_articles``, :mod:`lr_fedlex.lexwork`), and
+:class:`CombinedStatuteStore` all three: a Geneva designation (rsGE number,
+or an abbreviation with a Geneva marker) is read from the Geneva index, one
+of another canton (``BE 161.1``, ``GSOG/BE``) from the cantonal index,
+everything else from the federal one.
 """
 
 from __future__ import annotations
@@ -30,9 +32,17 @@ from .geneva import (
     split_canton,
 )
 from .index import INDEX_NAME, article_doc_id, statute_from_source
+from .lexwork import (
+    CANTONAL_INDEX_NAME,
+    LEXWORK_HOSTS,
+    cantonal_designation,
+    cantonal_sr,
+    split_cantonal_sr,
+)
 
 __all__ = [
     "ACT_KIND_WEIGHTS",
+    "CantonalStatuteStore",
     "CombinedStatuteStore",
     "ElasticsearchStatuteStore",
     "GenevaStatuteStore",
@@ -423,35 +433,148 @@ def _cantonal(article: StatuteArticle | None) -> StatuteArticle | None:
     return dataclasses.replace(article, canton=CANTON)
 
 
+class CantonalStatuteStore(ElasticsearchStatuteStore):
+    """Statute lookup and BM25 search over the cantonal index
+    ``cantonal_articles``: the acts of the cantons publishing on LexWork
+    (:data:`lr_fedlex.LEXWORK_HOSTS`).
+
+    ``get`` takes an act with its canton: its systematic number
+    (``BE 161.1``, ``161.1/BE``) or its abbreviation in any of its languages
+    (``GSOG/BE``, ``LOJM BE``). ``search`` searches one canton's law. An
+    act is read in ``lang`` when the canton publishes it in ``lang``, else
+    in its other languages. The articles returned carry their ``canton``.
+    """
+
+    def __init__(self, client: Any, index: str = CANTONAL_INDEX_NAME) -> None:
+        super().__init__(client, index)
+
+    @staticmethod
+    def handles(canton: str) -> bool:
+        """Whether the index may hold the law of ``canton``."""
+        return (canton or "").strip().upper() in LEXWORK_HOSTS
+
+    def get(
+        self, act: str, article: str, *, lang: str
+    ) -> StatuteArticle | None:
+        """Article ``article`` of the cantonal act ``act``."""
+        designation = normalize_article(str(article or "").replace("§", " "))
+        located = cantonal_designation(str(act or ""))
+        if not designation or located is None:
+            return None
+        canton, number, abbreviation = located
+        preference = language_preference(lang)
+        if number:
+            sr = cantonal_sr(canton, number)
+            found = self._first(
+                [article_doc_id(sr, code, designation) for code in preference]
+            )
+        else:
+            found = self._by_abbreviation(
+                canton, abbreviation, designation, preference
+            )
+        return _with_canton(found)
+
+    def _by_abbreviation(
+        self,
+        canton: str,
+        abbreviation: str,
+        designation: str,
+        preference: Sequence[str],
+    ) -> StatuteArticle | None:
+        """The article of the canton's act bearing ``abbreviation``;
+        nothing when several of its acts bear it."""
+        body = {
+            "size": _ABBREVIATION_HITS,
+            "query": {
+                "bool": {
+                    "filter": [
+                        {"prefix": {"sr": f"{canton} "}},
+                        {"term": {"act_abbrs": abbreviation.strip()}},
+                        {"term": {"article": designation}},
+                    ]
+                }
+            },
+        }
+        results = [
+            statute_from_source(source) for source in self._sources(body)
+        ]
+        if len({result.sr for result in results}) != 1:
+            return None
+        for code in preference:
+            for result in results:
+                if result.lang == code:
+                    return result
+        return results[0]
+
+    def search(
+        self, query: str, *, lang: str, size: int = 10, canton: str = ""
+    ) -> list[StatuteArticle]:
+        """BM25 search over the articles of ``canton``, in ``lang`` when the
+        canton's acts are published in it, else in its other languages
+        (the first that has a match)."""
+        text = (query or "").strip()
+        code = (canton or "").strip().upper()
+        if not text or size <= 0 or not self.handles(code):
+            return []
+        for language in language_preference(lang):
+            body = search_body(text, language, size)
+            body["query"]["bool"]["filter"].append(
+                {"prefix": {"sr": f"{code} "}}
+            )
+            found = [
+                article
+                for article in map(_with_canton, self._search(body))
+                if article is not None
+            ]
+            if found:
+                return found
+        return []
+
+
+def _with_canton(article: StatuteArticle | None) -> StatuteArticle | None:
+    """``article`` with the canton its ``sr`` (``BE 161.1``) names."""
+    if article is None:
+        return None
+    located = split_cantonal_sr(article.sr)
+    return dataclasses.replace(article, canton=located[0] if located else "")
+
+
 class CombinedStatuteStore:
-    """``StatutePort`` over federal law and, when given, Geneva law.
+    """``StatutePort`` over federal law and, when given, cantonal law.
 
     ``get`` reads a Geneva designation (:func:`lr_fedlex.is_geneva_designation`:
     an rsGE number, or an abbreviation followed by a Geneva marker) from the
-    Geneva store and anything else from the federal one, so a bare
+    Geneva store, one of another canton (:func:`lr_fedlex.cantonal_designation`)
+    from the cantonal store and anything else from the federal one, so a bare
     abbreviation is always federal here. ``search`` searches federal law
-    and, with ``canton`` ``GE``, adds the best Geneva articles after the
-    federal ones (at most half of ``size``, at least one), so a forum's law
-    never displaces a federal result; a Geneva index that fails then adds
-    nothing (the failure is logged).
+    and, with a ``canton`` whose law is indexed, adds its best articles after
+    the federal ones (at most half of ``size``, at least one), so a forum's
+    law never displaces a federal result; a cantonal index that fails then
+    adds nothing (the failure is logged).
     """
 
     def __init__(
         self,
         federal: ElasticsearchStatuteStore,
         geneva: GenevaStatuteStore | None = None,
+        cantonal: CantonalStatuteStore | None = None,
     ) -> None:
         self.federal = federal
         self.geneva = geneva
+        self.cantonal = cantonal
 
     def get(
         self, act: str, article: str, *, lang: str
     ) -> StatuteArticle | None:
-        """Article ``article`` of ``act``, federal or Geneva."""
+        """Article ``article`` of ``act``, federal or cantonal."""
         if act and is_geneva_designation(str(act)):
             if self.geneva is None:
                 return None
             return self.geneva.get(act, article, lang=lang)
+        if act and cantonal_designation(str(act)) is not None:
+            if self.cantonal is None:
+                return None
+            return self.cantonal.get(act, article, lang=lang)
         return self.federal.get(act, article, lang=lang)
 
     def search(
@@ -459,21 +582,28 @@ class CombinedStatuteStore:
     ) -> list[StatuteArticle]:
         """The best ``size`` federal articles, then the canton's best.
 
-        With ``canton`` ``GE``, at most ``max(1, size // 2)`` Geneva
-        articles follow the federal ones: the forum's law is added, never
-        put in place of a federal article.
+        With a ``canton`` whose law is indexed (``GE``, or a canton of the
+        cantonal index), at most ``max(1, size // 2)`` of its articles follow
+        the federal ones: the forum's law is added, never put in place of a
+        federal article.
         """
         federal = self.federal.search(query, lang=lang, size=size)
-        if self.geneva is None or (canton or "").strip().upper() != CANTON:
-            return federal
+        code = (canton or "").strip().upper()
+        local_size = max(1, size // 2)
         try:
-            geneva = self.geneva.search(
-                query, lang="fr", size=max(1, size // 2)
-            )
+            if code == CANTON and self.geneva is not None:
+                local = self.geneva.search(query, lang="fr", size=local_size)
+            elif self.cantonal is not None and self.cantonal.handles(code):
+                local = self.cantonal.search(
+                    query, lang=lang, size=local_size, canton=code
+                )
+            else:
+                return federal
         except Exception:
             logger.warning(
-                "Geneva statute search failed; federal results only.",
+                "Cantonal statute search failed (%s); federal results only.",
+                code,
                 exc_info=True,
             )
             return federal
-        return [*federal, *geneva]
+        return [*federal, *local]
