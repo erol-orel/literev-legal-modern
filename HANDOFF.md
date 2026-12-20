@@ -1685,7 +1685,9 @@ No paid run was needed; the effect on a new G1 run is not measured yet.
     `import_silgeneve` now imports by default every act of silgeneve's table of
     contents (about 820), not the 33 of the catalogue: the LTPH (E 3 10) and the
     other courts' acts were missing, so a Geneva memo could not name the
-    competent court.
+    competent court. Its 27 acts without articles (treaties, the Act of Union)
+    are skipped, not failed, so the weekly run exits cleanly; « Article unique »
+    acts are indexed as article `unique`.
 83. **Generality, step 1 (20 December 2026).** An audit found the engine tuned
     to G1 and employment; a plan of six steps is under way. Step 1: the forum is
     read for all 26 cantons (`planning.canton_in`, 14 before); cantonal dockets

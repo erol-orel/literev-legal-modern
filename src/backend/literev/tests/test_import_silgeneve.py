@@ -45,6 +45,7 @@ PAGES = {
     "E 4 10": "silgeneve_lacp_html.txt",
     "E 5 10": "silgeneve_lpa_html.txt",
     "A 2 40": "silgeneve_lrec_html.txt",
+    "A 1 01": "silgeneve_acu_html.txt",
 }
 VERSION_KEY = (
     "sr",
@@ -348,6 +349,35 @@ def test_an_import_updates_in_place_and_reports_failures() -> None:
     assert documents["E 5 10:fr:62"]["heading"] == "Délai de recours"
     # An article no longer in the act is deleted.
     assert "E 5 10:fr:999" not in documents
+
+
+def test_an_act_without_articles_is_skipped_not_failed() -> None:
+    es = FakeElasticsearch()
+    out, err, _ = _run(
+        es,
+        "--acts",
+        "E 5 10,A 1 01",
+        session=FakeSession(("E 5 10", "A 1 01")),
+    )
+    assert "rsGE A 1 01: no article (skipped)" in out
+    assert "Imported 1/2 acts" in out
+    assert "1 acts without articles skipped: A 1 01." in out
+    assert not err
+
+
+def test_many_acts_without_articles_fail_the_run(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # The parser no longer reading silgeneve's pages looks like that.
+    monkeypatch.setattr(f"{COMMAND}.MAX_SKIPPED_SHARE", 0.4)
+    monkeypatch.setattr(f"{COMMAND}.SKIPPED_SHARE_MIN_ACTS", 2)
+    with pytest.raises(CommandError, match="1 of 2 acts without articles"):
+        _run(
+            FakeElasticsearch(),
+            "--acts",
+            "E 5 10,A 1 01",
+            session=FakeSession(("E 5 10", "A 1 01")),
+        )
 
 
 def test_an_older_page_is_refused() -> None:

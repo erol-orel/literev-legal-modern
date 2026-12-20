@@ -1,0 +1,64 @@
+<html>
+<head>
+<meta http-equiv=Content-Type content="text/html; charset=windows-1252">
+<title>rsGE L 5 15: Loi sur les obligations des entrepreneurs de chantiers en
+cas d’accidents(1) (LOECA)</title>
+</head>
+<body lang=FR-CH link=blue vlink=purple>
+
+<div class=WordSection1>
+
+<p class=MsoNormal align=center style='text-align:center;punctuation-wrap:hanging;
+text-autospace:ideograph-numeric ideograph-other'><b><span lang=FR
+style='font-size:12.0pt'>Texte en vigueur</span></b></p>
+
+<p class=TexteTL align=center style='text-align:center'><b><span lang=FR
+style='font-size:12.0pt;font-family:"Arial",sans-serif;background:yellow'>Dernières
+modifications au 29 août 2023</span></b></p>
+
+<p class=retour2>&nbsp;</p>
+
+<table class=MsoNormalTable border=0 cellspacing=0 cellpadding=0
+ style='border-collapse:collapse'>
+ <tr>
+  <td width=288 valign=top style='width:216.15pt;padding:0cm 3.5pt 0cm 3.5pt'>
+  <p class=TitreLoi>Loi sur les obligations des entrepreneurs de chantiers en
+  cas d’accidents<sup><span style='font-size:7.0pt;font-weight:normal'><a
+  href="!W!TAB_l5_15.htm#FN1">(1)</a></span></sup><br>
+  (LOECA)</p>
+  </td>
+  <td width=132 valign=top style='width:99.2pt;padding:0cm 3.5pt 0cm 3.5pt'>
+  <p class=NoLoi>L 5 15</p>
+  </td>
+ </tr>
+</table>
+
+<p class=date>du 26 juin 1878</p>
+
+<p class=vigueur>(Entrée en vigueur&nbsp;: 5 juillet 1878)</p>
+
+<div style='border:none;border-bottom:solid windowtext 1.0pt;padding:0cm 0cm 1.0pt 0cm'>
+
+<p class=ligne>&nbsp;</p>
+
+</div>
+
+<p class=GC>Le GRAND CONSEIL de la
+ République et canton de Genève</p>
+
+<p class=GC>décrète ce qui suit&nbsp;:</p>
+
+<p class=retour1>&nbsp;</p>
+
+<p class=article>Article unique</p>
+
+<p class=Texte><span style='background:yellow'>Tout entrepreneur est tenu
+d’avertir immédiatement l’autorité locale compétente de chaque accident survenu
+dans son chantier; cette autorité doit procéder sans délai à une enquête
+d’office sur les causes et les circonstances de l’accident et en informer tout
+de suite le département des institutions et du numérique</span><sup><span
+style='font-size:7.0pt;background:yellow'><a href="!W!TAB_l5_15.htm#FN10">(10)</a></span></sup><span
+style='background:yellow'>.</span></p>
+</div>
+</body>
+</html>
