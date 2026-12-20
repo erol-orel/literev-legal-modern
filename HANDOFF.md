@@ -1639,14 +1639,14 @@ No paid run was needed; the effect on a new G1 run is not measured yet.
     keywords, the figures and the refinements sit behind « Outils avancés ».
     Open: the off-topic practice in « found » lists (item 75) and the measure of
     the dense leg on the four indexed sources.
-77. **A far-off theme is drawn near the others (20 December 2026).** On the
-    map of research 206, the 16 decisions of « Indemnisation après abandon
-    pénal » shared one point (0.01 wide) far above the others (y 14 against −8
-    to 5): the frame of item 74 kept them, the other themes were squeezed into
-    the lower half, and the title covered the 16 dots stacked on one. The map
-    now closes the empty bands of each axis (`lib/theme-areas.closeGaps`),
-    spreads near-identical decisions on a small sunflower and titles a low area
-    above it.
+77. **A far-off theme is drawn near the others (20 December 2026).** On the map
+    of research 206, the 16 decisions of « Indemnisation après abandon pénal »
+    shared one point (0.01 wide) far above the others (y 14 against −8 to 5):
+    the frame of item 74 kept them, the other themes were squeezed into the
+    lower half, and the title covered the 16 dots stacked on one. The map now
+    closes the empty bands of each axis (`lib/theme-areas.closeGaps`), spreads
+    near-identical decisions on a small sunflower and titles a low area above
+    it.
 
 ## Frontend contract (still applies)
 
