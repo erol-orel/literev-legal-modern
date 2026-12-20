@@ -57,6 +57,8 @@ from lr_fedlex import (
     ElasticsearchStatuteStore,
     GenevaStatuteStore,
     article_doc_id,
+    find_act,
+    geneva_catalogue,
     index_mapping,
     iter_bulk_actions,
     mapping_version,
@@ -64,6 +66,7 @@ from lr_fedlex import (
     stale_documents_query,
     use_catalogue_file,
 )
+from lr_legal.legal_refs import fedlex_anchor
 from lr_search import versioned_index_name
 
 __all__ = [
@@ -443,3 +446,18 @@ def check_mapping(client: Any, index: str) -> str:
             "`manage.py import_fedlex --recreate`"
         )
     return ""
+
+
+def norm_url(code: str, article: str | None, lang: str) -> str | None:
+    """The page of an article cited by its act's abbreviation.
+
+    Any federal act in force (the Fedlex catalogue, by abbreviation in any
+    language or SR number), at the article's anchor, else any Geneva act
+    (the rsGE catalogue), at the act's page; ``None`` for an act neither
+    catalogue knows.
+    """
+    act = find_act(code)
+    if act is not None:
+        return act.url(lang, fedlex_anchor(article) if article else None)
+    local = geneva_catalogue().find(code)
+    return local.url if local is not None else None

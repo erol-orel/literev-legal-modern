@@ -267,7 +267,8 @@ scripts/                   Install, deploy, benchmark, evaluation, import, and C
                            (eval_research.py + research_gold_set.json score research memos;
                            replay_retrieval.py + retrieval_plans/ score the case-law search;
                            diagnose_gold.py says why a gold decision is missed;
-                           build_fedlex_catalogue.py: the catalogue build outside Django)
+                           build_fedlex_catalogue.py: the catalogue build outside Django;
+                           build_rsge_catalogue.py: every Geneva act, from silgeneve's table)
 .github/workflows/         GitHub Actions: main (CI), release, secret-scan
 pyproject.toml             Package config + all tool settings
 .makim.yaml                Task automation

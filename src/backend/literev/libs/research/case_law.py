@@ -59,6 +59,7 @@ import time
 from typing import Any, Callable, Hashable, Iterable, Sequence, TypeVar
 
 from django.conf import settings
+from django.core.cache import cache
 from django.utils.html import strip_tags
 
 from literev.libs.reranking import rerank_scores
@@ -728,6 +729,73 @@ def decision_attribution(document: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+#: Seconds the courts of a source's collections are kept.
+COLLECTION_COURTS_TTL_S = 24 * 3600
+
+
+def collection_courts(source_key: str) -> dict[str, str]:
+    """The court of each collection of a source, read from its decisions.
+
+    A source can hold several chambers (the Geneva export puts the Chambre
+    civile, the Chambre des prud'hommes, the Chambre des baux et loyers…
+    in ``chambre_civile``), each decision naming its collection
+    (``collector_name``: ``acjc``, ``caph``, ``cabl``). The decisions the
+    court's official publication described carry their court
+    (« Cour de justice, Chambre des prud'hommes »): a collection whose
+    decisions name one court only is that court's, for its decisions that
+    name none. Cached a day; ``{}`` when Elasticsearch cannot tell.
+    """
+    key = f"literev:collection-courts:{source_key}"
+    cached = cache.get(key)
+    if isinstance(cached, dict):
+        return cached
+    courts: dict[str, str] = {}
+    try:
+        response = elasticsearch_client().search(
+            index=source_key,
+            size=0,
+            query={"exists": {"field": "court"}},
+            aggs={
+                "collections": {
+                    "terms": {"field": "collector_name.keyword", "size": 100},
+                    "aggs": {
+                        "courts": {
+                            "terms": {"field": "court.keyword", "size": 2}
+                        }
+                    },
+                }
+            },
+        )
+    except Exception:
+        logger.warning("collection courts of %s unavailable", source_key)
+        return courts
+    buckets = (
+        (response.get("aggregations") or {})
+        .get("collections", {})
+        .get("buckets", [])
+    )
+    for bucket in buckets:
+        named = bucket.get("courts", {}).get("buckets", [])
+        if len(named) == 1 and named[0].get("key"):
+            courts[str(bucket["key"])] = str(named[0]["key"])
+    cache.set(key, courts, COLLECTION_COURTS_TTL_S)
+    return courts
+
+
+def decision_court(
+    source_key: str, document: dict[str, Any], info: SourceInfo | None
+) -> str:
+    """The court of a decision: its own, else its collection's
+    (:func:`collection_courts`), else the source's label."""
+    court = _text(document.get("court"))
+    if court:
+        return court
+    collection = _text(document.get("collector_name"))
+    if collection:
+        court = collection_courts(source_key).get(collection, "")
+    return court or (info.label if info else "")
+
+
 def decision_metadata(
     source_key: str, document: dict[str, Any], record_key: str
 ) -> dict[str, Any]:
@@ -753,7 +821,7 @@ def decision_metadata(
     return {
         "source": source_key,
         "record_key": record_key,
-        "court": _text(document.get("court")) or (info.label if info else ""),
+        "court": decision_court(source_key, document, info),
         "level": level,
         "canton": canton,
         "citation": _text(document.get("citation"))

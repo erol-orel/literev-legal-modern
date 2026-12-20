@@ -42,6 +42,7 @@ Footnote calls (``(19)`` in ``<sup>``) are dropped from the text.
 from __future__ import annotations
 
 import datetime as dt
+import html
 import logging
 import re
 import time
@@ -78,6 +79,7 @@ __all__ = [
     "SilgeneveParseError",
     "import_geneva_act",
     "parse_silgeneve_act",
+    "rsge_table_acts",
     "rsge_table_numbers",
 ]
 
@@ -199,31 +201,60 @@ class SilgeneveClient:
         return self.get(SILGENEVE_TABLE_URL)
 
 
+_TABLE_ROW_RE = re.compile(r"<tr[\s>].*?</tr>", re.I | re.S)
 _TABLE_LINK_RE = re.compile(
     r"""href=["'][^"']*?rsg_([a-z]\d_\w+?)\.htm""", re.I
 )
+_TABLE_CELL_RE = re.compile(r"<td[^>]*>(.*?)</td>", re.I | re.S)
+_TAG_RE = re.compile(r"<[^>]+>")
+_TITLE_ABBREVIATION_RE = re.compile(r"\s*\(([^()]{1,30})\)\s*$")
+
+
+def _slug_number(slug: str) -> str | None:
+    """The rsGE number of a page name, when it gives the page back."""
+    letter, rest = slug[:2], slug[3:]
+    number = normalize_rsge_number(
+        f"{letter[0]} {letter[1]} {rest.replace('p', '.')}"
+    )
+    if number is None or rsge_slug(number) != slug.lower():
+        return None
+    return number
+
+
+def rsge_table_acts(document: bytes | str) -> list[GenevaAct]:
+    """Every act of the systematic table of the rsGE, in its order.
+
+    A row links to the act's page (``htm/rsg_e3_10.htm``, see
+    :func:`lr_fedlex.geneva.rsge_slug`) and gives its title, ending with
+    its abbreviation in brackets (« Loi sur le Tribunal des prud'hommes
+    (LTPH) »). A page name that no rsGE number gives back (``a1_11p0``, a
+    law authorising an accession to a concordat) is left out: the import
+    fetches an act by its number.
+    """
+    acts: dict[str, GenevaAct] = {}
+    for row in _TABLE_ROW_RE.findall(_decode(document)):
+        link = _TABLE_LINK_RE.search(row)
+        number = _slug_number(link.group(1)) if link else None
+        if number is None or number in acts:
+            continue
+        cells = [
+            _clean(html.unescape(_TAG_RE.sub(" ", cell)))
+            for cell in _TABLE_CELL_RE.findall(row)
+        ]
+        title = next(
+            (cell for cell in cells[1:] if cell and cell != number), ""
+        )
+        found = _TITLE_ABBREVIATION_RE.search(title)
+        abbreviation = found.group(1).strip() if found else ""
+        if found:
+            title = title[: found.start()].strip()
+        acts[number] = GenevaAct(number, abbreviation, title)
+    return list(acts.values())
 
 
 def rsge_table_numbers(document: bytes | str) -> list[str]:
-    """The rsGE numbers the systematic table links to, in its order.
-
-    A link is ``htm/rsg_e3_10.htm`` (:func:`lr_fedlex.geneva.rsge_slug`). A
-    page name that no rsGE number gives back (``a1_11p0``) is left out: the
-    import fetches an act by its number.
-    """
-    numbers: list[str] = []
-    for slug in _TABLE_LINK_RE.findall(_decode(document)):
-        letter, rest = slug[:2], slug[3:]
-        number = normalize_rsge_number(
-            f"{letter[0]} {letter[1]} {rest.replace('p', '.')}"
-        )
-        if (
-            number is not None
-            and rsge_slug(number) == slug.lower()
-            and number not in numbers
-        ):
-            numbers.append(number)
-    return numbers
+    """The rsGE numbers of :func:`rsge_table_acts`, in the table's order."""
+    return [act.number for act in rsge_table_acts(document)]
 
 
 # HTML blocks -----------------------------------------------------------------

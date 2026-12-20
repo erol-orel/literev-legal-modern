@@ -375,10 +375,14 @@ def test_default_run_covers_the_catalogue_and_the_acts_indexed() -> None:
 def test_default_run_covers_every_act_of_the_rsge_table() -> None:
     # The LTPH (E 3 10), in no catalogue, was missing from the index; an
     # accession law's page (e4_55p0) has no rsGE number and is left out.
-    table = (
-        b'<a href="htm/rsg_e5_10.htm">E 5 10</a>'
-        b'<a href="htm/rsg_a2_40.htm">A 2 40</a>'
-        b'<a href="htm/rsg_e4_55p0.htm">E 4 55.0</a>'
+    table = b"".join(
+        b'<tr><td><a href="htm/rsg_%s.htm">x</a></td><td>%s</td></tr>'
+        % (slug, title)
+        for slug, title in (
+            (b"e5_10", b"Loi sur la proc\xe9dure administrative (LPA)"),
+            (b"a2_40", b"Loi sur la responsabilit\xe9 (LREC)"),
+            (b"e4_55p0", b"Loi autorisant (L-CLDPA)"),
+        )
     )
     es = FakeElasticsearch()
     out, _, pages = _run(

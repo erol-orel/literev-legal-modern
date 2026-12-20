@@ -9,8 +9,9 @@ from django.utils.html import escape
 from rapidfuzz import fuzz
 
 from literev.libs.project_workflows import validate_project_access
+from literev.libs.statutes import norm_url
 from literev.models import Document, ProjectDocumentRAG, User
-from lr_legal.legal_refs import resolve_citation, resolve_norm_token
+from lr_legal.legal_refs import NormRef, resolve_citation, resolve_norm_token
 
 
 class NormRefEntry(TypedDict):
@@ -30,7 +31,17 @@ class DocumentSummary(TypedDict):
     language: str
 
 
-def _build_standards_refs(standards: str) -> list[NormRefEntry]:
+def _url(ref: NormRef | None, language: str) -> str | None:
+    """The page of a reference: its own link, else any federal or Geneva
+    act's (:func:`literev.libs.statutes.norm_url`)."""
+    if ref is None:
+        return None
+    return ref.url or norm_url(ref.code, ref.article, language or "fr")
+
+
+def _build_standards_refs(
+    standards: str, language: str = "fr"
+) -> list[NormRefEntry]:
     """Split the ``;``-separated ``standards`` field into linkable references.
 
     Each compact token (e.g. ``CO.336c.al1.letb``) becomes
@@ -46,12 +57,18 @@ def _build_standards_refs(standards: str) -> list[NormRefEntry]:
             continue
         if any(char.isspace() for char in token):
             citation = resolve_citation(token)
-            url = citation.url if citation is not None else None
+            url = _url(citation, language)
             refs.append({"token": token, "label": token, "url": url})
             continue
         ref = resolve_norm_token(token)
         if ref is not None:
-            refs.append({"token": token, "label": ref.label, "url": ref.url})
+            refs.append(
+                {
+                    "token": token,
+                    "label": ref.label,
+                    "url": _url(ref, language),
+                }
+            )
         else:
             refs.append({"token": token, "label": token, "url": None})
     return refs
@@ -163,7 +180,9 @@ def _build_document_summary(document: Document) -> DocumentSummary:
         else None,
         "result": document.result or "",
         "standards": document.standards or "",
-        "standards_refs": _build_standards_refs(document.standards or ""),
+        "standards_refs": _build_standards_refs(
+            document.standards or "", document.language or "fr"
+        ),
         "language": document.language or "",
     }
 

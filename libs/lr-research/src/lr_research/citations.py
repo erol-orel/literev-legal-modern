@@ -78,10 +78,30 @@ _SOURCE_LINE_RE = re.compile(
 )
 _HEADER_END_RE = re.compile(r"\b(?:Regeste|Regesto|Résumé)\b")
 HEADER_CHARS = 800
+# The docket shapes of the cantonal courts, read from their own numbers
+# (entscheidsuche ``citation``): Geneva « ACPR/434/2014 », « ACJC 2020/12 »;
+# Vaud, Neuchâtel, Aargau, Basel, St. Gallen « FI.2026.0250 »,
+# « CACIV.2026.39 », « FO.2026.32-K2 »; Ticino « 17.2022.295 »; Bern,
+# Jura, Fribourg « BK 2026 423 », « 601 2026 175 »; Lucerne, Valais
+# « 7H 24 318 », « A1 25 71 »; Zurich « PS260330 » (two letters, the year
+# in two digits, the number in four). One key per decision whatever the
+# shape the memo writes it in: ``cant:<prefix><year><number>``.
 _CANTONAL_RES = (
     re.compile(r"\b(?P<pre>[A-Z]{2,6})/(?P<a>\d{1,5})/(?P<b>\d{4})\b"),
     re.compile(r"\b(?P<pre>[A-Z]{2,6})\s(?P<b>\d{4})/(?P<a>\d{1,5})\b"),
-    re.compile(r"\b(?P<pre>[A-Z]{2,4})\.(?P<b>\d{4})\.(?P<a>\d{1,5})\b"),
+    re.compile(
+        r"\b(?P<pre>[A-Z]{2,6}|\d{1,3})\.(?P<b>(?:19|20)\d{2})\."
+        r"(?P<a>\d{1,5})\b"
+    ),
+    re.compile(
+        r"(?<![\w.])(?P<pre>[A-Z]{2,6}|\d{3}|\d[A-Z]|[A-Z]\d)\s"
+        r"(?P<b>(?:19|20)\d{2})\s(?P<a>\d{1,5})(?![\w.,/])"
+    ),
+    re.compile(
+        r"(?<![\w.])(?P<pre>[A-Z]{2,6}|\d[A-Z]|[A-Z]\d)\s(?P<b>\d{2})\s"
+        r"(?P<a>\d{1,5})(?![\w.,/])"
+    ),
+    re.compile(r"\b(?P<pre>[A-Z]{2})(?P<b>\d{2})(?P<a>\d{4})\b"),
 )
 _NOT_CANTONAL = {
     "ATF",
@@ -100,6 +120,21 @@ _NOT_CANTONAL = {
     "CC",
     "CO",
     "CPC",
+    "CH",
+    "ZGB",
+    "OR",
+    "STGB",
+    "STPO",
+    "ZPO",
+    "BGG",
+    "LP",
+    "AL",
+    "LIT",
+    "NR",
+    "NO",
+    "SR",
+    "BV",
+    "CST",
 }
 _APPLICATION_RE = re.compile(
     r"(?:\bnos?\.?|\bn°|\bNr\.?|\breq(?:uête)?s?\.?|\bapplications?"
@@ -365,7 +400,7 @@ def find_decision_citations(text: str) -> list[DecisionCitation]:
         for match in pattern.finditer(text):
             if match["pre"] in _NOT_CANTONAL:
                 continue
-            key = f"cant:{match['pre']}{match['b']}{int(match['a'])}"
+            key = f"cant:{match['pre']}{_year(match['b'])}{int(match['a'])}"
             found.append(_with_pinpoint(text, key, match.start(), match.end()))
     for match in _APPLICATION_RE.finditer(text):
         key = f"app:{int(match['num'])}/{match['yy']}"

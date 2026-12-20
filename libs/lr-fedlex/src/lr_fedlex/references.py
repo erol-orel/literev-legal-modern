@@ -409,12 +409,13 @@ def _fold(text: str) -> str:
 class _Context:
     """Which catalogue acts may resolve in one text.
 
-    Curated acts resolve in any text, generated acts in a federal one; in
-    another, a generated act resolves only when the text also gives its SR
-    number after ``RS`` / ``SR`` or one of its titles, since its
-    abbreviation may be a cantonal act's (``LPers``, ``LMP``). ``canton`` is
-    the canton of the text (``GE``), whose acts a bare abbreviation may
-    name.
+    Curated acts resolve in any text, generated acts in a federal one and
+    in a text of a canton whose whole collection is known (Geneva: an
+    abbreviation none of its acts bears); in another, a generated act
+    resolves only when the text also gives its SR number after ``RS`` /
+    ``SR`` or one of its titles, since its abbreviation may be a cantonal
+    act's (``LPers``, ``LMP``). ``canton`` is the canton of the text
+    (``GE``), whose acts a bare abbreviation may name.
     """
 
     def __init__(self, text: str, federal: bool, canton: str = "") -> None:
@@ -458,6 +459,10 @@ class _Context:
                 if federal is not None and self.designated(federal):
                     return federal, None
                 return None, local
+            # The canton's whole collection is known (every act of the
+            # rsGE): an abbreviation none of its acts bears is the federal
+            # act's, curated or not.
+            return federal, None
         return self.allows(federal), None
 
     def _designates(self, act: FedlexAct) -> bool:

@@ -1686,6 +1686,16 @@ No paid run was needed; the effect on a new G1 run is not measured yet.
     contents (about 820), not the 33 of the catalogue: the LTPH (E 3 10) and the
     other courts' acts were missing, so a Geneva memo could not name the
     competent court.
+83. **Generality, step 1 (20 December 2026).** An audit found the engine tuned
+    to G1 and employment; a plan of six steps is under way. Step 1: the forum is
+    read for all 26 cantons (`planning.canton_in`, 14 before); cantonal dockets
+    of every shape are keyed and a wrong chamber prefix is repaired in any
+    canton; the Geneva catalogue holds the 820 acts of the rsGE table
+    (`rsge_acts.json`); decisions' statute links use the whole Fedlex and rsGE
+    catalogues (8 federal codes before); a decision's court comes from its
+    collection's official name (CAPH/50/2006 was « Chambre Civile »). Next:
+    procedure for every area, reasoning on comparable cases, daily rates for any
+    basis, other cantons' statutes.
 
 ## Frontend contract (still applies)
 

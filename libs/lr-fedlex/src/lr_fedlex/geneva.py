@@ -27,6 +27,7 @@ import json
 import re
 
 from dataclasses import dataclass
+from importlib import resources
 from typing import Any, Iterable, Iterator
 
 from .articles import article_sort_key
@@ -396,10 +397,89 @@ class GenevaCatalogue:
         return found
 
 
+#: The packaged list of every act of the rsGE table (number, abbreviation,
+#: title), written by ``scripts/build_rsge_catalogue.py``.
+RSGE_ACTS_FILE = "rsge_acts.json"
+
+
+def rsge_acts_json(acts: Iterable[GenevaAct], source: str) -> str:
+    """The text of an rsGE acts file: one act per line, by rsGE number."""
+    lines = [
+        json.dumps(
+            {
+                "number": act.number,
+                "abbreviation": act.abbreviation,
+                "title": act.title,
+            },
+            ensure_ascii=False,
+        )
+        for act in sorted(acts, key=lambda act: act.number)
+    ]
+    body = ",\n    ".join(lines)
+    return (
+        "{\n"
+        f'  "source": {json.dumps(source)},\n'
+        f'  "acts": [\n    {body}\n  ]\n'
+        "}\n"
+    )
+
+
+def load_rsge_acts(text: str | None = None) -> tuple[GenevaAct, ...]:
+    """The acts of an rsGE acts file's ``text`` (default: the packaged
+    :data:`RSGE_ACTS_FILE`).
+
+    Raises
+    ------
+    ValueError
+        When the text is not such a file or an act has no rsGE number.
+    """
+    if text is None:
+        text = (
+            resources.files("lr_fedlex")
+            .joinpath(RSGE_ACTS_FILE)
+            .read_text(encoding="utf-8")
+        )
+    payload = json.loads(text)
+    acts = []
+    for record in payload.get("acts", []) if isinstance(payload, dict) else []:
+        number = normalize_rsge_number(record.get("number"))
+        if number is None:
+            raise ValueError(f"invalid rsGE act record: {record!r}")
+        acts.append(
+            GenevaAct(
+                number,
+                str(record.get("abbreviation") or ""),
+                str(record.get("title") or ""),
+            )
+        )
+    return tuple(acts)
+
+
+def merge_geneva_acts(
+    curated: Iterable[GenevaAct], table: Iterable[GenevaAct]
+) -> tuple[GenevaAct, ...]:
+    """The curated acts (with the table's abbreviation as an alias when it
+    differs), then every other act of the table."""
+    by_number = {act.number: act for act in table}
+    merged = []
+    for act in curated:
+        listed = by_number.pop(act.number, None)
+        if listed and listed.abbreviation not in act.all_abbreviations:
+            act = GenevaAct(
+                act.number,
+                act.abbreviation,
+                act.title,
+                (*act.aliases, listed.abbreviation),
+            )
+        merged.append(act)
+    return (*merged, *by_number.values())
+
+
 @functools.lru_cache(maxsize=1)
 def geneva_catalogue() -> GenevaCatalogue:
-    """The catalogue of :data:`GENEVA_ACTS`."""
-    return GenevaCatalogue(GENEVA_ACTS)
+    """Every Geneva act: :data:`GENEVA_ACTS` (with the aliases courts use)
+    and every act of the rsGE table (:data:`RSGE_ACTS_FILE`)."""
+    return GenevaCatalogue(merge_geneva_acts(GENEVA_ACTS, load_rsge_acts()))
 
 
 def split_canton(designation: str) -> tuple[str, str | None]:

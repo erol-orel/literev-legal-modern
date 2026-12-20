@@ -362,11 +362,7 @@ def test_mentioned_ignores_the_search_trace_and_cited_decisions(
 @pytest.mark.parametrize(
     ("text", "key"),
     [
-        ("TI CARP 38.2014.61", "cant:TI38.2014.61"),
         ("CACI 20 janvier 2015/35", "cant:CACI201535"),
-        ("CACIV.2016.26", "cant:CACIV201626"),
-        ("OGer ZH FV230138", "cant:ZHFV230138"),
-        ("OGer ZH LB180012-O", "cant:ZHLB180012"),
     ],
 )
 def test_cantonal_forms_get_a_key(
@@ -375,6 +371,24 @@ def test_cantonal_forms_get_a_key(
     # Audit 5-F12: 46 of 678 memo records had no citation key.
     assert [c.key for c in script.decision_citations(text)] == [key]
     assert script.decision_citations(text, extended=False) == []
+
+
+@pytest.mark.parametrize(
+    ("text", "key"),
+    [
+        # The engine keys every canton's docket shape itself.
+        ("TI CARP 38.2014.61", "cant:38201461"),
+        ("CACIV.2016.26", "cant:CACIV201626"),
+        ("OGer ZH FV230138", "cant:FV2023138"),
+        ("OGer ZH LB180012-O", "cant:LB201812"),
+    ],
+)
+def test_the_engine_keys_every_canton_s_dockets(
+    script: ModuleType, text: str, key: str
+) -> None:
+    assert [
+        c.key for c in script.decision_citations(text, extended=False)
+    ] == [key]
 
 
 def test_cantonal_keys_take_the_engines_form(script: ModuleType) -> None:
@@ -405,7 +419,8 @@ def test_gold_awards_and_cantonal_records_are_matched(
     assert (score.awards_found, score.awards_total) == (1, 2)
     assert score.missing_decisions == ["AARP/328/2015"]
     legacy = script.score_memo(case, memo, legacy=True)
-    assert (legacy.decisions_found, legacy.decisions_total) == (0, 0)
+    # The engine keys the Ticino docket itself now.
+    assert (legacy.decisions_found, legacy.decisions_total) == (1, 1)
 
 
 def test_statutes_are_split_by_who_chose_them(script: ModuleType) -> None:
