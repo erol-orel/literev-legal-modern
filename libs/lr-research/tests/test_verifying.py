@@ -1457,3 +1457,111 @@ def test_reader_counts_what_the_reading_stage_extracted() -> None:
     assert verification["reader_verified"] == 4
     assert verification["reader_total"] == 7
     assert verification["removed"] == 3
+
+
+def _article(sr: str, abbr: str, article: str, *paragraphs: str) -> Any:
+    return StatuteArticle(
+        sr=sr,
+        act_abbr=abbr,
+        act_title="",
+        lang="fr",
+        article=article,
+        heading="",
+        text="\n".join(f"{n} {t}" for n, t in enumerate(paragraphs, 1)),
+        url="",
+        paragraphs=tuple(
+            StatuteParagraph(str(n), text)
+            for n, text in enumerate(paragraphs, 1)
+        ),
+    )
+
+
+@pytest.mark.parametrize(
+    ("article", "title"),
+    [
+        # Every branch's remedy, not only the criminal one: a listed
+        # article that sets a time limit gives its step.
+        (
+            _article(
+                "272",
+                "CPC",
+                "62",
+                "L'instance est introduite par le "
+                "dépôt de la requête de conciliation.",
+            ),
+            "Introduire l'instance (requête de conciliation) dans le délai",
+        ),
+        (
+            _article(
+                "272", "CPC", "311", "L'appel est introduit dans les 30 jours."
+            ),
+            "Appel contre le jugement",
+        ),
+        (
+            _article(
+                "281.1",
+                "LP",
+                "17",
+                "Plainte possible.",
+                "La plainte doit être déposée dans les dix jours.",
+            ),
+            "Plainte à l'autorité de surveillance",
+        ),
+        (
+            _article("281.1", "LP", "74", "Opposition dans les dix jours."),
+            "Opposition au commandement de payer",
+        ),
+        (
+            _article(
+                "830.1", "LPGA", "52", "Opposition dans les trente jours."
+            ),
+            "Opposition à la décision de l'assureur",
+        ),
+        (
+            _article(
+                "172.021",
+                "PA",
+                "50",
+                "Le recours doit être déposé dans les 30 jours.",
+            ),
+            "Recours contre la décision",
+        ),
+    ],
+)
+def test_every_branch_s_remedy_is_stated_from_its_article(
+    article: Any, title: str
+) -> None:
+    from lr_research.memo import state_required_steps
+
+    memo = _memo(legal_bases=[{"id": "L7"}], procedure=[])
+    state_required_steps(memo, [_procedural_entry(article, "L7")], "fr")
+    assert [step["step"] for step in memo["procedure"]] == [title]
+    assert memo["procedure"][0]["citations"] == ["L7"]
+    assert article.paragraphs[-1].text in memo["procedure"][0]["details"]
+
+
+def test_the_writer_s_conciliation_step_gets_art_62_cpc() -> None:
+    # Audit of research 218: the 180 days of art. 336b CO are met by the
+    # conciliation request (art. 62 CPC); the writer's step on it quotes it.
+    from lr_research.memo import state_required_steps
+
+    step = {
+        "step": "Requête de conciliation",
+        "details": "Déposer la requête au tribunal.",
+        "deadline": "",
+        "trigger": "",
+        "authority": "",
+        "citations": [],
+    }
+    memo = _memo(legal_bases=[{"id": "L3"}], procedure=[step])
+    article = _article(
+        "272",
+        "CPC",
+        "62",
+        "L'instance est introduite par le dépôt de la "
+        "requête de conciliation.",
+    )
+    state_required_steps(memo, [_procedural_entry(article, "L3")], "fr")
+    assert len(memo["procedure"]) == 1
+    assert "requête de conciliation" in memo["procedure"][0]["details"]
+    assert "[L3]" in memo["procedure"][0]["details"]

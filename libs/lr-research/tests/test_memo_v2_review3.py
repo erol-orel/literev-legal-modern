@@ -14,7 +14,7 @@ from typing import Any
 
 import pytest
 
-from research_fixtures import ART_429, ATF_TEXT, GE_TEXT
+from research_fixtures import ART_429, ATF_TEXT, GE_TEXT, without_families
 
 from lr_research.content_rules import (
     CalculationSources,
@@ -1143,7 +1143,9 @@ def test_the_staff_act_excludes_the_civil_procedure(
     bases: list[str], facts: str
 ) -> None:
     # Review 3: « Art. 12 lit. a PG » and « nach dem PG » added the ZPO.
-    assert add_procedural_bases(_plan("Kündigung", bases, facts)) == []
+    added = add_procedural_bases(_plan("Kündigung", bases, facts))
+    assert without_families(added, "de") == []
+    assert not any("ZPO" in reference for reference in added)
 
 
 def test_a_company_named_pg_keeps_the_civil_procedure() -> None:

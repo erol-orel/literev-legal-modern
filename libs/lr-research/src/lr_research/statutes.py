@@ -41,6 +41,10 @@ FORUM_COURT_SEARCH_SIZE = 30
 _COMPETENCE_RE = re.compile(
     r"\bcompeten\w*|\bconnai(?:t|ssent)\b|\bzustandig\w*|\bbeurteil\w*"
     r"|\bjurisdiction\b|\bhears?\b|\bgiudic\w*"
+    # The time limit of a remedy before the canton's authorities (its
+    # procedure act: « Délai de recours », « Beschwerdefrist »).
+    r"|\bdelais?\s+de\s+recours\b|\bbeschwerdefrist\w*|\brekursfrist\w*"
+    r"|\btermine\s+di\s+ricorso\b|\btime\s+limit\s+for\s+appeal"
 )
 
 

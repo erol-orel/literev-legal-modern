@@ -885,6 +885,11 @@ write that the sources leave it open. A statute that does not \
 apply to the client's situation sets no time limit for the client. If no \
 listed source gives the time limit, write that it must be confirmed and \
 how; never give a figure from memory.
+- A time limit of substantive law (to sue, to object, a forfeiture) names \
+the procedural act that meets it and the listed article that says so (the \
+action is brought by the conciliation request, art. 62 CPC; an objection \
+by its declaration): the step that files that act comes before the time \
+limit ends, and the two steps say so together.
 - Procedure rests on statutes: a procedural statement citing the statute \
 that sets it needs no decision.
 - When the brief gives an issue no decision ("Decisions:" followed by an \

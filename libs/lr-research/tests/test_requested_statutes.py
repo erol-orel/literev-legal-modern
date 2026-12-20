@@ -23,6 +23,7 @@ from research_fixtures import (
     french_corpus,
     plan_response,
     reading_response,
+    without_families,
 )
 
 from lr_contracts.research import StatuteArticle
@@ -242,8 +243,8 @@ def test_an_issue_asking_for_interest_requests_the_interest_rate(
     plan = _plan(
         language, _issue(1, "Base", "art. 41 CO"), _issue(2, question)
     )
-    assert add_procedural_bases(plan) == expected
-    added = plan.issues[1].bases[-len(expected) :]
+    assert without_families(add_procedural_bases(plan), language) == expected
+    added = [b for b in plan.issues[1].bases if b.reference in expected]
     for basis, article in zip(added, ["73", "104"]):
         assert basis.requested and basis.added and not basis.procedural
         reference = parse_reference(basis.reference)
@@ -296,7 +297,7 @@ def test_the_planners_own_interest_rate_is_marked_requested() -> None:
         "fr",
         _issue(1, "Quels montants et intérêts ?", "art. 42 CO", "art. 73 CO"),
     )
-    assert add_procedural_bases(plan) == []
+    assert without_families(add_procedural_bases(plan), "fr") == []
     own = {b.reference: b for b in plan.issues[0].bases}
     assert own["art. 73 CO"].requested and not own["art. 73 CO"].added
     assert not own["art. 42 CO"].requested

@@ -1696,6 +1696,12 @@ No paid run was needed; the effect on a new G1 run is not measured yet.
     collection's official name (CAPH/50/2006 was « Chambre Civile »). Next:
     procedure for every area, reasoning on comparable cases, daily rates for any
     basis, other cantons' statutes.
+84. **Generality, step 2 (20 December 2026).** Every plan gets the procedure of
+    its branch of law, read from the RS numbers of the acts it cites
+    (`procedure.FAMILIES`: civil, debt enforcement, criminal, social insurance,
+    administrative); each remedy's article gives its step and time limit
+    (`REQUIRED_STEPS`), art. 62 CPC included: the writer ties a time limit to
+    sue to the act that meets it (the conciliation request).
 
 ## Frontend contract (still applies)
 

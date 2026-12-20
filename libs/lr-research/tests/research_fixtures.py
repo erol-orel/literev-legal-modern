@@ -1569,3 +1569,20 @@ def writing_response(system: str, user: str) -> dict[str, Any]:
         "gaps": ["Tarif cantonal des avocats non vérifié."],
         "follow_up_questions": ["Comment prouver des revenus non déclarés ?"],
     }
+
+
+def without_families(added: Sequence[str], language: str) -> list[str]:
+    """``added`` without the articles of the procedure families
+    (:data:`lr_research.procedure.FAMILIES`), which every plan of a branch
+    of law gets: what a test of one area's own supplement checks."""
+    from lr_research.procedure import FAMILIES, _reference
+
+    family = {
+        _reference(act, article, "", language)
+        for item in FAMILIES.values()
+        for act, article in (
+            *item.provisions,
+            *(item.cantonal_provisions or ()),
+        )
+    }
+    return [reference for reference in added if reference not in family]

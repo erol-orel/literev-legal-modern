@@ -1195,6 +1195,42 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "it": "Inoltro della causa dopo l'autorizzazione ad agire",
         "en": "Filing the claim after leave to sue",
     },
+    "procedure.step.lis_pendens": {
+        "fr": "Introduire l'instance (requête de conciliation) dans le délai",
+        "de": "Rechtshängigkeit begründen (Schlichtungsgesuch) innert Frist",
+        "it": "Introdurre la causa (istanza di conciliazione) nel termine",
+        "en": "Bring the action (conciliation request) within the time limit",
+    },
+    "procedure.step.decision_objection": {
+        "fr": "Recours contre la décision",
+        "de": "Beschwerde gegen den Entscheid",
+        "it": "Reclamo contro la decisione",
+        "en": "Objection to the decision",
+    },
+    "procedure.step.decision_appeal": {
+        "fr": "Recours contre la décision",
+        "de": "Beschwerde gegen die Verfügung",
+        "it": "Ricorso contro la decisione",
+        "en": "Appeal against the decision",
+    },
+    "procedure.step.enforcement_complaint": {
+        "fr": "Plainte à l'autorité de surveillance",
+        "de": "Beschwerde an die Aufsichtsbehörde",
+        "it": "Reclamo all'autorità di vigilanza",
+        "en": "Complaint to the supervisory authority",
+    },
+    "procedure.step.payment_order_objection": {
+        "fr": "Opposition au commandement de payer",
+        "de": "Rechtsvorschlag gegen den Zahlungsbefehl",
+        "it": "Opposizione al precetto esecutivo",
+        "en": "Objection to the payment order",
+    },
+    "procedure.step.insurer_objection": {
+        "fr": "Opposition à la décision de l'assureur",
+        "de": "Einsprache gegen die Verfügung des Versicherers",
+        "it": "Opposizione alla decisione dell'assicuratore",
+        "en": "Objection to the insurer's decision",
+    },
     "procedure.why.criminal_compensation": {
         "fr": "Procédure de la demande : quand la présenter, voies de "
         "recours, délais et féries.",
@@ -1280,6 +1316,92 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "davanti ad essa.",
         "en": "Competent court of the forum canton and the remedies before "
         "it.",
+    },
+    "procedure.why.family.civil": {
+        "fr": "Procédure civile : introduction de l'instance, conciliation, "
+        "voies de recours, délais et féries, recours au Tribunal fédéral.",
+        "de": "Zivilprozess: Rechtshängigkeit, Schlichtung, Rechtsmittel, "
+        "Fristen und Gerichtsferien, Beschwerde an das Bundesgericht.",
+        "it": "Procedura civile: litispendenza, conciliazione, rimedi, "
+        "termini e ferie, ricorso al Tribunale federale.",
+        "en": "Civil procedure: when the claim is brought, conciliation, "
+        "remedies, time limits and court holidays, appeal to the Federal "
+        "Court.",
+    },
+    "procedure.why.family.enforcement": {
+        "fr": "Poursuite pour dettes : plainte, opposition, mainlevée, "
+        "féries de poursuite, voies de recours et délais.",
+        "de": "Schuldbetreibung: Beschwerde, Rechtsvorschlag, "
+        "Rechtsöffnung, Betreibungsferien, Rechtsmittel und Fristen.",
+        "it": "Esecuzione: reclamo, opposizione, rigetto, ferie "
+        "esecutive, rimedi e termini.",
+        "en": "Debt enforcement: complaint, objection, setting aside, "
+        "enforcement holidays, remedies and time limits.",
+    },
+    "procedure.why.family.criminal": {
+        "fr": "Procédure pénale : qualité pour recourir, recours et appel, "
+        "délais, recours au Tribunal fédéral.",
+        "de": "Strafprozess: Legitimation, Beschwerde und Berufung, "
+        "Fristen, Beschwerde an das Bundesgericht.",
+        "it": "Procedura penale: legittimazione, reclamo e appello, "
+        "termini, ricorso al Tribunale federale.",
+        "en": "Criminal procedure: standing, objection and appeal, time "
+        "limits, appeal to the Federal Court.",
+    },
+    "procedure.why.family.social": {
+        "fr": "Assurances sociales : opposition, recours, délais et féries, "
+        "recours au Tribunal fédéral.",
+        "de": "Sozialversicherung: Einsprache, Beschwerde, Fristen und "
+        "Fristenstillstand, Beschwerde an das Bundesgericht.",
+        "it": "Assicurazioni sociali: opposizione, ricorso, termini e "
+        "ferie, ricorso al Tribunale federale.",
+        "en": "Social insurance: objection, appeal, time limits and "
+        "holidays, appeal to the Federal Court.",
+    },
+    "procedure.why.family.administrative": {
+        "fr": "Procédure administrative : décision attaquable, recours, "
+        "délais et féries, recours au Tribunal fédéral.",
+        "de": "Verwaltungsverfahren: anfechtbare Verfügung, Beschwerde, "
+        "Fristen und Fristenstillstand, Beschwerde an das Bundesgericht.",
+        "it": "Procedura amministrativa: decisione impugnabile, ricorso, "
+        "termini e ferie, ricorso al Tribunale federale.",
+        "en": "Administrative procedure: appealable decision, appeal, time "
+        "limits and holidays, appeal to the Federal Court.",
+    },
+    "procedure.court.civil": {
+        "fr": "compétence tribunal de première instance juridiction civile "
+        "appel cour",
+        "de": "Zuständigkeit Bezirksgericht Zivilgericht Berufung Obergericht",
+        "it": "competenza pretore tribunale civile appello",
+        "en": "competence civil court first instance appeal",
+    },
+    "procedure.court.enforcement": {
+        "fr": "autorité de surveillance poursuites et faillites plainte "
+        "compétence mainlevée",
+        "de": "Aufsichtsbehörde Schuldbetreibung Konkurs Beschwerde "
+        "Zuständigkeit Rechtsöffnung",
+        "it": "autorità di vigilanza esecuzione fallimenti reclamo "
+        "competenza rigetto",
+        "en": "supervisory authority debt enforcement complaint competence",
+    },
+    "procedure.court.social": {
+        "fr": "compétence chambre des assurances sociales recours "
+        "assurances sociales délai",
+        "de": "Zuständigkeit Sozialversicherungsgericht Beschwerde "
+        "Sozialversicherung Frist",
+        "it": "competenza tribunale delle assicurazioni sociali ricorso "
+        "termine",
+        "en": "competence social insurance court appeal time limit",
+    },
+    "procedure.court.administrative": {
+        "fr": "recours contre les décisions compétence juridiction "
+        "administrative délai de recours",
+        "de": "Beschwerde gegen Verfügungen Zuständigkeit "
+        "Verwaltungsgericht Beschwerdefrist",
+        "it": "ricorso contro le decisioni competenza tribunale "
+        "amministrativo termine di ricorso",
+        "en": "appeal against decisions competence administrative court "
+        "time limit",
     },
     "procedure.why.civil_remedies": {
         "fr": "Voies de recours contre le jugement et leurs délais : appel "
