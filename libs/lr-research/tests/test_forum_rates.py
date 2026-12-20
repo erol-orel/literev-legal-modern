@@ -528,3 +528,56 @@ def test_found_records_stop_at_the_cap() -> None:
         sources_without_results=[],
     )
     assert len(found_records(result)) == TRACE_FOUND
+
+
+# Any basis, not only the detention's ------------------------------------------
+
+
+RENT = "art. 259d CO"
+
+
+def test_the_line_is_the_detention_s_or_the_reads_most_frequent_basis() -> (
+    None
+):
+    reads = [
+        _rated(_case("4A_1/2020"), _amount(40, basis=RENT)),
+        _rated(_case("4A_2/2020"), _amount(35, basis="art. 259d CO")),
+        _rated(
+            _case("4A_3/2020"),
+            _amount(900, "total", days=30, basis="art. 49 CO"),
+        ),
+    ]
+    assert forum_rates.line_basis(reads) == RENT
+    # A detention's award decides: its measured queries apply.
+    assert forum_rates.line_basis([*reads, _federal_short()]) == C_LINE
+    # Claims and sums without a duration set no line.
+    claimed = _rated(
+        _case("4A_4/2020"), _amount(50, kind="claimed", basis=RENT)
+    )
+    lump = _rated(_case("4A_5/2020"), _amount(5000, "total", basis=RENT))
+    assert forum_rates.line_basis([claimed, lump]) == ""
+
+
+def test_another_basis_is_searched_on_its_article_in_each_language() -> None:
+    assert forum_rates.rate_queries(RENT, [], "fr") == (
+        "259d CO montant par jour indemnité journalière",
+    )
+    assert forum_rates.rate_queries(RENT, [], "de") == (
+        "259d OR Betrag pro Tag Tagessatz",
+    )
+    assert forum_rates.rate_queries(RENT, [], "en") == ()
+    # The detention keeps its measured queries.
+    assert (
+        list(forum_rates.rate_queries(C_LINE, [_federal_short()], "fr"))
+        == FRENCH_QUERIES
+    )
+
+
+def test_a_comparable_award_on_another_basis_needs_no_detention() -> None:
+    text = (
+        "Le loyer est réduit de CHF 40 par jour. Les défauts ont duré 120 "
+        "jours."
+    )
+    assert not forum_rates.comparable_award(text, 137.0)
+    assert forum_rates.comparable_award(text, 137.0, detention=False)
+    assert not forum_rates.comparable_award(text, 20.0, detention=False)

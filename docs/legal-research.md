@@ -993,6 +993,16 @@ records its `outcome` (`ran`, `off`, `time`, `no_forum`, `no_rate`,
 `no_duration`, `covered`, `nothing_found` or `failed:<error type>`), its
 `queries` and the citations it gave to `read`.
 
+The round works on any basis (`forum_rates.line_basis`): the detention's
+line (`DETENTION_BASIS`) when a read awards a sum of its family, with the
+queries above, else the basis on which the reads award a daily rate (per
+day, or a total over its days) most often. Its searches are then the
+article and the act's abbreviation in each forum language followed by
+`RATE_WORDS` (« 259d CO montant par jour indemnité journalière », « 259d OR
+Betrag pro Tag Tagessatz »; unmeasured), and a comparable award needs a
+duration of half to twice the client's in one sentence, about a detention
+only for the detention's line (`comparable_award(..., detention=False)`).
+
 **The forum's comparable awards.** The round also runs when the reads give
 the forum's base rate, and reads the forum's own awards for a detention of
 about the client's length: a lawyer pleading a daily rate shows the chamber

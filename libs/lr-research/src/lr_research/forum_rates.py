@@ -52,6 +52,7 @@ from collections.abc import Callable, Sequence
 from typing import Any
 
 from lr_contracts.research import CaseLawSearchPort
+from lr_fedlex.catalogue import find_act
 
 from .after_reading import (
     AFTER_READING_RESERVE_S,
@@ -74,7 +75,7 @@ from .content_rules import (
     reference_top,
 )
 from .model import CANTON_LANGUAGES, Candidate, ReadDecision
-from .quantum import basis_key
+from .quantum import basis_key, basis_members
 from .text import durations_in_days, fold, sentence_spans
 from .verifying import SourceIndex, calculation_sources
 
@@ -140,17 +141,52 @@ FORUM_RATE_QUERIES = {
     ),
 }
 
-# The line the round measures the reads against: the basis of the moral
-# damages for a detention (its family, :data:`SAME_RATE_BASES`).
-LINE_BASIS = "art. 429 al. 1 let. c CPP"
+# The basis of the moral damages for a detention (its family,
+# :data:`SAME_RATE_BASES`): the line the round was measured on, with its
+# own queries (:data:`FORUM_RATE_QUERIES`).
+DETENTION_BASIS = "art. 429 al. 1 let. c CPP"
+# The words of a search for the forum's daily rate on any other basis,
+# after its article and act (« 336a CO montant par jour … »). Unmeasured.
+RATE_WORDS = {
+    "fr": "montant par jour indemnité journalière",
+    "de": "Betrag pro Tag Tagessatz",
+    "it": "importo giornaliero al giorno",
+}
 
 
-def _family(basis: str) -> bool:
-    """Whether a basis key is one of the line's rate
-    (:data:`SAME_RATE_BASES`, through :func:`_same_rate`): never an excess
-    detention (art. 431 al. 2 CPP), alone or beside art. 429 al. 1 let. c,
-    whose awards do not set the line's rate (AARP/167/2024)."""
-    return bool(basis) and _same_rate(basis_key(LINE_BASIS), basis)
+def _family(basis: str, line: str = DETENTION_BASIS) -> bool:
+    """Whether a basis key is one of the rate of the line on ``line``
+    (:data:`SAME_RATE_BASES`, through :func:`_same_rate`): for the
+    detention's, never an excess detention (art. 431 al. 2 CPP), alone or
+    beside art. 429 al. 1 let. c, whose awards do not set the line's rate
+    (AARP/167/2024)."""
+    return bool(basis) and _same_rate(basis_key(line), basis)
+
+
+def line_basis(reads: list[ReadDecision]) -> str:
+    """The basis of the daily line the round measures the reads against:
+    the detention's (:data:`DETENTION_BASIS`) when a read awards a sum of
+    its family, else the basis on which the reads award a daily rate (per
+    day, or a total over its days) most often (first read first on a tie);
+    ``""`` when none does."""
+    counts: dict[str, int] = {}
+    texts: dict[str, str] = {}
+    for read in reads:
+        for amount in read.amounts:
+            key = basis_key(amount.basis)
+            if amount.kind != "awarded" or not key:
+                continue
+            if _family(key):
+                return DETENTION_BASIS
+            if amount.unit != "per_day" and not (
+                amount.unit == "total" and amount.days
+            ):
+                continue
+            counts[key] = counts.get(key, 0) + 1
+            texts.setdefault(key, amount.basis)
+    if not counts:
+        return ""
+    return texts[max(counts, key=lambda key: counts[key])]
 
 
 def _sources(
@@ -195,7 +231,9 @@ def forum_rate_missing(
     -------
     str
         ``""`` when the round should run: the reads award a daily rate on a
-        basis of :data:`SAME_RATE_BASES`, the question states a duration and
+        basis (:func:`line_basis`: the detention's family of
+        :data:`SAME_RATE_BASES`, else the most frequent), the question
+        states a duration and
         no decision of the forum canton's courts read gives a base rate for
         a comparable duration at least half the reference and below it
         (:func:`~lr_research.content_rules._base_rates`). Otherwise why not:
@@ -204,9 +242,10 @@ def forum_rate_missing(
     """
     if not forum:
         return "no_forum"
+    line = line_basis(reads)
     sources, ids = _sources(reads, question)
-    if not any(
-        _family(daily.basis) and not daily.specific
+    if not line or not any(
+        _family(daily.basis, line) and not daily.specific
         for daily in sources.daily_rates
     ):
         return "no_rate"
@@ -214,7 +253,7 @@ def forum_rate_missing(
     if not durations:
         return "no_duration"
     days = statistics.median(durations)
-    top = reference_top(LINE_BASIS, 0.0, sources, "CHF")
+    top = reference_top(line, 0.0, sources, "CHF")
     forum_ids = {
         source_id
         for source_id, read in zip(ids, reads, strict=True)
@@ -224,11 +263,32 @@ def forum_rate_missing(
     lower = [
         source_id
         for source_id, daily in _base_rates(
-            LINE_BASIS, days, top, sources, "CHF"
+            line, days, top, sources, "CHF"
         ).items()
         if source_id in forum_ids and daily.rate < top - 0.5
     ]
     return "covered" if lower else ""
+
+
+def rate_queries(
+    line: str, reads: list[ReadDecision], language: str
+) -> tuple[str, ...]:
+    """The round's searches in ``language`` for the line on ``line``: the
+    detention's measured queries (:data:`FORUM_RATE_QUERIES`, on the
+    reads' article), else the line's article and act, in the act's
+    abbreviation in ``language``, and :data:`RATE_WORDS`."""
+    if line == DETENTION_BASIS:
+        return tuple(
+            query.format(article=_article(reads))
+            for query in FORUM_RATE_QUERIES.get(language, ())
+        )
+    members = basis_members(basis_key(line))
+    if language not in RATE_WORDS or not members:
+        return ()
+    act, article = members[0].split()[:2]
+    found = find_act(act)
+    name = (found.abbreviation(language) if found else "") or act
+    return (f"{article} {name} {RATE_WORDS[language]}",)
 
 
 def _article(reads: list[ReadDecision]) -> str:
@@ -243,19 +303,21 @@ def _article(reads: list[ReadDecision]) -> str:
     return "431" if articles and "429" not in articles else "429"
 
 
-def comparable_award(text: str, days: float) -> bool:
-    """Whether a decision's ``text`` awards a daily rate for a detention
+def comparable_award(
+    text: str, days: float, *, detention: bool = True
+) -> bool:
+    """Whether a decision's ``text`` awards a daily rate for a duration
     comparable to ``days``: it writes a sum per day
     (:func:`~lr_research.content_rules.per_day_rates`) and one of its
-    sentences about a detention states a duration from
-    1/:data:`COMPARABLE_SPAN` to :data:`COMPARABLE_SPAN` times ``days``
-    (« a subi 182 jours de détention avant jugement », « détenue
-    provisoirement durant 95 jours »)."""
+    sentences states a duration from 1/:data:`COMPARABLE_SPAN` to
+    :data:`COMPARABLE_SPAN` times ``days``; with ``detention``, a sentence
+    about a detention (« a subi 182 jours de détention avant jugement »,
+    « détenue provisoirement durant 95 jours »)."""
     if days <= 0 or not text or not per_day_rates(text):
         return False
     for start, end in sentence_spans(text):
         sentence = text[start:end]
-        if not _DETENTION_RE.search(fold(sentence)):
+        if detention and not _DETENTION_RE.search(fold(sentence)):
             continue
         if any(
             abs(math.log(duration / days)) <= math.log(COMPARABLE_SPAN)
@@ -271,6 +333,8 @@ def _comparable_awards(
     candidates: list[Candidate],
     reads: list[ReadDecision],
     days: float,
+    *,
+    detention: bool = True,
 ) -> list[Candidate]:
     """The first :data:`COMPARABLE_AWARDS` of ``candidates`` (best first)
     that are comparable awards (:func:`comparable_award`, on the text read
@@ -297,7 +361,7 @@ def _comparable_awards(
                     candidate.hit.citation,
                 )
                 continue
-        if comparable_award(text or "", days):
+        if comparable_award(text or "", days, detention=detention):
             found.append(candidate)
     return found
 
@@ -371,19 +435,23 @@ def forum_rate_round(
         return AfterReading("time")
     base_missing = not reason
     days = statistics.median(durations_in_days(question))
-    article = _article(reads)
+    line = line_basis(reads)
+    detention = line == DETENTION_BASIS
     issues = tuple(
         dict.fromkeys(
             issue
             for read in reads
-            if any(_family(basis_key(amount.basis)) for amount in read.amounts)
+            if any(
+                _family(basis_key(amount.basis), line)
+                for amount in read.amounts
+            )
             for issue in read.issues
         )
     )
     searches = [
         Search(
             language,
-            query.format(article=article),
+            query,
             sources,
             issues,
             False,
@@ -391,9 +459,8 @@ def forum_rate_round(
             cantons=(forum,),
         )
         for language in CANTON_LANGUAGES.get(forum, ())
-        if language in FORUM_RATE_QUERIES
-        and (not languages or language in languages)
-        for query in FORUM_RATE_QUERIES[language]
+        if not languages or language in languages
+        for query in rate_queries(line, reads, language)
     ]
     results, outcomes = _search_all(
         port, searches, max_workers=max_workers, on_step=on_step
@@ -418,7 +485,7 @@ def forum_rate_round(
     comparable = [
         candidate
         for candidate in _comparable_awards(
-            port, every_local + every_stage, reads, days
+            port, every_local + every_stage, reads, days, detention=detention
         )
         if candidate.key in still
     ]
