@@ -2,6 +2,12 @@ Release Notes
 ---
 
 
+## [1.16.0](https://github.com/erol-orel/literev-legal-modern/compare/1.15.5...1.16.0) (2026-12-20)
+
+### Features
+
+* **statutes:** index the acts of the 19 cantons publishing on LexWork ([#202](https://github.com/erol-orel/literev-legal-modern/issues/202)) ([ddb06c6](https://github.com/erol-orel/literev-legal-modern/commit/ddb06c62afc88d5d083ae22dd9f9e38e4573e4c9))
+
 ## [1.15.5](https://github.com/erol-orel/literev-legal-modern/compare/1.15.4...1.15.5) (2026-12-20)
 
 ### Bug Fixes
