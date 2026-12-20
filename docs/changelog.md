@@ -2,6 +2,12 @@ Release Notes
 ---
 
 
+## [1.14.0](https://github.com/erol-orel/literev-legal-modern/compare/1.13.1...1.14.0) (2026-12-20)
+
+### Features
+
+* **dossier:** share a user's dossiers with another user ([#193](https://github.com/erol-orel/literev-legal-modern/issues/193)) ([93580a9](https://github.com/erol-orel/literev-legal-modern/commit/93580a986f3637ba8b44210ca0838c2e7552916c))
+
 ## [1.13.1](https://github.com/erol-orel/literev-legal-modern/compare/1.13.0...1.13.1) (2026-12-20)
 
 ### Bug Fixes
