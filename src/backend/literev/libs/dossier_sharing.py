@@ -19,6 +19,8 @@ def owner_ids(user: User) -> list[int]:
     return [user.pk, *sorted(shared)]
 
 
-def shared_by(user: User, owner: User) -> str | None:
-    """The owner's username when the dossier is not ``user``'s own."""
-    return None if owner.pk == user.pk else owner.get_username()
+def shared_by(user: User, owner: User | None) -> str | None:
+    """The owner's username when the dossier is another user's."""
+    if owner is None or owner.pk == user.pk:
+        return None
+    return owner.get_username()
