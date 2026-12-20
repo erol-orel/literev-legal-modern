@@ -2,6 +2,12 @@ Release Notes
 ---
 
 
+## [1.15.3](https://github.com/erol-orel/literev-legal-modern/compare/1.15.2...1.15.3) (2026-12-20)
+
+### Bug Fixes
+
+* **research:** compare by head of claim, trace each statement and read the leading cases ([#199](https://github.com/erol-orel/literev-legal-modern/issues/199)) ([f2a4671](https://github.com/erol-orel/literev-legal-modern/commit/f2a467157e09180dd02c46723804061c4256ddcf))
+
 ## [1.15.2](https://github.com/erol-orel/literev-legal-modern/compare/1.15.1...1.15.2) (2026-12-20)
 
 ### Bug Fixes
