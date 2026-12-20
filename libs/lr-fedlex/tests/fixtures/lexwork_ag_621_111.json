@@ -1,262 +1,262 @@
 {
- "text_of_law": {
-  "systematic_number": "621.111",
-  "systematic_number_hl": "621.111",
-  "title": "Verordnung zum Bundesgesetz über die direkte Bundessteuer",
-  "title_hl": "Verordnung zum Bundesgesetz über die direkte Bundessteuer",
-  "abbreviation": "",
-  "abbreviation_hl": "",
-  "enactment": "1995-01-01",
-  "date_of_decision": "1994-12-07",
-  "date_of_decision_multiple": false,
-  "publication_enactment": "2026-01-01",
-  "text_of_law_type_id": 5,
-  "text_of_law_dates_str": "vom 07.12.1994, in Kraft seit: 01.01.1995",
-  "pdf_link": "https://gesetzessammlungen.ag.ch/api/de/versions/3899/pdf_file_with_annexes",
-  "canonical_link": "https://gesetzessammlungen.ag.ch/app/de/texts_of_law/621.111",
-  "abrogated": false,
-  "abrogated_dates_str": null,
-  "abrogated_dates_str_short": null,
-  "abrogated_scheduled": false,
-  "abrogated_scheduled_date_str": null,
-  "abrogated_scheduled_date_str_short": null,
-  "version_uid": "8c7ec1bc7781e08a88909ac3d063552a",
-  "snippet_msg": null,
-  "snippet": null,
-  "current_version": {
-   "id": 3899,
-   "version_dates_str": "Aktuelle Version in Kraft seit: 01.01.2026 (Beschlussdatum: 29.10.2025)",
-   "structured_document_id": 40822,
-   "title": "Verordnung zum Bundesgesetz über die direkte Bundessteuer",
-   "abbreviation": ""
-  },
-  "selected_version": {
-   "id": 3899,
-   "version_dates_str": "Aktuelle Version in Kraft seit: 01.01.2026 (Beschlussdatum: 29.10.2025)",
-   "structured_document_id": 40822,
-   "title": "Verordnung zum Bundesgesetz über die direkte Bundessteuer",
-   "abbreviation": "",
-   "original_dates_str": "vom 07.12.1994, in Kraft seit: 01.01.1995",
-   "pdf_link_tol": "https://gesetzessammlungen.ag.ch/api/de/versions/3899/pdf_file",
-   "pdf_link_tol_size": 406977,
-   "json_content": {
-    "document": {
-     "header": {
-      "de": "<h1 class='systematic_number'>\n  621.111\n</h1>\n<h1 class='title'>\n  Verordnung<br />\n  zum Bundesgesetz &uuml;ber die direkte Bundessteuer\n</h1>\n<h2 class='abbreviation'></h2>\n<div class='enactment'>\n  Vom 07.12.1994 (Stand 01.01.2026)\n</div>\n<div class='ingress_author'>\n  Der Regierungsrat des Kantons Aargau,\n</div>\n<div class='ingress_foundation'>\n  <p>\n    in Ausf&uuml;hrung des Bundesgesetzes &uuml;ber die direkte Bundessteuer (DBG) vom 14.&nbsp;Dezember 1990<a class=\"footnote\" name=\"structured_documentingress_foundation_fn_40822_2_1\" href=\"#structured_documentingress_foundation_fn_40822_2_1_c\" id=\"structured_documentingress_foundation_fn_40822_2_1\">[1]</a>,&nbsp;<strong>*</strong>\n  </p>\n</div>\n<div class='ingress_action'>\n  beschliesst:\n</div>"
-     },
-     "content": {
-      "uid": "t-0",
-      "type": "title",
-      "number": {},
-      "html_content": {
-       "de": ""
-      },
-      "text": {},
-      "children": [
-       {
-        "uid": "t-0--t-1‐",
-        "type": "title",
-        "number": {
-         "de": "1."
-        },
-        "html_content": {
-         "de": "<div class='level_1 title'>\n  <span class='number'>1.</span> <span class='title_text'>Beh&ouml;rden</span>\n</div>"
-        },
-        "text": {
-         "de": "Behörden"
-        },
-        "children": [
-         {
-          "uid": "t-0--t-1‐--a-1",
-          "type": "article",
-          "number": {
-           "de": "§&nbsp;1"
-          },
-          "html_content": {
-           "de": "<div class='article'>\n  <div class='article_number'>\n    <span class='article_symbol'>&sect;</span> <span class='number'>1</span>\n  </div>\n  <div class='article_title'>\n    <span class='title_text'>Kantonale Verwaltung f&uuml;r die direkte Bundessteuer</span>\n  </div>\n</div>"
-          },
-          "text": {
-           "de": "Kantonale Verwaltung für die direkte Bundessteuer"
-          },
-          "children": [
-           {
-            "uid": "t-0--t-1‐--a-1--p-1",
-            "type": "paragraph",
-            "html_content": {
-             "de": "<div class='paragraph'>\n  <span class='number'>1</span>\n  <p>\n    <span class='text_content'>Das Kantonale Steueramt versieht alle Obliegenheiten der kantonalen Verwaltung f&uuml;r die direkte Bundessteuer im Sinne des Bundesgesetzes &uuml;ber die direkte Bundessteuer vom 14.&nbsp;Dezember 1990 (DBG).</span>\n  </p>\n</div>"
-            },
-            "children": [],
-            "html_content_post": {
-             "de": "<div class='paragraph_post'></div>"
-            }
-           }
-          ]
-         },
-         {
-          "uid": "t-0--t-1‐--a-2",
-          "type": "article",
-          "number": {
-           "de": "§&nbsp;2"
-          },
-          "html_content": {
-           "de": "<div class='article'>\n  <div class='article_number'>\n    <span class='article_symbol'>&sect;</span> <span class='number'>2</span>\n  </div>\n  <div class='article_title'>\n    <span class='title_text'>Vollzug des Bundesgesetzes &uuml;ber die direkte Bundessteuer</span>\n  </div>\n</div>"
-          },
-          "text": {
-           "de": "Vollzug des Bundesgesetzes über die direkte Bundessteuer"
-          },
-          "children": [
-           {
-            "uid": "t-0--t-1‐--a-2--p-1",
-            "type": "paragraph",
-            "html_content": {
-             "de": "<div class='paragraph'>\n  <span class='number'>1</span>\n  <p>\n    <span class='text_content'>Der Vollzug des Bundesgesetzes &uuml;ber die direkte Bundessteuer vom 14.&nbsp;Dezember 1990 wird den folgenden Organen &uuml;bertragen:</span>\n  </p>\n</div>"
-            },
-            "children": [
-             {
-              "uid": "t-0--t-1‐--a-2--p-1--l-a‐",
-              "type": "enumeration",
-              "html_content": {
-               "de": "<table class='enumeration_item'>\n  <tr>\n    <td class='number'>\n      a)\n    </td>\n    <td class='left_col last' colspan='3'>\n      dem Kantonalen Steueramt;\n    </td>\n  </tr>\n</table>"
-              },
-              "children": []
-             },
-             {
-              "uid": "t-0--t-1‐--a-2--p-1--l-b‐",
-              "type": "enumeration",
-              "html_content": {
-               "de": "<table class='enumeration_item'>\n  <tr>\n    <td class='number'>\n      b)\n    </td>\n    <td class='left_col last' colspan='3'>\n      den Steuerkommissionen der Gemeinden;\n    </td>\n  </tr>\n</table>"
-              },
-              "children": []
-             },
-             {
-              "uid": "t-0--t-1‐--a-2--p-1--l-c‐",
-              "type": "enumeration",
-              "html_content": {
-               "de": "<table class='enumeration_item'>\n  <tr>\n    <td class='number'>\n      c)&nbsp;<strong>*</strong>\n    </td>\n    <td class='left_col last' colspan='3'>\n      dem Spezialverwaltungsgericht;\n    </td>\n  </tr>\n</table>"
-              },
-              "children": []
-             },
-             {
-              "uid": "t-0--t-1‐--a-2--p-1--l-d‐",
-              "type": "enumeration",
-              "html_content": {
-               "de": "<table class='enumeration_item'>\n  <tr>\n    <td class='number'>\n      d)\n    </td>\n    <td class='left_col last' colspan='3'>\n      dem Verwaltungsgericht;\n    </td>\n  </tr>\n</table>"
-              },
-              "children": []
-             },
-             {
-              "uid": "t-0--t-1‐--a-2--p-1--l-e‐",
-              "type": "enumeration",
-              "html_content": {
-               "de": "<table class='enumeration_item'>\n  <tr>\n    <td class='number'>\n      e)\n    </td>\n    <td class='left_col last' colspan='3'>\n      den Gemeinder&auml;ten.\n    </td>\n  </tr>\n</table>"
-              },
-              "children": []
-             }
-            ],
-            "html_content_post": {
-             "de": "<div class='paragraph_post'></div>"
-            }
-           }
-          ]
-         }
-        ]
-       },
-       {
-        "uid": "t-0--t-2‐",
-        "type": "title",
-        "number": {
-         "de": "2."
-        },
-        "html_content": {
-         "de": "<div class='level_1 title'>\n  <span class='number'>2.</span> <span class='title_text'>Veranlagungsverfahren&nbsp;<strong>*</strong></span>\n</div>"
-        },
-        "text": {
-         "de": "Veranlagungsverfahren&nbsp;<strong>*</strong>"
-        },
-        "children": [
-         {
-          "uid": "t-0--t-2‐--a-2a",
-          "type": "article",
-          "number": {
-           "de": "§&nbsp;2a&nbsp;<strong>*</strong>"
-          },
-          "html_content": {
-           "de": "<div class='article'>\n  <div class='article_number'>\n    <span class='article_symbol'>&sect;</span> <span class='number'>2a&nbsp;<strong>*</strong></span>\n  </div>\n  <div class='article_title'>\n    &hellip;\n  </div>\n</div>"
-          },
-          "text": {
-           "de": "&hellip;"
-          }
-         },
-         {
-          "uid": "t-0--t-2‐--a-3",
-          "type": "article",
-          "number": {
-           "de": "§&nbsp;3"
-          },
-          "html_content": {
-           "de": "<div class='article'>\n  <div class='article_number'>\n    <span class='article_symbol'>&sect;</span> <span class='number'>3</span>\n  </div>\n  <div class='article_title'>\n    <span class='title_text'>Veranlagung der nat&uuml;rlichen Personen</span>\n  </div>\n</div>"
-          },
-          "text": {
-           "de": "Veranlagung der natürlichen Personen"
-          },
-          "children": [
-           {
-            "uid": "t-0--t-2‐--a-3--p-1",
-            "type": "paragraph",
-            "html_content": {
-             "de": "<div class='paragraph'>\n  <span class='number'>1</span>\n  <p>\n    <span class='text_content'>Die nat&uuml;rlichen Personen werden von den Steuerkommissionen der Gemeinden veranlagt.</span>\n  </p>\n</div>"
-            },
-            "children": [],
-            "html_content_post": {
-             "de": "<div class='paragraph_post'></div>"
-            }
-           },
-           {
-            "uid": "t-0--t-2‐--a-3--p-2",
-            "type": "paragraph",
-            "html_content": {
-             "de": "<div class='paragraph'>\n  <span class='number'>2</span>\n  <p>\n    <span class='text_content'>&#8203;F&uuml;r die Durchf&uuml;hrung von Nachsteuerverfahren ist die gleiche Beh&ouml;rde zust&auml;ndig wie f&uuml;r das Nachsteuerverfahren bei den Kantons- und Gemeindesteuern.&nbsp;<strong>*</strong></span>\n  </p>\n</div>"
-            },
-            "children": [],
-            "html_content_post": {
-             "de": "<div class='paragraph_post'></div>"
-            }
-           }
-          ]
-         }
-        ]
-       }
-      ]
-     },
-     "footer": {},
-     "annex_documents": []
+  "text_of_law": {
+    "systematic_number": "621.111",
+    "systematic_number_hl": "621.111",
+    "title": "Verordnung zum Bundesgesetz über die direkte Bundessteuer",
+    "title_hl": "Verordnung zum Bundesgesetz über die direkte Bundessteuer",
+    "abbreviation": "",
+    "abbreviation_hl": "",
+    "enactment": "1995-01-01",
+    "date_of_decision": "1994-12-07",
+    "date_of_decision_multiple": false,
+    "publication_enactment": "2026-01-01",
+    "text_of_law_type_id": 5,
+    "text_of_law_dates_str": "vom 07.12.1994, in Kraft seit: 01.01.1995",
+    "pdf_link": "https://gesetzessammlungen.ag.ch/api/de/versions/3899/pdf_file_with_annexes",
+    "canonical_link": "https://gesetzessammlungen.ag.ch/app/de/texts_of_law/621.111",
+    "abrogated": false,
+    "abrogated_dates_str": null,
+    "abrogated_dates_str_short": null,
+    "abrogated_scheduled": false,
+    "abrogated_scheduled_date_str": null,
+    "abrogated_scheduled_date_str_short": null,
+    "version_uid": "8c7ec1bc7781e08a88909ac3d063552a",
+    "snippet_msg": null,
+    "snippet": null,
+    "current_version": {
+      "id": 3899,
+      "version_dates_str": "Aktuelle Version in Kraft seit: 01.01.2026 (Beschlussdatum: 29.10.2025)",
+      "structured_document_id": 40822,
+      "title": "Verordnung zum Bundesgesetz über die direkte Bundessteuer",
+      "abbreviation": ""
     },
-    "footnotes": {},
-    "modification_table": []
-   },
-   "pdf_link_annexes": null,
-   "pdf_link_tol_with_annexes": null,
-   "doc_link_tol": null,
-   "history_information_map": {},
-   "materials": [],
-   "external_links": [],
-   "available_languages": [
-    {
-     "language": {
-      "id": 2,
-      "iso639_1_code": "de",
-      "iso639_2_code": "deu",
-      "name_native": "Deutsch",
-      "priority": 0,
-      "position": 1,
-      "name": "Deutsch"
-     }
-    }
-   ],
-   "annex_documents": []
-  },
-  "old_versions": [],
-  "future_versions": [],
-  "change_documents": []
- }
+    "selected_version": {
+      "id": 3899,
+      "version_dates_str": "Aktuelle Version in Kraft seit: 01.01.2026 (Beschlussdatum: 29.10.2025)",
+      "structured_document_id": 40822,
+      "title": "Verordnung zum Bundesgesetz über die direkte Bundessteuer",
+      "abbreviation": "",
+      "original_dates_str": "vom 07.12.1994, in Kraft seit: 01.01.1995",
+      "pdf_link_tol": "https://gesetzessammlungen.ag.ch/api/de/versions/3899/pdf_file",
+      "pdf_link_tol_size": 406977,
+      "json_content": {
+        "document": {
+          "header": {
+            "de": "<h1 class='systematic_number'>\n  621.111\n</h1>\n<h1 class='title'>\n  Verordnung<br />\n  zum Bundesgesetz &uuml;ber die direkte Bundessteuer\n</h1>\n<h2 class='abbreviation'></h2>\n<div class='enactment'>\n  Vom 07.12.1994 (Stand 01.01.2026)\n</div>\n<div class='ingress_author'>\n  Der Regierungsrat des Kantons Aargau,\n</div>\n<div class='ingress_foundation'>\n  <p>\n    in Ausf&uuml;hrung des Bundesgesetzes &uuml;ber die direkte Bundessteuer (DBG) vom 14.&nbsp;Dezember 1990<a class=\"footnote\" name=\"structured_documentingress_foundation_fn_40822_2_1\" href=\"#structured_documentingress_foundation_fn_40822_2_1_c\" id=\"structured_documentingress_foundation_fn_40822_2_1\">[1]</a>,&nbsp;<strong>*</strong>\n  </p>\n</div>\n<div class='ingress_action'>\n  beschliesst:\n</div>"
+          },
+          "content": {
+            "uid": "t-0",
+            "type": "title",
+            "number": {},
+            "html_content": {
+              "de": ""
+            },
+            "text": {},
+            "children": [
+              {
+                "uid": "t-0--t-1‐",
+                "type": "title",
+                "number": {
+                  "de": "1."
+                },
+                "html_content": {
+                  "de": "<div class='level_1 title'>\n  <span class='number'>1.</span> <span class='title_text'>Beh&ouml;rden</span>\n</div>"
+                },
+                "text": {
+                  "de": "Behörden"
+                },
+                "children": [
+                  {
+                    "uid": "t-0--t-1‐--a-1",
+                    "type": "article",
+                    "number": {
+                      "de": "§&nbsp;1"
+                    },
+                    "html_content": {
+                      "de": "<div class='article'>\n  <div class='article_number'>\n    <span class='article_symbol'>&sect;</span> <span class='number'>1</span>\n  </div>\n  <div class='article_title'>\n    <span class='title_text'>Kantonale Verwaltung f&uuml;r die direkte Bundessteuer</span>\n  </div>\n</div>"
+                    },
+                    "text": {
+                      "de": "Kantonale Verwaltung für die direkte Bundessteuer"
+                    },
+                    "children": [
+                      {
+                        "uid": "t-0--t-1‐--a-1--p-1",
+                        "type": "paragraph",
+                        "html_content": {
+                          "de": "<div class='paragraph'>\n  <span class='number'>1</span>\n  <p>\n    <span class='text_content'>Das Kantonale Steueramt versieht alle Obliegenheiten der kantonalen Verwaltung f&uuml;r die direkte Bundessteuer im Sinne des Bundesgesetzes &uuml;ber die direkte Bundessteuer vom 14.&nbsp;Dezember 1990 (DBG).</span>\n  </p>\n</div>"
+                        },
+                        "children": [],
+                        "html_content_post": {
+                          "de": "<div class='paragraph_post'></div>"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "uid": "t-0--t-1‐--a-2",
+                    "type": "article",
+                    "number": {
+                      "de": "§&nbsp;2"
+                    },
+                    "html_content": {
+                      "de": "<div class='article'>\n  <div class='article_number'>\n    <span class='article_symbol'>&sect;</span> <span class='number'>2</span>\n  </div>\n  <div class='article_title'>\n    <span class='title_text'>Vollzug des Bundesgesetzes &uuml;ber die direkte Bundessteuer</span>\n  </div>\n</div>"
+                    },
+                    "text": {
+                      "de": "Vollzug des Bundesgesetzes über die direkte Bundessteuer"
+                    },
+                    "children": [
+                      {
+                        "uid": "t-0--t-1‐--a-2--p-1",
+                        "type": "paragraph",
+                        "html_content": {
+                          "de": "<div class='paragraph'>\n  <span class='number'>1</span>\n  <p>\n    <span class='text_content'>Der Vollzug des Bundesgesetzes &uuml;ber die direkte Bundessteuer vom 14.&nbsp;Dezember 1990 wird den folgenden Organen &uuml;bertragen:</span>\n  </p>\n</div>"
+                        },
+                        "children": [
+                          {
+                            "uid": "t-0--t-1‐--a-2--p-1--l-a‐",
+                            "type": "enumeration",
+                            "html_content": {
+                              "de": "<table class='enumeration_item'>\n  <tr>\n    <td class='number'>\n      a)\n    </td>\n    <td class='left_col last' colspan='3'>\n      dem Kantonalen Steueramt;\n    </td>\n  </tr>\n</table>"
+                            },
+                            "children": []
+                          },
+                          {
+                            "uid": "t-0--t-1‐--a-2--p-1--l-b‐",
+                            "type": "enumeration",
+                            "html_content": {
+                              "de": "<table class='enumeration_item'>\n  <tr>\n    <td class='number'>\n      b)\n    </td>\n    <td class='left_col last' colspan='3'>\n      den Steuerkommissionen der Gemeinden;\n    </td>\n  </tr>\n</table>"
+                            },
+                            "children": []
+                          },
+                          {
+                            "uid": "t-0--t-1‐--a-2--p-1--l-c‐",
+                            "type": "enumeration",
+                            "html_content": {
+                              "de": "<table class='enumeration_item'>\n  <tr>\n    <td class='number'>\n      c)&nbsp;<strong>*</strong>\n    </td>\n    <td class='left_col last' colspan='3'>\n      dem Spezialverwaltungsgericht;\n    </td>\n  </tr>\n</table>"
+                            },
+                            "children": []
+                          },
+                          {
+                            "uid": "t-0--t-1‐--a-2--p-1--l-d‐",
+                            "type": "enumeration",
+                            "html_content": {
+                              "de": "<table class='enumeration_item'>\n  <tr>\n    <td class='number'>\n      d)\n    </td>\n    <td class='left_col last' colspan='3'>\n      dem Verwaltungsgericht;\n    </td>\n  </tr>\n</table>"
+                            },
+                            "children": []
+                          },
+                          {
+                            "uid": "t-0--t-1‐--a-2--p-1--l-e‐",
+                            "type": "enumeration",
+                            "html_content": {
+                              "de": "<table class='enumeration_item'>\n  <tr>\n    <td class='number'>\n      e)\n    </td>\n    <td class='left_col last' colspan='3'>\n      den Gemeinder&auml;ten.\n    </td>\n  </tr>\n</table>"
+                            },
+                            "children": []
+                          }
+                        ],
+                        "html_content_post": {
+                          "de": "<div class='paragraph_post'></div>"
+                        }
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "uid": "t-0--t-2‐",
+                "type": "title",
+                "number": {
+                  "de": "2."
+                },
+                "html_content": {
+                  "de": "<div class='level_1 title'>\n  <span class='number'>2.</span> <span class='title_text'>Veranlagungsverfahren&nbsp;<strong>*</strong></span>\n</div>"
+                },
+                "text": {
+                  "de": "Veranlagungsverfahren&nbsp;<strong>*</strong>"
+                },
+                "children": [
+                  {
+                    "uid": "t-0--t-2‐--a-2a",
+                    "type": "article",
+                    "number": {
+                      "de": "§&nbsp;2a&nbsp;<strong>*</strong>"
+                    },
+                    "html_content": {
+                      "de": "<div class='article'>\n  <div class='article_number'>\n    <span class='article_symbol'>&sect;</span> <span class='number'>2a&nbsp;<strong>*</strong></span>\n  </div>\n  <div class='article_title'>\n    &hellip;\n  </div>\n</div>"
+                    },
+                    "text": {
+                      "de": "&hellip;"
+                    }
+                  },
+                  {
+                    "uid": "t-0--t-2‐--a-3",
+                    "type": "article",
+                    "number": {
+                      "de": "§&nbsp;3"
+                    },
+                    "html_content": {
+                      "de": "<div class='article'>\n  <div class='article_number'>\n    <span class='article_symbol'>&sect;</span> <span class='number'>3</span>\n  </div>\n  <div class='article_title'>\n    <span class='title_text'>Veranlagung der nat&uuml;rlichen Personen</span>\n  </div>\n</div>"
+                    },
+                    "text": {
+                      "de": "Veranlagung der natürlichen Personen"
+                    },
+                    "children": [
+                      {
+                        "uid": "t-0--t-2‐--a-3--p-1",
+                        "type": "paragraph",
+                        "html_content": {
+                          "de": "<div class='paragraph'>\n  <span class='number'>1</span>\n  <p>\n    <span class='text_content'>Die nat&uuml;rlichen Personen werden von den Steuerkommissionen der Gemeinden veranlagt.</span>\n  </p>\n</div>"
+                        },
+                        "children": [],
+                        "html_content_post": {
+                          "de": "<div class='paragraph_post'></div>"
+                        }
+                      },
+                      {
+                        "uid": "t-0--t-2‐--a-3--p-2",
+                        "type": "paragraph",
+                        "html_content": {
+                          "de": "<div class='paragraph'>\n  <span class='number'>2</span>\n  <p>\n    <span class='text_content'>&#8203;F&uuml;r die Durchf&uuml;hrung von Nachsteuerverfahren ist die gleiche Beh&ouml;rde zust&auml;ndig wie f&uuml;r das Nachsteuerverfahren bei den Kantons- und Gemeindesteuern.&nbsp;<strong>*</strong></span>\n  </p>\n</div>"
+                        },
+                        "children": [],
+                        "html_content_post": {
+                          "de": "<div class='paragraph_post'></div>"
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          "footer": {},
+          "annex_documents": []
+        },
+        "footnotes": {},
+        "modification_table": []
+      },
+      "pdf_link_annexes": null,
+      "pdf_link_tol_with_annexes": null,
+      "doc_link_tol": null,
+      "history_information_map": {},
+      "materials": [],
+      "external_links": [],
+      "available_languages": [
+        {
+          "language": {
+            "id": 2,
+            "iso639_1_code": "de",
+            "iso639_2_code": "deu",
+            "name_native": "Deutsch",
+            "priority": 0,
+            "position": 1,
+            "name": "Deutsch"
+          }
+        }
+      ],
+      "annex_documents": []
+    },
+    "old_versions": [],
+    "future_versions": [],
+    "change_documents": []
+  }
 }

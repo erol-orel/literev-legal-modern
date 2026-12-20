@@ -1,660 +1,660 @@
 {
- "text_of_law": {
-  "systematic_number": "161.1",
-  "systematic_number_hl": "161.1",
-  "title": "Gesetz über die Organisation der Gerichtsbehörden und der Staatsanwaltschaft",
-  "title_hl": "Gesetz über die Organisation der Gerichtsbehörden und der Staatsanwaltschaft",
-  "abbreviation": "GSOG",
-  "abbreviation_hl": "GSOG",
-  "enactment": "2010-01-01",
-  "date_of_decision": "2009-06-11",
-  "date_of_decision_multiple": false,
-  "publication_enactment": "2026-05-01",
-  "text_of_law_type_id": 4,
-  "text_of_law_dates_str": "vom 11.06.2009, in Kraft seit: 01.01.2010",
-  "pdf_link": "https://www.belex.sites.be.ch/api/de/versions/3367/pdf_file_with_annexes",
-  "canonical_link": "https://www.belex.sites.be.ch/app/de/texts_of_law/161.1",
-  "abrogated": false,
-  "abrogated_dates_str": null,
-  "abrogated_dates_str_short": null,
-  "abrogated_scheduled": false,
-  "abrogated_scheduled_date_str": null,
-  "abrogated_scheduled_date_str_short": null,
-  "version_uid": "d5b8411f8ce45113ceb4ed81eab0b2ff",
-  "snippet_msg": null,
-  "snippet": null,
-  "current_version": {
-   "id": 3367,
-   "version_dates_str": "Aktuelle Version in Kraft seit: 01.05.2026 bis: 31.12.2026 (Beschlussdatum: 02.09.2025)",
-   "structured_document_id": 37196,
-   "title": "Gesetz über die Organisation der Gerichtsbehörden und der Staatsanwaltschaft",
-   "abbreviation": "GSOG"
-  },
-  "selected_version": {
-   "id": 3367,
-   "version_dates_str": "Aktuelle Version in Kraft seit: 01.05.2026 bis: 31.12.2026 (Beschlussdatum: 02.09.2025)",
-   "structured_document_id": 37196,
-   "title": "Gesetz über die Organisation der Gerichtsbehörden und der Staatsanwaltschaft",
-   "abbreviation": "GSOG",
-   "original_dates_str": "vom 11.06.2009, in Kraft seit: 01.01.2010",
-   "pdf_link_tol": "https://www.belex.sites.be.ch/api/de/versions/3367/pdf_file",
-   "pdf_link_tol_size": 1832662,
-   "json_content": {
-    "document": {
-     "header": {
-      "de": "<h1 class='systematic_number'>\n  161.1\n</h1>\n<h1 class='title'>\n  Gesetz<br />\n  &uuml;ber die Organisation der Gerichtsbeh&ouml;rden und der Staatsanwaltschaft\n</h1>\n<h2 class='abbreviation'>\n  (GSOG)\n</h2>\n<div class='enactment'>\n  vom 11.06.2009 (Stand 01.05.2026)\n</div>\n<div class='ingress_author'>\n  Der Grosse Rat des Kantons Bern,\n</div>\n<div class='ingress_foundation'>\n  <p>\n    auf Antrag des Regierungsrates,\n  </p>\n</div>\n<div class='ingress_action'>\n  beschliesst:\n</div>",
-      "fr": "<h1 class='systematic_number'>\n  161.1\n</h1>\n<h1 class='title'>\n  Loi<br />\n  sur l'organisation des autorit&eacute;s judiciaires et du Minist&egrave;re public\n</h1>\n<h2 class='abbreviation'>\n  (LOJM)\n</h2>\n<div class='enactment'>\n  du 11.06.2009 (&eacute;tat au 01.05.2026)\n</div>\n<div class='ingress_author'>\n  Le Grand Conseil du canton de Berne,\n</div>\n<div class='ingress_foundation'>\n  <p>\n    sur proposition du Conseil-ex&eacute;cutif,\n  </p>\n</div>\n<div class='ingress_action'>\n  arr&ecirc;te:\n</div>"
-     },
-     "content": {
-      "uid": "t-0",
-      "type": "title",
-      "number": {},
-      "html_content": {
-       "de": "",
-       "fr": ""
+  "text_of_law": {
+    "systematic_number": "161.1",
+    "systematic_number_hl": "161.1",
+    "title": "Gesetz über die Organisation der Gerichtsbehörden und der Staatsanwaltschaft",
+    "title_hl": "Gesetz über die Organisation der Gerichtsbehörden und der Staatsanwaltschaft",
+    "abbreviation": "GSOG",
+    "abbreviation_hl": "GSOG",
+    "enactment": "2010-01-01",
+    "date_of_decision": "2009-06-11",
+    "date_of_decision_multiple": false,
+    "publication_enactment": "2026-05-01",
+    "text_of_law_type_id": 4,
+    "text_of_law_dates_str": "vom 11.06.2009, in Kraft seit: 01.01.2010",
+    "pdf_link": "https://www.belex.sites.be.ch/api/de/versions/3367/pdf_file_with_annexes",
+    "canonical_link": "https://www.belex.sites.be.ch/app/de/texts_of_law/161.1",
+    "abrogated": false,
+    "abrogated_dates_str": null,
+    "abrogated_dates_str_short": null,
+    "abrogated_scheduled": false,
+    "abrogated_scheduled_date_str": null,
+    "abrogated_scheduled_date_str_short": null,
+    "version_uid": "d5b8411f8ce45113ceb4ed81eab0b2ff",
+    "snippet_msg": null,
+    "snippet": null,
+    "current_version": {
+      "id": 3367,
+      "version_dates_str": "Aktuelle Version in Kraft seit: 01.05.2026 bis: 31.12.2026 (Beschlussdatum: 02.09.2025)",
+      "structured_document_id": 37196,
+      "title": "Gesetz über die Organisation der Gerichtsbehörden und der Staatsanwaltschaft",
+      "abbreviation": "GSOG"
+    },
+    "selected_version": {
+      "id": 3367,
+      "version_dates_str": "Aktuelle Version in Kraft seit: 01.05.2026 bis: 31.12.2026 (Beschlussdatum: 02.09.2025)",
+      "structured_document_id": 37196,
+      "title": "Gesetz über die Organisation der Gerichtsbehörden und der Staatsanwaltschaft",
+      "abbreviation": "GSOG",
+      "original_dates_str": "vom 11.06.2009, in Kraft seit: 01.01.2010",
+      "pdf_link_tol": "https://www.belex.sites.be.ch/api/de/versions/3367/pdf_file",
+      "pdf_link_tol_size": 1832662,
+      "json_content": {
+        "document": {
+          "header": {
+            "de": "<h1 class='systematic_number'>\n  161.1\n</h1>\n<h1 class='title'>\n  Gesetz<br />\n  &uuml;ber die Organisation der Gerichtsbeh&ouml;rden und der Staatsanwaltschaft\n</h1>\n<h2 class='abbreviation'>\n  (GSOG)\n</h2>\n<div class='enactment'>\n  vom 11.06.2009 (Stand 01.05.2026)\n</div>\n<div class='ingress_author'>\n  Der Grosse Rat des Kantons Bern,\n</div>\n<div class='ingress_foundation'>\n  <p>\n    auf Antrag des Regierungsrates,\n  </p>\n</div>\n<div class='ingress_action'>\n  beschliesst:\n</div>",
+            "fr": "<h1 class='systematic_number'>\n  161.1\n</h1>\n<h1 class='title'>\n  Loi<br />\n  sur l'organisation des autorit&eacute;s judiciaires et du Minist&egrave;re public\n</h1>\n<h2 class='abbreviation'>\n  (LOJM)\n</h2>\n<div class='enactment'>\n  du 11.06.2009 (&eacute;tat au 01.05.2026)\n</div>\n<div class='ingress_author'>\n  Le Grand Conseil du canton de Berne,\n</div>\n<div class='ingress_foundation'>\n  <p>\n    sur proposition du Conseil-ex&eacute;cutif,\n  </p>\n</div>\n<div class='ingress_action'>\n  arr&ecirc;te:\n</div>"
+          },
+          "content": {
+            "uid": "t-0",
+            "type": "title",
+            "number": {},
+            "html_content": {
+              "de": "",
+              "fr": ""
+            },
+            "text": {},
+            "children": [
+              {
+                "uid": "t-0--t-1",
+                "type": "title",
+                "number": {
+                  "de": "1",
+                  "fr": "1"
+                },
+                "html_content": {
+                  "de": "<div class='title level_1'>\n  <span class='number'>1</span> <span class='title_text'>Allgemeines</span>\n</div>",
+                  "fr": "<div class='title level_1'>\n  <span class='number'>1</span> <span class='title_text'>Dispositions g&eacute;n&eacute;rales</span>\n</div>"
+                },
+                "text": {
+                  "de": "Allgemeines",
+                  "fr": "Dispositions générales"
+                },
+                "children": [
+                  {
+                    "uid": "t-0--t-1--a-1",
+                    "type": "article",
+                    "number": {
+                      "de": "Art.&nbsp;1",
+                      "fr": "Art.&nbsp;1"
+                    },
+                    "html_content": {
+                      "de": "<div class='article'>\n  <div class='article_number'>\n    <span class='article_symbol'>Art.</span> <span class='number'>1</span>\n  </div>\n  <div class='article_title'>\n    <span class='title_text'>Gegenstand</span>\n  </div>\n</div>",
+                      "fr": "<div class='article'>\n  <div class='article_number'>\n    <span class='article_symbol'>Art.</span> <span class='number'>1</span>\n  </div>\n  <div class='article_title'>\n    <span class='title_text'>Objet</span>\n  </div>\n</div>"
+                    },
+                    "text": {
+                      "de": "Gegenstand",
+                      "fr": "Objet"
+                    },
+                    "children": [
+                      {
+                        "uid": "t-0--t-1--a-1--p-1",
+                        "type": "paragraph",
+                        "html_content": {
+                          "de": "<div class='paragraph'>\n  <span class='number'>1</span>\n  <p>\n    <span class='text_content'>Dieses Gesetz regelt die Organisation und F&uuml;hrung der Gerichtsbeh&ouml;rden und der Staatsanwaltschaft sowie die Zusammenarbeit mit dem Regierungsrat und dem Grossen Rat.&nbsp;<strong>*</strong></span>\n  </p>\n</div>",
+                          "fr": "<div class='paragraph'>\n  <span class='number'>1</span>\n  <p>\n    <span class='text_content'>La pr&eacute;sente loi r&egrave;gle l'organisation et la conduite des autorit&eacute;s judiciaires et du Minist&egrave;re public ainsi que la collaboration avec le Conseil-ex&eacute;cutif et le Grand Conseil.&nbsp;<strong>*</strong></span>\n  </p>\n</div>"
+                        },
+                        "children": [],
+                        "html_content_post": {
+                          "de": "<div class='paragraph_post'></div>",
+                          "fr": "<div class='paragraph_post'></div>"
+                        }
+                      },
+                      {
+                        "uid": "t-0--t-1--a-1--p-2",
+                        "type": "paragraph",
+                        "html_content": {
+                          "de": "<div class='paragraph'>\n  <span class='number'>2</span>\n  <p>\n    <span class='text_content'>Es schafft die Rahmenbedingungen f&uuml;r eine effiziente Beh&ouml;rdenorganisation sowie die zeitgerechte Durchf&uuml;hrung der Gerichtsverfahren und der Strafverfolgung.</span>\n  </p>\n</div>",
+                          "fr": "<div class='paragraph'>\n  <span class='number'>2</span>\n  <p>\n    <span class='text_content'>Elle cr&eacute;e les conditions n&eacute;cessaires &agrave; une organisation efficace des autorit&eacute;s ainsi qu'au d&eacute;roulement en temps utile des proc&eacute;dures judiciaires et des poursuites p&eacute;nales.</span>\n  </p>\n</div>"
+                        },
+                        "children": [],
+                        "html_content_post": {
+                          "de": "<div class='paragraph_post'></div>",
+                          "fr": "<div class='paragraph_post'></div>"
+                        }
+                      },
+                      {
+                        "uid": "t-0--t-1--a-1--p-3",
+                        "type": "paragraph",
+                        "html_content": {
+                          "de": "<div class='paragraph'>\n  <span class='number'>3</span>\n  <p>\n    <span class='text_content'>Es bestimmt die Organe, welche die Aufsicht &uuml;ber die Gerichtsbeh&ouml;rden und die Staatsanwaltschaft aus&uuml;ben.</span>\n  </p>\n</div>",
+                          "fr": "<div class='paragraph'>\n  <span class='number'>3</span>\n  <p>\n    <span class='text_content'>Elle d&eacute;termine les organes qui exercent la surveillance sur les autorit&eacute;s judiciaires et le Minist&egrave;re public.</span>\n  </p>\n</div>"
+                        },
+                        "children": [],
+                        "html_content_post": {
+                          "de": "<div class='paragraph_post'></div>",
+                          "fr": "<div class='paragraph_post'></div>"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "uid": "t-0--t-1--a-2",
+                    "type": "article",
+                    "number": {
+                      "de": "Art.&nbsp;2",
+                      "fr": "Art.&nbsp;2"
+                    },
+                    "html_content": {
+                      "de": "<div class='article'>\n  <div class='article_number'>\n    <span class='article_symbol'>Art.</span> <span class='number'>2</span>\n  </div>\n  <div class='article_title'>\n    <span class='title_text'>Gerichtsbeh&ouml;rden</span>\n  </div>\n</div>",
+                      "fr": "<div class='article'>\n  <div class='article_number'>\n    <span class='article_symbol'>Art.</span> <span class='number'>2</span>\n  </div>\n  <div class='article_title'>\n    <span class='title_text'>Autorit&eacute;s judiciaires</span>\n  </div>\n</div>"
+                    },
+                    "text": {
+                      "de": "Gerichtsbehörden",
+                      "fr": "Autorités judiciaires"
+                    },
+                    "children": [
+                      {
+                        "uid": "t-0--t-1--a-2--p-1",
+                        "type": "paragraph",
+                        "html_content": {
+                          "de": "<div class='paragraph'>\n  <span class='number'>1</span>\n  <p>\n    <span class='text_content'>Die kantonalen Gerichtsbeh&ouml;rden gliedern sich in</span>\n  </p>\n</div>",
+                          "fr": "<div class='paragraph'>\n  <span class='number'>1</span>\n  <p>\n    <span class='text_content'>Les autorit&eacute;s judiciaires du canton se subdivisent en</span>\n  </p>\n</div>"
+                        },
+                        "children": [
+                          {
+                            "uid": "t-0--t-1--a-2--p-1--l-a",
+                            "type": "enumeration",
+                            "html_content": {
+                              "de": "<table class='enumeration_item'>\n  <tr>\n    <td class='number'>\n      a\n    </td>\n    <td class='left_col last' colspan='3'>\n      oberste Gerichte,\n    </td>\n  </tr>\n</table>",
+                              "fr": "<table class='enumeration_item'>\n  <tr>\n    <td class='number'>\n      a\n    </td>\n    <td class='left_col last' colspan='3'>\n      tribunaux supr&ecirc;mes,\n    </td>\n  </tr>\n</table>"
+                            },
+                            "children": []
+                          },
+                          {
+                            "uid": "t-0--t-1--a-2--p-1--l-b",
+                            "type": "enumeration",
+                            "html_content": {
+                              "de": "<table class='enumeration_item'>\n  <tr>\n    <td class='number'>\n      b\n    </td>\n    <td class='left_col last' colspan='3'>\n      kantonal zust&auml;ndige Gerichtsbeh&ouml;rden,\n    </td>\n  </tr>\n</table>",
+                              "fr": "<table class='enumeration_item'>\n  <tr>\n    <td class='number'>\n      b\n    </td>\n    <td class='left_col last' colspan='3'>\n      autorit&eacute;s judiciaires comp&eacute;tentes au niveau cantonal,\n    </td>\n  </tr>\n</table>"
+                            },
+                            "children": []
+                          },
+                          {
+                            "uid": "t-0--t-1--a-2--p-1--l-c",
+                            "type": "enumeration",
+                            "html_content": {
+                              "de": "<table class='enumeration_item'>\n  <tr>\n    <td class='number'>\n      c\n    </td>\n    <td class='left_col last' colspan='3'>\n      regionale Gerichtsbeh&ouml;rden.\n    </td>\n  </tr>\n</table>",
+                              "fr": "<table class='enumeration_item'>\n  <tr>\n    <td class='number'>\n      c\n    </td>\n    <td class='left_col last' colspan='3'>\n      autorit&eacute;s judiciaires r&eacute;gionales.\n    </td>\n  </tr>\n</table>"
+                            },
+                            "children": []
+                          }
+                        ],
+                        "html_content_post": {
+                          "de": "<div class='paragraph_post'></div>",
+                          "fr": "<div class='paragraph_post'></div>"
+                        }
+                      },
+                      {
+                        "uid": "t-0--t-1--a-2--p-2",
+                        "type": "paragraph",
+                        "html_content": {
+                          "de": "<div class='paragraph'>\n  <span class='number'>2</span>\n  <p>\n    <span class='text_content'>Die obersten Gerichte sind</span>\n  </p>\n</div>",
+                          "fr": "<div class='paragraph'>\n  <span class='number'>2</span>\n  <p>\n    <span class='text_content'>Les tribunaux supr&ecirc;mes sont</span>\n  </p>\n</div>"
+                        },
+                        "children": [
+                          {
+                            "uid": "t-0--t-1--a-2--p-2--l-a",
+                            "type": "enumeration",
+                            "html_content": {
+                              "de": "<table class='enumeration_item'>\n  <tr>\n    <td class='number'>\n      a\n    </td>\n    <td class='left_col last' colspan='3'>\n      das Obergericht und\n    </td>\n  </tr>\n</table>",
+                              "fr": "<table class='enumeration_item'>\n  <tr>\n    <td class='number'>\n      a\n    </td>\n    <td class='left_col last' colspan='3'>\n      la Cour supr&ecirc;me,\n    </td>\n  </tr>\n</table>"
+                            },
+                            "children": []
+                          },
+                          {
+                            "uid": "t-0--t-1--a-2--p-2--l-b",
+                            "type": "enumeration",
+                            "html_content": {
+                              "de": "<table class='enumeration_item'>\n  <tr>\n    <td class='number'>\n      b\n    </td>\n    <td class='left_col last' colspan='3'>\n      das Verwaltungsgericht.\n    </td>\n  </tr>\n</table>",
+                              "fr": "<table class='enumeration_item'>\n  <tr>\n    <td class='number'>\n      b\n    </td>\n    <td class='left_col last' colspan='3'>\n      le Tribunal administratif.\n    </td>\n  </tr>\n</table>"
+                            },
+                            "children": []
+                          }
+                        ],
+                        "html_content_post": {
+                          "de": "<div class='paragraph_post'></div>",
+                          "fr": "<div class='paragraph_post'></div>"
+                        }
+                      },
+                      {
+                        "uid": "t-0--t-1--a-2--p-3",
+                        "type": "paragraph",
+                        "html_content": {
+                          "de": "<div class='paragraph'>\n  <span class='number'>3</span>\n  <p>\n    <span class='text_content'>Die kantonal zust&auml;ndigen Gerichtsbeh&ouml;rden sind</span>\n  </p>\n</div>",
+                          "fr": "<div class='paragraph'>\n  <span class='number'>3</span>\n  <p>\n    <span class='text_content'>Les autorit&eacute;s judiciaires comp&eacute;tentes au niveau cantonal sont</span>\n  </p>\n</div>"
+                        },
+                        "children": [
+                          {
+                            "uid": "t-0--t-1--a-2--p-3--l-a",
+                            "type": "enumeration",
+                            "html_content": {
+                              "de": "<table class='enumeration_item'>\n  <tr>\n    <td class='number'>\n      a\n    </td>\n    <td class='left_col last' colspan='3'>\n      das kantonale Zwangsmassnahmengericht,\n    </td>\n  </tr>\n</table>",
+                              "fr": "<table class='enumeration_item'>\n  <tr>\n    <td class='number'>\n      a\n    </td>\n    <td class='left_col last' colspan='3'>\n      le Tribunal cantonal des mesures de contrainte,\n    </td>\n  </tr>\n</table>"
+                            },
+                            "children": []
+                          },
+                          {
+                            "uid": "t-0--t-1--a-2--p-3--l-b",
+                            "type": "enumeration",
+                            "html_content": {
+                              "de": "<table class='enumeration_item'>\n  <tr>\n    <td class='number'>\n      b\n    </td>\n    <td class='left_col last' colspan='3'>\n      das Wirtschaftsstrafgericht,\n    </td>\n  </tr>\n</table>",
+                              "fr": "<table class='enumeration_item'>\n  <tr>\n    <td class='number'>\n      b\n    </td>\n    <td class='left_col last' colspan='3'>\n      le Tribunal p&eacute;nal &eacute;conomique,\n    </td>\n  </tr>\n</table>"
+                            },
+                            "children": []
+                          },
+                          {
+                            "uid": "t-0--t-1--a-2--p-3--l-c",
+                            "type": "enumeration",
+                            "html_content": {
+                              "de": "<table class='enumeration_item'>\n  <tr>\n    <td class='number'>\n      c\n    </td>\n    <td class='left_col last' colspan='3'>\n      das Jugendgericht,\n    </td>\n  </tr>\n</table>",
+                              "fr": "<table class='enumeration_item'>\n  <tr>\n    <td class='number'>\n      c\n    </td>\n    <td class='left_col last' colspan='3'>\n      le Tribunal des mineurs,\n    </td>\n  </tr>\n</table>"
+                            },
+                            "children": []
+                          },
+                          {
+                            "uid": "t-0--t-1--a-2--p-3--l-d",
+                            "type": "enumeration",
+                            "html_content": {
+                              "de": "<table class='enumeration_item'>\n  <tr>\n    <td class='number'>\n      d\n    </td>\n    <td class='left_col last' colspan='3'>\n      die Steuerrekurskommission,\n    </td>\n  </tr>\n</table>",
+                              "fr": "<table class='enumeration_item'>\n  <tr>\n    <td class='number'>\n      d\n    </td>\n    <td class='left_col last' colspan='3'>\n      la Commission des recours en mati&egrave;re fiscale,\n    </td>\n  </tr>\n</table>"
+                            },
+                            "children": []
+                          },
+                          {
+                            "uid": "t-0--t-1--a-2--p-3--l-e",
+                            "type": "enumeration",
+                            "html_content": {
+                              "de": "<table class='enumeration_item'>\n  <tr>\n    <td class='number'>\n      e\n    </td>\n    <td class='left_col last' colspan='3'>\n      die Rekurskommission f&uuml;r Massnahmen gegen&uuml;ber Fahrzeugf&uuml;hrerinnen und Fahrzeugf&uuml;hrern,\n    </td>\n  </tr>\n</table>",
+                              "fr": "<table class='enumeration_item'>\n  <tr>\n    <td class='number'>\n      e\n    </td>\n    <td class='left_col last' colspan='3'>\n      la Commission de recours contre les mesures administratives prononc&eacute;es en vertu de la loi sur la circulation routi&egrave;re,\n    </td>\n  </tr>\n</table>"
+                            },
+                            "children": []
+                          },
+                          {
+                            "uid": "t-0--t-1--a-2--p-3--l-f",
+                            "type": "enumeration",
+                            "html_content": {
+                              "de": "<table class='enumeration_item'>\n  <tr>\n    <td class='number'>\n      f\n    </td>\n    <td class='left_col last' colspan='3'>\n      die Enteignungssch&auml;tzungskommission,\n    </td>\n  </tr>\n</table>",
+                              "fr": "<table class='enumeration_item'>\n  <tr>\n    <td class='number'>\n      f\n    </td>\n    <td class='left_col last' colspan='3'>\n      la Commission d&rsquo;estimation en mati&egrave;re d&rsquo;expropriation,\n    </td>\n  </tr>\n</table>"
+                            },
+                            "children": []
+                          },
+                          {
+                            "uid": "t-0--t-1--a-2--p-3--l-g",
+                            "type": "enumeration",
+                            "html_content": {
+                              "de": "<table class='enumeration_item'>\n  <tr>\n    <td class='number'>\n      g\n    </td>\n    <td class='left_col last' colspan='3'>\n      die Bodenverbesserungskommission.\n    </td>\n  </tr>\n</table>",
+                              "fr": "<table class='enumeration_item'>\n  <tr>\n    <td class='number'>\n      g\n    </td>\n    <td class='left_col last' colspan='3'>\n      la Commission des am&eacute;liorations fonci&egrave;res.\n    </td>\n  </tr>\n</table>"
+                            },
+                            "children": []
+                          }
+                        ],
+                        "html_content_post": {
+                          "de": "<div class='paragraph_post'></div>",
+                          "fr": "<div class='paragraph_post'></div>"
+                        }
+                      },
+                      {
+                        "uid": "t-0--t-1--a-2--p-4",
+                        "type": "paragraph",
+                        "html_content": {
+                          "de": "<div class='paragraph'>\n  <span class='number'>4</span>\n  <p>\n    <span class='text_content'>Regionale Gerichtsbeh&ouml;rden sind</span>\n  </p>\n</div>",
+                          "fr": "<div class='paragraph'>\n  <span class='number'>4</span>\n  <p>\n    <span class='text_content'>Les autorit&eacute;s judiciaires r&eacute;gionales sont</span>\n  </p>\n</div>"
+                        },
+                        "children": [
+                          {
+                            "uid": "t-0--t-1--a-2--p-4--l-a",
+                            "type": "enumeration",
+                            "html_content": {
+                              "de": "<table class='enumeration_item'>\n  <tr>\n    <td class='number'>\n      a\n    </td>\n    <td class='left_col last' colspan='3'>\n      die Regionalgerichte,\n    </td>\n  </tr>\n</table>",
+                              "fr": "<table class='enumeration_item'>\n  <tr>\n    <td class='number'>\n      a\n    </td>\n    <td class='left_col last' colspan='3'>\n      les tribunaux r&eacute;gionaux,\n    </td>\n  </tr>\n</table>"
+                            },
+                            "children": []
+                          },
+                          {
+                            "uid": "t-0--t-1--a-2--p-4--l-b",
+                            "type": "enumeration",
+                            "html_content": {
+                              "de": "<table class='enumeration_item'>\n  <tr>\n    <td class='number'>\n      b\n    </td>\n    <td class='left_col last' colspan='3'>\n      die regionalen Zwangsmassnahmengerichte,\n    </td>\n  </tr>\n</table>",
+                              "fr": "<table class='enumeration_item'>\n  <tr>\n    <td class='number'>\n      b\n    </td>\n    <td class='left_col last' colspan='3'>\n      les tribunaux r&eacute;gionaux des mesures de contrainte,\n    </td>\n  </tr>\n</table>"
+                            },
+                            "children": []
+                          },
+                          {
+                            "uid": "t-0--t-1--a-2--p-4--l-c",
+                            "type": "enumeration",
+                            "html_content": {
+                              "de": "<table class='enumeration_item'>\n  <tr>\n    <td class='number'>\n      c\n    </td>\n    <td class='left_col last' colspan='3'>\n      die regionalen Schlichtungsbeh&ouml;rden.\n    </td>\n  </tr>\n</table>",
+                              "fr": "<table class='enumeration_item'>\n  <tr>\n    <td class='number'>\n      c\n    </td>\n    <td class='left_col last' colspan='3'>\n      les autorit&eacute;s r&eacute;gionales de conciliation.\n    </td>\n  </tr>\n</table>"
+                            },
+                            "children": []
+                          }
+                        ],
+                        "html_content_post": {
+                          "de": "<div class='paragraph_post'></div>",
+                          "fr": "<div class='paragraph_post'></div>"
+                        }
+                      },
+                      {
+                        "uid": "t-0--t-1--a-2--p-5",
+                        "type": "paragraph",
+                        "html_content": {
+                          "de": "<div class='paragraph'>\n  <span class='number'>5</span>\n  <p>\n    <span class='text_content'>Die Gerichtsbeh&ouml;rden nehmen die ihnen gem&auml;ss Gesetz zugewiesenen Aufgaben in der Rechtspflege wahr.</span>\n  </p>\n</div>",
+                          "fr": "<div class='paragraph'>\n  <span class='number'>5</span>\n  <p>\n    <span class='text_content'>Les autorit&eacute;s judiciaires administrent la justice conform&eacute;ment &agrave; la loi.</span>\n  </p>\n</div>"
+                        },
+                        "children": [],
+                        "html_content_post": {
+                          "de": "<div class='paragraph_post'></div>",
+                          "fr": "<div class='paragraph_post'></div>"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "uid": "t-0--t-1--a-3",
+                    "type": "article",
+                    "number": {
+                      "de": "Art.&nbsp;3",
+                      "fr": "Art.&nbsp;3"
+                    },
+                    "html_content": {
+                      "de": "<div class='article'>\n  <div class='article_number'>\n    <span class='article_symbol'>Art.</span> <span class='number'>3</span>\n  </div>\n  <div class='article_title'>\n    <span class='title_text'>Staatsanwaltschaft</span>\n  </div>\n</div>",
+                      "fr": "<div class='article'>\n  <div class='article_number'>\n    <span class='article_symbol'>Art.</span> <span class='number'>3</span>\n  </div>\n  <div class='article_title'>\n    <span class='title_text'>Minist&egrave;re public</span>\n  </div>\n</div>"
+                    },
+                    "text": {
+                      "de": "Staatsanwaltschaft",
+                      "fr": "Ministère public"
+                    },
+                    "children": [
+                      {
+                        "uid": "t-0--t-1--a-3--p-1",
+                        "type": "paragraph",
+                        "html_content": {
+                          "de": "<div class='paragraph'>\n  <span class='number'>1</span>\n  <p>\n    <span class='text_content'>Zur Staatsanwaltschaft geh&ouml;ren</span>\n  </p>\n</div>",
+                          "fr": "<div class='paragraph'>\n  <span class='number'>1</span>\n  <p>\n    <span class='text_content'>Le Minist&egrave;re public est compos&eacute;</span>\n  </p>\n</div>"
+                        },
+                        "children": [
+                          {
+                            "uid": "t-0--t-1--a-3--p-1--l-a",
+                            "type": "enumeration",
+                            "html_content": {
+                              "de": "<table class='enumeration_item'>\n  <tr>\n    <td class='number'>\n      a\n    </td>\n    <td class='left_col last' colspan='3'>\n      die Generalstaatsanwaltschaft,\n    </td>\n  </tr>\n</table>",
+                              "fr": "<table class='enumeration_item'>\n  <tr>\n    <td class='number'>\n      a\n    </td>\n    <td class='left_col last' colspan='3'>\n      du Parquet g&eacute;n&eacute;ral,\n    </td>\n  </tr>\n</table>"
+                            },
+                            "children": []
+                          },
+                          {
+                            "uid": "t-0--t-1--a-3--p-1--l-b",
+                            "type": "enumeration",
+                            "html_content": {
+                              "de": "<table class='enumeration_item'>\n  <tr>\n    <td class='number'>\n      b\n    </td>\n    <td class='left_col last' colspan='3'>\n      die kantonalen Staatsanwaltschaften,\n    </td>\n  </tr>\n</table>",
+                              "fr": "<table class='enumeration_item'>\n  <tr>\n    <td class='number'>\n      b\n    </td>\n    <td class='left_col last' colspan='3'>\n      des minist&egrave;res publics cantonaux,\n    </td>\n  </tr>\n</table>"
+                            },
+                            "children": []
+                          },
+                          {
+                            "uid": "t-0--t-1--a-3--p-1--l-c",
+                            "type": "enumeration",
+                            "html_content": {
+                              "de": "<table class='enumeration_item'>\n  <tr>\n    <td class='number'>\n      c\n    </td>\n    <td class='left_col last' colspan='3'>\n      die regionalen Staatsanwaltschaften.\n    </td>\n  </tr>\n</table>",
+                              "fr": "<table class='enumeration_item'>\n  <tr>\n    <td class='number'>\n      c\n    </td>\n    <td class='left_col last' colspan='3'>\n      des minist&egrave;res publics r&eacute;gionaux.\n    </td>\n  </tr>\n</table>"
+                            },
+                            "children": []
+                          }
+                        ],
+                        "html_content_post": {
+                          "de": "<div class='paragraph_post'></div>",
+                          "fr": "<div class='paragraph_post'></div>"
+                        }
+                      },
+                      {
+                        "uid": "t-0--t-1--a-3--p-2",
+                        "type": "paragraph",
+                        "html_content": {
+                          "de": "<div class='paragraph'>\n  <span class='number'>2</span>\n  <p>\n    <span class='text_content'>Die Staatsanwaltschaft nimmt die ihr gem&auml;ss Gesetz zugewiesenen Aufgaben im Bereich der Strafverfolgung wahr.</span>\n  </p>\n</div>",
+                          "fr": "<div class='paragraph'>\n  <span class='number'>2</span>\n  <p>\n    <span class='text_content'>Le Minist&egrave;re public accomplit les t&acirc;ches que la loi lui attribue en mati&egrave;re de poursuite p&eacute;nale.</span>\n  </p>\n</div>"
+                        },
+                        "children": [],
+                        "html_content_post": {
+                          "de": "<div class='paragraph_post'></div>",
+                          "fr": "<div class='paragraph_post'></div>"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "uid": "t-0--t-1--a-3a",
+                    "type": "article",
+                    "number": {
+                      "de": "Art.&nbsp;3a&nbsp;<strong>*</strong>",
+                      "fr": "Art.&nbsp;3a&nbsp;<strong>*</strong>"
+                    },
+                    "html_content": {
+                      "de": "<div class='article'>\n  <div class='article_number'>\n    <span class='article_symbol'>Art.</span> <span class='number'>3a&nbsp;<strong>*</strong></span>\n  </div>\n  <div class='article_title'>\n    <span class='title_text'>Justizverwaltungsleitung</span>\n  </div>\n</div>",
+                      "fr": "<div class='article'>\n  <div class='article_number'>\n    <span class='article_symbol'>Art.</span> <span class='number'>3a&nbsp;<strong>*</strong></span>\n  </div>\n  <div class='article_title'>\n    <span class='title_text'>Direction administrative de la magistrature</span>\n  </div>\n</div>"
+                    },
+                    "text": {
+                      "de": "Justizverwaltungsleitung",
+                      "fr": "Direction administrative de la magistrature"
+                    },
+                    "children": [
+                      {
+                        "uid": "t-0--t-1--a-3a--p-1",
+                        "type": "paragraph",
+                        "html_content": {
+                          "de": "<div class='paragraph'>\n  <span class='number'>1</span>\n  <p>\n    <span class='text_content'>Die Justizverwaltungsleitung ist das gemeinsame Organ von Obergericht, Verwaltungsgericht und Generalstaatsanwaltschaft f&uuml;r die Selbstverwaltung der Justiz.</span>\n  </p>\n</div>",
+                          "fr": "<div class='paragraph'>\n  <span class='number'>1</span>\n  <p>\n    <span class='text_content'>La Direction administrative de la magistrature est l'organe d'autoadministration de la justice commun &agrave; la Cour supr&ecirc;me, au Tribunal administratif et au Parquet g&eacute;n&eacute;ral.</span>\n  </p>\n</div>"
+                        },
+                        "children": [],
+                        "html_content_post": {
+                          "de": "<div class='paragraph_post'></div>",
+                          "fr": "<div class='paragraph_post'></div>"
+                        }
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "uid": "t-0--t-2",
+                "type": "title",
+                "number": {
+                  "de": "2",
+                  "fr": "2"
+                },
+                "html_content": {
+                  "de": "<div class='title level_1'>\n  <span class='number'>2</span> <span class='title_text'>Grunds&auml;tze der Organisation, F&uuml;hrung und Zusammenarbeit&nbsp;<strong>*</strong></span>\n</div>",
+                  "fr": "<div class='title level_1'>\n  <span class='number'>2</span> <span class='title_text'>Principes d'organisation, de conduite et de collaboration&nbsp;<strong>*</strong></span>\n</div>"
+                },
+                "text": {
+                  "de": "Grundsätze der Organisation, Führung und Zusammenarbeit&nbsp;<strong>*</strong>",
+                  "fr": "Principes d&#39;organisation, de conduite et de collaboration&nbsp;<strong>*</strong>"
+                },
+                "children": [
+                  {
+                    "uid": "t-0--t-2--a-4",
+                    "type": "article",
+                    "number": {
+                      "de": "Art.&nbsp;4",
+                      "fr": "Art.&nbsp;4"
+                    },
+                    "html_content": {
+                      "de": "<div class='article'>\n  <div class='article_number'>\n    <span class='article_symbol'>Art.</span> <span class='number'>4</span>\n  </div>\n  <div class='article_title'>\n    <span class='title_text'>Unabh&auml;ngigkeit</span>\n  </div>\n</div>",
+                      "fr": "<div class='article'>\n  <div class='article_number'>\n    <span class='article_symbol'>Art.</span> <span class='number'>4</span>\n  </div>\n  <div class='article_title'>\n    <span class='title_text'>Ind&eacute;pendance</span>\n  </div>\n</div>"
+                    },
+                    "text": {
+                      "de": "Unabhängigkeit",
+                      "fr": "Indépendance"
+                    },
+                    "children": [
+                      {
+                        "uid": "t-0--t-2--a-4--p-1",
+                        "type": "paragraph",
+                        "html_content": {
+                          "de": "<div class='paragraph'>\n  <span class='number'>1</span>\n  <p>\n    <span class='text_content'>Die Gerichtsbeh&ouml;rden und die Staatsanwaltschaft sind in der Rechtsprechung und Strafverfolgung unabh&auml;ngig und nur dem Recht verpflichtet.</span>\n  </p>\n</div>",
+                          "fr": "<div class='paragraph'>\n  <span class='number'>1</span>\n  <p>\n    <span class='text_content'>Les autorit&eacute;s judiciaires et le Minist&egrave;re public sont ind&eacute;pendants dans l&rsquo;exercice de leurs comp&eacute;tences juridictionnelles et dans la poursuite p&eacute;nale, et ne sont soumis qu&rsquo;au droit.</span>\n  </p>\n</div>"
+                        },
+                        "children": [],
+                        "html_content_post": {
+                          "de": "<div class='paragraph_post'></div>",
+                          "fr": "<div class='paragraph_post'></div>"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "uid": "t-0--t-2--a-5",
+                    "type": "article",
+                    "number": {
+                      "de": "Art.&nbsp;5",
+                      "fr": "Art.&nbsp;5"
+                    },
+                    "html_content": {
+                      "de": "<div class='article'>\n  <div class='article_number'>\n    <span class='article_symbol'>Art.</span> <span class='number'>5</span>\n  </div>\n  <div class='article_title'>\n    <span class='title_text'>Selbstverwaltung und Zusammenarbeit</span>\n  </div>\n</div>",
+                      "fr": "<div class='article'>\n  <div class='article_number'>\n    <span class='article_symbol'>Art.</span> <span class='number'>5</span>\n  </div>\n  <div class='article_title'>\n    <span class='title_text'>Auto-administration et coop&eacute;ration</span>\n  </div>\n</div>"
+                    },
+                    "text": {
+                      "de": "Selbstverwaltung und Zusammenarbeit",
+                      "fr": "Auto-administration et coopération"
+                    },
+                    "children": [
+                      {
+                        "uid": "t-0--t-2--a-5--p-1",
+                        "type": "paragraph",
+                        "html_content": {
+                          "de": "<div class='paragraph'>\n  <span class='number'>1</span>\n  <p>\n    <span class='text_content'>Die Gerichtsbeh&ouml;rden und die Staatsanwaltschaft verwalten sich selbst, soweit dieses Gesetz nichts anderes bestimmt.</span>\n  </p>\n</div>",
+                          "fr": "<div class='paragraph'>\n  <span class='number'>1</span>\n  <p>\n    <span class='text_content'>Les autorit&eacute;s judiciaires et le Minist&egrave;re public s&rsquo;administrent eux-m&ecirc;mes, sauf dispositions contraires de la pr&eacute;sente loi.</span>\n  </p>\n</div>"
+                        },
+                        "children": [],
+                        "html_content_post": {
+                          "de": "<div class='paragraph_post'></div>",
+                          "fr": "<div class='paragraph_post'></div>"
+                        }
+                      },
+                      {
+                        "uid": "t-0--t-2--a-5--p-2",
+                        "type": "paragraph",
+                        "html_content": {
+                          "de": "<div class='paragraph'>\n  <span class='number'>2</span>\n  <p>\n    <span class='text_content'>Sie k&ouml;nnen in Bereichen zusammenarbeiten, in denen der wirtschaftliche und sparsame Einsatz der Mittel dies sinnvoll erscheinen l&auml;sst.</span>\n  </p>\n</div>",
+                          "fr": "<div class='paragraph'>\n  <span class='number'>2</span>\n  <p>\n    <span class='text_content'>Ils peuvent coop&eacute;rer lorsque cela semble opportun afin de garantir l&rsquo;emploi efficient et &eacute;conome des ressources.</span>\n  </p>\n</div>"
+                        },
+                        "children": [],
+                        "html_content_post": {
+                          "de": "<div class='paragraph_post'></div>",
+                          "fr": "<div class='paragraph_post'></div>"
+                        }
+                      },
+                      {
+                        "uid": "t-0--t-2--a-5--p-3",
+                        "type": "paragraph",
+                        "html_content": {
+                          "de": "<div class='paragraph'>\n  <span class='number'>3</span>\n  <p>\n    <span class='text_content'>Sie k&ouml;nnen mit den zust&auml;ndigen Direktionen der kantonalen Verwaltung vereinbaren, dass diese Verwaltungsaufgaben, namentlich in den Bereichen Personaladministration sowie Finanz- und Rechnungswesen, in ihrem Auftrag erf&uuml;llen. Davon ausgenommen sind hoheitliche Verwaltungsaufgaben, namentlich Verf&uuml;gungsbefugnisse.</span>\n  </p>\n</div>",
+                          "fr": "<div class='paragraph'>\n  <span class='number'>3</span>\n  <p>\n    <span class='text_content'>Ils peuvent convenir avec les Directions de l&rsquo;administration cantonale comp&eacute;tentes que celles-ci assument des t&acirc;ches administratives sur mandat de leur part, en particulier dans les domaines de l&rsquo;administration du personnel ainsi que des finances et de la comptabilit&eacute;. Cette disposition ne concerne pas les t&acirc;ches administratives relevant de la puissance publique, notamment le pouvoir de rendre des d&eacute;cisions.</span>\n  </p>\n</div>"
+                        },
+                        "children": [],
+                        "html_content_post": {
+                          "de": "<div class='paragraph_post'></div>",
+                          "fr": "<div class='paragraph_post'></div>"
+                        }
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "uid": "t-0--t-8",
+                "type": "title",
+                "number": {
+                  "de": "8",
+                  "fr": "8"
+                },
+                "html_content": {
+                  "de": "<div class='title level_1'>\n  <span class='number'>8</span> <span class='title_text'>Oberste Gerichte</span>\n</div>",
+                  "fr": "<div class='title level_1'>\n  <span class='number'>8</span> <span class='title_text'>Tribunaux supr&ecirc;mes</span>\n</div>"
+                },
+                "text": {
+                  "de": "Oberste Gerichte",
+                  "fr": "Tribunaux suprêmes"
+                },
+                "children": [
+                  {
+                    "uid": "t-0--t-8--t-8‐1",
+                    "type": "title",
+                    "number": {
+                      "de": "8.1",
+                      "fr": "8.1"
+                    },
+                    "html_content": {
+                      "de": "<div class='title level_2'>\n  <span class='number'>8.1</span> <span class='title_text'>Obergericht</span>\n</div>",
+                      "fr": "<div class='title level_2'>\n  <span class='number'>8.1</span> <span class='title_text'>Cour supr&ecirc;me</span>\n</div>"
+                    },
+                    "text": {
+                      "de": "Obergericht",
+                      "fr": "Cour suprême"
+                    },
+                    "children": [
+                      {
+                        "uid": "t-0--t-8--t-8‐1--a-42",
+                        "type": "article",
+                        "number": {
+                          "de": "Art.&nbsp;42&nbsp;<strong>*</strong>",
+                          "fr": "Art.&nbsp;42&nbsp;<strong>*</strong>"
+                        },
+                        "html_content": {
+                          "de": "<div class='article'>\n  <div class='article_number'>\n    <span class='article_symbol'>Art.</span> <span class='number'>42&nbsp;<strong>*</strong></span>\n  </div>\n  <div class='article_title'>\n    &hellip;\n  </div>\n</div>",
+                          "fr": "<div class='article'>\n  <div class='article_number'>\n    <span class='article_symbol'>Art.</span> <span class='number'>42&nbsp;<strong>*</strong></span>\n  </div>\n  <div class='article_title'>\n    &hellip;\n  </div>\n</div>"
+                        },
+                        "text": {
+                          "de": "&hellip;",
+                          "fr": "&hellip;"
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          "footer": {},
+          "annex_documents": []
+        },
+        "footnotes": {},
+        "modification_table": []
       },
-      "text": {},
-      "children": [
-       {
-        "uid": "t-0--t-1",
-        "type": "title",
-        "number": {
-         "de": "1",
-         "fr": "1"
+      "pdf_link_annexes": null,
+      "pdf_link_tol_with_annexes": null,
+      "doc_link_tol": null,
+      "history_information_map": {},
+      "materials": [],
+      "external_links": [],
+      "available_languages": [
+        {
+          "language": {
+            "id": 2,
+            "iso639_1_code": "de",
+            "iso639_2_code": "deu",
+            "name_native": "Deutsch",
+            "priority": 0,
+            "position": 1,
+            "name": "Deutsch"
+          }
         },
-        "html_content": {
-         "de": "<div class='title level_1'>\n  <span class='number'>1</span> <span class='title_text'>Allgemeines</span>\n</div>",
-         "fr": "<div class='title level_1'>\n  <span class='number'>1</span> <span class='title_text'>Dispositions g&eacute;n&eacute;rales</span>\n</div>"
-        },
-        "text": {
-         "de": "Allgemeines",
-         "fr": "Dispositions générales"
-        },
-        "children": [
-         {
-          "uid": "t-0--t-1--a-1",
-          "type": "article",
-          "number": {
-           "de": "Art.&nbsp;1",
-           "fr": "Art.&nbsp;1"
-          },
-          "html_content": {
-           "de": "<div class='article'>\n  <div class='article_number'>\n    <span class='article_symbol'>Art.</span> <span class='number'>1</span>\n  </div>\n  <div class='article_title'>\n    <span class='title_text'>Gegenstand</span>\n  </div>\n</div>",
-           "fr": "<div class='article'>\n  <div class='article_number'>\n    <span class='article_symbol'>Art.</span> <span class='number'>1</span>\n  </div>\n  <div class='article_title'>\n    <span class='title_text'>Objet</span>\n  </div>\n</div>"
-          },
-          "text": {
-           "de": "Gegenstand",
-           "fr": "Objet"
-          },
-          "children": [
-           {
-            "uid": "t-0--t-1--a-1--p-1",
-            "type": "paragraph",
-            "html_content": {
-             "de": "<div class='paragraph'>\n  <span class='number'>1</span>\n  <p>\n    <span class='text_content'>Dieses Gesetz regelt die Organisation und F&uuml;hrung der Gerichtsbeh&ouml;rden und der Staatsanwaltschaft sowie die Zusammenarbeit mit dem Regierungsrat und dem Grossen Rat.&nbsp;<strong>*</strong></span>\n  </p>\n</div>",
-             "fr": "<div class='paragraph'>\n  <span class='number'>1</span>\n  <p>\n    <span class='text_content'>La pr&eacute;sente loi r&egrave;gle l'organisation et la conduite des autorit&eacute;s judiciaires et du Minist&egrave;re public ainsi que la collaboration avec le Conseil-ex&eacute;cutif et le Grand Conseil.&nbsp;<strong>*</strong></span>\n  </p>\n</div>"
-            },
-            "children": [],
-            "html_content_post": {
-             "de": "<div class='paragraph_post'></div>",
-             "fr": "<div class='paragraph_post'></div>"
-            }
-           },
-           {
-            "uid": "t-0--t-1--a-1--p-2",
-            "type": "paragraph",
-            "html_content": {
-             "de": "<div class='paragraph'>\n  <span class='number'>2</span>\n  <p>\n    <span class='text_content'>Es schafft die Rahmenbedingungen f&uuml;r eine effiziente Beh&ouml;rdenorganisation sowie die zeitgerechte Durchf&uuml;hrung der Gerichtsverfahren und der Strafverfolgung.</span>\n  </p>\n</div>",
-             "fr": "<div class='paragraph'>\n  <span class='number'>2</span>\n  <p>\n    <span class='text_content'>Elle cr&eacute;e les conditions n&eacute;cessaires &agrave; une organisation efficace des autorit&eacute;s ainsi qu'au d&eacute;roulement en temps utile des proc&eacute;dures judiciaires et des poursuites p&eacute;nales.</span>\n  </p>\n</div>"
-            },
-            "children": [],
-            "html_content_post": {
-             "de": "<div class='paragraph_post'></div>",
-             "fr": "<div class='paragraph_post'></div>"
-            }
-           },
-           {
-            "uid": "t-0--t-1--a-1--p-3",
-            "type": "paragraph",
-            "html_content": {
-             "de": "<div class='paragraph'>\n  <span class='number'>3</span>\n  <p>\n    <span class='text_content'>Es bestimmt die Organe, welche die Aufsicht &uuml;ber die Gerichtsbeh&ouml;rden und die Staatsanwaltschaft aus&uuml;ben.</span>\n  </p>\n</div>",
-             "fr": "<div class='paragraph'>\n  <span class='number'>3</span>\n  <p>\n    <span class='text_content'>Elle d&eacute;termine les organes qui exercent la surveillance sur les autorit&eacute;s judiciaires et le Minist&egrave;re public.</span>\n  </p>\n</div>"
-            },
-            "children": [],
-            "html_content_post": {
-             "de": "<div class='paragraph_post'></div>",
-             "fr": "<div class='paragraph_post'></div>"
-            }
-           }
-          ]
-         },
-         {
-          "uid": "t-0--t-1--a-2",
-          "type": "article",
-          "number": {
-           "de": "Art.&nbsp;2",
-           "fr": "Art.&nbsp;2"
-          },
-          "html_content": {
-           "de": "<div class='article'>\n  <div class='article_number'>\n    <span class='article_symbol'>Art.</span> <span class='number'>2</span>\n  </div>\n  <div class='article_title'>\n    <span class='title_text'>Gerichtsbeh&ouml;rden</span>\n  </div>\n</div>",
-           "fr": "<div class='article'>\n  <div class='article_number'>\n    <span class='article_symbol'>Art.</span> <span class='number'>2</span>\n  </div>\n  <div class='article_title'>\n    <span class='title_text'>Autorit&eacute;s judiciaires</span>\n  </div>\n</div>"
-          },
-          "text": {
-           "de": "Gerichtsbehörden",
-           "fr": "Autorités judiciaires"
-          },
-          "children": [
-           {
-            "uid": "t-0--t-1--a-2--p-1",
-            "type": "paragraph",
-            "html_content": {
-             "de": "<div class='paragraph'>\n  <span class='number'>1</span>\n  <p>\n    <span class='text_content'>Die kantonalen Gerichtsbeh&ouml;rden gliedern sich in</span>\n  </p>\n</div>",
-             "fr": "<div class='paragraph'>\n  <span class='number'>1</span>\n  <p>\n    <span class='text_content'>Les autorit&eacute;s judiciaires du canton se subdivisent en</span>\n  </p>\n</div>"
-            },
-            "children": [
-             {
-              "uid": "t-0--t-1--a-2--p-1--l-a",
-              "type": "enumeration",
-              "html_content": {
-               "de": "<table class='enumeration_item'>\n  <tr>\n    <td class='number'>\n      a\n    </td>\n    <td class='left_col last' colspan='3'>\n      oberste Gerichte,\n    </td>\n  </tr>\n</table>",
-               "fr": "<table class='enumeration_item'>\n  <tr>\n    <td class='number'>\n      a\n    </td>\n    <td class='left_col last' colspan='3'>\n      tribunaux supr&ecirc;mes,\n    </td>\n  </tr>\n</table>"
-              },
-              "children": []
-             },
-             {
-              "uid": "t-0--t-1--a-2--p-1--l-b",
-              "type": "enumeration",
-              "html_content": {
-               "de": "<table class='enumeration_item'>\n  <tr>\n    <td class='number'>\n      b\n    </td>\n    <td class='left_col last' colspan='3'>\n      kantonal zust&auml;ndige Gerichtsbeh&ouml;rden,\n    </td>\n  </tr>\n</table>",
-               "fr": "<table class='enumeration_item'>\n  <tr>\n    <td class='number'>\n      b\n    </td>\n    <td class='left_col last' colspan='3'>\n      autorit&eacute;s judiciaires comp&eacute;tentes au niveau cantonal,\n    </td>\n  </tr>\n</table>"
-              },
-              "children": []
-             },
-             {
-              "uid": "t-0--t-1--a-2--p-1--l-c",
-              "type": "enumeration",
-              "html_content": {
-               "de": "<table class='enumeration_item'>\n  <tr>\n    <td class='number'>\n      c\n    </td>\n    <td class='left_col last' colspan='3'>\n      regionale Gerichtsbeh&ouml;rden.\n    </td>\n  </tr>\n</table>",
-               "fr": "<table class='enumeration_item'>\n  <tr>\n    <td class='number'>\n      c\n    </td>\n    <td class='left_col last' colspan='3'>\n      autorit&eacute;s judiciaires r&eacute;gionales.\n    </td>\n  </tr>\n</table>"
-              },
-              "children": []
-             }
-            ],
-            "html_content_post": {
-             "de": "<div class='paragraph_post'></div>",
-             "fr": "<div class='paragraph_post'></div>"
-            }
-           },
-           {
-            "uid": "t-0--t-1--a-2--p-2",
-            "type": "paragraph",
-            "html_content": {
-             "de": "<div class='paragraph'>\n  <span class='number'>2</span>\n  <p>\n    <span class='text_content'>Die obersten Gerichte sind</span>\n  </p>\n</div>",
-             "fr": "<div class='paragraph'>\n  <span class='number'>2</span>\n  <p>\n    <span class='text_content'>Les tribunaux supr&ecirc;mes sont</span>\n  </p>\n</div>"
-            },
-            "children": [
-             {
-              "uid": "t-0--t-1--a-2--p-2--l-a",
-              "type": "enumeration",
-              "html_content": {
-               "de": "<table class='enumeration_item'>\n  <tr>\n    <td class='number'>\n      a\n    </td>\n    <td class='left_col last' colspan='3'>\n      das Obergericht und\n    </td>\n  </tr>\n</table>",
-               "fr": "<table class='enumeration_item'>\n  <tr>\n    <td class='number'>\n      a\n    </td>\n    <td class='left_col last' colspan='3'>\n      la Cour supr&ecirc;me,\n    </td>\n  </tr>\n</table>"
-              },
-              "children": []
-             },
-             {
-              "uid": "t-0--t-1--a-2--p-2--l-b",
-              "type": "enumeration",
-              "html_content": {
-               "de": "<table class='enumeration_item'>\n  <tr>\n    <td class='number'>\n      b\n    </td>\n    <td class='left_col last' colspan='3'>\n      das Verwaltungsgericht.\n    </td>\n  </tr>\n</table>",
-               "fr": "<table class='enumeration_item'>\n  <tr>\n    <td class='number'>\n      b\n    </td>\n    <td class='left_col last' colspan='3'>\n      le Tribunal administratif.\n    </td>\n  </tr>\n</table>"
-              },
-              "children": []
-             }
-            ],
-            "html_content_post": {
-             "de": "<div class='paragraph_post'></div>",
-             "fr": "<div class='paragraph_post'></div>"
-            }
-           },
-           {
-            "uid": "t-0--t-1--a-2--p-3",
-            "type": "paragraph",
-            "html_content": {
-             "de": "<div class='paragraph'>\n  <span class='number'>3</span>\n  <p>\n    <span class='text_content'>Die kantonal zust&auml;ndigen Gerichtsbeh&ouml;rden sind</span>\n  </p>\n</div>",
-             "fr": "<div class='paragraph'>\n  <span class='number'>3</span>\n  <p>\n    <span class='text_content'>Les autorit&eacute;s judiciaires comp&eacute;tentes au niveau cantonal sont</span>\n  </p>\n</div>"
-            },
-            "children": [
-             {
-              "uid": "t-0--t-1--a-2--p-3--l-a",
-              "type": "enumeration",
-              "html_content": {
-               "de": "<table class='enumeration_item'>\n  <tr>\n    <td class='number'>\n      a\n    </td>\n    <td class='left_col last' colspan='3'>\n      das kantonale Zwangsmassnahmengericht,\n    </td>\n  </tr>\n</table>",
-               "fr": "<table class='enumeration_item'>\n  <tr>\n    <td class='number'>\n      a\n    </td>\n    <td class='left_col last' colspan='3'>\n      le Tribunal cantonal des mesures de contrainte,\n    </td>\n  </tr>\n</table>"
-              },
-              "children": []
-             },
-             {
-              "uid": "t-0--t-1--a-2--p-3--l-b",
-              "type": "enumeration",
-              "html_content": {
-               "de": "<table class='enumeration_item'>\n  <tr>\n    <td class='number'>\n      b\n    </td>\n    <td class='left_col last' colspan='3'>\n      das Wirtschaftsstrafgericht,\n    </td>\n  </tr>\n</table>",
-               "fr": "<table class='enumeration_item'>\n  <tr>\n    <td class='number'>\n      b\n    </td>\n    <td class='left_col last' colspan='3'>\n      le Tribunal p&eacute;nal &eacute;conomique,\n    </td>\n  </tr>\n</table>"
-              },
-              "children": []
-             },
-             {
-              "uid": "t-0--t-1--a-2--p-3--l-c",
-              "type": "enumeration",
-              "html_content": {
-               "de": "<table class='enumeration_item'>\n  <tr>\n    <td class='number'>\n      c\n    </td>\n    <td class='left_col last' colspan='3'>\n      das Jugendgericht,\n    </td>\n  </tr>\n</table>",
-               "fr": "<table class='enumeration_item'>\n  <tr>\n    <td class='number'>\n      c\n    </td>\n    <td class='left_col last' colspan='3'>\n      le Tribunal des mineurs,\n    </td>\n  </tr>\n</table>"
-              },
-              "children": []
-             },
-             {
-              "uid": "t-0--t-1--a-2--p-3--l-d",
-              "type": "enumeration",
-              "html_content": {
-               "de": "<table class='enumeration_item'>\n  <tr>\n    <td class='number'>\n      d\n    </td>\n    <td class='left_col last' colspan='3'>\n      die Steuerrekurskommission,\n    </td>\n  </tr>\n</table>",
-               "fr": "<table class='enumeration_item'>\n  <tr>\n    <td class='number'>\n      d\n    </td>\n    <td class='left_col last' colspan='3'>\n      la Commission des recours en mati&egrave;re fiscale,\n    </td>\n  </tr>\n</table>"
-              },
-              "children": []
-             },
-             {
-              "uid": "t-0--t-1--a-2--p-3--l-e",
-              "type": "enumeration",
-              "html_content": {
-               "de": "<table class='enumeration_item'>\n  <tr>\n    <td class='number'>\n      e\n    </td>\n    <td class='left_col last' colspan='3'>\n      die Rekurskommission f&uuml;r Massnahmen gegen&uuml;ber Fahrzeugf&uuml;hrerinnen und Fahrzeugf&uuml;hrern,\n    </td>\n  </tr>\n</table>",
-               "fr": "<table class='enumeration_item'>\n  <tr>\n    <td class='number'>\n      e\n    </td>\n    <td class='left_col last' colspan='3'>\n      la Commission de recours contre les mesures administratives prononc&eacute;es en vertu de la loi sur la circulation routi&egrave;re,\n    </td>\n  </tr>\n</table>"
-              },
-              "children": []
-             },
-             {
-              "uid": "t-0--t-1--a-2--p-3--l-f",
-              "type": "enumeration",
-              "html_content": {
-               "de": "<table class='enumeration_item'>\n  <tr>\n    <td class='number'>\n      f\n    </td>\n    <td class='left_col last' colspan='3'>\n      die Enteignungssch&auml;tzungskommission,\n    </td>\n  </tr>\n</table>",
-               "fr": "<table class='enumeration_item'>\n  <tr>\n    <td class='number'>\n      f\n    </td>\n    <td class='left_col last' colspan='3'>\n      la Commission d&rsquo;estimation en mati&egrave;re d&rsquo;expropriation,\n    </td>\n  </tr>\n</table>"
-              },
-              "children": []
-             },
-             {
-              "uid": "t-0--t-1--a-2--p-3--l-g",
-              "type": "enumeration",
-              "html_content": {
-               "de": "<table class='enumeration_item'>\n  <tr>\n    <td class='number'>\n      g\n    </td>\n    <td class='left_col last' colspan='3'>\n      die Bodenverbesserungskommission.\n    </td>\n  </tr>\n</table>",
-               "fr": "<table class='enumeration_item'>\n  <tr>\n    <td class='number'>\n      g\n    </td>\n    <td class='left_col last' colspan='3'>\n      la Commission des am&eacute;liorations fonci&egrave;res.\n    </td>\n  </tr>\n</table>"
-              },
-              "children": []
-             }
-            ],
-            "html_content_post": {
-             "de": "<div class='paragraph_post'></div>",
-             "fr": "<div class='paragraph_post'></div>"
-            }
-           },
-           {
-            "uid": "t-0--t-1--a-2--p-4",
-            "type": "paragraph",
-            "html_content": {
-             "de": "<div class='paragraph'>\n  <span class='number'>4</span>\n  <p>\n    <span class='text_content'>Regionale Gerichtsbeh&ouml;rden sind</span>\n  </p>\n</div>",
-             "fr": "<div class='paragraph'>\n  <span class='number'>4</span>\n  <p>\n    <span class='text_content'>Les autorit&eacute;s judiciaires r&eacute;gionales sont</span>\n  </p>\n</div>"
-            },
-            "children": [
-             {
-              "uid": "t-0--t-1--a-2--p-4--l-a",
-              "type": "enumeration",
-              "html_content": {
-               "de": "<table class='enumeration_item'>\n  <tr>\n    <td class='number'>\n      a\n    </td>\n    <td class='left_col last' colspan='3'>\n      die Regionalgerichte,\n    </td>\n  </tr>\n</table>",
-               "fr": "<table class='enumeration_item'>\n  <tr>\n    <td class='number'>\n      a\n    </td>\n    <td class='left_col last' colspan='3'>\n      les tribunaux r&eacute;gionaux,\n    </td>\n  </tr>\n</table>"
-              },
-              "children": []
-             },
-             {
-              "uid": "t-0--t-1--a-2--p-4--l-b",
-              "type": "enumeration",
-              "html_content": {
-               "de": "<table class='enumeration_item'>\n  <tr>\n    <td class='number'>\n      b\n    </td>\n    <td class='left_col last' colspan='3'>\n      die regionalen Zwangsmassnahmengerichte,\n    </td>\n  </tr>\n</table>",
-               "fr": "<table class='enumeration_item'>\n  <tr>\n    <td class='number'>\n      b\n    </td>\n    <td class='left_col last' colspan='3'>\n      les tribunaux r&eacute;gionaux des mesures de contrainte,\n    </td>\n  </tr>\n</table>"
-              },
-              "children": []
-             },
-             {
-              "uid": "t-0--t-1--a-2--p-4--l-c",
-              "type": "enumeration",
-              "html_content": {
-               "de": "<table class='enumeration_item'>\n  <tr>\n    <td class='number'>\n      c\n    </td>\n    <td class='left_col last' colspan='3'>\n      die regionalen Schlichtungsbeh&ouml;rden.\n    </td>\n  </tr>\n</table>",
-               "fr": "<table class='enumeration_item'>\n  <tr>\n    <td class='number'>\n      c\n    </td>\n    <td class='left_col last' colspan='3'>\n      les autorit&eacute;s r&eacute;gionales de conciliation.\n    </td>\n  </tr>\n</table>"
-              },
-              "children": []
-             }
-            ],
-            "html_content_post": {
-             "de": "<div class='paragraph_post'></div>",
-             "fr": "<div class='paragraph_post'></div>"
-            }
-           },
-           {
-            "uid": "t-0--t-1--a-2--p-5",
-            "type": "paragraph",
-            "html_content": {
-             "de": "<div class='paragraph'>\n  <span class='number'>5</span>\n  <p>\n    <span class='text_content'>Die Gerichtsbeh&ouml;rden nehmen die ihnen gem&auml;ss Gesetz zugewiesenen Aufgaben in der Rechtspflege wahr.</span>\n  </p>\n</div>",
-             "fr": "<div class='paragraph'>\n  <span class='number'>5</span>\n  <p>\n    <span class='text_content'>Les autorit&eacute;s judiciaires administrent la justice conform&eacute;ment &agrave; la loi.</span>\n  </p>\n</div>"
-            },
-            "children": [],
-            "html_content_post": {
-             "de": "<div class='paragraph_post'></div>",
-             "fr": "<div class='paragraph_post'></div>"
-            }
-           }
-          ]
-         },
-         {
-          "uid": "t-0--t-1--a-3",
-          "type": "article",
-          "number": {
-           "de": "Art.&nbsp;3",
-           "fr": "Art.&nbsp;3"
-          },
-          "html_content": {
-           "de": "<div class='article'>\n  <div class='article_number'>\n    <span class='article_symbol'>Art.</span> <span class='number'>3</span>\n  </div>\n  <div class='article_title'>\n    <span class='title_text'>Staatsanwaltschaft</span>\n  </div>\n</div>",
-           "fr": "<div class='article'>\n  <div class='article_number'>\n    <span class='article_symbol'>Art.</span> <span class='number'>3</span>\n  </div>\n  <div class='article_title'>\n    <span class='title_text'>Minist&egrave;re public</span>\n  </div>\n</div>"
-          },
-          "text": {
-           "de": "Staatsanwaltschaft",
-           "fr": "Ministère public"
-          },
-          "children": [
-           {
-            "uid": "t-0--t-1--a-3--p-1",
-            "type": "paragraph",
-            "html_content": {
-             "de": "<div class='paragraph'>\n  <span class='number'>1</span>\n  <p>\n    <span class='text_content'>Zur Staatsanwaltschaft geh&ouml;ren</span>\n  </p>\n</div>",
-             "fr": "<div class='paragraph'>\n  <span class='number'>1</span>\n  <p>\n    <span class='text_content'>Le Minist&egrave;re public est compos&eacute;</span>\n  </p>\n</div>"
-            },
-            "children": [
-             {
-              "uid": "t-0--t-1--a-3--p-1--l-a",
-              "type": "enumeration",
-              "html_content": {
-               "de": "<table class='enumeration_item'>\n  <tr>\n    <td class='number'>\n      a\n    </td>\n    <td class='left_col last' colspan='3'>\n      die Generalstaatsanwaltschaft,\n    </td>\n  </tr>\n</table>",
-               "fr": "<table class='enumeration_item'>\n  <tr>\n    <td class='number'>\n      a\n    </td>\n    <td class='left_col last' colspan='3'>\n      du Parquet g&eacute;n&eacute;ral,\n    </td>\n  </tr>\n</table>"
-              },
-              "children": []
-             },
-             {
-              "uid": "t-0--t-1--a-3--p-1--l-b",
-              "type": "enumeration",
-              "html_content": {
-               "de": "<table class='enumeration_item'>\n  <tr>\n    <td class='number'>\n      b\n    </td>\n    <td class='left_col last' colspan='3'>\n      die kantonalen Staatsanwaltschaften,\n    </td>\n  </tr>\n</table>",
-               "fr": "<table class='enumeration_item'>\n  <tr>\n    <td class='number'>\n      b\n    </td>\n    <td class='left_col last' colspan='3'>\n      des minist&egrave;res publics cantonaux,\n    </td>\n  </tr>\n</table>"
-              },
-              "children": []
-             },
-             {
-              "uid": "t-0--t-1--a-3--p-1--l-c",
-              "type": "enumeration",
-              "html_content": {
-               "de": "<table class='enumeration_item'>\n  <tr>\n    <td class='number'>\n      c\n    </td>\n    <td class='left_col last' colspan='3'>\n      die regionalen Staatsanwaltschaften.\n    </td>\n  </tr>\n</table>",
-               "fr": "<table class='enumeration_item'>\n  <tr>\n    <td class='number'>\n      c\n    </td>\n    <td class='left_col last' colspan='3'>\n      des minist&egrave;res publics r&eacute;gionaux.\n    </td>\n  </tr>\n</table>"
-              },
-              "children": []
-             }
-            ],
-            "html_content_post": {
-             "de": "<div class='paragraph_post'></div>",
-             "fr": "<div class='paragraph_post'></div>"
-            }
-           },
-           {
-            "uid": "t-0--t-1--a-3--p-2",
-            "type": "paragraph",
-            "html_content": {
-             "de": "<div class='paragraph'>\n  <span class='number'>2</span>\n  <p>\n    <span class='text_content'>Die Staatsanwaltschaft nimmt die ihr gem&auml;ss Gesetz zugewiesenen Aufgaben im Bereich der Strafverfolgung wahr.</span>\n  </p>\n</div>",
-             "fr": "<div class='paragraph'>\n  <span class='number'>2</span>\n  <p>\n    <span class='text_content'>Le Minist&egrave;re public accomplit les t&acirc;ches que la loi lui attribue en mati&egrave;re de poursuite p&eacute;nale.</span>\n  </p>\n</div>"
-            },
-            "children": [],
-            "html_content_post": {
-             "de": "<div class='paragraph_post'></div>",
-             "fr": "<div class='paragraph_post'></div>"
-            }
-           }
-          ]
-         },
-         {
-          "uid": "t-0--t-1--a-3a",
-          "type": "article",
-          "number": {
-           "de": "Art.&nbsp;3a&nbsp;<strong>*</strong>",
-           "fr": "Art.&nbsp;3a&nbsp;<strong>*</strong>"
-          },
-          "html_content": {
-           "de": "<div class='article'>\n  <div class='article_number'>\n    <span class='article_symbol'>Art.</span> <span class='number'>3a&nbsp;<strong>*</strong></span>\n  </div>\n  <div class='article_title'>\n    <span class='title_text'>Justizverwaltungsleitung</span>\n  </div>\n</div>",
-           "fr": "<div class='article'>\n  <div class='article_number'>\n    <span class='article_symbol'>Art.</span> <span class='number'>3a&nbsp;<strong>*</strong></span>\n  </div>\n  <div class='article_title'>\n    <span class='title_text'>Direction administrative de la magistrature</span>\n  </div>\n</div>"
-          },
-          "text": {
-           "de": "Justizverwaltungsleitung",
-           "fr": "Direction administrative de la magistrature"
-          },
-          "children": [
-           {
-            "uid": "t-0--t-1--a-3a--p-1",
-            "type": "paragraph",
-            "html_content": {
-             "de": "<div class='paragraph'>\n  <span class='number'>1</span>\n  <p>\n    <span class='text_content'>Die Justizverwaltungsleitung ist das gemeinsame Organ von Obergericht, Verwaltungsgericht und Generalstaatsanwaltschaft f&uuml;r die Selbstverwaltung der Justiz.</span>\n  </p>\n</div>",
-             "fr": "<div class='paragraph'>\n  <span class='number'>1</span>\n  <p>\n    <span class='text_content'>La Direction administrative de la magistrature est l'organe d'autoadministration de la justice commun &agrave; la Cour supr&ecirc;me, au Tribunal administratif et au Parquet g&eacute;n&eacute;ral.</span>\n  </p>\n</div>"
-            },
-            "children": [],
-            "html_content_post": {
-             "de": "<div class='paragraph_post'></div>",
-             "fr": "<div class='paragraph_post'></div>"
-            }
-           }
-          ]
-         }
-        ]
-       },
-       {
-        "uid": "t-0--t-2",
-        "type": "title",
-        "number": {
-         "de": "2",
-         "fr": "2"
-        },
-        "html_content": {
-         "de": "<div class='title level_1'>\n  <span class='number'>2</span> <span class='title_text'>Grunds&auml;tze der Organisation, F&uuml;hrung und Zusammenarbeit&nbsp;<strong>*</strong></span>\n</div>",
-         "fr": "<div class='title level_1'>\n  <span class='number'>2</span> <span class='title_text'>Principes d'organisation, de conduite et de collaboration&nbsp;<strong>*</strong></span>\n</div>"
-        },
-        "text": {
-         "de": "Grundsätze der Organisation, Führung und Zusammenarbeit&nbsp;<strong>*</strong>",
-         "fr": "Principes d&#39;organisation, de conduite et de collaboration&nbsp;<strong>*</strong>"
-        },
-        "children": [
-         {
-          "uid": "t-0--t-2--a-4",
-          "type": "article",
-          "number": {
-           "de": "Art.&nbsp;4",
-           "fr": "Art.&nbsp;4"
-          },
-          "html_content": {
-           "de": "<div class='article'>\n  <div class='article_number'>\n    <span class='article_symbol'>Art.</span> <span class='number'>4</span>\n  </div>\n  <div class='article_title'>\n    <span class='title_text'>Unabh&auml;ngigkeit</span>\n  </div>\n</div>",
-           "fr": "<div class='article'>\n  <div class='article_number'>\n    <span class='article_symbol'>Art.</span> <span class='number'>4</span>\n  </div>\n  <div class='article_title'>\n    <span class='title_text'>Ind&eacute;pendance</span>\n  </div>\n</div>"
-          },
-          "text": {
-           "de": "Unabhängigkeit",
-           "fr": "Indépendance"
-          },
-          "children": [
-           {
-            "uid": "t-0--t-2--a-4--p-1",
-            "type": "paragraph",
-            "html_content": {
-             "de": "<div class='paragraph'>\n  <span class='number'>1</span>\n  <p>\n    <span class='text_content'>Die Gerichtsbeh&ouml;rden und die Staatsanwaltschaft sind in der Rechtsprechung und Strafverfolgung unabh&auml;ngig und nur dem Recht verpflichtet.</span>\n  </p>\n</div>",
-             "fr": "<div class='paragraph'>\n  <span class='number'>1</span>\n  <p>\n    <span class='text_content'>Les autorit&eacute;s judiciaires et le Minist&egrave;re public sont ind&eacute;pendants dans l&rsquo;exercice de leurs comp&eacute;tences juridictionnelles et dans la poursuite p&eacute;nale, et ne sont soumis qu&rsquo;au droit.</span>\n  </p>\n</div>"
-            },
-            "children": [],
-            "html_content_post": {
-             "de": "<div class='paragraph_post'></div>",
-             "fr": "<div class='paragraph_post'></div>"
-            }
-           }
-          ]
-         },
-         {
-          "uid": "t-0--t-2--a-5",
-          "type": "article",
-          "number": {
-           "de": "Art.&nbsp;5",
-           "fr": "Art.&nbsp;5"
-          },
-          "html_content": {
-           "de": "<div class='article'>\n  <div class='article_number'>\n    <span class='article_symbol'>Art.</span> <span class='number'>5</span>\n  </div>\n  <div class='article_title'>\n    <span class='title_text'>Selbstverwaltung und Zusammenarbeit</span>\n  </div>\n</div>",
-           "fr": "<div class='article'>\n  <div class='article_number'>\n    <span class='article_symbol'>Art.</span> <span class='number'>5</span>\n  </div>\n  <div class='article_title'>\n    <span class='title_text'>Auto-administration et coop&eacute;ration</span>\n  </div>\n</div>"
-          },
-          "text": {
-           "de": "Selbstverwaltung und Zusammenarbeit",
-           "fr": "Auto-administration et coopération"
-          },
-          "children": [
-           {
-            "uid": "t-0--t-2--a-5--p-1",
-            "type": "paragraph",
-            "html_content": {
-             "de": "<div class='paragraph'>\n  <span class='number'>1</span>\n  <p>\n    <span class='text_content'>Die Gerichtsbeh&ouml;rden und die Staatsanwaltschaft verwalten sich selbst, soweit dieses Gesetz nichts anderes bestimmt.</span>\n  </p>\n</div>",
-             "fr": "<div class='paragraph'>\n  <span class='number'>1</span>\n  <p>\n    <span class='text_content'>Les autorit&eacute;s judiciaires et le Minist&egrave;re public s&rsquo;administrent eux-m&ecirc;mes, sauf dispositions contraires de la pr&eacute;sente loi.</span>\n  </p>\n</div>"
-            },
-            "children": [],
-            "html_content_post": {
-             "de": "<div class='paragraph_post'></div>",
-             "fr": "<div class='paragraph_post'></div>"
-            }
-           },
-           {
-            "uid": "t-0--t-2--a-5--p-2",
-            "type": "paragraph",
-            "html_content": {
-             "de": "<div class='paragraph'>\n  <span class='number'>2</span>\n  <p>\n    <span class='text_content'>Sie k&ouml;nnen in Bereichen zusammenarbeiten, in denen der wirtschaftliche und sparsame Einsatz der Mittel dies sinnvoll erscheinen l&auml;sst.</span>\n  </p>\n</div>",
-             "fr": "<div class='paragraph'>\n  <span class='number'>2</span>\n  <p>\n    <span class='text_content'>Ils peuvent coop&eacute;rer lorsque cela semble opportun afin de garantir l&rsquo;emploi efficient et &eacute;conome des ressources.</span>\n  </p>\n</div>"
-            },
-            "children": [],
-            "html_content_post": {
-             "de": "<div class='paragraph_post'></div>",
-             "fr": "<div class='paragraph_post'></div>"
-            }
-           },
-           {
-            "uid": "t-0--t-2--a-5--p-3",
-            "type": "paragraph",
-            "html_content": {
-             "de": "<div class='paragraph'>\n  <span class='number'>3</span>\n  <p>\n    <span class='text_content'>Sie k&ouml;nnen mit den zust&auml;ndigen Direktionen der kantonalen Verwaltung vereinbaren, dass diese Verwaltungsaufgaben, namentlich in den Bereichen Personaladministration sowie Finanz- und Rechnungswesen, in ihrem Auftrag erf&uuml;llen. Davon ausgenommen sind hoheitliche Verwaltungsaufgaben, namentlich Verf&uuml;gungsbefugnisse.</span>\n  </p>\n</div>",
-             "fr": "<div class='paragraph'>\n  <span class='number'>3</span>\n  <p>\n    <span class='text_content'>Ils peuvent convenir avec les Directions de l&rsquo;administration cantonale comp&eacute;tentes que celles-ci assument des t&acirc;ches administratives sur mandat de leur part, en particulier dans les domaines de l&rsquo;administration du personnel ainsi que des finances et de la comptabilit&eacute;. Cette disposition ne concerne pas les t&acirc;ches administratives relevant de la puissance publique, notamment le pouvoir de rendre des d&eacute;cisions.</span>\n  </p>\n</div>"
-            },
-            "children": [],
-            "html_content_post": {
-             "de": "<div class='paragraph_post'></div>",
-             "fr": "<div class='paragraph_post'></div>"
-            }
-           }
-          ]
-         }
-        ]
-       },
-       {
-        "uid": "t-0--t-8",
-        "type": "title",
-        "number": {
-         "de": "8",
-         "fr": "8"
-        },
-        "html_content": {
-         "de": "<div class='title level_1'>\n  <span class='number'>8</span> <span class='title_text'>Oberste Gerichte</span>\n</div>",
-         "fr": "<div class='title level_1'>\n  <span class='number'>8</span> <span class='title_text'>Tribunaux supr&ecirc;mes</span>\n</div>"
-        },
-        "text": {
-         "de": "Oberste Gerichte",
-         "fr": "Tribunaux suprêmes"
-        },
-        "children": [
-         {
-          "uid": "t-0--t-8--t-8‐1",
-          "type": "title",
-          "number": {
-           "de": "8.1",
-           "fr": "8.1"
-          },
-          "html_content": {
-           "de": "<div class='title level_2'>\n  <span class='number'>8.1</span> <span class='title_text'>Obergericht</span>\n</div>",
-           "fr": "<div class='title level_2'>\n  <span class='number'>8.1</span> <span class='title_text'>Cour supr&ecirc;me</span>\n</div>"
-          },
-          "text": {
-           "de": "Obergericht",
-           "fr": "Cour suprême"
-          },
-          "children": [
-           {
-            "uid": "t-0--t-8--t-8‐1--a-42",
-            "type": "article",
-            "number": {
-             "de": "Art.&nbsp;42&nbsp;<strong>*</strong>",
-             "fr": "Art.&nbsp;42&nbsp;<strong>*</strong>"
-            },
-            "html_content": {
-             "de": "<div class='article'>\n  <div class='article_number'>\n    <span class='article_symbol'>Art.</span> <span class='number'>42&nbsp;<strong>*</strong></span>\n  </div>\n  <div class='article_title'>\n    &hellip;\n  </div>\n</div>",
-             "fr": "<div class='article'>\n  <div class='article_number'>\n    <span class='article_symbol'>Art.</span> <span class='number'>42&nbsp;<strong>*</strong></span>\n  </div>\n  <div class='article_title'>\n    &hellip;\n  </div>\n</div>"
-            },
-            "text": {
-             "de": "&hellip;",
-             "fr": "&hellip;"
-            }
-           }
-          ]
-         }
-        ]
-       }
-      ]
-     },
-     "footer": {},
-     "annex_documents": []
+        {
+          "language": {
+            "id": 3,
+            "iso639_1_code": "fr",
+            "iso639_2_code": "fra",
+            "name_native": "Français",
+            "priority": 2,
+            "position": 2,
+            "name": "Französisch"
+          }
+        }
+      ],
+      "annex_documents": []
     },
-    "footnotes": {},
-    "modification_table": []
-   },
-   "pdf_link_annexes": null,
-   "pdf_link_tol_with_annexes": null,
-   "doc_link_tol": null,
-   "history_information_map": {},
-   "materials": [],
-   "external_links": [],
-   "available_languages": [
-    {
-     "language": {
-      "id": 2,
-      "iso639_1_code": "de",
-      "iso639_2_code": "deu",
-      "name_native": "Deutsch",
-      "priority": 0,
-      "position": 1,
-      "name": "Deutsch"
-     }
-    },
-    {
-     "language": {
-      "id": 3,
-      "iso639_1_code": "fr",
-      "iso639_2_code": "fra",
-      "name_native": "Français",
-      "priority": 2,
-      "position": 2,
-      "name": "Französisch"
-     }
-    }
-   ],
-   "annex_documents": []
-  },
-  "old_versions": [],
-  "future_versions": [],
-  "change_documents": []
- }
+    "old_versions": [],
+    "future_versions": [],
+    "change_documents": []
+  }
 }
