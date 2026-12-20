@@ -747,6 +747,11 @@ def test_queries_are_deduplicated_and_capped() -> None:
         sources=None,
         include_international=True,
     )
+    # Each issue's first query also runs on the leading decisions, outside
+    # the cap.
+    leading = [s for s in searches if s.kind == "leading"]
+    assert [s.issues for s in leading] == [(f"I{n}",) for n in range(1, 9)]
+    searches = [s for s in searches if s.kind != "leading"]
     assert len(searches) + len(dropped) == 8 * (3 * (4 + 2) + 4)
     assert len(searches) == MAX_SEARCHES
     first_round = searches[: 8 * 4]
@@ -845,8 +850,10 @@ def test_writing_brief_fits_the_context_budget() -> None:
         for n in range(12)
     ]
     # The most compact brief of this oversized research; raised by 1,000 when
-    # the conclusions rule (one prayer per basis and period) left 7 to spare.
-    budget = 61000
+    # the conclusions rule (one prayer per basis and period) left 7 to spare,
+    # and again for the rules on comparable decisions, unquantified heads,
+    # dates and one provision per head of claim.
+    budget = 63000
     system, user = fit_writing_messages(
         QUESTION,
         budget_chars=budget,

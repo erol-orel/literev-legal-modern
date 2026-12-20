@@ -1702,6 +1702,17 @@ No paid run was needed; the effect on a new G1 run is not measured yet.
     administrative); each remedy's article gives its step and time limit
     (`REQUIRED_STEPS`), art. 62 CPC included: the writer ties a time limit to
     sue to the act that meets it (the conciliation request).
+85. **Generality, step 3 (20 December 2026)**, from the external review of
+    research 218. Comparable amounts follow the client's heads of claim: without
+    a calculation, only awards on an amount item's basis (`client_heads`). The
+    full dossier gets appendix D, a traceability register (statement, decision
+    and pinpoint, quote, checked in the full text). Each issue's first query
+    also runs on the ATF alone (`leading` searches: ATF 149 III 304 was missed).
+    The writer compares a decision's decisive facts before calling it
+    comparable, writes « Montant non chiffrable en l'absence de … » with the
+    statute's ceiling, computes each time limit and protection period from the
+    question's dates, rests each head on its own paragraph and court; the
+    planner orders the missing facts by impact.
 
 ## Frontend contract (still applies)
 

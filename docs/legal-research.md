@@ -323,7 +323,13 @@ The case-law stage builds its searches in this order:
    (`CaseLawSearchPort.search(..., cantons=["GE"])`): the second one is often
    the fact-specific angle (« montant journalier », « domicile à
    l'étranger ») on which the forum's practice is found;
-2. the keyword queries: each issue's first query in every language before any
+2. per issue, its first `LEADING_QUERIES` (1) keyword query in the question's
+   language, restricted to the leading decisions (`LEADING_SOURCES`: `atf`;
+   kind `leading`, never cut by the budget, none when the research leaves
+   the ATF out): run on every court, the query of research 218 on art. 336b
+   CO ranked ATF 149 III 304, the leading case on the objection it
+   requires, below dozens of cantonal decisions, and the memo never read it;
+3. the keyword queries: each issue's first query in every language before any
    second query, rule queries before adverse ones, then the ECHR queries.
 
 Queries with the same significant words in any order (the stems the budget
@@ -4061,8 +4067,25 @@ most a third of a page:
   line's (half its low quantity to twice its high one), ranked like the
   body's comparables, at most `ANNEX_COMPARABLES` rows, on two pages;
   under the table `comparableAmountsRule` says the rule and `amountsInApp`
-  counts every amount. There is no appendix C without such amounts (no
-  calculation, or an older memo whose amounts have no `kind`).
+  counts every amount. Without a calculation, the client's heads are the
+  bases of `amounts.items` (`report.client_heads`, `clientHeads`): an amount
+  is comparable when its stated basis is one of them, whatever its duration;
+  an amount of unknown basis never is (research 218, a dismissal without a
+  calculation, showed ATF 131 III 535's CHF 584,016.70 of unknown basis
+  beside its CHF 29,750 for an abusive dismissal); the body's comparables
+  follow the same rule. There is no appendix C without such amounts (no
+  calculation or item with a basis, or an older memo whose amounts have no
+  `kind`).
+- **D** (full dossier only) the traceability register (`report.register_rows`):
+  for each issue and each decision its analysis cites, the first sentence
+  citing it (markers removed), the decision with its pinpoint, its quote and
+  whether the quote was found in the full text (« Extrait retrouvé dans le
+  texte intégral », « non retrouvé », « Aucun extrait : décision citée pour
+  sa règle »), and the issue; at most `REGISTER_ROWS` (30) rows, cells cut at
+  `REGISTER_TEXT` (240) characters. The external review of research 218
+  asked to see, statement by statement, the passage behind it and its
+  check. The web page has no such appendix: its « Sources » panel shows
+  each source.
 
 ### Length of the exports
 

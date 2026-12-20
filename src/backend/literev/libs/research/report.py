@@ -95,6 +95,10 @@ REDUNDANT_WINDOW = 120
 # Rows of the full dossier's appendix C (two pages) and amounts on a card of
 # its appendix A.
 ANNEX_COMPARABLES = 25
+# Rows of the traceability register (appendix D of the full dossier): one
+# per issue and decision, the first sentence of the analysis citing it.
+REGISTER_ROWS = 30
+REGISTER_TEXT = 240
 CARD_AMOUNTS = 2
 # The groups of the cited decisions in appendix A, in order.
 CASE_LAW_GROUPS: tuple[str, ...] = ("comparable", "principle", "adverse")
@@ -142,6 +146,7 @@ _STANCES = ("favourable", "adverse", "mixed", "neutral")
 # ``after_reading`` a query written after the reading.
 _SEARCH_KINDS = (
     "forum",
+    "leading",
     "rule",
     "adverse",
     "echr",
@@ -1616,6 +1621,39 @@ def calculation_lines(memo: Memo) -> list[dict[str, Any]]:
     return lines
 
 
+def client_heads(memo: Memo) -> list[dict[str, Any]]:
+    """The client's heads of claim the comparables are matched to: the
+    calculation's lines, or, without them, one line per amount item whose
+    basis names an article (``low`` and ``high`` unknown).
+
+    A memo on a dismissal (research 218) had no calculation and three
+    items (art. 336a, 49 and 97 CO): its comparables showed a CHF 584,016.70
+    award of unknown basis beside CHF 29,750 for an abusive dismissal.
+    """
+    lines = calculation_lines(memo)
+    if lines:
+        return lines
+    heads: list[dict[str, Any]] = []
+    for item in memo["amounts"]["items"]:
+        basis = item.get("basis") or ""
+        if basis_parts(basis) is None or any(
+            basis_match(basis, head["basis"]) == 0 for head in heads
+        ):
+            continue
+        heads.append(
+            {"basis": basis, "unit": "day", "low": None, "high": None}
+        )
+    return heads
+
+
+def _fits_a_head(row: dict[str, Any], heads: list[dict[str, Any]]) -> bool:
+    """Whether an amount's known basis is one of the heads' provisions
+    (the same article, named as or less precisely)."""
+    return basis_parts(row["basis"]) is not None and any(
+        basis_match(row["basis"], head["basis"]) < 2 for head in heads
+    )
+
+
 def comparable_fit(
     row: dict[str, Any], line: dict[str, Any] | None
 ) -> tuple[int, int, float]:
@@ -1653,9 +1691,11 @@ def body_comparables(memo: Memo) -> tuple[list[dict[str, Any]], int, int]:
     are comparables — one per decision, at most five. Ranked by their fit
     to the calculation line they fit best (``comparable_fit``): the line's
     basis, then a duration comparable to the client's, then the forum
-    canton, then the closest duration, then the engine's order. Older memos
-    do not say which amounts were awarded: their amounts stay in the
-    appendix (``unclassified``).
+    canton, then the closest duration, then the engine's order. Without a
+    calculation, an amount is comparable only when its basis is one of the
+    amount items' (``client_heads``): never a sum for another head of
+    claim. Older memos do not say which amounts were awarded: their amounts
+    stay in the appendix (``unclassified``).
     """
     comparables = memo["amounts"]["comparables"]
     total = len(annex_amounts(memo))
@@ -1663,7 +1703,9 @@ def body_comparables(memo: Memo) -> tuple[list[dict[str, Any]], int, int]:
         return [], total, 0
     forum = memo["search_trace"]["forum_canton"].upper()
     cantons = {d["id"]: d["canton"].upper() for d in memo["case_law"]}
-    lines: list[dict[str, Any] | None] = [*calculation_lines(memo)] or [None]
+    calculated = bool(calculation_lines(memo))
+    heads = client_heads(memo)
+    lines: list[dict[str, Any] | None] = [*heads] or [None]
 
     def rank(item: tuple[int, dict[str, Any]]) -> tuple[Any, ...]:
         position, row = item
@@ -1677,7 +1719,9 @@ def body_comparables(memo: Memo) -> tuple[list[dict[str, Any]], int, int]:
     awarded = [
         (position, row)
         for position, row in enumerate(comparables)
-        if row["unit"] != "percent" and row["kind"] == "awarded"
+        if row["unit"] != "percent"
+        and row["kind"] == "awarded"
+        and (calculated or not heads or _fits_a_head(row, heads))
     ]
     rows: list[dict[str, Any]] = []
     seen: set[str] = set()
@@ -1700,7 +1744,10 @@ def annex_comparables(memo: Memo) -> list[dict[str, Any]]:
     (``basis_match`` below 2), and its duration is within
     ``COMPARABLE_FACTOR`` of the line's. Ranked as the body's comparables
     (basis, duration, forum canton, closest duration, the engine's order),
-    at most ``ANNEX_COMPARABLES``; every amount stays in the app.
+    at most ``ANNEX_COMPARABLES``; every amount stays in the app. Without
+    a calculation, the heads are the amount items' bases
+    (``client_heads``): an amount is comparable when its stated basis is
+    one of them, whatever its duration.
 
     Parameters
     ----------
@@ -1710,9 +1757,11 @@ def annex_comparables(memo: Memo) -> list[dict[str, Any]]:
     Returns
     -------
     list[dict[str, Any]]
-        Rows of ``annex_amounts``; none without a calculation.
+        Rows of ``annex_amounts``; none without a calculation or an amount
+        item with a basis.
     """
-    lines = calculation_lines(memo)
+    lines = client_heads(memo)
+    calculated = bool(calculation_lines(memo))
     forum = memo["search_trace"]["forum_canton"].upper()
     cantons = {d["id"]: d["canton"].upper() for d in memo["case_law"]}
     ranked: list[tuple[tuple[Any, ...], dict[str, Any]]] = []
@@ -1722,9 +1771,9 @@ def annex_comparables(memo: Memo) -> list[dict[str, Any]]:
         fits = [
             fit
             for fit in (comparable_fit(row, line) for line in lines)
-            if fit[0] < 2 and fit[1] == 0
+            if fit[0] < 2 and (fit[1] == 0 or not calculated)
         ]
-        if not fits:
+        if not fits or not (calculated or _fits_a_head(row, lines)):
             continue
         basis, duration, distance = min(fits)
         canton = (row["canton"] or cantons.get(row["source_id"], "")).upper()
@@ -1732,6 +1781,58 @@ def annex_comparables(memo: Memo) -> list[dict[str, Any]]:
         ranked.append(((basis, duration, local, distance, position), row))
     ranked.sort(key=lambda item: item[0])
     return [row for _, row in ranked[:ANNEX_COMPARABLES]]
+
+
+_SENTENCE_END = re.compile(r"(?<=[.!?…])\s+(?=[«A-ZÀ-ÖØ-Þ])")
+
+
+def _shortened(text: str, size: int = REGISTER_TEXT) -> str:
+    text = " ".join(text.split())
+    return text if len(text) <= size else text[: size - 1].rstrip() + "…"
+
+
+def register_rows(memo: Memo) -> list[dict[str, Any]]:
+    """Appendix D of the full dossier, the traceability register: for each
+    issue and each decision its analysis cites, the first sentence citing
+    it (the proposition, markers removed), the decision and its
+    pinpoint, the passage of the decision behind it (its quote) and whether
+    that passage was found in the decision's full text; at most
+    ``REGISTER_ROWS``. The external review of research 218 asked to see,
+    proposition by proposition, which passage of which decision supports
+    it and whether it was checked.
+    """
+    decisions = {d["id"]: d for d in memo["case_law"] if d["id"]}
+    rows: list[dict[str, Any]] = []
+    for issue in memo["issues"]:
+        seen: set[str] = set()
+        for sentence in _SENTENCE_END.split(issue["analysis"] or ""):
+            ids = [
+                source
+                for marker in _MARKER.findall(sentence)
+                for source in _MARKER_ID.findall(marker)
+                if source in decisions
+            ]
+            proposition = _shortened(_MARKER.sub("", sentence).strip())
+            for source in ids:
+                if source in seen or not proposition:
+                    continue
+                seen.add(source)
+                decision = decisions[source]
+                rows.append(
+                    {
+                        "proposition": proposition,
+                        "source_id": source,
+                        "pinpoint": decision["pinpoint"],
+                        "extract": _shortened(decision["quote"] or ""),
+                        "verified": bool(
+                            decision["quote"] and decision["quote_verified"]
+                        ),
+                        "issue": issue["question"] or issue["id"],
+                    }
+                )
+                if len(rows) == REGISTER_ROWS:
+                    return rows
+    return rows
 
 
 def case_law_groups(
@@ -2240,7 +2341,9 @@ def present_annexes(memo: Memo, mode: str) -> list[tuple[str, str]]:
     """Appendix sections that have something to show, with their letter.
 
     The note has A (the cited decisions) and B (the cited articles); the
-    full dossier adds C, the comparable amounts (``annex_comparables``).
+    full dossier adds C, the comparable amounts (``annex_comparables``),
+    and D, the traceability register (``register_rows``), which the web
+    page does not have: its « Sources » panel shows each source.
     Neither has the method appendix, nor the table of every amount: the app
     keeps them. The letters follow the appendices present.
     """
@@ -2248,8 +2351,9 @@ def present_annexes(memo: Memo, mode: str) -> list[tuple[str, str]]:
         "caseLaw": bool(memo["case_law"]),
         "statutes": bool(memo["legal_bases"]),
         "amounts": mode == "full" and bool(annex_comparables(memo)),
+        "register": mode == "full" and bool(register_rows(memo)),
     }
-    keys = [key for key in annex_sections() if has.get(key)]
+    keys = [key for key in [*annex_sections(), "register"] if has.get(key)]
     return [(key, chr(65 + position)) for position, key in enumerate(keys)]
 
 
@@ -3882,6 +3986,7 @@ class _Writer:
             "caseLaw": self.case_law_note if self.compact else self.case_law,
             "statutes": self.statutes_note if self.compact else self.statutes,
             "amounts": self.comparables_annex,
+            "register": self.register_annex,
         }
         writers[key](title)
 
@@ -4038,6 +4143,53 @@ class _Writer:
             rest.append(basis["heading"])
         if rest:
             paragraph.add_run(" — " + " · ".join(rest))
+
+    def register_annex(self, title: str) -> None:
+        """Appendix D of the full dossier: the traceability register
+        (``register_rows``), then its rule."""
+        labels = self.labels
+        self.heading(title, 1)
+        self.table(
+            [
+                (labels["registerProposition"], lambda r: r["proposition"]),
+                (
+                    labels["registerSource"],
+                    lambda r: Linked(
+                        " ".join(
+                            part
+                            for part in (
+                                self.index.get(r["source_id"], {}).get(
+                                    "label", ""
+                                ),
+                                r["pinpoint"],
+                            )
+                            if part
+                        ),
+                        self.decision_url(self.decisions.get(r["source_id"])),
+                    ),
+                ),
+                (
+                    labels["registerExtract"],
+                    lambda r: f"« {r['extract']} »" if r["extract"] else "",
+                ),
+                (
+                    labels["registerCheck"],
+                    lambda r: labels[
+                        "registerVerified"
+                        if r["verified"]
+                        else (
+                            "registerUnverified"
+                            if r["extract"]
+                            else "registerNoExtract"
+                        )
+                    ],
+                ),
+                (labels["registerUse"], lambda r: r["issue"]),
+            ],
+            register_rows(self.memo),
+            shares=(4, 2.2, 4, 1.8, 2.2),
+        )
+        self.note(labels["registerRule"])
 
     def comparables_annex(self, title: str) -> None:
         """Appendix C of the full dossier: the comparable amounts

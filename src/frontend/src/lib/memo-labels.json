@@ -319,7 +319,8 @@
         "statutes": "Textes légaux",
         "amounts": "Tableau complet des montants",
         "method": "Méthode et vérification",
-        "comparables": "Montants comparables"
+        "comparables": "Montants comparables",
+        "register": "Registre de traçabilité"
       },
       "answer": "Réponse",
       "scenarios": "Scénarios",
@@ -586,6 +587,7 @@
       "showQueries": "Afficher les requêtes",
       "searchKinds": {
         "forum": "For",
+        "leading": "Arrêts de principe",
         "rule": "Règle",
         "adverse": "Contraire",
         "echr": "CEDH",
@@ -620,6 +622,15 @@
         "other": "{count} montants comparables : annexe {letter}."
       },
       "comparableAmountsRule": "Montants alloués sur la base légale d’une ligne du calcul, pour une durée de la moitié au double de la sienne.",
+      "registerProposition": "Affirmation",
+      "registerSource": "Source",
+      "registerExtract": "Extrait",
+      "registerCheck": "Vérification",
+      "registerUse": "Question",
+      "registerVerified": "Extrait retrouvé dans le texte intégral",
+      "registerUnverified": "Extrait non retrouvé dans le texte intégral",
+      "registerNoExtract": "Aucun extrait : décision citée pour sa règle",
+      "registerRule": "Pour chaque question, la première affirmation de l’analyse fondée sur chaque décision, avec le passage de la décision qui la porte et sa vérification dans le texte intégral.",
       "caseLawGroups": {
         "comparable": "Directement comparables",
         "principle": "Utiles pour un principe",
@@ -703,7 +714,8 @@
         "statutes": "Gesetzestexte",
         "amounts": "Alle Beträge",
         "method": "Methode und Überprüfung",
-        "comparables": "Vergleichbare Beträge"
+        "comparables": "Vergleichbare Beträge",
+        "register": "Nachweisregister"
       },
       "answer": "Antwort",
       "scenarios": "Szenarien",
@@ -970,6 +982,7 @@
       "showQueries": "Suchanfragen anzeigen",
       "searchKinds": {
         "forum": "Gerichtsstand",
+        "leading": "Leitentscheide",
         "rule": "Regel",
         "adverse": "Gegenteilig",
         "echr": "EGMR",
@@ -1004,6 +1017,15 @@
         "other": "{count} vergleichbare Beträge: Anhang {letter}."
       },
       "comparableAmountsRule": "Zugesprochene Beträge auf der Rechtsgrundlage einer Zeile der Berechnung, für eine Dauer zwischen der Hälfte und dem Doppelten der ihren.",
+      "registerProposition": "Aussage",
+      "registerSource": "Quelle",
+      "registerExtract": "Auszug",
+      "registerCheck": "Überprüfung",
+      "registerUse": "Frage",
+      "registerVerified": "Auszug im Volltext gefunden",
+      "registerUnverified": "Auszug im Volltext nicht gefunden",
+      "registerNoExtract": "Kein Auszug: Entscheid für seine Regel zitiert",
+      "registerRule": "Für jede Frage die erste Aussage der Analyse, die sich auf jeden Entscheid stützt, mit der tragenden Passage des Entscheids und ihrer Überprüfung im Volltext.",
       "caseLawGroups": {
         "comparable": "Direkt vergleichbar",
         "principle": "Für einen Grundsatz nützlich",
@@ -1087,7 +1109,8 @@
         "statutes": "Testi di legge",
         "amounts": "Tabella completa degli importi",
         "method": "Metodo e verifica",
-        "comparables": "Importi comparabili"
+        "comparables": "Importi comparabili",
+        "register": "Registro di tracciabilità"
       },
       "answer": "Risposta",
       "scenarios": "Scenari",
@@ -1354,6 +1377,7 @@
       "showQueries": "Mostra le ricerche",
       "searchKinds": {
         "forum": "Foro",
+        "leading": "Sentenze di principio",
         "rule": "Regola",
         "adverse": "Contraria",
         "echr": "CEDU",
@@ -1388,6 +1412,15 @@
         "other": "{count} importi comparabili: allegato {letter}."
       },
       "comparableAmountsRule": "Importi accordati sulla base legale di una riga del calcolo, per una durata tra la metà e il doppio della sua.",
+      "registerProposition": "Affermazione",
+      "registerSource": "Fonte",
+      "registerExtract": "Estratto",
+      "registerCheck": "Verifica",
+      "registerUse": "Questione",
+      "registerVerified": "Estratto ritrovato nel testo integrale",
+      "registerUnverified": "Estratto non ritrovato nel testo integrale",
+      "registerNoExtract": "Nessun estratto: decisione citata per la sua regola",
+      "registerRule": "Per ogni questione, la prima affermazione dell’analisi fondata su ciascuna decisione, con il passaggio della decisione che la sostiene e la sua verifica nel testo integrale.",
       "caseLawGroups": {
         "comparable": "Direttamente comparabili",
         "principle": "Utili per un principio",
@@ -1471,7 +1504,8 @@
         "statutes": "Statutory texts",
         "amounts": "All amounts",
         "method": "Method and verification",
-        "comparables": "Comparable amounts"
+        "comparables": "Comparable amounts",
+        "register": "Traceability register"
       },
       "answer": "Answer",
       "scenarios": "Scenarios",
@@ -1738,6 +1772,7 @@
       "showQueries": "Show the queries",
       "searchKinds": {
         "forum": "Forum",
+        "leading": "Leading cases",
         "rule": "Rule",
         "adverse": "Adverse",
         "echr": "ECHR",
@@ -1772,6 +1807,15 @@
         "other": "{count} comparable amounts: appendix {letter}."
       },
       "comparableAmountsRule": "Amounts awarded on the legal basis of a line of the calculation, for a duration between half and twice its own.",
+      "registerProposition": "Statement",
+      "registerSource": "Source",
+      "registerExtract": "Extract",
+      "registerCheck": "Check",
+      "registerUse": "Issue",
+      "registerVerified": "Extract found in the full text",
+      "registerUnverified": "Extract not found in the full text",
+      "registerNoExtract": "No extract: decision cited for its rule",
+      "registerRule": "For each issue, the first statement of the analysis resting on each decision, with the passage of the decision behind it and its check against the full text.",
       "caseLawGroups": {
         "comparable": "Directly comparable",
         "principle": "Useful for a principle",

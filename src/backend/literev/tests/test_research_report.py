@@ -56,6 +56,7 @@ from literev.libs.research.report import (
     memo_sections,
     normalize_memo,
     note_todo,
+    register_rows,
     report_filename,
     reserve_figures,
     transposition_limits,
@@ -315,7 +316,7 @@ def _expected_headings(memo: dict[str, Any], language: str) -> list[str]:
     body = [titles[key] for key in full_sections() if titles[key] in present]
     annexes = [
         labels["annexSections"]["comparables" if key == "amounts" else key]
-        for key in annex_sections()
+        for key in [*annex_sections(), "register"]
         if any(
             heading.endswith(
                 ". "
@@ -361,6 +362,8 @@ class TestOrder:
             "B. Textes légaux",
             # The comparable amounts only; every amount stays in the app.
             "C. Montants comparables",
+            # Which passage of which decision supports each statement.
+            "D. Registre de traçabilité",
             "Questions complémentaires",
         ]
         assert _headings(document, 2) == ["1. Montant du tort moral"]
@@ -374,9 +377,9 @@ class TestOrder:
         memo = {**_v2(), "language": language}
         assert _headings(_document(memo)) == _expected_headings(memo, language)
         # Every body section and appendix of the fixture is there, but the
-        # method appendix, which stays in the app.
+        # method appendix, which stays in the app; the register is Word's.
         assert len(_headings(_document(memo))) == (
-            len(full_sections()) + 1 + len(annex_sections()) - 1 + 1
+            len(full_sections()) + 1 + len(annex_sections()) - 1 + 1 + 1
         )
 
     def test_old_memo_has_every_field_in_place(self) -> None:
@@ -393,6 +396,7 @@ class TestOrder:
             "Annexes",
             "A. Jurisprudence",
             "B. Textes légaux",
+            "C. Registre de traçabilité",
             "Questions complémentaires",
         ]
         text = _text(document)
@@ -867,7 +871,7 @@ class TestComparables:
         the costs or a penalty."""
         document = _document(_v2())
         annex = _between(
-            document, "C. Montants comparables", "Questions complémentaires"
+            document, "C. Montants comparables", "D. Registre de traçabilité"
         )
         assert (
             "AARP/222/2021 | Chambre pénale d'appel et de révision (GE) "
@@ -881,6 +885,39 @@ class TestComparables:
         assert [(row["source_id"], row["amount"]) for row in rows] == [
             ("S2", 15000)
         ]
+
+    def test_the_register_traces_each_statement_to_its_passage(
+        self,
+    ) -> None:
+        """The external review of research 218 asked to see, statement by
+        statement, the passage of the decision behind it and its check."""
+        memo = normalize_memo(_v2())
+        rows = register_rows(memo)
+        assert rows
+        decisions = {d["id"]: d for d in memo["case_law"]}
+        for row in rows:
+            assert "[S" not in row["proposition"]
+            decision = decisions[row["source_id"]]
+            assert row["verified"] == bool(
+                decision["quote"] and decision["quote_verified"]
+            )
+        issue = memo["issues"][0]
+        cited = {
+            source
+            for source in re.findall(r"S\d+", issue["analysis"])
+            if source in decisions
+        }
+        assert {r["source_id"] for r in rows} == cited
+        register = _between(
+            _document(_v2()),
+            "D. Registre de traçabilité",
+            "Questions complémentaires",
+        )
+        assert memo_labels("fr")["registerRule"] in register
+        # The note has none.
+        assert "Registre de traçabilité" not in _text(
+            _document(_v2(), mode="note")
+        )
 
     def test_a_comparable_of_another_canton_says_so(self) -> None:
         """CPEN.2011.24, a Neuchâtel award of CHF 200 a day under the
@@ -965,6 +1002,63 @@ class TestComparables:
         amounts = _between(_document(memo), "Chiffrage", "Analyse")
         assert "CHF 15'000 au total" in amounts
         assert "CHF 180" not in amounts
+
+    def test_without_a_calculation_comparables_are_the_heads_awards(
+        self,
+    ) -> None:
+        # Research 218 (a dismissal, no calculation; items on art. 336a, 49
+        # and 97 CO) showed ATF 131 III 535's CHF 584,016.70, of unknown
+        # basis, beside its CHF 29,750 for an abusive dismissal.
+        memo = _v2()
+        memo["amounts"]["calculation"] = None
+        memo["amounts"]["items"] = [
+            {
+                "label": "Indemnité pour congé abusif",
+                "value": "À déterminer",
+                "citations": [],
+                "days": None,
+                "basis": "Art. 336a CO",
+            },
+            {
+                "label": "Tort moral",
+                "value": "À déterminer",
+                "citations": [],
+                "days": None,
+                "basis": "Art. 49 CO",
+            },
+        ]
+        award = memo["amounts"]["comparables"][1]
+        memo["amounts"]["comparables"] = [
+            {**award, "source_id": "S1", "amount": 584016.7, "basis": ""},
+            {
+                **award,
+                "source_id": "S1",
+                "amount": 29750,
+                "basis": "art. 336a CO",
+            },
+            {
+                **award,
+                "source_id": "S2",
+                "amount": 15000,
+                "basis": "art. 49 al. 1 CO",
+            },
+            {
+                **award,
+                "source_id": "S2",
+                "amount": 5000,
+                "basis": "art. 337c CO",
+            },
+        ]
+        normalized = normalize_memo(memo)
+        rows, _, _ = body_comparables(normalized)
+        assert [(r["source_id"], r["amount"]) for r in rows] == [
+            ("S1", 29750),
+            ("S2", 15000),
+        ]
+        assert [r["amount"] for r in annex_comparables(normalized)] == [
+            29750,
+            15000,
+        ]
 
     def test_a_basis_is_its_article_paragraph_and_letter(self) -> None:
         assert basis_parts("Art. 429 Abs. 1 lit. c StPO") == ("429", "1", "c")

@@ -1153,6 +1153,38 @@ export function calculationLines(memo: ResearchMemo): ClientLine[] {
 }
 
 /**
+ * The client's heads of claim the comparables are matched to: the
+ * calculation's lines, or, without them, one line per amount item whose
+ * basis names an article (its quantity unknown). A memo on a dismissal
+ * (research 218) had no calculation: its comparables showed an award of
+ * unknown basis beside one for an abusive dismissal.
+ */
+export function clientHeads(memo: ResearchMemo): ClientLine[] {
+  const lines = calculationLines(memo);
+  if (lines.length > 0) return lines;
+  const heads: ClientLine[] = [];
+  for (const item of memo.amounts.items) {
+    const { basis } = item;
+    if (
+      !basisParts(basis) ||
+      heads.some((head) => basisMatch(basis, head.basis) === 0)
+    ) {
+      continue;
+    }
+    heads.push({ basis, unit: "day", low: null, high: null });
+  }
+  return heads;
+}
+
+/** Whether an amount's known basis is one of the heads' provisions. */
+function fitsAHead(row: AmountComparable, heads: ClientLine[]): boolean {
+  return (
+    basisParts(row.basis) !== null &&
+    heads.some((head) => basisMatch(row.basis, head.basis) < 2)
+  );
+}
+
+/**
  * `[basis, duration, distance]` of an amount for a calculation line, each
  * the lower the closer: `basis` is {@link basisMatch}; `duration` 0 when the
  * amount's duration (days, or months for a line in months) is within half to
@@ -1193,7 +1225,10 @@ function compareKeys(a: number[], b: number[]): number {
  * most five. Ranked by their fit to the calculation line they fit best
  * ({@link comparableFit}): the line's basis, then a duration comparable to
  * the client's, then the forum canton, then the closest duration, then the
- * engine's order. Older memos do not say which amounts were awarded: their
+ * engine's order. Without a calculation, an amount is comparable only when
+ * its basis is one of the amount items' ({@link clientHeads}): never a sum
+ * for another head of claim. Older memos do not say which amounts were
+ * awarded: their
  * amounts stay in the appendix (`unclassified` counts them) rather than show
  * court costs or claims as comparables.
  */
@@ -1213,9 +1248,9 @@ export function bodyComparables(memo: ResearchMemo): {
   const cantons = new Map(memo.case_law.map((d) => [d.id, d.canton]));
   const canton = (row: AmountComparable) =>
     (row.canton || cantons.get(row.source_id) || "").toUpperCase();
-  const clientLines = calculationLines(memo);
-  const lines: Array<ClientLine | null> =
-    clientLines.length > 0 ? clientLines : [null];
+  const calculated = calculationLines(memo).length > 0;
+  const heads = clientHeads(memo);
+  const lines: Array<ClientLine | null> = heads.length > 0 ? heads : [null];
   const rank = (row: AmountComparable, position: number): number[] => {
     const [basis, duration, distance] = lines
       .map((line) => comparableFit(row, line))
@@ -1225,7 +1260,12 @@ export function bodyComparables(memo: ResearchMemo): {
   };
   const ranked = all
     .map((row, position) => ({ row, key: rank(row, position) }))
-    .filter(({ row }) => row.unit !== "percent" && row.kind === "awarded")
+    .filter(
+      ({ row }) =>
+        row.unit !== "percent" &&
+        row.kind === "awarded" &&
+        (calculated || heads.length === 0 || fitsAHead(row, heads)),
+    )
     .sort((a, b) => compareKeys(a.key, b.key));
   const rows: AmountComparable[] = [];
   const seen = new Set<string>();

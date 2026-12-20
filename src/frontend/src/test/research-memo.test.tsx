@@ -801,6 +801,42 @@ describe("Comparables", () => {
     );
   });
 
+  it("without a calculation, shows only awards for the client's heads", () => {
+    // Research 218: an award of unknown basis (CHF 584,016.70) beside one
+    // for an abusive dismissal (CHF 29,750, art. 336a CO).
+    const memo = v2Memo();
+    memo.amounts.calculation = null;
+    memo.amounts.items = [
+      {
+        label: "Indemnité pour congé abusif",
+        value: "À déterminer",
+        citations: [],
+        days: null,
+        basis: "Art. 336a CO",
+      },
+      {
+        label: "Tort moral",
+        value: "À déterminer",
+        citations: [],
+        days: null,
+        basis: "Art. 49 CO",
+      },
+    ];
+    const award = memo.amounts.comparables[1];
+    memo.amounts.comparables = [
+      { ...award, source_id: "S1", amount: 584016.7, basis: "" },
+      { ...award, source_id: "S1", amount: 29750, basis: "art. 336a CO" },
+      { ...award, source_id: "S2", amount: 15000, basis: "art. 49 al. 1 CO" },
+      { ...award, source_id: "S2", amount: 5000, basis: "art. 337c CO" },
+    ];
+    expect(
+      bodyComparables(memo).rows.map((row) => [row.source_id, row.amount]),
+    ).toEqual([
+      ["S1", 29750],
+      ["S2", 15000],
+    ]);
+  });
+
   it("keeps one row per decision, the client's basis and duration first", () => {
     // rep1 (G1): all five rows were ACPR/604/2022 (24 days, economic loss,
     // defence costs, art. 434 CPP), beside awards for 120 and 150 days.

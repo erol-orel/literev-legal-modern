@@ -93,7 +93,10 @@ not give: acquittal or dismissal; conviction with a shorter sentence than \
 the detention. At most three scenarios, only for open facts that change the \
 result; none when the question states the decisive facts. Do not assume anything about the client as a person — nationality, \
 residence status, criminal record, health, family, tax situation —: list \
-these as missing facts and say how each would change the answer. Describe \
+these as missing facts and say how each would change the answer. Order \
+the missing facts by impact: first those that decide whether a claim \
+exists, is admissible or is time-barred, then those that set its amount \
+(the salary, the dates, the duration), then the rest. Describe \
 the client and the client's activity in neutral terms. Under \
 "forum_canton", give the two-letter code of the canton whose courts would \
 hear the matter (GE, VD, ZH, TI…) when the question names or clearly \
@@ -232,7 +235,9 @@ def _planning_schema(languages: list[str], international: bool) -> str:
         "forum_canton": "GE | VD | ZH | … or empty",
         "terminology": ["Lay term → statutory term (article)"],
         "assumptions": ["An assumption the analysis relies on"],
-        "missing_facts": ["A fact the lawyer must establish, and why"],
+        "missing_facts": [
+            "A fact the lawyer must establish, and why (most decisive first)"
+        ],
         "scenarios": [
             {"id": "A", "condition": "One possible state of an open fact"}
         ],
@@ -885,6 +890,14 @@ write that the sources leave it open. A statute that does not \
 apply to the client's situation sets no time limit for the client. If no \
 listed source gives the time limit, write that it must be confirmed and \
 how; never give a figure from memory.
+- Dates: compute each time limit and protection period you state from the \
+dates the question gives (its trigger, plus its length; a length that \
+depends on seniority or on the incapacity, with the client's) and say \
+whether it is still open, expired or unknown; a date the question does not \
+give is a missing fact. Never state a period the facts contradict.
+- Each head of claim rests on its own provision, to the paragraph (the \
+protection of personality, art. 328 al. 1 CO, is not the duty to prevent \
+harm, al. 2), and gets its own competent court and procedure.
 - A time limit of substantive law (to sue, to object, a forfeiture) names \
 the procedural act that meets it and the listed article that says so (the \
 action is brought by the conciliation request, art. 62 CPC; an objection \
@@ -977,6 +990,14 @@ establish or question for the client, with why it matters], "documents": \
 [the documents and testimony to gather for that \
 theme, specific to this matter]}]. Ask each question and list each \
 document once, under one theme.
+- Comparable decisions: a decision is comparable only on the claim it is \
+cited for, when its decisive facts match the client's (who ended the \
+relationship and why, the harm, the duration). Relying on one by analogy, \
+name the fact it shares with the client's case, the one that differs and \
+how that cuts. One whose decisive fact differs (the employee resigned, the \
+client was dismissed; another head of claim) is cited for its principle \
+only: never call it comparable or measure the client's amount by it. Name \
+the closest first.
 - "issues": one entry per issue of the brief, same id, same order: {"id", \
 "question", "analysis", "conclusion" (one or two sentences), "confidence", \
 "citations" (every id cited in the analysis)}. "confidence" agrees with the \
@@ -1002,7 +1023,9 @@ default interest, each with its rate and the date it runs from, and that it \
 must be requested), "citations"}, "items": [one per head \
 of claim or hypothesis the calculation does not quantify (lost income, \
 defence costs, a reduced rate, unlawful conditions): {"label", "value" (a \
-figure, or « à déterminer » and what it depends on), "days" (or null), \
+figure; else « Montant non chiffrable en l'absence de » the missing fact \
+(the reference salary, the dates…), then the statute's ceiling or rule \
+with its marker, in the memo language), "days" (or null), \
 "basis", "citations"}; never another case's award]}. The app recomputes \
 every figure and rejects a rate or quantity no source gives.
 - "arguments": {"for": [{"text", "citations"}], "against": [{"text", \
