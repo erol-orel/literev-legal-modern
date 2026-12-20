@@ -2,6 +2,12 @@ Release Notes
 ---
 
 
+## [1.13.0](https://github.com/erol-orel/literev-legal-modern/compare/1.12.1...1.13.0) (2026-12-20)
+
+### Features
+
+* **research:** a shorter wait, with the time left and the decisions found ([#191](https://github.com/erol-orel/literev-legal-modern/issues/191)) ([c284699](https://github.com/erol-orel/literev-legal-modern/commit/c2846996652faec50f9b5299db97185c181e7f65))
+
 ## [1.12.1](https://github.com/erol-orel/literev-legal-modern/compare/1.12.0...1.12.1) (2026-12-20)
 
 ### Bug Fixes
