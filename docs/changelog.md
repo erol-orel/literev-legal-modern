@@ -2,6 +2,12 @@ Release Notes
 ---
 
 
+## [1.14.2](https://github.com/erol-orel/literev-legal-modern/compare/1.14.1...1.14.2) (2026-12-20)
+
+### Bug Fixes
+
+* **research:** find the forum's competent court and remedies for every claim ([#195](https://github.com/erol-orel/literev-legal-modern/issues/195)) ([745fe70](https://github.com/erol-orel/literev-legal-modern/commit/745fe70fffdfc1b782ecff30acd3ef9527f98985))
+
 ## [1.14.1](https://github.com/erol-orel/literev-legal-modern/compare/1.14.0...1.14.1) (2026-12-20)
 
 ### Bug Fixes
