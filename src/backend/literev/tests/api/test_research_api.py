@@ -52,6 +52,7 @@ SUMMARY_KEYS = {
     "progress",
     "created_at",
     "parent",
+    "shared_by",
 }
 OBJECT_KEYS = {
     "id",
@@ -70,6 +71,7 @@ OBJECT_KEYS = {
     "preview",
     "result",
     "analysis",
+    "shared_by",
 }
 FEEDBACK_KEYS = {"rating", "comment", "not_relevant", "updated_at"}
 QUESTION = (

@@ -20,6 +20,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from literev.api.search import SearchRequestSerializer
+from literev.libs.dossier_sharing import shared_by
 from literev.libs.research.access_log import deleting_as, record_access
 from literev.libs.research.analysis import (
     AnalysisUnavailable,
@@ -199,8 +200,19 @@ class ResearchIntakeSerializer(serializers.Serializer):
             raise serializers.ValidationError(str(exc)) from exc
 
 
+def _shared_by(
+    serializer: serializers.Serializer, obj: LegalResearch
+) -> str | None:
+    """The owner's username on research shared with the user (``DossierShare``),
+    ``None`` on the user's own."""
+    user = serializer.context.get("user")
+    return shared_by(user, obj.user) if user is not None else None
+
+
 class ResearchSummarySerializer(serializers.ModelSerializer):
     """List item: the research summary of the contract."""
+
+    shared_by = serializers.SerializerMethodField()
 
     class Meta:
         model = LegalResearch
@@ -213,8 +225,12 @@ class ResearchSummarySerializer(serializers.ModelSerializer):
             "progress",
             "created_at",
             "parent",
+            "shared_by",
         ]
         read_only_fields = fields
+
+    def get_shared_by(self, obj: LegalResearch) -> str | None:
+        return _shared_by(self, obj)
 
 
 class ResearchSerializer(serializers.ModelSerializer):
@@ -225,6 +241,7 @@ class ResearchSerializer(serializers.ModelSerializer):
     preview = serializers.SerializerMethodField()
     result = serializers.SerializerMethodField()
     analysis = serializers.SerializerMethodField()
+    shared_by = serializers.SerializerMethodField()
 
     class Meta:
         model = LegalResearch
@@ -245,8 +262,12 @@ class ResearchSerializer(serializers.ModelSerializer):
             "preview",
             "result",
             "analysis",
+            "shared_by",
         ]
         read_only_fields = fields
+
+    def get_shared_by(self, obj: LegalResearch) -> str | None:
+        return _shared_by(self, obj)
 
     def get_analysis(self, obj: LegalResearch) -> Any:
         """The corpus analysis of the research's decisions, or ``None``."""
@@ -346,7 +367,7 @@ class ResearchListCreateAPIView(APIView):
                 "next": page.next_before,
                 "active": page.active,
                 "results": ResearchSummarySerializer(
-                    page.rows, many=True
+                    page.rows, many=True, context={"user": user}
                 ).data,
             }
         )
@@ -373,7 +394,8 @@ class ResearchListCreateAPIView(APIView):
             )
         record_access(user, research.pk, ResearchAccessLog.ACTION_CREATE)
         return Response(
-            ResearchSerializer(research).data, status=status.HTTP_201_CREATED
+            ResearchSerializer(research, context={"user": user}).data,
+            status=status.HTTP_201_CREATED,
         )
 
 
@@ -418,7 +440,9 @@ class ResearchDetailAPIView(APIView):
             return Response(_NOT_FOUND, status=status.HTTP_404_NOT_FOUND)
         record_access(user, research.pk, ResearchAccessLog.ACTION_VIEW)
         ensure_themes(research)
-        return Response(ResearchSerializer(research).data)
+        return Response(
+            ResearchSerializer(research, context={"user": user}).data
+        )
 
     def delete(self, request: Request, research_id: int) -> Response:
         user = cast(User, request.user)
@@ -517,7 +541,8 @@ class ResearchRerunAPIView(APIView):
         record_access(user, research.pk, ResearchAccessLog.ACTION_RERUN)
         record_access(user, created.pk, ResearchAccessLog.ACTION_CREATE)
         return Response(
-            ResearchSerializer(created).data, status=status.HTTP_201_CREATED
+            ResearchSerializer(created, context={"user": user}).data,
+            status=status.HTTP_201_CREATED,
         )
 
 
@@ -566,7 +591,7 @@ class ResearchAnalysisAPIView(APIView):
         before = research_analysis(research)
         try:
             project = start_analysis(
-                user,
+                research.user,
                 research,
                 keywords=serializer.validated_data.get("keywords"),
                 replace=serializer.validated_data["replace"],

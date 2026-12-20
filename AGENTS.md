@@ -108,7 +108,7 @@ src/
       urls.py              Root URL routing
       wsgi.py / asgi.py
     literev/               Main Django application
-      models.py            All 13 Django models
+      models.py            All 14 Django models
       views_public.py      React shell views and the bootstrap context (no page paths: see routes.ts)
       templates/generic.html The only page template: the React shell (with head.html); allauth serves no page
       api/
@@ -365,6 +365,7 @@ Memo JSON (docs/legal-research.md) → /research/<id>/ page, Word export, follow
 | `LegalResearch`       | One research question: owner, answered key facts, status/stage/progress, options, preview, memo JSON, parent          |
 | `ResearchAccessLog`   | Who listed, viewed, exported, rated, re-ran or deleted whose research, and when (no question text); admin only        |
 | `ResearchFeedback`    | Feedback on a memo: rating, comment, decisions marked not relevant (one per research and user)                        |
+| `DossierShare`        | Its viewer sees and works on every dossier of its owner (research, corpus projects); set in the admin                 |
 
 All models live in
 [src/backend/literev/models.py](src/backend/literev/models.py).
@@ -459,11 +460,14 @@ All models live in
   and paragraphs of the commentary index). Decisions, citing decisions and the
   decisions applying an article carry their `outcome` (admitted … moot), read at
   request time from the operative part (`lr_legal.decision_outcome`). Research
-  is owner-only (another user's id answers 404) and capped per user (429); see
-  [docs/legal-research.md](docs/legal-research.md) for shapes and status codes.
-  Each create, list, view, export, feedback and re-run is written to
-  `ResearchAccessLog` by a `record_access(user, research_id, action)` call, and
-  every deletion (API, admin, account deletion, purge) by a `pre_delete` signal
+  is owner-only (another user's id answers 404), unless the owner shares their
+  dossiers with the user (`DossierShare`,
+  [ADR 0011](docs/adr/0011-dossiers-shared-with-a-user.md)), and capped per user
+  (429); see [docs/legal-research.md](docs/legal-research.md) for shapes and
+  status codes. Each create, list, view, export, feedback and re-run is written
+  to `ResearchAccessLog` by a `record_access(user, research_id, action)` call,
+  and every deletion (API, admin, account deletion, purge) by a `pre_delete`
+  signal
   ([libs/research/access_log.py](src/backend/literev/libs/research/access_log.py))
 - Serializers: `ProjectRAGSerializer`, `ProjectDocumentRAGSerializer` — see
   [src/backend/literev/api/serializers.py](src/backend/literev/api/serializers.py)

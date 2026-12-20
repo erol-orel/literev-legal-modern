@@ -11,6 +11,7 @@ from literev.models import (
     Cluster,
     ClusterElement,
     Document,
+    DossierShare,
     LegalResearch,
     Project,
     ProjectDocumentRAG,
@@ -30,6 +31,13 @@ admin.site.register(ProjectRefinement)
 admin.site.register(TableChoice)
 admin.site.register(ProjectRAG)
 admin.site.register(ProjectDocumentRAG)
+
+
+@admin.register(DossierShare)
+class DossierShareAdmin(admin.ModelAdmin):
+    """Who sees whose dossiers."""
+
+    list_display = ("owner", "viewer", "created_at")
 
 
 @admin.register(LegalResearch)

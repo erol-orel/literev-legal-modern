@@ -415,3 +415,31 @@ class ResearchFeedback(models.Model):
 
     def __str__(self) -> str:
         return f"ResearchFeedback {self.pk} on research {self.research_id}"
+
+
+class DossierShare(models.Model):
+    """``viewer`` sees every dossier of ``owner`` as if it were their own.
+
+    Research and corpus projects alike, the ones the owner makes later too;
+    only the owner deletes or restarts them. Set in the admin.
+    """
+
+    owner = models.ForeignKey(
+        User, on_delete=models.CASCADE, related_name="dossier_shares"
+    )
+    viewer = models.ForeignKey(
+        User, on_delete=models.CASCADE, related_name="shared_dossiers"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["owner_id", "viewer_id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["owner", "viewer"],
+                name="literev_dossier_share_unique",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"Dossiers of user {self.owner_id} shared with {self.viewer_id}"

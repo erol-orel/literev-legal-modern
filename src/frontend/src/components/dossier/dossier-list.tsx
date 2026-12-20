@@ -222,6 +222,11 @@ function ResearchRow({
         )}
         <div className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-muted-foreground">
           <ResearchStatusBadge status={entry.status} />
+          {entry.shared_by && (
+            <Badge variant="muted">
+              {t("sharedBy", { name: entry.shared_by })}
+            </Badge>
+          )}
           <RowDate date={entry.created_at} now={now} />
           {entry.parent != null && (
             <span className="inline-flex items-center gap-0.5">
@@ -235,15 +240,17 @@ function ResearchRow({
         )}
       </div>
       <div className="flex shrink-0 items-center gap-0.5 self-center">
-        <Button
-          variant="ghost"
-          size="icon"
-          onClick={onDelete}
-          aria-label={t("deleteDossierNamed", { title })}
-          className={DELETE_CLASS}
-        >
-          <Trash2 className="size-4" />
-        </Button>
+        {!entry.shared_by && (
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={onDelete}
+            aria-label={t("deleteDossierNamed", { title })}
+            className={DELETE_CLASS}
+          >
+            <Trash2 className="size-4" />
+          </Button>
+        )}
         <RowChevron />
       </div>
     </li>
@@ -292,6 +299,11 @@ function AnalysisRow({
             {t("corpusAnalysis")}
           </Badge>
           {project.is_shared && <Badge variant="muted">{t("shared")}</Badge>}
+          {project.shared_by && (
+            <Badge variant="muted">
+              {t("sharedBy", { name: project.shared_by })}
+            </Badge>
+          )}
           <RowDate date={project.creation_date} now={now} />
           {project.is_finish && (
             <span className="tabular-nums">

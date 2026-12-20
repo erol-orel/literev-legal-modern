@@ -687,6 +687,7 @@ export const researchSummariesFixture: ResearchSummary[] = [
     progress: 100,
     created_at: "2026-11-30T10:00:00Z",
     parent: null,
+    shared_by: null,
   },
   {
     id: 11,
@@ -697,6 +698,7 @@ export const researchSummariesFixture: ResearchSummary[] = [
     progress: 62,
     created_at: "2026-11-30T09:00:00Z",
     parent: null,
+    shared_by: null,
   },
 ];
 

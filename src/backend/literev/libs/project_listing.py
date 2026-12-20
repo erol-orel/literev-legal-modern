@@ -5,6 +5,7 @@ from typing import TypedDict, cast
 from django.db.models import Q, QuerySet
 from django.urls import reverse
 
+from literev.libs.dossier_sharing import owner_ids, shared_by
 from literev.libs.historical_functions import (
     filter_and_sort_projects,
     sort_all_projects,
@@ -31,6 +32,7 @@ class ProjectListItem(TypedDict):
     id: int
     is_finish: bool
     is_shared: bool
+    shared_by: str | None
     processed_documents: int
     project_url: str
     query: str
@@ -48,9 +50,12 @@ ALLOWED_SORT_TYPES = {"more_documents_first", "less_documents_first"}
 
 
 def get_accessible_projects(user: User) -> QuerySet[Project]:
-    """Return projects visible to the current user."""
+    """Return projects visible to the current user: theirs, the ones of the
+    users sharing their dossiers with them, and the shared corpus projects."""
     shared_ids = get_shared_projects_ids()
-    return Project.objects.filter(Q(user=user) | Q(id__in=shared_ids))
+    return Project.objects.filter(
+        Q(user_id__in=owner_ids(user)) | Q(id__in=shared_ids)
+    )
 
 
 def get_running_projects(user: User) -> QuerySet[Project]:
@@ -141,18 +146,20 @@ def _step_label(step: str) -> str:
     return step.replace("-", " ").replace("_", " ").title()
 
 
-def serialize_project(project: Project) -> ProjectListItem:
+def serialize_project(project: Project, user: User) -> ProjectListItem:
     """Serialize one project for the running/historical React pages."""
     shared = is_shared_project(project)
+    owned = project.user_id == user.pk
     progress = build_project_progress(project)
     return {
-        "can_delete": not shared,
+        "can_delete": owned and not shared,
         "can_open_project": project.step != "getting_documents",
-        "can_restart": not shared and not project.is_finish,
+        "can_restart": owned and not shared and not project.is_finish,
         "creation_date": project.creation_date.isoformat(),
         "id": project.id,
         "is_finish": bool(project.is_finish),
         "is_shared": shared,
+        "shared_by": None if shared else shared_by(user, project.user),
         "name": project.name,
         "processed_documents": count_processed_documents(project),
         "progress": progress,
@@ -170,7 +177,8 @@ def serialize_project(project: Project) -> ProjectListItem:
 def list_running_projects(user: User) -> list[ProjectListItem]:
     """Serialize running projects for the current user."""
     return [
-        serialize_project(project) for project in get_running_projects(user)
+        serialize_project(project, user)
+        for project in get_running_projects(user)
     ]
 
 
@@ -198,7 +206,7 @@ def list_historical_projects(
     else:
         queryset = sort_all_projects(user, normalized_sort_type)
 
-    return [serialize_project(project) for project in queryset]
+    return [serialize_project(project, user) for project in queryset]
 
 
 def delete_project(user: User, project_id: int) -> bool:

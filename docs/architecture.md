@@ -236,7 +236,8 @@ Lawyer's question (one sentence, or with the answers to the key questions
   -> lr_research reads the best decisions, writes the memo, verifies every citation
      (partial results of checked material published along the way: on_snapshot)
   -> Django app adapts the ports, runs the Celery task, stores the preview and
-     the memo (LegalResearch), serves them and the owner's feedback (ResearchFeedback)
+     the memo (LegalResearch), serves them and the owner's feedback (ResearchFeedback);
+     a user the owner shares their dossiers with (DossierShare) sees them too
   -> every create / list / view / export / feedback / rerun is recorded in
      ResearchAccessLog, and every deletion (API, admin, account deletion, purge)
      by a signal

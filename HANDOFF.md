@@ -1660,6 +1660,10 @@ No paid run was needed; the effect on a new G1 run is not measured yet.
     production sends none (`EMAIL_BACKEND` is the console backend). The time
     left counts only the usual seconds of the stages to come: scaled by the pace
     of planning and search, it said 9 minutes where 5.4 were left.
+79. **Dossiers shared with a user (20 December 2026, ADR 0011).**
+    `DossierShare(owner, viewer)`, set in the admin: `literev` sees and works on
+    every dossier of `sebastien` and `nicolas`, the later ones too, marked « De
+    sebastien » in the list; only the owner deletes.
 
 ## Frontend contract (still applies)
 

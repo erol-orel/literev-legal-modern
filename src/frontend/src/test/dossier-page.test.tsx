@@ -248,6 +248,25 @@ describe("follow-ups in the dossier list", () => {
       }),
     ).toBeInTheDocument();
   });
+
+  it("marks a dossier shared with the user and offers no delete", async () => {
+    const shared = { ...researchSummariesFixture[0], shared_by: "sebastien" };
+    mockFetch(
+      withProjectLists((url) =>
+        url.startsWith("/api/project/research/?")
+          ? { body: { count: 1, next: null, active: 0, results: [shared] } }
+          : { status: 599, body: { detail: `Unexpected ${url}` } },
+      ),
+    );
+    renderApp(routes.dossiers);
+    const row = (
+      await screen.findByRole("link", { name: shared.title })
+    ).closest("li") as HTMLElement;
+    expect(within(row).getByText("De sebastien")).toBeInTheDocument();
+    expect(
+      within(row).queryByRole("button", { name: /Supprimer/ }),
+    ).not.toBeInTheDocument();
+  });
 });
 
 describe("DossierPage", () => {

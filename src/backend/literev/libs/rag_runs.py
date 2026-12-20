@@ -25,6 +25,7 @@ from django.db import transaction
 from django.db.models import Q, QuerySet
 from django.utils import timezone
 
+from literev.libs.dossier_sharing import owner_ids
 from literev.libs.utils import get_shared_projects_ids
 from literev.models import (
     Document,
@@ -67,7 +68,8 @@ def rag_task_id(rag_id: int) -> str:
 
 
 def accessible_rag_runs(user: User) -> QuerySet[ProjectRAG]:
-    """Return the runs of the user's own projects and of shared projects.
+    """Return the runs of the user's own projects, of the projects of the
+    users sharing their dossiers with them, and of shared projects.
 
     Parameters
     ----------
@@ -80,7 +82,8 @@ def accessible_rag_runs(user: User) -> QuerySet[ProjectRAG]:
         The runs the user may read.
     """
     return ProjectRAG.objects.filter(
-        Q(project__user=user) | Q(project_id__in=get_shared_projects_ids())
+        Q(project__user_id__in=owner_ids(user))
+        | Q(project_id__in=get_shared_projects_ids())
     )
 
 

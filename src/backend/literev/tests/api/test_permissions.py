@@ -30,9 +30,17 @@ def mock_project_rag(user):
     project = MagicMock()
     project.id = 1
     project.user = user
+    project.user_id = user.pk
     mock_project = MagicMock(project=project)
-    mock_project.project.user = user
     return mock_project
+
+
+@pytest.fixture
+def other_user(django_user_model):
+    """A user who does not own the project and is shared nothing."""
+    return django_user_model.objects.create_user(
+        username="other", password="pw"
+    )
 
 
 @pytest.fixture
@@ -75,10 +83,10 @@ def test_is_project_rag_owner_allowed_for_shared_user(
 
 @pytest.mark.django_db
 def test_is_project_rag_owner_denied(
-    mock_request: Request, mock_view: APIView, mock_project_rag
+    mock_request: Request, mock_view: APIView, mock_project_rag, other_user
 ):
     """Test that IsProjectRAGOwner denies access for unauthorized users."""
-    mock_request.user = MagicMock()  # Different user
+    mock_request.user = other_user
 
     with patch("literev.tasks.get_shared_projects_ids", return_value=[]):
         permission = IsProjectRAGOwner()
@@ -111,14 +119,17 @@ def test_is_project_rag_document_owner_allowed(
 
 @pytest.mark.django_db
 def test_is_project_rag_document_owner_denied(
-    mock_request: Request, mock_view: APIView, mock_project_document_rag
+    mock_request: Request,
+    mock_view: APIView,
+    mock_project_document_rag,
+    other_user,
 ):
     """
     Test IsProjectRAGDocumentOwner.
 
     Test if IsProjectRAGDocumentOwner denies access for unauthorized users.
     """
-    mock_request.user = MagicMock()  # Different user
+    mock_request.user = other_user
 
     permission = IsProjectRAGDocumentOwner()
     result = permission.has_object_permission(
@@ -126,3 +137,26 @@ def test_is_project_rag_document_owner_denied(
     )
 
     assert result is False
+
+
+@pytest.mark.django_db
+def test_is_project_rag_owner_allowed_for_a_shared_dossier(
+    mock_request: Request, mock_view: APIView, mock_project_rag, other_user
+):
+    """A user the owner shares their dossiers with reads its RAG runs."""
+    from literev.models import DossierShare
+
+    DossierShare.objects.create(
+        owner=mock_project_rag.project.user, viewer=other_user
+    )
+    mock_request.user = other_user
+
+    with patch(
+        "literev.api.permissions.get_shared_projects_ids", return_value=[]
+    ):
+        assert IsProjectRAGOwner().has_object_permission(
+            mock_request, mock_view, mock_project_rag
+        )
+        assert IsProjectRAGDocumentOwner().has_object_permission(
+            mock_request, mock_view, MagicMock(project_rag=mock_project_rag)
+        )

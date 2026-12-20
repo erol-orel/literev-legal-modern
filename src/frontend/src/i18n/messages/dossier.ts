@@ -105,6 +105,12 @@ export const dossierMessages = defineMessages({
     en: { one: "{count} decision", other: "{count} decisions" },
   },
   shared: { fr: "Partagé", de: "Geteilt", it: "Condiviso", en: "Shared" },
+  sharedBy: {
+    fr: "De {name}",
+    de: "Von {name}",
+    it: "Di {name}",
+    en: "From {name}",
+  },
   restart: {
     fr: "Redémarrer",
     de: "Neu starten",
