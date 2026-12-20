@@ -57,10 +57,7 @@ export function ResearchProgress({ research }: { research: Research }) {
   const states = stageStates(research.status, current);
   const pending = research.status === "pending";
   const message = pending ? t("queued") : research.message || t("working");
-  const left =
-    pending || elapsed === null
-      ? null
-      : secondsLeft(research.stage, percent, elapsed / 1000);
+  const left = pending ? null : secondsLeft(research.stage, percent);
   const [permission, setPermission] = useState(notifyPermission);
 
   return (

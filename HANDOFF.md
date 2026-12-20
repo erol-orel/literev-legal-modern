@@ -1658,6 +1658,8 @@ No paid run was needed; the effect on a new G1 run is not measured yet.
     « Décisions » on every decision found (`preview.found`) as soon as the
     courts are searched, to mark decisions to read or set aside. No e-mail:
     production sends none (`EMAIL_BACKEND` is the console backend).
+    The time left counts only the usual seconds of the stages to come: scaled
+    by the pace of planning and search, it said 9 minutes where 5.4 were left.
 
 ## Frontend contract (still applies)
 

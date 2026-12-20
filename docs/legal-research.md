@@ -1295,8 +1295,9 @@ to 12 minutes each (the model calls slow down). With 8 reads in parallel
 once 7.5 to 8 minutes each, with the same G1 scores (9 to 10 of the 16 gold
 decisions). The dossier page says what is left from these figures
 (`lib/research-eta.ts`: the seconds of the stages still to come and the share
-of the current one left, scaled by the research's own pace so far, between
-0.75 and 2), offers a browser notification at the end (`lib/notify.ts`: asked
+of the current one left, not scaled by the pace so far, which overstated what
+was left: research 214 spent 173 s before reading, 58 s more than usual, yet
+read and wrote in the usual 322 s), offers a browser notification at the end (`lib/notify.ts`: asked
 for on the progress card, shown only while the page is in the background) and
 opens « Décisions » on `preview.found` as soon as there is one.
 
