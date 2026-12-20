@@ -1680,8 +1680,12 @@ No paid run was needed; the effect on a new G1 run is not measured yet.
     on top of the cap); employment claims get their remedies (art. 308, 311,
     319, 321 CPC, art. 100 LTF); a duration in the client's facts is no deadline
     to support; the conclusions give one prayer per legal basis and period,
-    never two for the same harm. Open: the Geneva statute index holds 33 curated
-    acts, not the whole rsGE (the LTPH, E 3 10, is missing).
+    never two for the same harm.
+82. **The whole rsGE in the Geneva statute index (20 December 2026).**
+    `import_silgeneve` now imports by default every act of silgeneve's table of
+    contents (about 820), not the 33 of the catalogue: the LTPH (E 3 10) and the
+    other courts' acts were missing, so a Geneva memo could not name the
+    competent court.
 
 ## Frontend contract (still applies)
 

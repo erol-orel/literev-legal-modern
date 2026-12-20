@@ -1,8 +1,10 @@
 """Import Geneva acts from silgeneve.ch into the Geneva statute index.
 
-For each act — the Geneva catalogue of ``lr_fedlex.geneva`` (the acts the
-corpus and the memos cite most) and every act the index already holds, or
-the acts given with ``--acts`` (rsGE numbers or abbreviations) — the act's
+For each act — every act of the systematic table of the rsGE on
+silgeneve.ch (the acts in force), the Geneva catalogue of ``lr_fedlex.geneva``
+(the acts the corpus and the memos cite most, with their aliases) and every
+act the index already holds, or the acts given with ``--acts`` (rsGE numbers
+or abbreviations) — the act's
 page on silgeneve.ch, the official Recueil systématique genevois (the text
 in force; silgeneve publishes no structured format), is downloaded, split
 into articles and written as one document per article to the Geneva
@@ -68,10 +70,12 @@ from lr_fedlex import (
     MAPPING_VERSION,
     GenevaCatalogue,
     SilgeneveClient,
+    SilgeneveError,
     geneva_catalogue,
     import_geneva_act,
     indexed_versions,
     normalize_rsge_number,
+    rsge_table_numbers,
     split_canton,
 )
 from lr_search import alias_state, swap_alias
@@ -149,8 +153,8 @@ class Command(BaseCommand):
             default="",
             help=(
                 "Comma-separated rsGE numbers or abbreviations, e.g. "
-                "'LaCP,E 5 10'. Default: the Geneva catalogue and every act "
-                "the index holds."
+                "'LaCP,E 5 10'. Default: every act of the rsGE table, the "
+                "Geneva catalogue and every act the index holds."
             ),
         )
         parser.add_argument(
@@ -197,13 +201,14 @@ class Command(BaseCommand):
             return
         numbers = resolve_numbers(names, catalogue)
         target = _Target()
+        held: list[str] = []
         if not options["dry_run"]:
             held = self._target(alias, options, target)
-            if not names:
-                numbers = [act.number for act in catalogue]
-                numbers += sorted(set(held) - set(numbers))
-        elif not names:
+        if not names:
             numbers = [act.number for act in catalogue]
+            for number in (*self._table(options), *sorted(held)):
+                if number not in numbers:
+                    numbers.append(number)
         tally = _Tally()
         try:
             self._import(numbers, catalogue, target, tally, options)
@@ -211,6 +216,18 @@ class Command(BaseCommand):
             self._abandon(alias, target)
             raise
         self._finish(alias, target, tally, len(numbers))
+
+    def _table(self, options: dict[str, Any]) -> list[str]:
+        """The acts of the rsGE table, or none when it cannot be read."""
+        try:
+            numbers = rsge_table_numbers(
+                SilgeneveClient(delay=options["delay"]).fetch_table()
+            )
+        except SilgeneveError as exc:
+            self.stderr.write(f"rsGE table not read ({exc}): its acts skipped")
+            return []
+        self.stdout.write(f"rsGE table: {len(numbers)} acts")
+        return numbers
 
     @staticmethod
     def _check_options(

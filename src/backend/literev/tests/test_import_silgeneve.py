@@ -28,6 +28,7 @@ from literev.libs import statutes as statutes_lib
 from literev.management.commands.import_silgeneve import resolve_numbers
 from lr_fedlex import (
     MAPPING_VERSION,
+    SILGENEVE_TABLE_URL,
     GenevaCatalogue,
     SilgeneveClient,
     geneva_catalogue,
@@ -64,11 +65,15 @@ class FakeResponse:
 class FakeSession:
     """silgeneve.ch serving the fixture pages; any other page is 404."""
 
-    def __init__(self, numbers: tuple[str, ...] = tuple(PAGES)) -> None:
+    def __init__(
+        self, numbers: tuple[str, ...] = tuple(PAGES), table: bytes = b""
+    ) -> None:
         self.pages = {
             rsge_url(number): (FIXTURES / PAGES[number]).read_bytes()
             for number in numbers
         }
+        if table:
+            self.pages[SILGENEVE_TABLE_URL] = table
         self.requests: list[str] = []
         self.user_agents: set[str] = set()
 
@@ -356,12 +361,41 @@ def test_an_older_page_is_refused() -> None:
 def test_default_run_covers_the_catalogue_and_the_acts_indexed() -> None:
     es = FakeElasticsearch()
     es.add_index(f"{ALIAS}-1", [_doc("A 2 40", "1")])
-    _, _, pages = _run(es, catalogue=_small_catalogue())
+    _, err, pages = _run(es, catalogue=_small_catalogue())
+    # No table: the catalogue and the acts indexed still are.
+    assert "rsGE table not read" in err
     assert pages.requests == [
+        SILGENEVE_TABLE_URL,
         rsge_url("E 4 10"),
         rsge_url("E 5 10"),
         rsge_url("A 2 40"),
     ]
+
+
+def test_default_run_covers_every_act_of_the_rsge_table() -> None:
+    # The LTPH (E 3 10), in no catalogue, was missing from the index; an
+    # accession law's page (e4_55p0) has no rsGE number and is left out.
+    table = (
+        b'<a href="htm/rsg_e5_10.htm">E 5 10</a>'
+        b'<a href="htm/rsg_a2_40.htm">A 2 40</a>'
+        b'<a href="htm/rsg_e4_55p0.htm">E 4 55.0</a>'
+    )
+    es = FakeElasticsearch()
+    out, _, pages = _run(
+        es, session=FakeSession(table=table), catalogue=_small_catalogue()
+    )
+    assert "rsGE table: 2 acts" in out
+    assert pages.requests == [
+        SILGENEVE_TABLE_URL,
+        rsge_url("E 4 10"),
+        rsge_url("E 5 10"),
+        rsge_url("A 2 40"),
+    ]
+    assert {doc["sr"] for doc in es.documents().values()} == {
+        "E 4 10",
+        "E 5 10",
+        "A 2 40",
+    }
 
 
 def test_recreate_swaps_only_when_every_act_imported() -> None:

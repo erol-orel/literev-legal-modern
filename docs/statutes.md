@@ -974,8 +974,16 @@ articles carry `StatuteArticle.canton` `GE`, which the index does not store.
 
 ### Acts
 
-The Geneva catalogue (`lr_fedlex.GENEVA_ACTS`) lists the acts the import
-covers by default and the citation parser knows: the constitution, procedure
+The import covers by default every act of silgeneve's table of contents
+(`lr_fedlex.rsge_table_numbers`, about 820 acts in force: laws and
+regulations), with the Geneva catalogue and every act the index holds. The
+LTPH (E 3 10, the labour court) was in no catalogue: a Geneva employment
+memo could not name its court. The 40 table entries numbered « .0 »
+(`rsg_e4_55p0`, the laws authorising the accession to an intercantonal
+concordat) have no rsGE number of their own and are left out; when the
+table cannot be read, the run imports the catalogue and the acts held and
+says so. The Geneva catalogue (`lr_fedlex.GENEVA_ACTS`) lists the acts the
+citation parser knows, with their aliases: the constitution, procedure
 and courts, costs and legal aid, State liability, police and prison, staff
 and communes, schools, tax, social aid, housing, construction and planning.
 Their abbreviations are the official ones of silgeneve's table of contents.
@@ -1017,11 +1025,11 @@ About 3,000 articles in force (December 2026).
 | L 5 05    | LCI          | Loi sur les constructions et les installations diverses                                 |
 | L 5 20    | LDTR         | Loi sur les démolitions, transformations et rénovations de maisons d'habitation (…)     |
 
-Any other act is imported by its rsGE number (`import_silgeneve --acts "F 3
-20"`) and stays in the index: later runs refresh every act the index holds.
-The statute API finds it by its rsGE number or its abbreviation with the
-canton; the citation parser knows the catalogue's acts only. To add an act
-for good, add it to `GENEVA_ACTS` with its rsGE number, abbreviation and
+One act is imported by its rsGE number (`import_silgeneve --acts "F 3
+20"`). The statute API finds any act by its rsGE number or its abbreviation
+with the canton, and the research's searches find its articles; the
+citation parser knows the catalogue's acts only. To have an act's citations
+recognised, add it to `GENEVA_ACTS` with its rsGE number, abbreviation and
 title as the table of contents gives them.
 
 ### Parsing

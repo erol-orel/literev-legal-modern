@@ -129,6 +129,7 @@ from .references import (
     parse_reference,
 )
 from .silgeneve import (
+    SILGENEVE_TABLE_URL,
     GenevaActImport,
     SilgeneveClient,
     SilgeneveError,
@@ -136,6 +137,7 @@ from .silgeneve import (
     SilgeneveParseError,
     import_geneva_act,
     parse_silgeneve_act,
+    rsge_table_numbers,
 )
 from .status import (
     MAX_PRUNED_ACTS,
@@ -181,6 +183,7 @@ __all__ = [
     "RSGE_INDEX_NAME",
     "SILGENEVE_DATA_URL",
     "SILGENEVE_HOST",
+    "SILGENEVE_TABLE_URL",
     "SPARQL_URL",
     "SYNONYMS",
     "VERSION_PREFIXES",
@@ -265,6 +268,7 @@ __all__ = [
     "repair_articles",
     "resolve_acts",
     "rsge_slug",
+    "rsge_table_numbers",
     "rsge_url",
     "search_body",
     "select_current",
