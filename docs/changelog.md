@@ -2,6 +2,12 @@ Release Notes
 ---
 
 
+## [1.13.1](https://github.com/erol-orel/literev-legal-modern/compare/1.13.0...1.13.1) (2026-12-20)
+
+### Bug Fixes
+
+* **research:** say the time left from the usual stage times ([#192](https://github.com/erol-orel/literev-legal-modern/issues/192)) ([ad1c8f4](https://github.com/erol-orel/literev-legal-modern/commit/ad1c8f424b82f779777e4e26e6f2f9575832f8a0))
+
 ## [1.13.0](https://github.com/erol-orel/literev-legal-modern/compare/1.12.1...1.13.0) (2026-12-20)
 
 ### Features

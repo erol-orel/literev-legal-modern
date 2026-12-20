@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "literev"
-version = "1.13.0"  # semantic-release
+version = "1.13.1"  # semantic-release
 description = "scientific tool"
 readme = "README.md"
 requires-python = ">=3.11,<3.12"
