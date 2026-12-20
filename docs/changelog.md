@@ -2,6 +2,12 @@ Release Notes
 ---
 
 
+## [1.15.0](https://github.com/erol-orel/literev-legal-modern/compare/1.14.2...1.15.0) (2026-12-20)
+
+### Features
+
+* **statutes:** import every act of the rsGE table into the Geneva index ([#196](https://github.com/erol-orel/literev-legal-modern/issues/196)) ([fef39af](https://github.com/erol-orel/literev-legal-modern/commit/fef39afda244bde2eba3b73fcbd291b91daa2a2f))
+
 ## [1.14.2](https://github.com/erol-orel/literev-legal-modern/compare/1.14.1...1.14.2) (2026-12-20)
 
 ### Bug Fixes

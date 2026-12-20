@@ -1,4 +1,4 @@
-__version__ = "1.14.2"  # semantic-release
+__version__ = "1.15.0"  # semantic-release
 from .celery import app as celery_app
 
 __all__ = ("celery_app",)
