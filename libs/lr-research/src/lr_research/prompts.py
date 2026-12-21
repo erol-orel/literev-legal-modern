@@ -1016,8 +1016,10 @@ de salaire", "höchstens sechs Monatslöhne"; for such a ceiling "quantity" \
 is 0, never null), "unit": \
 "day" | "month", "rate": {"amount", "currency", "citations" (the decisions \
 whose verified quote or point states the rate, or the statute; for a salary, \
-the question)}, "low_rate" (a reduced rate, same shape, or null), "low", \
-"high", "citations"}], "low", "high", "currency", "interest" (head of \
+the question)}, "low_rate" (a reduced rate, same shape, or null), "base" \
+("" when the line has a rate; else below), "low", "high", "citations"}], \
+"missing_bases" (the bases the figure needs that the question does not \
+give, as in "base"; [] when none), "low", "high", "currency", "interest" (head of \
 claim by head of claim, « ; » between them: moral damages, economic loss, \
 default interest, each with its rate and the date it runs from, and that it \
 must be requested), "citations"}, "items": [one per head \
@@ -1028,6 +1030,18 @@ figure; else « Montant non chiffrable en l'absence de » the missing fact \
 with its marker, in the memo language), "days" (or null), \
 "basis", "citations"}; never another case's award]}. The app recomputes \
 every figure and rejects a rate or quantity no source gives.
+- A base the question does not give (the salary, the rent, the income a \
+head is a multiple of): never invent it, never leave the head out. Give \
+its component with "rate": null, "base": the base's name in {language} as \
+it follows the unit (« salaire », « Lohn », « stipendio », « salary », \
+« loyer »), and the multiples in "quantity" and "quantity_high" ("unit" \
+"month" for months of salary): the multiples the cited decisions awarded \
+(the COMPARABLES' months of wages) or state, a duration the question or a \
+cited statute sets, 0 for the low end of a range, and never above the \
+maximum the cited statute states; cite those decisions and that statute in \
+the component's "citations". The app writes « 2 à 4 mois de salaire » and \
+asks the lawyer for the base. Name it in "missing_bases" too, and ask for \
+it in "to_complete".
 - "arguments": {"for": [{"text", "citations"}], "against": [{"text", \
 "citations"}]}: the client's best arguments, and the other side's (the \
 State, the prosecution, the opposing party), including every adverse \
@@ -1102,10 +1116,10 @@ WRITING_SCHEMA = """\
                       "quantity_high": null, "unit": "day | month",
                       "rate": {"amount": 200, "currency": "CHF",
                                "citations": ["S1"]},
-                      "low_rate": null, "low": 27400, "high": 27400,
-                      "citations": ["L1", "S1"]}],
-      "low": 27400, "high": 27400, "currency": "CHF", "interest": "",
-      "citations": ["L1", "S1"]
+                      "low_rate": null, "base": "", "low": 27400,
+                      "high": 27400, "citations": ["L1", "S1"]}],
+      "missing_bases": [], "low": 27400, "high": 27400, "currency": "CHF",
+      "interest": "", "citations": ["L1", "S1"]
     },
     "items": [{"label": "", "value": "", "days": null, "basis": "",
                "citations": ["S1"]}]

@@ -265,6 +265,12 @@ export interface CalculationComponent {
   rate: CalculationRate | null;
   /** The lower rate of a range, when the sources give one. */
   low_rate: CalculationRate | null;
+  /**
+   * The base the line is counted in when the question does not give it
+   * (« salaire »: `quantity`–`quantity_high` months of salary, no rate and
+   * no figure); "" for a line with a rate.
+   */
+  base: string;
   low: number | null;
   high: number | null;
   citations: string[];
@@ -290,6 +296,8 @@ export interface AmountCalculation {
   citations: string[];
   determined: boolean;
   reason: string;
+  /** The bases the figure needs that the question does not give. */
+  missing_bases: string[];
   /**
    * The figure applies the rate of a short detention before the reduction
    * the case law makes for several months (« CHF 27'400 avant réduction »):
@@ -1101,6 +1109,7 @@ function normalizeCalculation(raw: unknown): AmountCalculation | null {
       unit: oneOf(component.unit, QUANTITY_UNITS, "day"),
       rate: normalizeRate(component.rate),
       low_rate: normalizeRate(component.low_rate),
+      base: str(component.base),
       low: determined ? finite(component.low) : null,
       high: determined ? finite(component.high) : null,
       citations: strList(component.citations),
@@ -1116,6 +1125,7 @@ function normalizeCalculation(raw: unknown): AmountCalculation | null {
     citations: strList(calculation.citations),
     determined,
     reason: str(calculation.reason),
+    missing_bases: strList(calculation.missing_bases),
     // Only an explicit true counts, and only on a checked figure.
     ceiling: determined && calculation.ceiling === true,
   };

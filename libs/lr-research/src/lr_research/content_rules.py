@@ -56,7 +56,7 @@ from .text import (
     range_opening,
     sentence_spans,
 )
-from .writing import STEP_FIELDS
+from .writing import MAX_THEMES, STEP_FIELDS
 
 # Relative tolerance when comparing a figure with its recomputation.
 TOLERANCE = 0.01
@@ -223,7 +223,11 @@ class CalculationSources:
     the base daily rates the decisions read state they start from before
     adapting them to their own claimant (:func:`is_base_rate`): never a
     reference nor an award, only a decision's base rate for its own
-    comparable award (:func:`_base_rates`).
+    comparable award (:func:`_base_rates`). ``multiples`` gives, per
+    decision id, the multiples of a base it awarded or its verified quote
+    and points state (« trois mois de salaire »), as ``(unit, value)``
+    pairs (:func:`base_multiples`): the only decision figures a line
+    counted in an unknown base may take (:func:`_check_multiples`).
     """
 
     rate_texts: dict[str, list[str]]
@@ -233,6 +237,9 @@ class CalculationSources:
     daily_rates: tuple[DailyRate, ...] = ()
     length_reduction: tuple[str, ...] = ()
     base_rates: tuple[DailyRate, ...] = ()
+    multiples: dict[str, frozenset[tuple[str, float]]] = field(
+        default_factory=dict
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -1592,6 +1599,127 @@ def _quantity_ok(
     )
 
 
+# A word naming the base a multiple counts in (« mois de salaire »,
+# « Monatslöhne », « mesi di pigione », « months' rent »), on folded text:
+# a salary or income word, or a rent.
+_BASE_WORD_RE = re.compile(
+    _SALARY_RE.pattern
+    + r"|\bloyers?\b|\bmiet\w*|\w*mietzins\w*|\bpigion\w*|\bcanon[ei]\b"
+    r"|\brents?\b"
+)
+# How far after a duration its base is written (« trois mois de salaire
+# brut »), within its clause.
+BASE_WORD_REACH = 30
+
+
+def base_multiples(text: str) -> set[tuple[str, float]]:
+    """The multiples of a base ``text`` states, as ``(unit, value)``: a
+    duration in days or months whose unit or the words just after it, in
+    its clause, name a salary, an income or a rent (« trois mois de
+    salaire », « sechs Monatslöhne », « due mensilità », « 30 jours de
+    salaire »). A duration alone (« un délai de trois mois ») is none."""
+    folded = fold(text or "")
+    found: set[tuple[str, float]] = set()
+    for duration in find_durations(text or ""):
+        if duration.unit not in ("day", "month"):
+            continue
+        after = re.split(
+            r"[.;:](?:\s|$)",
+            folded[duration.end : duration.end + BASE_WORD_REACH],
+        )[0]
+        if _BASE_WORD_RE.search(folded[duration.start : duration.end]) or (
+            _BASE_WORD_RE.search(after)
+        ):
+            found |= {(duration.unit, value) for value in duration.values}
+    return found
+
+
+def _decision_multiples(
+    unit: str, ids: list[str], sources: CalculationSources
+) -> set[float]:
+    """The multiples in ``unit`` the decisions among ``ids`` give."""
+    return {
+        value
+        for source_id in ids
+        if not source_id.startswith("L")
+        for found_unit, value in sources.multiples.get(source_id, ())
+        if found_unit == unit
+    }
+
+
+def _check_multiples(
+    component: dict[str, Any],
+    sources: CalculationSources,
+    language: str,
+    warn: Callable[..., None] | None,
+) -> str:
+    """Check a line counted in a base the question does not give (``base``
+    named, no ``rate``: « 2 à 4 mois de salaire »), in place.
+
+    The line has no sum: ``low`` and ``high`` are ``None``. Its multiples
+    (``quantity``, ``quantity_high``) are grounded on the line's own
+    citations, like a quantity: a duration of the question or one a cited
+    statute sets for the client (:func:`_quantities`), or a multiple a
+    cited decision awarded or states (:attr:`CalculationSources.multiples`);
+    the lower end of a range may be 0, its upper end a maximum a cited
+    statute writes. An upper end above the lowest such maximum is lowered
+    to it (``warn.calculation_multiple_capped``): a line never exceeds a
+    statutory cap its own article states. A line giving only its maximum
+    runs from 0. A multiple no source gives is dropped, both ends, and the
+    reason says so; otherwise the reason is the missing base.
+    """
+    base = str(component["base"])
+    component.update(low=None, high=None, low_rate=None)
+    component.pop("ceiling", None)
+    quantity = component.get("quantity")
+    high = component.get("quantity_high")
+    if quantity is None and high is None:
+        return t("calculation.missing_base", language, base=base)
+    if quantity is None:
+        quantity = 0
+    ids = list(component.get("citations", []))
+    unit = component.get("unit", "day")
+    tolerance = QUANTITY_TOLERANCE.get(unit, QUANTITY_TOLERANCE["day"])
+    low_end, high_end = sorted(
+        (float(quantity), float(quantity if high is None else high))
+    )
+    _, caps = _source_durations(unit, ids, sources)
+    if caps and high_end > min(caps) + tolerance:
+        cap = min(caps)
+        if low_end >= cap - tolerance:
+            # The whole range is above the law's maximum: nothing to keep.
+            component.update(quantity=None, quantity_high=None)
+            return t("calculation.no_multiple", language)
+        capped = high_end = cap
+    else:
+        capped = None
+    ranged = high is not None and high_end - low_end > tolerance
+    known = _quantities(unit, ids, sources) | _decision_multiples(
+        unit, ids, sources
+    )
+
+    def grounded(value: float, extra: set[float]) -> bool:
+        return any(abs(value - k) <= tolerance for k in known | extra)
+
+    if ranged:
+        ok = grounded(low_end, {0.0}) and grounded(high_end, caps)
+    else:
+        ok = grounded(high_end, set())
+    if not ok:
+        component.update(quantity=None, quantity_high=None)
+        return t("calculation.no_multiple", language)
+    if capped is not None and warn:
+        warn(
+            "warn.calculation_multiple_capped",
+            base=base,
+            cap=format_number(capped),
+            unit=t(f"calculation.unit.{unit}", language),
+        )
+    component["quantity"] = _number(low_end if ranged else high_end)
+    component["quantity_high"] = _number(high_end) if ranged else None
+    return t("calculation.missing_base", language, base=base)
+
+
 def check_component(
     component: dict[str, Any],
     calculation_ids: list[str],
@@ -1619,10 +1747,15 @@ def check_component(
     line's label or basis says it is a ceiling (« au plus », « höchstens »,
     « max. »); a range whose two ends are the same is thus a single
     quantity. A line giving only its upper end (``quantity`` null,
-    ``quantity_high`` set) is a ceiling: its quantity becomes 0. Returns
-    the reason it is not determined, or ``""``; ``warn`` is told of each
-    rate cited anew or left out.
+    ``quantity_high`` set) is a ceiling: its quantity becomes 0. A line
+    counted in a base the question does not give (``base`` named, no
+    ``rate``) is checked by :func:`_check_multiples` and is never
+    determined. Returns the reason it is not determined, or ``""``;
+    ``warn`` is told of each rate cited anew or left out.
     """
+    if component.get("base") and not component.get("rate"):
+        return _check_multiples(component, sources, language, warn)
+    component["base"] = ""
     component.pop("ceiling", None)
     rate = component.get("rate")
     quantity = component.get("quantity")
@@ -3015,8 +3148,23 @@ def check_calculation(
         if not reason
     ]
     reason = next((found for found in reasons if found), "")
+    bases = list(
+        dict.fromkeys(
+            [
+                *(str(c["base"]) for c in components if c.get("base")),
+                *calculation.get("missing_bases", []),
+            ]
+        )
+    )
+    calculation["missing_bases"] = bases
+    if bases:
+        _ask_bases(memo, bases, language)
     if not components:
-        reason = t("calculation.incomplete", language)
+        reason = (
+            t("calculation.missing_base", language, base=", ".join(bases))
+            if bases
+            else t("calculation.incomplete", language)
+        )
     if reason:
         # The decisions making a line a ceiling are for a determined sum.
         calculation.pop("ceiling", None)
@@ -3025,7 +3173,12 @@ def check_calculation(
         calculation.update(
             determined=False, reason=reason, low=None, high=None
         )
-        statement = t("calculation.undetermined", language, reason=reason)
+        statement = " ".join(
+            [
+                t("calculation.undetermined", language, reason=reason),
+                *_multiples_text(components, language),
+            ]
+        )
         calculation["text"] = statement
         warn("warn.calculation_undetermined", reason=reason)
         lines = [
@@ -3140,6 +3293,109 @@ def check_calculation(
     for pair in good:
         determined |= set(pair)
     return {round(value, 2) for value in determined}
+
+
+def _multiples_text(
+    components: list[dict[str, Any]], language: str
+) -> list[str]:
+    """« Indemnité : 2 à 4 mois de salaire [S3] [L1]. »: one sentence per
+    line counted in a base the question does not give, its multiples
+    checked (:func:`_check_multiples`); a line whose multiples were dropped
+    has none."""
+    lines = []
+    for component in components:
+        if not component.get("base") or component.get("quantity") is None:
+            continue
+        low = float(component["quantity"])
+        high = component.get("quantity_high")
+        if high is None:
+            quantity = format_number(low)
+        elif low == 0:
+            quantity = t(
+                "calculation.multiple_ceiling",
+                language,
+                high=format_number(float(high)),
+            )
+        else:
+            quantity = t(
+                "calculation.multiple_range",
+                language,
+                low=format_number(low),
+                high=format_number(float(high)),
+            )
+        markers = " ".join(f"[{i}]" for i in component.get("citations", []))
+        lines.append(
+            t(
+                "calculation.multiple_line",
+                language,
+                label=component.get("label") or "",
+                quantity=quantity,
+                unit=t(
+                    f"calculation.unit.{component.get('unit', 'day')}",
+                    language,
+                ),
+                base=component["base"],
+                markers=f" {markers}" if markers else "",
+            )
+        )
+    return lines
+
+
+# Letters of a word of a base that name it in a question (« salai » for
+# « salaire mensuel », « lohn » for « Lohn »).
+BASE_STEM = 5
+
+
+def _asks_for(text: str, base: str) -> bool:
+    """Whether ``text`` asks for ``base``: one of its words of four letters
+    or more, by its first :data:`BASE_STEM` letters, accents and case
+    aside."""
+    folded = fold(text)
+    return any(
+        word[:BASE_STEM] in folded
+        for word in re.findall(r"[^\W\d_]{4,}", fold(base))
+    )
+
+
+def _ask_bases(memo: dict[str, Any], bases: list[str], language: str) -> None:
+    """Ask in ``to_complete`` (and ``facts.missing_facts``) for each base a
+    line is counted in that no question there asks for yet: a new theme
+    « Chiffrage », or the last theme's questions when there are
+    :data:`~lr_research.writing.MAX_THEMES` already."""
+    themes = memo.get("to_complete")
+    if not isinstance(themes, list):
+        return
+    facts = memo.get("facts") if isinstance(memo.get("facts"), dict) else {}
+    missing = facts.get("missing_facts") if facts else None
+    asked = [
+        *(q for theme in themes for q in theme.get("questions", [])),
+        *(missing if isinstance(missing, list) else []),
+    ]
+    for base in bases:
+        if any(_asks_for(question, base) for question in asked):
+            continue
+        question = t("calculation.base_question", language, base=base)
+        heads = [
+            str(c.get("label") or "")
+            for c in (memo.get("amounts") or {})
+            .get("calculation", {})
+            .get("components", [])
+            if c.get("base") == base and c.get("label")
+        ]
+        if len(themes) >= MAX_THEMES:
+            themes[-1].setdefault("questions", []).append(question)
+        else:
+            themes.append(
+                {
+                    "theme": t("calculation.base_theme", language),
+                    "stakes": ", ".join(dict.fromkeys(heads)),
+                    "questions": [question],
+                    "documents": [],
+                }
+            )
+        if isinstance(missing, list):
+            missing.append(question)
+        asked.append(question)
 
 
 def _awarded_text(low_rate: dict[str, Any], currency: str) -> str:

@@ -1421,7 +1421,13 @@ first asks for the key facts (« Préciser les faits »): `intake` sends the
 question to the research model once (`lr_research.key_questions`) and returns
 three to five questions, in the question's language, whose answers change the
 analysis (the outcome of a procedure, dates, amounts, status, steps already
-taken), each with `why` it matters. Nothing is stored. The call is synchronous
+taken), each with `why` it matters. When the question asks for an amount
+(`lr_research.intake.asks_for_amount`: « indemnités », « combien »,
+« Genugtuung », « wie viel », « risarcimento », « how much »…), the model is
+told to ask for every fact the calculation needs that the question does not
+give: the base amount it is computed on (the salary, the rent, the income,
+the value) and the durations, dates and rates it multiplies (research 220 had
+no salary, and no figure could be given). Nothing is stored. The call is synchronous
 with tight limits (`INTAKE_LIMITS` in `libs/research/intake.py`: 60 s per
 output, 90 s in all, one retry) and each user may ask `INTAKE_PER_HOUR` (30)
 times an hour.
@@ -2210,6 +2216,7 @@ for decisions; the frontend turns them into links to the corresponding item.
             "citations": ["S5"],
             "awarded": [{ "amount": 35, "citations": ["S5"] }]
           },
+          "base": "",
           "low": 13700,
           "high": 27400,
           "citations": ["L1", "S3"]
@@ -2229,7 +2236,8 @@ for decisions; the frontend turns them into links to the corresponding item.
       "interest": "5 % dès la date moyenne de la détention",
       "citations": ["L1", "S3", "S5"],
       "determined": true,
-      "reason": ""
+      "reason": "",
+      "missing_bases": []
     },
     "items": [
       {
@@ -3046,6 +3054,51 @@ and a memo stored before has none of them (see "Older memos" below).
     (`facts.summary`) never ground a quantity, a rate or a protected
     figure: only the question and the verified sources do;
   - `low` and `high` are recomputed for every component.
+  - a component counted in a base the question does not give (the salary,
+    the rent, the income a head is a multiple of) names it in
+    `base` (« salaire », « Lohn », « stipendio », « salary », as it follows the unit)
+    and has `rate` `null`: the writer is told never to invent the base nor
+    to leave the head out (research 220: a dismissal without the salary, the
+    calculation left without lines and its reason saying « la durée et le
+    taux »). `quantity` and `quantity_high` are then its multiples, in
+    `unit` (`month`: months of salary), checked by
+    `content_rules._check_multiples` on the component's own citations: each
+    is a duration of the question or one a cited statute sets for the client
+    (as a quantity above), or a multiple a cited decision gives
+    (`CalculationSources.multiples`: the months of wages of the sums the
+    reading verified as awarded, `months`, and the days or months its
+    verified quote and points write next to a salary, income or rent word,
+    « quatre mois de salaire », « sechs Monatslöhne », « due mensilità di
+    stipendio », `content_rules.base_multiples`; « un délai de trois mois »
+    is none); the lower end of a range may be 0 and its upper end a maximum
+    a cited statute writes. The upper end is never above the lowest maximum
+    the cited statutes write (« ne peut dépasser le montant correspondant à
+    six mois de salaire »): above it, it is lowered to it
+    (`warn.calculation_multiple_capped`), and a range wholly above it is
+    dropped. A line giving only its maximum runs from 0 (« au plus 6 mois de
+    salaire »). A multiple no source gives drops both ends (`quantity` and
+    `quantity_high` `null`) and the reason is `calculation.no_multiple`; a
+    decision the component does not cite grounds nothing. Such a line has
+    no sum (`low` and `high` `null`) and leaves the calculation undetermined
+    with the reason `calculation.missing_base` (« la question ne donne pas le
+    montant de base (salaire) sur lequel il se calcule »), unless an earlier
+    line gives another reason; the calculation's `text` is that statement
+    followed by one sentence per line with its multiples
+    (`calculation.multiple_line`: « Indemnité pour congé abusif : 2 à 4 mois
+    de salaire [S3] [L1]. »). Its determined lines keep their figures. A
+    component with a `rate` has `base` `""`. `missing_bases` lists the bases
+    of those lines, then those the writer names without any line (it gives
+    `missing_bases` when it can give no component: the reason is then
+    `calculation.missing_base` naming them, not `calculation.incomplete`,
+    which stays for a calculation with neither). Each base no question of
+    `to_complete` or `facts.missing_facts` asks for yet (a word of four
+    letters or more of the base, by its first five letters) is asked for:
+    `calculation.base_question` (« Montant de base du calcul : salaire ? »)
+    in a new theme `calculation.base_theme` (« Chiffrage », its `stakes` the
+    lines' labels), or among the last theme's questions when there are six
+    themes, and in `facts.missing_facts`. Renderers write such a line « 2 –
+    4 mois de salaire » (`baseMultiple` in `memo-labels.json`). `[]` and no
+    `base` in older memos.
 
   When every component is determined, they are summed. Where the model's
   totals or a line's figures differ, the recomputed ones replace them, a
