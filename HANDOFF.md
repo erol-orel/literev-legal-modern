@@ -721,8 +721,7 @@ No paid run was needed; the effect on a new G1 run is not measured yet.
 6. **Native cluster map**: done (item 68, the React theme map).
 7. **`MIN_CONFIDENCE` has no effect** (`rag_pdf.py` reads `RAG_MIN_CONFIDENCE`,
    which is never defined). Decide which name wins; turning it on hides
-   low-confidence answers users see today. (`LITEREV_CACHE_ACTIVE` is read and
-   never used.)
+   low-confidence answers users see today.
 8. **Dependencies held back on purpose** (the December 2026 update took every
    other Dependabot bump, frontend toolchain included):
    - `rago < 0.14.5`: 0.14.5 renamed `generate(context=)` to `generate(data=)`.
@@ -733,8 +732,8 @@ No paid run was needed; the effect on a new G1 run is not measured yet.
 9. **Comments still describing RRF on Hactar embeddings** in `rag_pdf.py` and
    the `HYBRID_*` settings block (comment-only fix; `lr_search.hybrid` and
    `embed_sections_to_es.py` are done).
-10. **Doc gaps**: `docs/services/celery.md` and `docs/contributing.md` still use
-    `makim containers.start(-celery)`, which do not exist.
+10. **Doc gaps**: done (#210: every `makim` task the docs name is checked
+    against `.makim.yaml` by `scripts/check_docs_consistency.py`).
 11. **Accessibility**: in dark mode the destructive text colour is about 3.5:1
     (below WCAG AA); fixing it needs a separate text token.
 12. **37 scanned ECtHR/Commission decisions have no text layer** and need OCR;
@@ -755,9 +754,10 @@ No paid run was needed; the effect on a new G1 run is not measured yet.
     source key) and a merged answer/summary format in the RAG workspace.
 16. **Research capacity defaults**: `RESEARCH_MAX_RUNNING_GLOBAL=2` (so at least
     two of the four production worker threads stay free for project jobs) and
-    `RESEARCH_MAX_RUNNING_PER_USER=3` (above the global cap, so only the global
-    cap triggers by default). Tune both to real usage, or route research to a
-    dedicated queue (`docs/services/celery.md`).
+    `RESEARCH_MAX_RUNNING_PER_USER=3`. Since #209 a user never holds every
+    global slot, so with these defaults the effective per-user cap is 1. Tune
+    both to real usage, or route research to a dedicated queue
+    (`docs/services/celery.md`).
 17. **Cluster labels** (migration 0029, `Cluster.label`): new projects get a 3–6
     word label with each cluster summary, in the language of the cluster's
     decisions (see `docs/services/django.md`, "Project Clusters"). Clusters
@@ -900,13 +900,9 @@ No paid run was needed; the effect on a new G1 run is not measured yet.
     headers), Vaud « CAPE » references are not matched by Federal Court headers,
     and a reasoned judgment dated after its operative ruling is missed. Each
     needs its own probe before it ships.
-38. **A failed question stops the project.** If the optional NL question step
-    (`get_nl_rag_ans`) fails, the project's task chain stops and the project
-    stays in "Question Answering" for good; **Restart** answers "Restart
-    requested" but does nothing (`back_process` in `libs/pipeline.py` is
-    `pass`). Make that step's failure non-fatal (mark the question failed,
-    finish the project) and either implement restart or hide the button. Found
-    by the December 2026 end-to-end run; it predates this branch.
+38. **A failed question stops the project**: done (#208). A failed question is
+    marked failed and the project still gets its themes; « Relancer » rebuilds
+    the project.
 39. **Reasoning models: what is measured and what is not.** Every OpenAI chat
     call takes its model from the settings and sends what that model accepts
     (`libs/openai_chat.py`). Measured with a real key in December 2026: the
@@ -1740,6 +1736,37 @@ No paid run was needed; the effect on a new G1 run is not measured yet.
     texts. The forum's competent-court articles must now name the query's area
     (`statutes._covers_area`): the tenancy court's competence no longer comes
     for an employment claim.
+89. **Full audit of the repository and the application (21 December 2026).** Ten
+    read-only auditors, every finding checked by two skeptics: 67 findings held.
+    Fixed in #204 (147 Zurich acts whose PDF name holds parentheses), #205
+    (research: no claim from unread decisions, quotes checked against the source
+    named, no forum canton from « Zug »/« Jura » as words, leading searches for
+    English questions), #206 (Fedlex: the act enacted last per SR, so SR 700 is
+    the LAT again; abbreviations resolved as written, OASA, KLV, OPers;
+    apostrophes kept in boolean queries; ATF lists joined by et/und/e; body-less
+    versions not published), #207 (frontend), #208 (project pipelines always end
+    finished or failed, `PROJECT_MAX_DOCUMENTS`, RAG caches keyed on the
+    decision's text and the model, failures never cached, « Relancer » rebuilds
+    the project), #209 (a viewer of a shared dossier deletes nothing of the
+    owner's; selections, CSV export and the access log per user; « Itérer » is a
+    Celery task) and #210 (one-year HSTS, a Content-Security-Policy, threaded
+    gunicorn, bounded model calls in requests, blocking vulture and complexity
+    checks, CI on a disposable Elasticsearch without real credentials, docs
+    checked against the code). On the VM: 52 GB of build cache freed, a 4 GB
+    swap file, memory caps and OOM priorities (Elasticsearch last),
+    `~/deploy/deploy.sh` (migrate before start, health check, rollback), and the
+    night compaction of `chambre_administrative_sections` into 10 segments (item
+    54). **Open, for the move to the CMU (UNIGE) VM:** scheduled database
+    backups and Elasticsearch snapshots copied off the host; e-mail
+    (`smtp.unige.ch` does not resolve from Hetzner, so password reset and 2FA
+    set-up mails stay in the logs); error reporting (no `SENTRY_DSN`);
+    Elasticsearch security; the page cache is too small for the HNSW vectors on
+    15 GB, so kNN stays slow. **Owner:** delete the unused `ES_PASSWORD` and
+    `OPENAI_API_KEY` repository secrets, consider rotating the `elastic`
+    password once committed in the notebooks. **Code:** five `libs/` functions
+    are at or above complexity 25 and outside the complexity hook until they are
+    split; a project whose worker died stays running until « Relancer » (no
+    last-progress timestamp); 5 Neuchâtel acts are not RSN act pages.
 
 ## Frontend contract (still applies)
 
