@@ -624,18 +624,23 @@ class Command(BaseCommand):
         target: _Target,
         stale: bool,
     ) -> tuple[list[str], list[str]]:
-        """Languages of ``act`` to import (``--stale`` keeps those due), and
-        those ``--stale`` leaves out as not published: recorded so by an
+        """Languages of ``act`` to import (``--stale`` keeps those due: missing,
+        incomplete, expired, older than Fedlex's latest version, or built
+        from another catalogue entry), and those ``--stale`` leaves out as
+        not published: recorded so by an
         earlier run, and Fedlex lists no newer version of the act since
         (or its latest versions could not be read)."""
         if not stale:
             return languages, []
         today = dt.date.today()
         latest = (target.latest or {}).get(act.sr, "")
+        entry = act_entry(act)
         due: list[str] = []
         unpublished: list[str] = []
         for lang in languages:
-            version = settled_version(target.indexed.get((act.sr, lang), []))
+            version = settled_version(
+                target.indexed.get((act.sr, lang), []), entry
+            )
             if version is None:
                 checked = target.unpublished.get((act.sr, lang))
                 if (
