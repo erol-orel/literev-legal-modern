@@ -2,6 +2,12 @@ Release Notes
 ---
 
 
+## [1.17.0](https://github.com/erol-orel/literev-legal-modern/compare/1.16.0...1.17.0) (2026-12-21)
+
+### Features
+
+* **statutes:** read the acts of Vaud, Neuchâtel, Ticino, Zurich and Jura ([#203](https://github.com/erol-orel/literev-legal-modern/issues/203)) ([5fffeca](https://github.com/erol-orel/literev-legal-modern/commit/5fffeca16f37a06e666650093892ff9bd85c50ad))
+
 ## [1.16.0](https://github.com/erol-orel/literev-legal-modern/compare/1.15.5...1.16.0) (2026-12-20)
 
 ### Features
