@@ -74,13 +74,6 @@ def document_row(project: Project, document: MetaData) -> Document:
     )
 
 
-def create_document_db(project: Project, document: MetaData) -> int:
-    """Create and save a document object in the database."""
-    new_document = document_row(project, document)
-    new_document.save()
-    return new_document.id
-
-
 def update_pp_document(pk: int, pp_corpus: str) -> None:
     document = Document.objects.get(pk=pk)
     document.preprocessed_document = pp_corpus

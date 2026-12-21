@@ -7,7 +7,7 @@ from typing import Any
 import pytest
 
 from literev.libs.collectors import MetaData
-from literev.libs.pipeline import create_document_db
+from literev.libs.pipeline import document_row
 from literev.models import Document
 
 
@@ -33,6 +33,8 @@ def test_a_long_list_of_provisions_is_stored_whole(project: Any) -> None:
         record_key="ACJC-1",
     )
 
-    document = Document.objects.get(id=create_document_db(project, metadata))
+    row = document_row(project, metadata)
+    row.save()
+    document = Document.objects.get(id=row.pk)
 
     assert document.standards == standards
