@@ -479,6 +479,22 @@ def _leading_sources(
     return tuple(s for s in LEADING_SOURCES if sources is None or s in sources)
 
 
+def _leading_language(plan: Plan, languages: list[str]) -> str:
+    """The language of the leading-decision searches: the question's, or,
+    for a question in no query language (English), the first query
+    language the planner wrote queries in; ``""`` when there is none."""
+    if plan.language in languages:
+        return plan.language
+    return next(
+        (
+            language
+            for language in languages
+            if any(issue.queries.get(language) for issue in plan.issues)
+        ),
+        "",
+    )
+
+
 def build_searches(
     plan: Plan,
     *,
@@ -506,7 +522,8 @@ def build_searches(
         left out. Each issue's searches of the forum canton's courts (its
         first ``FORUM_QUERIES`` queries in the forum's language) come first
         and are never dropped, then, never dropped either, its first
-        ``LEADING_QUERIES`` queries in the question's language run on the
+        ``LEADING_QUERIES`` queries in the question's language (for an
+        English question, the first query language with queries) run on the
         leading decisions alone (``LEADING_SOURCES``). The keyword searches follow, queries with the
         same words merged, each issue's first query in every language before
         any second query; :func:`~lr_research.search_budget.budget_searches`
@@ -554,14 +571,15 @@ def build_searches(
                 f"forum:{plan.forum_canton}",
             )
     leading = _leading_sources(sources)
-    if leading and plan.language in languages:
+    lead_language = _leading_language(plan, languages)
+    if leading and lead_language:
         for issue in plan.issues:
-            for query in issue.queries.get(plan.language, [])[
+            for query in issue.queries.get(lead_language, [])[
                 :LEADING_QUERIES
             ]:
                 add(
                     Search(
-                        plan.language,
+                        lead_language,
                         query,
                         leading,
                         (issue.id,),

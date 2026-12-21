@@ -3036,6 +3036,30 @@ def test_every_canton_can_be_the_forum(question: str, canton: str) -> None:
 
 
 @pytest.mark.parametrize(
+    ("question", "canton"),
+    [
+        # Audit: a canton's name used as a common word, or a place abroad,
+        # names no forum.
+        ("Ich wurde im Zug von einem Kontrolleur beleidigt.", ""),
+        ("Er fuhr mit dem Zug nach Hause.", ""),
+        ("Mein Sohn studiert Jura und wurde exmatrikuliert.", ""),
+        ("Mein Mandant arbeitet in Freiburg im Breisgau.", ""),
+        ("Kündigung eines Angestellten in Zug", "ZG"),
+        ("Mietstreit im Kanton Zug", "ZG"),
+        ("bail résilié dans le Jura", "JU"),
+        ("Arbeitsvertrag in Freiburg, Kündigung", "FR"),
+        # A court or authority before the name places it.
+        ("Das Obergericht Zug hat die Klage abgewiesen", "ZG"),
+        ("Urteil des Kantonsgerichts Zug zur Kündigung", "ZG"),
+        ("Baubewilligung der Stadt Zug", "ZG"),
+        ("Strafgericht Jura, Betrug", "JU"),
+    ],
+)
+def test_a_common_word_is_no_canton(question: str, canton: str) -> None:
+    assert canton_in(question) == canton
+
+
+@pytest.mark.parametrize(
     ("bases", "families", "expected"),
     [
         # Debt enforcement: the LP's remedies and the civil procedure.

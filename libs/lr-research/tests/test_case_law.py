@@ -110,6 +110,21 @@ def _plan() -> Plan:
     )
 
 
+def test_an_english_question_runs_the_leading_searches() -> None:
+    # Audit: the planner files an English question's queries under the
+    # first query language; the leading search runs in it.
+    plan = dataclasses.replace(_plan(), language="en")
+    searches, _ = build_searches(
+        plan,
+        languages=["fr", "de", "it"],
+        sources=None,
+        include_international=True,
+    )
+    assert searches[0] == Search(
+        "fr", "tort moral détention", ("atf",), ("I1", "I2"), False, "leading"
+    )
+
+
 def test_build_searches_deduplicates_and_scopes_languages() -> None:
     searches, dropped = build_searches(
         _plan(),

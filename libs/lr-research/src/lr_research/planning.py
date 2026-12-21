@@ -678,16 +678,54 @@ _FEDERAL_SEAT_RE = re.compile(
 )
 
 
+# Canton names that are also common words: German « Zug » (a train),
+# « Jura » (law, the subject studied). Such a name is the canton only
+# after a word placing something there (« in Zug », « Kanton Zug »,
+# « canton du Jura », « dans le Jura ») or a court or authority
+# (« Obergericht Zug », « Kantonsgerichts Zug », « Stadt Zug »), never in
+# « im Zug », « mit dem Zug » or « studiert Jura ». Folded text.
+_COMMON_WORD_NAMES = frozenset({"zug", "jura"})
+_PLACED_RE = re.compile(
+    r"\b(?:kanton|kantons|canton|cantone|\w*gerichts?|\w*gerichtes"
+    r"|\w*behorde|staatsanwaltschaft|regierungsrat(?:es|s)?|stadt|gemeinde"
+    r"|tribunal|tribunale|in|nach|aus|bei|von|du|de|le|a|au|en|di|del|nel"
+    r"|da|of)\s+$"
+)
+# How far before a common-word name its placing word is looked for.
+_PLACED_WINDOW = 40
+# Places abroad sharing a canton's name: Freiburg im Breisgau (Germany).
+_ABROAD_RE = re.compile(r"\s+(?:im|in)\s+breisgau\b|\s+i\.\s?br\b")
+
+
+def _names_canton(folded: str, start: int, end: int) -> bool:
+    """Whether the canton name at ``folded[start:end]`` names the canton:
+    a common word must be placed (:data:`_PLACED_RE`), a homonym abroad
+    (:data:`_ABROAD_RE`) is not."""
+    if _ABROAD_RE.match(folded, end):
+        return False
+    if folded[start:end] in _COMMON_WORD_NAMES:
+        return bool(
+            _PLACED_RE.search(folded[max(0, start - _PLACED_WINDOW) : start])
+        )
+    return True
+
+
 def canton_in(question: str) -> str:
     """The canton the question names (« à Genève », « Zürcher
     Arbeitsgericht »), when it names exactly one; ``""`` otherwise.
 
     A federal court's seat does not name a forum: « recours au Tribunal
-    fédéral à Lausanne » leaves the canton unknown.
+    fédéral à Lausanne » leaves the canton unknown; nor does a name that is
+    a common word used as one (« im Zug », « studiert Jura ») or a place
+    abroad (« Freiburg im Breisgau »).
     """
     folded = _FEDERAL_SEAT_RE.sub(" ", fold(question or ""))
     spans = {
-        code: [match.span() for match in pattern.finditer(folded)]
+        code: [
+            match.span()
+            for match in pattern.finditer(folded)
+            if _names_canton(folded, *match.span())
+        ]
         for code, pattern in _CANTON_RES.items()
     }
     # A name inside another canton's longer name is not that canton:
