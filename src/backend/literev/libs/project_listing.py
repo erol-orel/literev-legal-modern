@@ -16,11 +16,11 @@ from literev.models import ClusterElement, Document, Project, User
 
 
 class ProjectProgress(TypedDict, total=False):
+    """Counts only: the interface words the step from ``Project.step``."""
+
     kind: str
     current: int
-    label: str
     max: int
-    message: str
     percentage: int
 
 
@@ -40,7 +40,6 @@ class ProjectListItem(TypedDict):
     range_end_date: str
     selected_indices: list[str]
     step: str
-    step_label: str
     progress: ProjectProgress
     name: str
     total_documents: int
@@ -102,48 +101,29 @@ def _percentage(current: int, total: int) -> int:
 
 
 def build_project_progress(project: Project) -> ProjectProgress:
-    """Build the progress payload shown by the running projects page."""
-    step = project.step
+    """Build a project's progress: counts, no words.
 
-    if step == "getting_documents":
+    Parameters
+    ----------
+    project : Project
+        The project, running or not.
+
+    Returns
+    -------
+    ProjectProgress
+        ``{"kind": "progress", current, max, percentage}`` while its
+        decisions are collected, ``{"kind": "status"}`` otherwise. The text
+        is the interface's, in the user's language, from ``project.step``.
+    """
+    if project.step == "getting_documents":
         current = Document.objects.filter(project=project).count()
         return {
             "kind": "progress",
             "current": current,
-            "label": f"{current}/{project.total_documents}",
             "max": project.total_documents,
-            "message": "Collecting documents",
             "percentage": _percentage(current, project.total_documents),
         }
-
-    if step == "themes":
-        return {
-            "kind": "status",
-            "label": "Themes",
-            "message": "Grouping the decisions into themes",
-        }
-
-    if step == "question-answering":
-        return {
-            "kind": "status",
-            "label": "Question Answering",
-            "message": "Generating question-answering results",
-        }
-
-    return {
-        "kind": "status",
-        "label": step.replace("-", " ").replace("_", " ").title(),
-        "message": step.replace("-", " ").replace("_", " ").title(),
-    }
-
-
-def _step_label(step: str) -> str:
-    # A finished project's step is empty.
-    if not step:
-        return "Finished"
-    if step == "question-answering":
-        return "Asking"
-    return step.replace("-", " ").replace("_", " ").title()
+    return {"kind": "status"}
 
 
 def serialize_project(project: Project, user: User) -> ProjectListItem:
@@ -169,7 +149,6 @@ def serialize_project(project: Project, user: User) -> ProjectListItem:
         "range_end_date": project.range_end_date.isoformat(),
         "selected_indices": cast(list[str], project.selected_indices),
         "step": project.step,
-        "step_label": _step_label(project.step),
         "total_documents": project.total_documents,
     }
 

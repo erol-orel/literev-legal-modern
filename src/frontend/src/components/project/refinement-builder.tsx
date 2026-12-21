@@ -26,7 +26,7 @@ import {
 import { rich } from "@/i18n/catalog";
 import { corpusMessages } from "@/i18n/messages/corpus";
 import { useT } from "@/i18n/use-t";
-import { ApiError } from "@/lib/api-client";
+import { errorMessage } from "@/lib/errors";
 import { formatNumber } from "@/lib/utils";
 import {
   buildFiltersPayload,
@@ -125,10 +125,7 @@ export function RefinementBuilder({
     toast({
       variant: "destructive",
       title: t("refinementFailed"),
-      description:
-        error instanceof ApiError
-          ? error.messages.join(" ")
-          : t("unexpectedError"),
+      description: errorMessage(error, t("unexpectedError")),
     });
 
   const preview = useMutation({

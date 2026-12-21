@@ -590,7 +590,7 @@ describe("« Mettre à jour avec ma sélection »", () => {
     );
     renderApp("/dossiers/12/?tab=themes");
 
-    const map = await screen.findByRole("img", {
+    const map = await screen.findByRole("group", {
       name: "Carte de 3 décisions en 2 thèmes",
     });
     await user.click(map.querySelectorAll("circle")[0]);

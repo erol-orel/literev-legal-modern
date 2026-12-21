@@ -54,7 +54,7 @@ import type {
 } from "@/hooks/use-decision-choices";
 import { corpusMessages } from "@/i18n/messages/corpus";
 import { useT } from "@/i18n/use-t";
-import { ApiError } from "@/lib/api-client";
+import { errorMessage } from "@/lib/errors";
 import type { AskScope } from "@/lib/ask-scope";
 import { routes } from "@/lib/routes";
 import { themeColours } from "@/lib/theme-colours";
@@ -161,7 +161,7 @@ export function ProjectOverviewPanel({
       {!project.is_finish && (
         <Card>
           <CardContent className="py-4">
-            <ProgressDisplay progress={project.progress} />
+            <ProgressDisplay project={project} />
           </CardContent>
         </Card>
       )}
@@ -423,10 +423,7 @@ export function SeeAllDocumentsButton({
       toast({
         variant: "destructive",
         title: t("openDocumentsFailed"),
-        description:
-          error instanceof ApiError
-            ? error.messages.join(" ")
-            : t("unexpectedError"),
+        description: errorMessage(error, t("unexpectedError")),
       }),
   });
 
@@ -483,10 +480,7 @@ export function AskTopDocsButton({
       toast({
         variant: "destructive",
         title: t("prepareDocumentsFailed"),
-        description:
-          error instanceof ApiError
-            ? error.messages.join(" ")
-            : t("unexpectedError"),
+        description: errorMessage(error, t("unexpectedError")),
       }),
   });
 

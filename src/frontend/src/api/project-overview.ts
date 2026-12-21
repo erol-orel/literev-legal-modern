@@ -8,7 +8,6 @@ export interface ProjectMeta {
   query: string;
   natural_language_query: string;
   step: string;
-  step_label: string;
   is_running: boolean;
   is_finish: boolean;
   is_shared: boolean;

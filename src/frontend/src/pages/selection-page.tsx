@@ -67,7 +67,7 @@ import {
 import { rich, type TextKey } from "@/i18n/catalog";
 import { corpusMessages } from "@/i18n/messages/corpus";
 import { useT } from "@/i18n/use-t";
-import { ApiError } from "@/lib/api-client";
+import { errorMessage } from "@/lib/errors";
 import { routes } from "@/lib/routes";
 import { sanitizeHtml } from "@/lib/sanitize";
 import { formatDate, formatDecimal, formatNumber } from "@/lib/utils";
@@ -133,9 +133,12 @@ export function SelectionPage() {
         orderBy,
       }),
     enabled: Boolean(projectId && refinementId),
-    // Poll while the backend recomputes results for a new filter/iteration.
+    // Poll while the backend recomputes results for a new filter/iteration,
+    // until a request fails.
     refetchInterval: (query) =>
-      query.state.data?.processing_filters ? 1300 : false,
+      query.state.status !== "error" && query.state.data?.processing_filters
+        ? 1300
+        : false,
   });
 
   const data = stateQuery.data;
@@ -180,10 +183,7 @@ export function SelectionPage() {
     toast({
       variant: "destructive",
       title: t(title),
-      description:
-        error instanceof ApiError
-          ? error.messages.join(" ")
-          : t("unexpectedError"),
+      description: errorMessage(error, t("unexpectedError")),
     });
 
   const invalidate = () =>
@@ -366,9 +366,7 @@ export function SelectionPage() {
         <Alert variant="destructive">
           <AlertTitle>{t("resultsLoadFailed")}</AlertTitle>
           <AlertDescription>
-            {stateQuery.error instanceof ApiError
-              ? stateQuery.error.messages.join(" ")
-              : t("pleaseRetry")}
+            {errorMessage(stateQuery.error, t("pleaseRetry"))}
           </AlertDescription>
         </Alert>
       </>

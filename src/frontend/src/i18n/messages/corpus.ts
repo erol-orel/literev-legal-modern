@@ -4,9 +4,9 @@ import { researchMessages } from "@/i18n/messages/research";
 /**
  * The corpus workflow: project lists, a project's clusters and refinements,
  * the selection table, a project's decision and the questions over a
- * selection. Labels the server sends (step names, filter fields, sort
- * options, status texts) stay as the server words them; the steps of a
- * selection (« Étape 2 · 40 décisions ») are worded here.
+ * selection. Labels the server sends (filter fields, sort options, status
+ * texts) stay as the server words them; a project's step (its code) and the
+ * steps of a selection (« Étape 2 · 40 décisions ») are worded here.
  */
 export const corpusMessages = defineMessages({
   // Shared
@@ -85,6 +85,43 @@ export const corpusMessages = defineMessages({
   normsLabel: { fr: "Normes :", de: "Normen:", it: "Norme:", en: "Norms:" },
 
   // A project
+  // A project's step (Project.step) and its progress, worded here.
+  stepFinished: {
+    fr: "Terminé",
+    de: "Abgeschlossen",
+    it: "Concluso",
+    en: "Finished",
+  },
+  stepCollecting: {
+    fr: "Collecte des décisions",
+    de: "Entscheide werden gesammelt",
+    it: "Raccolta delle decisioni",
+    en: "Collecting the decisions",
+  },
+  stepPreparing: {
+    fr: "Préparation",
+    de: "Vorbereitung",
+    it: "Preparazione",
+    en: "Preparing",
+  },
+  stepThemes: {
+    fr: "Regroupement des décisions en thèmes",
+    de: "Entscheide werden in Themen gruppiert",
+    it: "Raggruppamento delle decisioni in temi",
+    en: "Grouping the decisions into themes",
+  },
+  stepAsking: {
+    fr: "Réponse aux questions",
+    de: "Fragen werden beantwortet",
+    it: "Risposta alle domande",
+    en: "Answering the questions",
+  },
+  stepRunning: {
+    fr: "En cours",
+    de: "In Bearbeitung",
+    it: "In corso",
+    en: "In progress",
+  },
   stillCollecting: {
     fr: "Ce projet collecte encore des documents…",
     de: "Dieses Projekt sammelt noch Dokumente…",
@@ -237,10 +274,10 @@ export const corpusMessages = defineMessages({
     en: "Theme legend",
   },
   mapPickHint: {
-    fr: "Cliquez sur un point pour voir la décision et ses voisines.",
-    de: "Klicken Sie auf einen Punkt, um den Entscheid und seine Nachbarn zu sehen.",
-    it: "Cliccare su un punto per vedere la decisione e le sue vicine.",
-    en: "Click a dot to see the decision and its neighbours.",
+    fr: "Cliquez sur un point (au clavier : les flèches, puis Entrée) pour voir la décision et ses voisines.",
+    de: "Klicken Sie auf einen Punkt (mit der Tastatur: Pfeiltasten, dann Enter), um den Entscheid und seine Nachbarn zu sehen.",
+    it: "Cliccare su un punto (da tastiera: le frecce, poi Invio) per vedere la decisione e le sue vicine.",
+    en: "Click a dot (by keyboard: the arrow keys, then Enter) to see the decision and its neighbours.",
   },
   askScope: {
     fr: "Poser la question à",
@@ -963,6 +1000,30 @@ export const corpusMessages = defineMessages({
     de: "Es wurden keine Antworten erzeugt. Stellen Sie die Frage erneut.",
     it: "Non è stata generata alcuna risposta. Riprovi a porre la domanda.",
     en: "No answers were generated. Try asking again.",
+  },
+  questionGone: {
+    fr: "Cette question n’existe plus",
+    de: "Diese Frage gibt es nicht mehr",
+    it: "Questa domanda non esiste più",
+    en: "This question no longer exists",
+  },
+  questionGoneBody: {
+    fr: "Elle a été supprimée, peut-être dans un autre onglet.",
+    de: "Sie wurde gelöscht, vielleicht in einem anderen Tab.",
+    it: "È stata eliminata, forse in un’altra scheda.",
+    en: "It was deleted, perhaps in another tab.",
+  },
+  statusFailed: {
+    fr: "L’avancement de la question n’a pas pu être lu",
+    de: "Der Stand der Frage konnte nicht gelesen werden",
+    it: "Lo stato della domanda non ha potuto essere letto",
+    en: "The question’s progress could not be read",
+  },
+  backToQuestions: {
+    fr: "Retour aux questions",
+    de: "Zurück zu den Fragen",
+    it: "Torna alle domande",
+    en: "Back to the questions",
   },
   previousQuestions: {
     fr: "Questions précédentes",

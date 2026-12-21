@@ -210,12 +210,14 @@ describe("research routes", () => {
     });
     expect(bar).toHaveAttribute("aria-valuenow", "62");
     expect(within(rows[2]).getByText("62% · Lecture")).toBeInTheDocument();
-    // …and so does a running analysis, which can be restarted.
+    // …and so does a running analysis, its step worded in the user's
+    // language from its code, which can be restarted.
     expect(
       within(rows[1]).getByRole("progressbar", {
-        name: "Regroupement des décisions",
+        name: "Collecte des décisions",
       }),
     ).toHaveAttribute("aria-valuenow", "30");
+    expect(within(rows[1]).getByText("30/100")).toBeInTheDocument();
     expect(
       within(rows[1]).getByRole("button", {
         name: "Redémarrer « Bail commercial, résiliation »",

@@ -54,7 +54,7 @@ describe("ThemeMap", () => {
       />,
     );
     expect(
-      screen.getByRole("img", { name: /4 décisions en 2 thèmes/ }),
+      screen.getByRole("group", { name: /4 décisions en 2 thèmes/ }),
     ).toBeInTheDocument();
     // Titled on the map and in the legend.
     expect(screen.getAllByText("Tort moral")).toHaveLength(2);
@@ -92,6 +92,53 @@ describe("ThemeMap", () => {
     const entry = within(legend).getByRole("button", { name: /Tort moral/ });
     fireEvent.mouseEnter(entry);
     expect(onActive).toHaveBeenCalledWith(10);
+  });
+
+  it("lets the keyboard go through the decisions and pick one", async () => {
+    const open = vi.fn();
+    render(
+      <ThemeMap
+        points={points}
+        themes={themes}
+        activeTheme={null}
+        onActiveTheme={() => {}}
+        onPick={open}
+      />,
+    );
+    const dots = screen.getAllByRole("button", { name: /ATF 146 IV/ });
+    expect(dots).toHaveLength(4);
+    // One tab stop on the map.
+    expect(
+      dots.filter((dot) => dot.getAttribute("tabindex") === "0"),
+    ).toHaveLength(1);
+    expect(
+      screen.getByRole("button", { name: "ATF 146 IV 1 · 2020, Tort moral" }),
+    ).toHaveAttribute("tabindex", "0");
+
+    // The legend entry of a theme moves to its first decision.
+    const legend = screen.getByRole("list", { name: "Légende des thèmes" });
+    fireEvent.click(
+      within(legend).getByRole("button", { name: /Frais de défense/ }),
+    );
+    const third = screen.getByRole("button", {
+      name: "ATF 146 IV 3 · 2020, Frais de défense",
+    });
+    expect(third).toHaveFocus();
+    expect(screen.getByText("ATF 146 IV 3 · 2020")).toBeInTheDocument();
+
+    fireEvent.keyDown(third, { key: "ArrowRight" });
+    const fourth = screen.getByRole("button", {
+      name: "ATF 146 IV 4 · 2020, Frais de défense",
+    });
+    expect(fourth).toHaveFocus();
+    expect(fourth).toHaveAttribute("tabindex", "0");
+    fireEvent.keyDown(fourth, { key: "Enter" });
+    expect(open).toHaveBeenCalledWith(expect.objectContaining(points[3]));
+
+    // The legend's buttons are actions, not toggles that change nothing.
+    for (const entry of within(legend).getAllByRole("button")) {
+      expect(entry).not.toHaveAttribute("aria-pressed");
+    }
   });
 
   it("draws nothing without decisions", () => {

@@ -1,24 +1,19 @@
 import { api } from "@/lib/api-client";
 import type { ApiUrls } from "@/lib/context";
 
-/** Progress is a discriminated union on `kind` (see build_project_progress). */
+/**
+ * Progress is a discriminated union on `kind` (see build_project_progress):
+ * counts only, the step it belongs to is the project's `step` code.
+ */
 export type ProjectProgress =
-  | {
-      kind: "progress";
-      current: number;
-      max: number;
-      percentage: number;
-      label: string;
-      message: string;
-    }
-  | { kind: "status"; label: string; message: string };
+  | { kind: "progress"; current: number; max: number; percentage: number }
+  | { kind: "status" };
 
 export interface ProjectListItem {
   id: number;
   name: string;
   query: string;
   step: string;
-  step_label: string;
   is_finish: boolean;
   is_shared: boolean;
   /** The owner's username when the project is shared with the user. */

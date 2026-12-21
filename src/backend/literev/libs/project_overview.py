@@ -143,13 +143,6 @@ def get_accessible_project(user: User, project_id: int) -> Project | None:
     return validate_project_access(user, project_id)
 
 
-def _step_label(step: str) -> str:
-    # A finished project's step is empty.
-    if not step:
-        return "Finished"
-    return step.replace("-", " ").replace("_", " ").title()
-
-
 def _shown_keywords(topic: str) -> str:
     """Return the first keywords of a cluster topic, as shown in the UI."""
     return ", ".join(topic.split(", ")[:SHOWN_KEYWORDS])
@@ -469,7 +462,6 @@ def build_project_overview(
             "range_end_date": project.range_end_date.isoformat(),
             "selected_indices": cast(list[str], project.selected_indices),
             "step": project.step,
-            "step_label": _step_label(project.step),
             "total_documents": project.total_documents,
             "research_id": project.research_id,
         },

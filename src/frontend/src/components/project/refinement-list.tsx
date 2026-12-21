@@ -15,7 +15,7 @@ import {
 } from "@/api/project-overview";
 import { corpusMessages } from "@/i18n/messages/corpus";
 import { useT } from "@/i18n/use-t";
-import { ApiError } from "@/lib/api-client";
+import { errorMessage } from "@/lib/errors";
 
 /** The unfiltered refinement shows in each viewer's language, not its creator's. */
 function isUnfiltered(refinement: RefinementItem): boolean {
@@ -55,10 +55,7 @@ export function RefinementList({
       toast({
         variant: "destructive",
         title: t("deleteFailed"),
-        description:
-          error instanceof ApiError
-            ? error.messages.join(" ")
-            : t("unexpectedError"),
+        description: errorMessage(error, t("unexpectedError")),
       }),
   });
 
