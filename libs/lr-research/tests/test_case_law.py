@@ -666,14 +666,14 @@ def test_co_cited_decisions_leave_the_forum_and_leading_quotas_alone() -> None:
         forum="GE",
     )
 
-    # Four places: the issue's best decision, the leading decision ranking
-    # first in a search and two of the forum's courts; the other decisions
-    # the found ones cite most are left to the model's choice.
+    # Four places: one of the forum's courts (a third of four), the issue's
+    # best decision, the leading decision ranking first in a search, then
+    # the best remaining one; the forum's best by its forum score.
     assert sorted(c.hit.record_key for c in selected) == [
         "atf",
         "f0",
+        "f1",
         "ge0",
-        "ge1",
     ]
 
 

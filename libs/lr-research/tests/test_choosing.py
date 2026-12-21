@@ -9,12 +9,11 @@ import pytest
 
 from lr_contracts.research import CaseLawHit
 from lr_research import choosing
-from lr_research.case_law import FORUM_MIN
 from lr_research.choosing import (
     choose_decisions,
     chooser_pool,
+    forum_pool,
     keep_authorities,
-    keep_forum,
     keep_low_award,
     keep_top_leading,
     low_award_pool,
@@ -24,7 +23,7 @@ from lr_research.choosing import (
 )
 from lr_research.llm import SchemaError
 from lr_research.model import Candidate, Plan, PlannedIssue
-from lr_research.prompts import choosing_messages
+from lr_research.prompts import CHOOSING_FORUM_SYSTEM, choosing_messages
 
 
 def _candidate(index: int) -> Candidate:
@@ -133,7 +132,6 @@ def test_a_short_pick_is_completed_from_the_stage_selection() -> None:
 
 
 def test_the_pool_limits_what_the_model_sees(monkeypatch: Any) -> None:
-    monkeypatch.setattr(choosing, "CHOOSING_FORUM", 0)
     llm = _LLM({"pick": ["c0", "c1"]})
 
     choose_decisions(
@@ -198,34 +196,27 @@ def test_the_prompt_names_the_canton_and_the_citing_count() -> None:
     assert "[c2] ATF 102 IV 2 (federal, 2020-01-01) Titre 2" in user
 
 
-def test_the_forum_decisions_join_the_pool(monkeypatch: Any) -> None:
-    monkeypatch.setattr(choosing, "CHOOSING_FORUM", 2)
-    weak, strong = _local(1, 0.2), _local(2, 0.6)
-    ranked = [*RANKED, weak, strong]
-
-    pool = chooser_pool(ranked, "GE", pool=4)
-
-    assert pool == [*RANKED[:4], strong, weak]
-    # Without a forum, its slots go to the ranking.
-    assert chooser_pool(ranked, "", pool=4) == RANKED[:6]
-    assert chooser_pool(ranked, "GE", pool=0) == []
-
-
-def test_the_slots_the_forum_leaves_empty_go_to_the_ranking(
+def test_the_forum_decisions_have_a_pool_of_their_own(
     monkeypatch: Any,
 ) -> None:
-    monkeypatch.setattr(choosing, "CHOOSING_FORUM", 3)
-    local = _local(1, 0.4)
+    weak, strong = _local(1, 0.2), _local(2, 0.6)
+    ranked = [weak, *RANKED, strong]
 
-    pool = chooser_pool([*RANKED, local], "GE", pool=4)
-
-    assert pool == [*RANKED[:6], local]
+    # The main pool leaves the forum's decisions out; with no forum, they
+    # are decisions like the others.
+    assert chooser_pool(ranked, "GE", pool=4) == RANKED[:4]
+    assert chooser_pool(ranked, "", pool=4) == [weak, *RANKED[:3]]
+    assert chooser_pool(ranked, "GE", pool=0) == []
+    # The forum's pool: best forum_score first, up to CHOOSING_FORUM_POOL.
+    assert forum_pool(ranked, "GE") == [strong, weak]
+    monkeypatch.setattr(choosing, "CHOOSING_FORUM_POOL", 1)
+    assert forum_pool(ranked, "GE") == [strong]
+    assert forum_pool(ranked, "") == []
 
 
 def test_other_languages_take_a_share_of_the_pool(monkeypatch: Any) -> None:
     # G1: the few Italian decisions every Italian query returns took 17 of
     # the first 60 places of a French question.
-    monkeypatch.setattr(choosing, "CHOOSING_FORUM", 0)
     monkeypatch.setattr(choosing, "CHOOSING_OTHER_LANGUAGE_SHARE", 0.25)
     italian = [_candidate(i) for i in range(10, 16)]
     for candidate in italian:
@@ -242,7 +233,6 @@ def test_other_languages_take_a_share_of_the_pool(monkeypatch: Any) -> None:
 def test_a_decision_one_search_ranks_first_joins_the_pool(
     monkeypatch: Any,
 ) -> None:
-    monkeypatch.setattr(choosing, "CHOOSING_FORUM", 1)
     # Research 33: AARP/318/2021 was 8th in one search and 2,175th after
     # fusion; 6B_528/2021 5th, then 181st.
     ranked = [_candidate(i) for i in range(30)]
@@ -258,17 +248,15 @@ def test_a_decision_one_search_ranks_first_joins_the_pool(
     third.contributions, third.best_rank = [0.67], 2
     fifth.contributions, fifth.best_rank = [0.55], 4
     sixth.contributions, sixth.best_rank = [0.5], 5
-    local = _local(1, 0.4)
 
-    pool = chooser_pool([*ranked, local], "GE", pool=4)
+    pool = chooser_pool(ranked, "GE", pool=4)
 
-    # The best four, the forum's decision, then the high single ranks, best
-    # place first; the sixth place is beyond CHOOSING_TOP_RANK.
-    assert pool == [*ranked[:4], local, precise, third, fifth]
+    # The best four, then the high single ranks, best place first; the
+    # sixth place is beyond CHOOSING_TOP_RANK.
+    assert pool == [*ranked[:4], precise, third, fifth]
 
 
 def test_the_high_single_ranks_are_bounded(monkeypatch: Any) -> None:
-    monkeypatch.setattr(choosing, "CHOOSING_FORUM", 0)
     monkeypatch.setattr(choosing, "CHOOSING_TOP_EXTRA", 2)
     ranked = [_candidate(i) for i in range(10)]
     for candidate in ranked:
@@ -279,86 +267,113 @@ def test_the_high_single_ranks_are_bounded(monkeypatch: Any) -> None:
     assert chooser_pool(ranked, "", pool=3) == ranked[:3]
 
 
-def test_the_model_sees_the_forum_decisions_beyond_the_pool(
-    monkeypatch: Any,
-) -> None:
-    monkeypatch.setattr(choosing, "CHOOSING_FORUM", 1)
-    llm = _LLM({"pick": ["c4", "c0"]})
-    local = _local(1, 0.4)
+class _RoutingLLM:
+    """Answers the forum's call and the main one apart (they run side by
+    side, in either order)."""
+
+    def __init__(self, main: Any, forum: Any) -> None:
+        self.main, self.forum = main, forum
+        self.calls: list[tuple[str, str]] = []
+
+    def complete_json(self, *, system: str, user: str, **_: Any) -> Any:
+        self.calls.append((system, user))
+        reply = (
+            self.forum
+            if system.startswith(CHOOSING_FORUM_SYSTEM[:40])
+            else self.main
+        )
+        if isinstance(reply, Exception):
+            raise reply
+        return reply
+
+    def complete_text(self, **_: Any) -> str:
+        raise AssertionError
+
+
+def _forum_case() -> tuple[list[Candidate], list[Candidate]]:
+    locals_ = [_local(i, 1.0 - i / 10) for i in range(1, 7)]
+    return [*RANKED, *locals_], locals_
+
+
+def test_the_forum_slots_are_chosen_by_their_own_call() -> None:
+    ranked, locals_ = _forum_case()
+    llm = _RoutingLLM({"pick": ["c5", "c0"]}, {"pick": ["c3"]})
+
+    chosen = choose_decisions(
+        llm, "Q", _plan(), ranked, SELECTED, max_decisions=3, pool=6
+    )
+
+    # A third of three slots for the forum, filled from its own pool.
+    assert chosen == [RANKED[5], RANKED[0], locals_[3]]
+    forum_user = next(
+        u
+        for s, u in llm.calls
+        if s.startswith("You choose which decisions of the courts")
+    )
+    assert "[c0] AARP/1/2021 (cantonal GE" in forum_user
+    main_user = next(
+        u
+        for s, u in llm.calls
+        if not s.startswith("You choose which decisions of the courts")
+    )
+    assert "AARP/" not in main_user
+
+
+def test_the_forum_share_grows_with_the_budget() -> None:
+    ranked, locals_ = _forum_case()
+    llm = _RoutingLLM(
+        {"pick": [f"c{i}" for i in range(8)]}, {"pick": ["c4", "c1"]}
+    )
+
+    chosen = choose_decisions(
+        llm, "Q", _plan(), ranked, SELECTED, max_decisions=9, pool=8
+    )
+
+    # Three of nine: the model's two forum picks, completed by forum score.
+    assert chosen[-3:] == [locals_[4], locals_[1], locals_[0]]
+    assert chosen[:6] == RANKED[:6]
+
+
+def test_the_forum_slots_need_decisions_above_the_floor() -> None:
+    _, locals_ = _forum_case()
+    strong = replace(RANKED[0], score=10.0)
+    weak_forum = [replace(c, score=0.0) for c in locals_]
+    llm = _RoutingLLM({"pick": ["c0", "c1", "c2"]}, {"pick": ["c0"]})
 
     chosen = choose_decisions(
         llm,
         "Q",
         _plan(),
-        [*RANKED, local],
-        SELECTED,
-        max_decisions=2,
-        pool=4,
+        [strong, *RANKED[1:], *weak_forum],
+        [strong, *SELECTED[1:]],
+        max_decisions=3,
+        pool=6,
     )
 
-    assert "[c4] AARP/1/2021 (cantonal GE" in llm.calls[0][1]
-    assert chosen == [local, RANKED[0]]
+    # No forum decision reaches the floor: every slot goes to the others.
+    assert not any(c.hit.canton == "GE" for c in chosen)
+    assert len(llm.calls) == 1
 
 
-def test_forum_decisions_the_model_leaves_out_are_put_back() -> None:
-    first, second = _local(1, 0.5), _local(2, 0.4)
-    selected = [RANKED[0], first, second]
-    chosen = [RANKED[3], RANKED[4], first]
+def test_a_failing_forum_call_keeps_the_forum_selected() -> None:
+    ranked, locals_ = _forum_case()
+    llm = _RoutingLLM({"pick": ["c1", "c0"]}, RuntimeError("quota"))
+    outcomes: list[str] = []
 
-    kept = keep_forum(chosen, selected, "GE")
+    chosen = choose_decisions(
+        llm,
+        "Q",
+        _plan(),
+        ranked,
+        [RANKED[0], locals_[2]],
+        max_decisions=3,
+        pool=6,
+        on_outcome=outcomes.append,
+        on_forum_outcome=outcomes.append,
+    )
 
-    # Two forum decisions are reserved: the last pick of another court
-    # makes room for the missing one.
-    assert kept == [RANKED[3], first, second]
-    assert keep_forum(chosen, selected, "") == chosen
-    assert keep_forum([first, second, RANKED[1]], selected, "GE") == [
-        first,
-        second,
-        RANKED[1],
-    ]
-
-
-def test_at_most_forum_min_picks_make_room_for_the_forum() -> None:
-    locals_ = [_local(i, 0.9 - i / 10) for i in range(1, 5)]
-    selected = [RANKED[0], *locals_]
-    chosen = [RANKED[i] for i in range(1, 7)]
-
-    kept = keep_forum(chosen, selected, "GE")
-
-    # The stage selected four forum decisions; FORUM_MIN (2) of them
-    # replace the model's last two picks, the others stay out.
-    assert FORUM_MIN == 2
-    assert kept == [*chosen[:4], locals_[0], locals_[1]]
-
-
-def test_the_forum_takes_the_place_of_a_pick_whose_issue_is_covered() -> None:
-    first, second, third = _candidate(1), _candidate(2), _candidate(3)
-    first.strong_issues = second.strong_issues = ["I1"]
-    third.strong_issues = ["I2"]
-    local = _local(1, 0.5)
-    local.issues = ["I1"]
-
-    kept = keep_forum([first, second, third], [first, third, local], "GE")
-
-    # The model's last pick is its only one for I2: the second pick for I1
-    # makes room for the forum's decision instead.
-    assert kept == [first, third, local]
-    # A pick whose issue the forum's decision answers goes first.
-    fourth = _candidate(4)
-    fourth.strong_issues = ["I3"]
-    assert keep_forum([first, third, fourth], [local], "GE") == [
-        third,
-        fourth,
-        local,
-    ]
-    # When every pick is the only one for its issue, the last one goes.
-    other = _local(2, 0.4)
-    other.issues = ["I4"]
-    assert keep_forum([first, third, fourth], [other], "GE") == [
-        first,
-        third,
-        other,
-    ]
+    assert chosen == [RANKED[1], RANKED[0], locals_[2]]
+    assert outcomes == ["model", "fallback:RuntimeError"]
 
 
 def test_the_prompt_shows_what_the_searches_say() -> None:
@@ -369,17 +384,13 @@ def test_the_prompt_shows_what_the_searches_say() -> None:
     local = _local(1, 0.3)
     local.contributions, local.best_rank, local.issues = [0.5], 6, ["I1"]
 
-    _, user = choosing_messages(
-        "Q", _plan(), [first, local], 1, forum_keys=frozenset({local.key})
-    )
+    _, user = choosing_messages("Q", _plan(), [first, local], 1)
 
     assert (
         "(federal, 2020-01-01; leading, cited by 4, #1 in a search, "
         "issues I1/I2)"
     ) in user
-    assert (
-        "(cantonal GE, 2021-01-01; #7 in a search, forum court, issues I1)"
-    ) in user
+    assert ("(cantonal GE, 2021-01-01; #7 in a search, issues I1)") in user
 
 
 def _authority(index: int, cited_by: int) -> Candidate:
@@ -581,8 +592,14 @@ def test_the_chooser_reads_the_low_award_beyond_its_cap() -> None:
     ]
     llm = _LLM({"pick": ["c0", "c1"]})
 
+    # No forum: the decisions of every court are chosen together.
     chosen = choose_decisions(
-        llm, "Question ?", _plan(), ranked, ranked[:2], max_decisions=2
+        llm,
+        "Question ?",
+        replace(_plan(), forum_canton=""),
+        ranked,
+        ranked[:2],
+        max_decisions=2,
     )
 
     assert [c.hit.citation for c in chosen] == [
@@ -706,7 +723,6 @@ def test_the_forums_decision_beyond_the_pool_is_read_for_the_low_award(
 ) -> None:
     # G1, 4 of 12 stored runs: ACPR/434/2014, a gold award at CHF 100 a
     # day, ranked 124th to 2,360th, far beyond the pool.
-    monkeypatch.setattr(choosing, "CHOOSING_FORUM", 0)
     ranked = [
         _award(1, "La Cour alloue 160 fr. par jour."),
         _award(2, "Un montant de 200 fr. par jour est approprié."),
@@ -718,7 +734,7 @@ def test_the_forums_decision_beyond_the_pool_is_read_for_the_low_award(
         return [
             c.hit.citation
             for c in choose_decisions(
-                _LLM({"pick": ["c0", "c1"]}),
+                _RoutingLLM({"pick": ["c0"]}, {"pick": ["c0"]}),
                 "Question ?",
                 _plan(),
                 ranked,
@@ -728,6 +744,8 @@ def test_the_forums_decision_beyond_the_pool_is_read_for_the_low_award(
             )
         ]
 
-    assert chosen() == ["AARP/1/2021", "AARP/2/2021", "AARP/6/2021"]
+    # One slot for the forum (a third of two), whose call picks the award
+    # at CHF 160; the one at CHF 100 is read beside the picks.
+    assert chosen() == ["ATF 103 IV 3", "AARP/1/2021", "AARP/6/2021"]
     monkeypatch.setattr(choosing, "LOW_AWARD_FORUM", False)
-    assert chosen() == ["AARP/1/2021", "AARP/2/2021"]
+    assert chosen() == ["ATF 103 IV 3", "AARP/1/2021"]

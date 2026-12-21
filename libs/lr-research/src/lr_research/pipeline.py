@@ -385,6 +385,9 @@ def _run(
     def chosen_by(outcome: str) -> None:
         case_law.chooser = outcome
 
+    def forum_chosen_by(outcome: str) -> None:
+        case_law.forum_chooser = outcome
+
     case_law.selected = choose_decisions(
         ports.llm,
         question,
@@ -393,6 +396,7 @@ def _run(
         case_law.selected,
         max_decisions=max(1, options.max_decisions),
         on_outcome=chosen_by,
+        on_forum_outcome=forum_chosen_by,
     )
     if options.lawyer_reads or excluded:
         case_law.selected, case_law.lawyer = lawyer_first(
@@ -648,7 +652,9 @@ def _run(
     warnings = (
         list(plan.warnings) + list(statutes.warnings) + list(case_law.warnings)
     )
-    if case_law.chooser.startswith("fallback:"):
+    if case_law.chooser.startswith(
+        "fallback:"
+    ) or case_law.forum_chooser.startswith("fallback:"):
         warnings.append(t("warn.chooser_fallback", lang))
     for decision in decisions:
         warnings += decision.warnings

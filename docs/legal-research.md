@@ -512,10 +512,23 @@ whose copy was merged into another's still counts as having results
 The forum-scoped search does not raise a decision's rank among all decisions:
 it only counts in a separate `forum_score`, the decision's best contribution in
 any search (the first hit of a forum search scores 1, as the first hit of a
-keyword search does). Up to `FORUM_MIN` (2) of the forum's decisions, best
-`forum_score` first, are added to the reading set after the leading decisions,
-as long as their `forum_score` reaches `SCORE_FLOOR` of the best decision's raw
-score (without the leading and issue bonuses).
+keyword search does). The forum's courts have a share of the reading set of
+their own (`case_law.forum_reads`): `FORUM_SHARE` (a third) of
+`max_decisions`, rounded (4 of 12), never more than the forum's decisions whose
+`forum_score` reaches `SCORE_FLOOR` of the best decision's raw score (without
+the leading and issue bonuses), so a forum with little on the point leaves its
+slots to the other courts. The quota selection fills them with the forum's best
+decisions by `forum_score`, and the rest of the budget by the quotas below
+among the other decisions (`select_general`). They are the practice the judge
+will follow: how the forum's courts apply the rule, the amounts they award,
+their procedure. Research 219 and 220 read 7 and 2 of the forum's decisions
+with the former fixed minimum of 2, the model choosing the rest among a pool
+where the forum had 12 places of 66: the forum's share depended on the
+model's draw. Measured and left out on the stored G1 and G7 runs: ranking the
+forum's decisions by the fusion of their ranks among the forum's, breaking the
+ties of the best contribution by that fusion, and four forum queries per issue
+with an adverse one; each ranked the forum's gold decisions lower among the
+forum's (ACJC/1388/2025 9th to 13th instead of 2nd).
 
 When the planner reports that the law governing an issue changed
 (`regime_changes`: an act and the date from which it applies), a decision
@@ -688,14 +701,11 @@ the model then chooses the reading set (`lr_research.choosing`): it is shown
 the best `CHOOSING_POOL` (54) candidates — citation, court level (with the
 canton of a cantonal court), date, what the searches say of it (« leading »,
 « cited by N » for an authority, « #N in a search » for its best rank in its
-level in any search, « forum court », the issues it ranks high for), title and
+level in any search, the issues it ranks high for), title and
 two matched passages each — of which the decisions in another language than
 the question's (`language_factor` below 1, so leading ones excepted) take at
-most `CHOOSING_OTHER_LANGUAGE_SHARE` (0.15) unless nothing else is left, then
-up to `CHOOSING_FORUM` (12) decisions of the forum's courts not among them,
-best `forum_score` first (found by the forum's searches alone, they have no
-keyword score and would rank last; the slots the forum leaves empty go to the
-next ones of the ranking), then up to
+most `CHOOSING_OTHER_LANGUAGE_SHARE` (0.15) unless nothing else is left, the
+forum's courts left out (they are chosen apart, below), then up to
 `CHOOSING_TOP_EXTRA` (12) decisions not shown yet that a search ranked within
 the first `CHOOSING_TOP_RANK + 1` (5) of their court level, best place first
 (the fusion ranks a decision many searches return mid-list above one a single
@@ -711,17 +721,18 @@ December, only one G1 run of three read an award for a duration within half
 to twice the client's, and the range stayed a single figure) beside the
 leading decisions on the issue, never in their place (G2, candidate F: BGE
 135 III 405, fourth of the pool, gave way to award decisions), at least one
-per issue, the adverse ones and the forum's. A short pick
-is completed from the quota selection above. When the model picks fewer of the
-forum's decisions than the quota selection reserved (up to `FORUM_MIN`, 2),
-the reserved ones replace its last picks from other courts
-(`choosing.keep_forum`): the forum's practice (the daily rate a chamber
-grants, its interest rules) is what the lawyer pleads before it; no more than
-`FORUM_MIN` of the model's picks are replaced. The pick replaced is the last
-one whose issues (those the model is shown for it) the other decisions read
-still cover, the forum's included, so the model's only pick for an issue
-stays; when every pick is the only one for one of its issues, the last pick
-goes. Then the `AUTHORITY_READS` (2) most cited authorities of the pool (an
+per issue and the adverse ones. A short pick is completed from the quota
+selection above. The forum's slots are chosen by a call of their own, run
+beside that one (`CHOOSING_FORUM_SYSTEM`): the model is shown the forum's best
+`CHOOSING_FORUM_POOL` (30) decisions by `forum_score`, in the same form, and
+picks the ones showing the practice the forum's judge will follow (the same
+issue in a comparable situation, the amounts awarded or refused for facts like
+the client's, as many issues as the candidates allow, a claim refused or
+reduced, the more recent of two decisions of equal use); a short pick is
+completed by `forum_score`, and a failed call keeps the quota selection's
+forum decisions (`search_trace.forum_chooser`: `model`, `ranking` when there
+are no more candidates than slots, or `fallback:<error type>`, which the
+warning reports too). Then the `AUTHORITY_READS` (2) most cited authorities of the pool (an
 authority bonus: cited by at least `COCITED_MIN` decisions found; no practice
 decision) are read whatever the model picked (`choosing.keep_authorities`): in
 research 32 the model left out ATF 143 IV 339, cited by five decisions found.
@@ -2374,6 +2385,7 @@ for decisions; the frontend turns them into links to the corresponding item.
       }
     ],
     "chooser": "model",
+    "forum_chooser": "model",
     "after_reading": { "outcome": "ran", "issues": ["I3"], "read": 2 },
     "forum_rates": {
       "outcome": "ran",
@@ -3701,6 +3713,8 @@ can be told from its sources alone:
 - `chooser`: who chose the decisions read, `model`, `ranking` (no more
   candidates than slots) or `fallback:<error type>` (the model failed; a
   warning says so in `verification.warnings`).
+- `forum_chooser`: the same for the forum canton's slots, empty when the
+  question names no forum or none of its decisions reaches the floor.
 - `after_reading`: the search after reading. Its `outcome`: `ran`, `off`
   (turned off), `not_needed` (every issue had a source), `time` (too close
   to the time limit), `no_queries` (the model wrote no query not run

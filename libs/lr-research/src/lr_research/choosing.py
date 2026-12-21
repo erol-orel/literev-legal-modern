@@ -9,11 +9,16 @@ the ones worth reading, best first. Replayed on the research gold set, this
 lifted the gold decisions read from 6 to 13 of 30 with the same 12 slots,
 while the quotas applied to the model's order kept only 9 to 10.
 
-The decisions of the forum canton's courts found by its own searches alone
-have no keyword score and rank last, so the best ``CHOOSING_FORUM`` of them
-(by ``forum_score``) are shown on top of the pool, the slots the forum
-leaves empty going to the ranking. So are up to
-``CHOOSING_TOP_EXTRA`` decisions one search ranked within the first
+When the question names the forum canton, its courts' decisions are chosen
+apart: they are ranked against each other (``forum_score``), not against
+the Federal Court's, and the model is shown the best
+``CHOOSING_FORUM_POOL`` of them in a call of its own, run beside the main
+one, to fill the forum's reading slots (``case_law.forum_reads``) with the
+practice the judge will follow. The main pool holds the other decisions.
+Research 219 and 220 read 7 and 2 of the forum's decisions: the forum had
+12 places in a pool of 66 and a minimum of 2 reads, so its share depended
+on the model's draw, and its decisions ranked by their best hit alone.
+Up to ``CHOOSING_TOP_EXTRA`` decisions one search ranked within the first
 ``CHOOSING_TOP_RANK + 1`` of their court level but few others found, best
 place first: the fusion ranks a decision many searches return mid-list
 above one a single precise search puts first (research 32 and 33: 8 of 22
@@ -22,10 +27,7 @@ fusion). Decisions in another language than the question's (leading ones
 excepted) take at most ``CHOOSING_OTHER_LANGUAGE_SHARE`` of the pool: every
 Italian query returns the same few Italian decisions, which gather many
 contributions and took 17 of the first 60 places of a French question
-(G1). And when the model picks
-fewer of the forum's decisions than the case-law stage reserved for it
-(``case_law.FORUM_MIN``), the reserved ones replace its last picks whose
-issues the other decisions read still cover (else its last picks).
+(G1).
 
 Each candidate carries the signals keyword scores hide from the model: a
 published leading decision, how many of the decisions found cite it, its
@@ -58,9 +60,11 @@ cases: Naït-Liman v. Switzerland ranked among the first 20 of the pool in 12
 of the 21 runs of G2 to G8 (employment, tenancy, debt collection, data
 protection), and the model never read it.
 
-A failed or unusable reply keeps the case-law stage's own selection, with
-the pool's most cited authorities put back all the same, and the memo's
-``search_trace.chooser`` says so (``fallback:<error type>``). The model's
+A failed or unusable reply keeps the case-law stage's own selection (for
+the forum's call, its best decisions by ``forum_score``), with the pool's
+most cited authorities put back all the same, and the memo's
+``search_trace.chooser`` (``forum_chooser``) says so
+(``fallback:<error type>``). The model's
 picks keep the case-law stage's cap on practice decisions (administrative
 authorities, private tribunals: ``model.practice_cap``).
 """
@@ -71,6 +75,7 @@ import logging
 import re
 
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 from lr_contracts.research import LLMPort
@@ -79,7 +84,7 @@ from . import case_law
 from .content_rules import LOW_RATE_FLOOR, per_day_rates
 from .llm import SchemaError, call_json
 from .model import Candidate, Plan, is_practice, practice_cap
-from .prompts import choosing_messages
+from .prompts import CHOOSING_FORUM_SYSTEM, choosing_messages
 
 logger = logging.getLogger(__name__)
 
@@ -90,9 +95,9 @@ logger = logging.getLogger(__name__)
 # decisions of G1 in the pool (Geneva's awards, first of a forum search and
 # ranked 100th to 600th by the fusion) and one fewer in one run of G2 to G8.
 CHOOSING_POOL = 54
-# Decisions of the forum canton's courts shown on top of the pool; the slots
-# the forum leaves empty go to the ranking.
-CHOOSING_FORUM = 12
+# Decisions of the forum canton's courts the model chooses the forum's
+# reading slots from, best forum_score first.
+CHOOSING_FORUM_POOL = 30
 # Share of CHOOSING_POOL the decisions in another language than the
 # question's (leading ones excepted) take at most, unless nothing else is
 # left. The language pools differ in size: every Italian query returns the
@@ -199,17 +204,16 @@ def chooser_pool(
         The best ``pool`` of ``ranked``, of which the decisions in another
         language than the question's (``language_factor`` below 1: leading
         ones excepted) take at most ``CHOOSING_OTHER_LANGUAGE_SHARE``
-        unless nothing else is left. Then up to ``CHOOSING_FORUM``
-        decisions of the forum's courts not among them, best
-        ``forum_score`` first: found by the forum's searches alone, they
-        would rank last; the slots the forum leaves empty go to the next
-        ones of ``ranked``. Then up to ``CHOOSING_TOP_EXTRA`` decisions not
+        unless nothing else is left, the decisions of the forum's courts
+        left out (they have a pool of their own: :func:`forum_pool`).
+        Then up to ``CHOOSING_TOP_EXTRA`` decisions not
         shown yet whose best place in a search (``best_rank``, within their
         court level) is at most ``CHOOSING_TOP_RANK``, best place first,
         then in ``ranked`` order.
     """
     if pool <= 0 or not ranked:
         return []
+    ranked = [c for c in ranked if not is_forum(c, forum)]
     foreign_cap = int(CHOOSING_OTHER_LANGUAGE_SHARE * pool)
     shown: set[tuple[str, str]] = set()
     candidates: list[Candidate] = []
@@ -230,11 +234,6 @@ def chooser_pool(
                 shown.add(candidate.key)
 
     fill(pool)
-    local = case_law.forum_decisions(ranked, forum, skip=shown)[
-        : max(0, CHOOSING_FORUM)
-    ]
-    shown.update(candidate.key for candidate in local)
-    fill(pool + max(0, CHOOSING_FORUM) - len(local))
     top = sorted(
         (
             candidate
@@ -245,7 +244,15 @@ def chooser_pool(
         ),
         key=lambda candidate: candidate.best_rank,
     )
-    return candidates + local + top[: max(0, CHOOSING_TOP_EXTRA)]
+    return candidates + top[: max(0, CHOOSING_TOP_EXTRA)]
+
+
+def forum_pool(ranked: list[Candidate], forum: str) -> list[Candidate]:
+    """The forum's decisions the model chooses the forum's slots from: the
+    best ``CHOOSING_FORUM_POOL`` by ``forum_score``."""
+    return case_law.forum_decisions(ranked, forum, skip=set())[
+        : max(0, CHOOSING_FORUM_POOL)
+    ]
 
 
 def is_forum(candidate: Candidate, forum: str) -> bool:
@@ -273,59 +280,6 @@ def _covered(
         any(issue in _shown_issues(other) for other in rest)
         for issue in _shown_issues(picks[index])
     )
-
-
-def keep_forum(
-    chosen: list[Candidate],
-    selected: list[Candidate],
-    forum: str,
-) -> list[Candidate]:
-    """Put back the forum decisions the model left out.
-
-    Parameters
-    ----------
-    chosen
-        The model's reading set, best first.
-    selected
-        The case-law stage's selection, which reads up to ``FORUM_MIN``
-        decisions of the forum's courts.
-    forum
-        The forum canton's code, or ``""``.
-
-    Returns
-    -------
-    list[Candidate]
-        ``chosen`` when it holds as many of the forum's decisions as
-        ``selected`` does (up to ``FORUM_MIN``); otherwise the missing ones
-        of ``selected`` (best ``forum_score`` first) come last, each in
-        place of a pick that is not the forum's: the last one whose issues
-        (those the model is shown: ``strong_issues``, else ``issues``) the
-        other decisions read still cover, else the last one. At most
-        ``FORUM_MIN`` of the model's picks are replaced.
-    """
-    if not forum:
-        return chosen
-    keys = {candidate.key for candidate in chosen}
-    wanted = min(
-        case_law.FORUM_MIN, sum(1 for c in selected if is_forum(c, forum))
-    )
-    missing = sorted(
-        (c for c in selected if is_forum(c, forum) and c.key not in keys),
-        key=lambda candidate: -candidate.forum_score,
-    )[: max(0, wanted - sum(1 for c in chosen if is_forum(c, forum)))]
-    kept = list(chosen)
-    for _ in missing:
-        others = [i for i in range(len(kept)) if not is_forum(kept[i], forum)]
-        if not others:
-            break
-        # The forum decisions read once this pick is dropped.
-        added = missing[: len(chosen) - len(kept) + 1]
-        drop = next(
-            (i for i in reversed(others) if _covered(kept, i, added)),
-            others[-1],
-        )
-        del kept[drop]
-    return kept + missing[: len(chosen) - len(kept)]
 
 
 def keep_authorities(
@@ -553,6 +507,58 @@ def keep_low_award(
     ]
 
 
+def _pick(
+    llm: LLMPort,
+    question: str,
+    plan: Plan,
+    candidates: list[Candidate],
+    count: int,
+    *,
+    practice: int,
+    system: str | None = None,
+) -> list[Candidate]:
+    """The model's picks among ``candidates``, best first (raises when the
+    call fails or its reply is unusable)."""
+    system_prompt, user = choosing_messages(
+        question,
+        plan,
+        candidates,
+        count,
+        practice=practice,
+        system=system,
+    )
+    indices = call_json(
+        llm,
+        system=system_prompt,
+        user=user,
+        validate=lambda value: parse_pick(value, len(candidates)),
+        max_tokens=CHOOSING_MAX_TOKENS,
+    )
+    return [candidates[index] for index in indices]
+
+
+def _fill(
+    picks: list[Candidate], rest: list[Candidate], count: int, practice: int
+) -> list[Candidate]:
+    """Up to ``count`` of ``picks`` then ``rest``, without duplicates and at
+    most ``practice`` practice decisions."""
+    chosen: list[Candidate] = []
+    keys: set[tuple[str, str]] = set()
+    used = 0
+    for candidate in [*picks, *rest]:
+        if len(chosen) >= count:
+            break
+        if candidate.key in keys:
+            continue
+        if is_practice(candidate.hit):
+            if used >= practice:
+                continue
+            used += 1
+        chosen.append(candidate)
+        keys.add(candidate.key)
+    return chosen
+
+
 def choose_decisions(
     llm: LLMPort,
     question: str,
@@ -563,6 +569,7 @@ def choose_decisions(
     max_decisions: int,
     pool: int = CHOOSING_POOL,
     on_outcome: Callable[[str], None] | None = None,
+    on_forum_outcome: Callable[[str], None] | None = None,
 ) -> list[Candidate]:
     """The decisions to read, chosen by the model among the best ranked.
 
@@ -583,19 +590,24 @@ def choose_decisions(
     pool
         How many of ``ranked`` the model chooses from (``CHOOSING_POOL``).
     on_outcome
-        Called with who chose: ``model``, ``fallback:<error type>`` when
-        the model failed, or ``ranking`` when there was nothing to choose.
+        Called with who chose the decisions other than the forum's:
+        ``model``, ``fallback:<error type>`` when the model failed, or
+        ``ranking`` when there was nothing to choose.
+    on_forum_outcome
+        Called likewise for the forum's slots, when the question names a
+        forum with decisions to read.
 
     Returns
     -------
     list[Candidate]
-        The model's picks among :func:`chooser_pool`, best first, completed
-        from ``selected`` and then ``ranked`` when it picked fewer than
-        ``max_decisions``, with the forum decisions of ``selected`` it left
-        out put back (:func:`keep_forum`); ``selected`` when the model
-        fails; ``selected`` unchanged when there is nothing to choose. At
-        most ``practice_cap(max_decisions)`` of them are practice decisions:
-        the picks beyond it are left out. The pool's most cited authorities
+        The forum's slots (``case_law.forum_reads``) filled by the model's
+        picks among :func:`forum_pool` (its own call, run beside the main
+        one: ``CHOOSING_FORUM_SYSTEM``), completed by ``forum_score``; the
+        other slots by its picks among :func:`chooser_pool`, completed from
+        ``selected`` and then ``ranked``. A failed call keeps the case-law
+        stage's choice for its part (``selected``'s decisions, the forum's
+        or the others). At most ``practice_cap(max_decisions)`` of the
+        others are practice decisions. The pool's most cited authorities
         left out are then put back (:func:`keep_authorities`), the leading
         decisions ranked on top of the pool are read beside them
         (:func:`keep_top_leading`), and so is the pool's decision stating
@@ -604,69 +616,77 @@ def choose_decisions(
         picks and on the fallback alike.
     """
     report = on_outcome if on_outcome is not None else (lambda _: None)
-    candidates = chooser_pool(ranked, plan.forum_canton, pool)
-    if max_decisions <= 0 or len(candidates) <= max_decisions:
-        report("ranking")
-        return selected
-    room = practice_cap(max_decisions)
-    awards = low_award_pool(candidates, ranked, plan.forum_canton)
-    system, user = choosing_messages(
-        question,
-        plan,
-        candidates,
-        max_decisions,
-        practice=room,
-        forum_keys=frozenset(
-            c.key for c in candidates if is_forum(c, plan.forum_canton)
-        ),
+    report_forum = (
+        on_forum_outcome if on_forum_outcome is not None else (lambda _: None)
     )
-    try:
-        indices = call_json(
-            llm,
-            system=system,
-            user=user,
-            validate=lambda value: parse_pick(value, len(candidates)),
-            max_tokens=CHOOSING_MAX_TOKENS,
-        )
-    except Exception as exc:  # the reading set must not depend on this step
-        logger.warning(
-            "Choosing the decisions to read failed; keeping the ranked "
-            "selection.",
-            exc_info=True,
-        )
-        report(f"fallback:{type(exc).__name__}")
-        return keep_low_award(
-            keep_top_leading(
-                keep_authorities(
-                    selected, candidates, plan.forum_canton, max_decisions
-                ),
-                candidates,
-            ),
-            awards,
-        )
-    report("model")
-    chosen: list[Candidate] = []
-    keys: set[tuple[str, str]] = set()
-    practice = 0
-    for candidate in [candidates[i] for i in indices] + selected + ranked:
-        if len(chosen) >= max_decisions:
-            break
-        if candidate.key in keys:
-            continue
-        if is_practice(candidate.hit):
-            if practice >= room:
-                continue
-            practice += 1
-        chosen.append(candidate)
-        keys.add(candidate.key)
+    forum = plan.forum_canton
+    slots = case_law.forum_reads(ranked, forum, max_decisions)
+    local = forum_pool(ranked, forum) if slots else []
+    count = max(0, max_decisions - min(slots, len(local)))
+    candidates = chooser_pool(ranked, forum, pool)
+    room = practice_cap(max_decisions)
+    awards = low_award_pool(candidates, ranked, forum)
+    others_selected = [c for c in selected if not is_forum(c, forum)]
+    forum_selected = [c for c in selected if is_forum(c, forum)]
+
+    def choose_others() -> tuple[list[Candidate], str]:
+        if count <= 0 or len(candidates) <= count:
+            return others_selected, "ranking"
+        try:
+            picks = _pick(
+                llm, question, plan, candidates, count, practice=room
+            )
+        except Exception as exc:  # the reading set must not depend on it
+            logger.warning(
+                "Choosing the decisions to read failed; keeping the ranked "
+                "selection.",
+                exc_info=True,
+            )
+            return others_selected, f"fallback:{type(exc).__name__}"
+        rest = [
+            c for c in [*others_selected, *ranked] if not is_forum(c, forum)
+        ]
+        return _fill(picks, rest, count, room), "model"
+
+    def choose_forum() -> tuple[list[Candidate], str]:
+        wanted = min(slots, len(local))
+        if wanted <= 0:
+            return [], ""
+        if len(local) <= wanted:
+            return local, "ranking"
+        try:
+            picks = _pick(
+                llm,
+                question,
+                plan,
+                local,
+                wanted,
+                practice=0,
+                system=CHOOSING_FORUM_SYSTEM,
+            )
+        except Exception as exc:  # the reading set must not depend on it
+            logger.warning(
+                "Choosing the forum's decisions failed; keeping the ranked "
+                "ones.",
+                exc_info=True,
+            )
+            return (
+                _fill(forum_selected, local, wanted, 0),
+                f"fallback:{type(exc).__name__}",
+            )
+        return _fill(picks, local, wanted, 0), "model"
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        forum_future = executor.submit(choose_forum)
+        others, outcome = choose_others()
+        forum_chosen, forum_outcome = forum_future.result()
+    report(outcome)
+    if forum_outcome:
+        report_forum(forum_outcome)
+    chosen = others + forum_chosen
     return keep_low_award(
         keep_top_leading(
-            keep_authorities(
-                keep_forum(chosen, selected, plan.forum_canton),
-                candidates,
-                plan.forum_canton,
-                max_decisions,
-            ),
+            keep_authorities(chosen, candidates, forum, max_decisions),
             candidates,
         ),
         awards,
