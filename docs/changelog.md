@@ -2,6 +2,12 @@ Release Notes
 ---
 
 
+## [1.17.7](https://github.com/erol-orel/literev-legal-modern/compare/1.17.6...1.17.7) (2026-12-21)
+
+### Bug Fixes
+
+* **projects:** fail pipelines without progress, neighbours without texts ([#213](https://github.com/erol-orel/literev-legal-modern/issues/213)) ([3591107](https://github.com/erol-orel/literev-legal-modern/commit/3591107c8d8bee38c28ef97a9fc54cb6bd672c0b))
+
 ## [1.17.6](https://github.com/erol-orel/literev-legal-modern/compare/1.17.5...1.17.6) (2026-12-21)
 
 ### Bug Fixes
