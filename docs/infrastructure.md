@@ -51,8 +51,9 @@ Two distinct machines, two owners:
   corpus_ — the Django app (gunicorn), Celery worker, PostgreSQL, Redis and the
   nginx TLS terminator, all as Docker containers via the compose `prod` profile.
 - **ES box (Hetzner, `es.literev.com`)** hosts the Elasticsearch corpus over
-  plain HTTP on `:9201` with basic-auth (`elastic`). It is **shared** — CI and
-  any other consumer point at it.
+  plain HTTP on `:9201` with basic-auth (`elastic`). It is **shared** by its
+  consumers. CI does not use it: the test jobs start their own disposable
+  Elasticsearch and hold no credential of this one.
 
 ```
                  Internet
@@ -140,6 +141,7 @@ is touched until you deliberately choose to promote the new version.
 - **PostgreSQL** password → change inside the postgres container on the app box
   and its `.env`; affects only that box.
 - **Elasticsearch** password → change on the Hetzner ES box **and** update every
-  consumer (the app box `.env`, the `ES_PASSWORD` CI secret, any other client).
+  consumer (the app box `.env`, any other client; CI no longer reads the
+  `ES_PASSWORD` secret, which can be deleted from the repository settings).
   Because the ES box is shared, rotate it as a coordinated change, not in
   isolation.

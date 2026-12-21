@@ -36,9 +36,8 @@ uv pip install -e "."
 
 # Install spaCy model for docs/dev (outside package metadata)
 # prefer downloader to stay version-compatible with installed spacy.
-# The container entrypoint runs this script on every start: a model already
-# installed (by the image build) is not downloaded again (the large one is
-# about 500 MB and made each start take up to a minute).
+# A model already installed is not downloaded again (the large one is about
+# 500 MB): re-running this script on a host or in a container is quick.
 for model in fr_core_news_sm fr_core_news_md fr_core_news_lg; do
   python -c "import spacy.util, sys; sys.exit(not spacy.util.is_package('${model}'))" \
     || python -m spacy download "${model}"

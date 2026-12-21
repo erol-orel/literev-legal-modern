@@ -23,7 +23,10 @@ repos:
     rev: v8.21.2
     hooks:
       # Blocks committing secrets locally, before they ever reach the remote.
+      # It scans the staged changes itself, docs/ included: always_run, so the
+      # global exclude below does not skip a commit touching only docs/.
       - id: gitleaks
+        always_run: true
 
   - repo: https://github.com/pre-commit/mirrors-prettier
     rev: "v3.0.2"
@@ -80,24 +83,33 @@ repos:
 
       - id: vulture
         name: vulture
-        entry: python scripts/run-vulture.py
+        # Reads [tool.vulture] in pyproject.toml; exits 3 on dead code.
+        entry: vulture
         language: system
         description: Find unused Python code.
         pass_filenames: false
         types:
           - python
 
-      # note: mccabe doesn't return a error code 1 when it finds functions with
-      #       high complexity
       - id: mccabe
         name: mccabe
         # note: it would be nice to move this threshold to 10
-        entry: python -m mccabe --min 25
+        entry: python scripts/check_complexity.py --min 25
         language: system
-        files: "src/"
+        # The app (src/), not libs/*/src/: five engine functions there are
+        # above the threshold today.
+        files: "^src/"
         pass_filenames: true
         types:
           - python
+
+      - id: docs-consistency
+        name: docs-consistency
+        description: Settings, commands and makim tasks named in the docs.
+        entry: python scripts/check_docs_consistency.py
+        language: system
+        pass_filenames: false
+        always_run: true
 
       - id: mypy
         name: mypy

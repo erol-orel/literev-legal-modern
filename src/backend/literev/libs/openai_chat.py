@@ -52,6 +52,14 @@ NO_REASONING_MODEL_PREFIXES = (
     "gpt-6-luna",
     "gpt-6.1-terra",
 )
+# Seconds a web request may spend waiting for model replies, all its calls
+# together. gunicorn's threaded workers (containers/literev/scripts/start.sh)
+# do not end a long request, so without this bound a slow or hung provider
+# would hold a server thread for the SDK's 600 s and retries, long after the
+# browser gave up. A request-path call gets this budget (or its share of it)
+# as its timeout and is not retried, so the endpoint answers « service
+# unavailable » instead; Celery tasks keep the providers' longer defaults.
+WEB_REQUEST_LLM_BUDGET_S = 90.0
 # Tokens a reasoning model may spend thinking, per effort, on top of the
 # visible output; the model's default effort gets the "medium" headroom.
 REASONING_HEADROOM_TOKENS = {

@@ -14,6 +14,7 @@ from rest_framework import status
 from rest_framework.test import APITestCase
 
 from literev.api.search import SearchRequestSerializer
+from literev.libs.openai_chat import WEB_REQUEST_LLM_BUDGET_S
 from literev.libs.utils import (
     get_number_unsupported_language_documents,
     get_shared_projects_ids,
@@ -276,6 +277,9 @@ class ConvertQueryApiTests(APITestCase):
         self.assertEqual(kwargs["max_completion_tokens"], 2048 + 8192)
         self.assertNotIn("temperature", kwargs)
         self.assertNotIn("max_tokens", kwargs)
+        # The call runs in the request: bounded, not retried.
+        self.assertEqual(kwargs["timeout"], WEB_REQUEST_LLM_BUDGET_S)
+        self.assertEqual(kwargs["num_retries"], 0)
 
     @override_settings(
         USE_HACTAR_LLM_FOR_BOOLEAN_QUERY=False,

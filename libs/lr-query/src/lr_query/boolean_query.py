@@ -25,6 +25,10 @@ from .concepts import (
 
 logger = logging.getLogger(__name__)
 
+# Seconds the model call may take by default: the conversion runs in a web
+# request, which must answer while the browser still waits.
+DEFAULT_TIMEOUT_S = 90.0
+
 
 def convert_nl_to_boolean(
     text: str,
@@ -35,6 +39,7 @@ def convert_nl_to_boolean(
     api_key: str | None = None,
     json_mode: bool = False,
     request_options: Mapping[str, Any] | None = None,
+    timeout_s: float = DEFAULT_TIMEOUT_S,
 ) -> BooleanQuery:
     """Convert a legal question into a boolean query over ``languages``.
 
@@ -62,6 +67,9 @@ def convert_nl_to_boolean(
         ``allowed_openai_params`` so that a litellm release older than the
         model sends them instead of refusing them. The reply needs about
         2,000 tokens.
+    timeout_s
+        Seconds to wait for the reply; the call is not retried, so a hung
+        provider fails within this time.
 
     Returns
     -------
@@ -83,6 +91,8 @@ def convert_nl_to_boolean(
             {"role": "user", "content": text},
         ],
         **(request_options or {}),
+        "timeout": timeout_s,
+        "num_retries": 0,
     }
     if request_options:
         # litellm checks each option against its own model table, which

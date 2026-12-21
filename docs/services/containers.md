@@ -37,8 +37,19 @@ The image also carries LibreOffice Writer, headless, with fonts metric-compatibl
 with Calibri and Cambria (Carlito, Caladea): the research memo's PDF export
 (`report.pdf`) converts its Word file with `soffice`. Without it that export
 answers 503 and the Word export still works. One conversion runs at a time per
-container (`report_pdf.MAX_CONVERSIONS`), in the request's gunicorn worker: keep
-`GUNICORN_WORKERS` above it so the other workers serve the app meanwhile.
+container (`report_pdf.MAX_CONVERSIONS`), in the request's thread.
+
+In production (`ENV` other than `dev`) `start.sh` collects the static files and
+runs gunicorn with threaded workers (`gthread`): `GUNICORN_WORKERS` processes
+(default 2) of `GUNICORN_THREADS` threads each (default 8). A request waiting
+on a model, Elasticsearch or a PDF conversion holds one thread, so the other
+requests are still served. A threaded worker does not end a long request
+(`--timeout 120` only restarts a worker that stops answering), so each slow
+call in a request carries its own timeout (`WEB_REQUEST_LLM_BUDGET_S` for model
+calls, see [configuration.md](configuration.md)). The dependencies are
+installed when the image is built (`install-deps.sh`, with the build argument
+`ENV`: `prod` installs no development tools); a container start installs
+nothing.
 
 To start in detached mode (non-blocking):
 

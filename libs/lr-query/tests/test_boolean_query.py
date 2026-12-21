@@ -10,6 +10,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from lr_query import ConceptQueryError, concept_prompt, convert_nl_to_boolean
+from lr_query.boolean_query import DEFAULT_TIMEOUT_S
 
 REPLY = json.dumps(
     {
@@ -86,11 +87,13 @@ def test_openai_call_asks_for_json(litellm: MagicMock) -> None:
         allowed_openai_params=["max_completion_tokens", "reasoning_effort"],
         response_format={"type": "json_object"},
         api_key="sk-test",
+        timeout=DEFAULT_TIMEOUT_S,
+        num_retries=0,
     )
 
 
 @patch("lr_query.boolean_query.litellm")
-def test_no_request_options_sends_only_model_and_messages(
+def test_no_request_options_sends_only_model_messages_and_timeout(
     litellm: MagicMock,
 ) -> None:
     litellm.completion.return_value = _reply(REPLY)
@@ -99,7 +102,27 @@ def test_no_request_options_sends_only_model_and_messages(
         "question", languages=["fr"], model_name="openai/gpt-4.1-mini"
     )
 
-    assert set(litellm.completion.call_args.kwargs) == {"model", "messages"}
+    assert set(litellm.completion.call_args.kwargs) == {
+        "model",
+        "messages",
+        "timeout",
+        "num_retries",
+    }
+
+
+@patch("lr_query.boolean_query.litellm")
+def test_the_call_is_bounded_and_not_retried(litellm: MagicMock) -> None:
+    """A hung provider fails within the caller's timeout (a web request)."""
+    litellm.completion.return_value = _reply(REPLY)
+
+    convert_nl_to_boolean(
+        "question", languages=["fr"], model_name="openai/x", timeout_s=12.5
+    )
+
+    kwargs = litellm.completion.call_args.kwargs
+    assert kwargs["timeout"] == 12.5
+    assert kwargs["num_retries"] == 0
+    assert 0 < DEFAULT_TIMEOUT_S < 120
 
 
 @patch("lr_query.boolean_query.litellm")

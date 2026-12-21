@@ -1,10 +1,9 @@
 {% load static %}
 
 {% comment %}
-  Head of the React shell (generic.html). The script picks light or dark
-  before the first paint: the theme saved by the app's toggle (localStorage
-  "literev-theme", see src/frontend/src/hooks/use-theme.tsx), else the
-  system preference.
+  Head of the React shell (generic.html). theme-init.js picks light or dark
+  before the first paint (a same-origin file, not an inline script: the
+  Content-Security-Policy, config/security.py, runs no inline script).
 {% endcomment %}
 <meta charset="utf-8" />
 <meta name="viewport"
@@ -12,18 +11,4 @@
 <link rel="icon"
       type="image/svg+xml"
       href="{% static 'favicon.svg' %}" />
-<script>
-  (function () {
-    var theme = null;
-    try {
-      theme = window.localStorage.getItem("literev-theme");
-    } catch (error) {}
-    if (theme !== "light" && theme !== "dark") {
-      theme = window.matchMedia("(prefers-color-scheme: dark)").matches
-        ? "dark"
-        : "light";
-    }
-    document.documentElement.classList.toggle("dark", theme === "dark");
-    document.documentElement.style.colorScheme = theme;
-  })();
-</script>
+<script src="{% static 'theme-init.js' %}"></script>

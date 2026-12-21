@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 import tempfile
 
 from pathlib import Path
@@ -227,5 +228,19 @@ class PublicReactPageRouteTests(SimpleTestCase):
         head = html.split("</head>")[0]
         self.assertIn('<html lang="en">', html)
         self.assertIn("/static/favicon.svg", head)
-        self.assertIn('localStorage.getItem("literev-theme")', head)
+        self.assertIn('<script src="/static/theme-init.js"></script>', head)
         self.assertNotIn("X-UA-Compatible", head)
+
+    def test_react_shell_has_no_inline_script(self) -> None:
+        """Every executable script is a same-origin file (the CSP allows no
+        inline script); only the JSON bootstrap context is inline."""
+        with override_settings(
+            FRONTEND_ASSET_MANIFEST_PATH=self.manifest_path
+        ):
+            response = self.client.get(reverse("home"))
+
+        html = response.content.decode()
+        for tag in re.findall(r"<script\b[^>]*>", html):
+            self.assertTrue(
+                "src=" in tag or 'type="application/json"' in tag, tag
+            )

@@ -2193,7 +2193,11 @@ def test_the_update_state_survives_reindex_case_law() -> None:
         assert new_meta["lr_case_law_mapping"] >= 1
         assert es.count(index=alias)["count"] == 1
     finally:
-        es.indices.delete(index=f"{alias}-*", ignore_unavailable=True)
+        # Named indexes: a cluster refuses wildcard deletes by default
+        # (action.destructive_requires_name).
+        created = list(es.indices.get(index=f"{alias}-*").body)
+        if created:
+            es.indices.delete(index=created, ignore_unavailable=True)
 
 
 def test_bulk_write_requires_the_alias_on_a_real_cluster() -> None:

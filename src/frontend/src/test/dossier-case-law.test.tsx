@@ -705,7 +705,7 @@ describe("« Nouvelle analyse » on a shared dossier", () => {
     renderApp("/dossiers/12/?tab=themes");
 
     expect(
-      await screen.findByRole("img", {
+      await screen.findByRole("group", {
         name: "Carte de 3 décisions en 2 thèmes",
       }),
     ).toBeInTheDocument();

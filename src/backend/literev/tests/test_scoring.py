@@ -4,7 +4,7 @@ import os
 from functools import wraps
 from pathlib import Path
 from unittest import TestCase as UnitTestCase
-from unittest import skip, skipUnless
+from unittest import skipUnless
 
 import joblib
 import openai
@@ -15,18 +15,15 @@ from django.test import TestCase, TransactionTestCase, override_settings
 
 from literev.libs.scoring import (
     assign_faithfulness_scores,
-    assign_similarity_scores,
     extract_keywords,
     get_dataframe_project,
     get_faithfulness_score,
     get_most_similar_keywords,
-    get_similarity_score_phrases,
     get_topic_and_hdbscan_score,
     sort_by_es_score,
     sort_by_keyword_score,
     sort_documents_by_es_score,
 )
-from literev.libs.table_choice import render_table_choice, sort_table_choice
 from literev.models import (
     Cluster,
     ClusterElement,
@@ -40,6 +37,13 @@ from literev.models import (
 DATA_PATH = Path(__file__).parent / "sample_test"
 
 DATA_DOC = Path(__file__).parent / "data"
+
+# Tests that call OpenAI run only when asked (AGENTS.md: no test calls an LLM
+# by default), with a real key beside the flag.
+LIVE_LLM = skipUnless(
+    os.getenv("LITEREV_LIVE_LLM_TESTS") == "1" and os.getenv("OPENAI_API_KEY"),
+    "Live OpenAI test; set LITEREV_LIVE_LLM_TESTS=1 and OPENAI_API_KEY.",
+)
 
 
 def skip_on(exception, reason="Default"):
@@ -174,43 +178,6 @@ class ScoringTest(TestCase):
         self.assertEqual(result["topic"], expected_topic)
         self.assertEqual(result["hdbscan_score"], expected_hdbscan_score)
 
-    @skip("skipping because the functions is not enabled in the workflow")
-    def test_render_table_choice(self):
-        """Test render tablechoice generation"""
-        render_list, has_scores = render_table_choice(
-            self.project, self.tablechoice, "divorcer"
-        )
-
-        self.assertTrue(has_scores)
-        first_result = render_list[0]
-        last_result = render_list[-1]
-
-        self.assertEqual(first_result["document_pk"], 1472)
-        self.assertEqual(first_result["sample_document"], "document text 1472")
-        self.assertEqual(first_result["topic"], "topic 1")
-
-        self.assertEqual(last_result["document_pk"], 1455)
-        self.assertEqual(last_result["sample_document"], "document text 1455")
-        self.assertEqual(last_result["topic"], "topic 2")
-
-    @skip("skipping because the functions is not enabled in the workflow")
-    def test_sort_table_choice(self):
-        """Test sorting table choice"""
-        tablechoice_list = sort_table_choice(
-            self.project, self.tablechoice, "cousin_neveu"
-        )
-
-        first = tablechoice_list[0]
-        last = tablechoice_list[-1]
-
-        self.assertEqual(first.document.id, 1475)
-        self.assertEqual(
-            first.document.raw_document_text, "document text 1475"
-        )
-
-        self.assertEqual(last.document.id, 1459)
-        self.assertEqual(last.document.raw_document_text, "document text 1459")
-
     def test_sort_by_es_score(self):
         """Test sorting by elasticsearch score"""
         result = sort_by_es_score(self.project, self.tablechoice)
@@ -230,60 +197,6 @@ class ScoringTest(TestCase):
 
         self.assertEqual(sorted_list_docs[0].id, expected_first_doc_id)
         self.assertEqual(sorted_list_docs[-1].id, expected_last_document_id)
-
-
-class ScoringRAGAnwersTest(TestCase):
-    def setUp(self) -> None:
-        self.project = Project.objects.create(
-            name="test project",
-            query="etest query",
-        )
-        self.project_rag = ProjectRAG.objects.create(
-            project=self.project,
-            query="Quel est la vitesse dépassée ?",
-        )
-
-        with open(DATA_DOC / "rag_answers.txt", "r") as f:
-            rag_answers = f.read().split("\n\n")
-
-        with open(DATA_DOC / "rag_citation.txt", "r") as f:
-            rag_citations = f.read().split("\n\n")
-
-        for i in range(7):
-            document = Document.objects.create(
-                project=self.project,
-                raw_document_text=rag_citations[i],
-            )
-            ProjectDocumentRAG.objects.create(
-                project_rag=self.project_rag,
-                document=document,
-                citation=rag_citations[i],
-                answer=rag_answers[i],
-            )
-
-    @skip("similarity scores is not used anymore")
-    def test_similarity_phrases(self):
-        string_A = "The hamburger is cooked in the kitchen"
-        string_B = "The pizza is made in a restaurant"
-        expected = 0.8501040217284543
-        result = get_similarity_score_phrases(string_A, string_B)
-
-        self.assertEqual(expected, result)
-
-    @skip("similarity scores is not used anymore")
-    def test_asigning_similarity_confidence_scores(self):
-        expected_score_0 = 0.6886859583329661
-        expected_score_1 = 0.2840474803546656
-        assign_similarity_scores(self.project_rag)
-        rag_documents = ProjectDocumentRAG.objects.filter(
-            project_rag=self.project_rag
-        )
-
-        first_rag_doc = rag_documents.first()
-        last_rag_doc = rag_documents.last()
-
-        self.assertEqual(expected_score_0, first_rag_doc.confidence_score)
-        self.assertEqual(expected_score_1, last_rag_doc.confidence_score)
 
 
 class ScoringFaithfulnessRAGAnwersTest(TransactionTestCase):
@@ -326,10 +239,7 @@ class ScoringFaithfulnessRAGAnwersTest(TransactionTestCase):
             answer=rag_answers[5],
         )
 
-    @skipUnless(
-        os.getenv("OPENAI_API_KEY"),
-        "Live OpenAI integration test; set OPENAI_API_KEY to run.",
-    )
+    @LIVE_LLM
     @skip_on(openai.RateLimitError, reason="API returns quota exceeded")
     def test_assign_faithfulness_scores(self):
         expected_score_0 = 1.00
@@ -353,6 +263,7 @@ class ScoringFaithfulnessRAGAnwersTest(TransactionTestCase):
         self.assertEqual(expected_score_0, first_rag_doc.confidence_score)
         self.assertEqual(expected_score_1, last_rag_doc.confidence_score)
 
+    @LIVE_LLM
     @skip_on(openai.RateLimitError, reason="API returns quota exceeded")
     async def test_get_faithfulness_score(self):
         query = "Where and when was Einstein born?"

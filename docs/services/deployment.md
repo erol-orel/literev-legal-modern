@@ -81,7 +81,9 @@ Then run the Certbot container from the Nginx compose profile to issue or renew 
 - `DEBUG=False` in production
 - `DJANGO_SECRET_KEY` must be a long random string (never the dev default)
 - `ALLOWED_HOSTS` set to the actual domain
-- HSTS + secure cookies enabled via `prod.py`
+- HSTS (one year, `DJANGO_SECURE_HSTS_SECONDS`), a Content-Security-Policy
+  (same-origin scripts, no framing; `config/security.py`) and secure cookies,
+  enabled via `prod.py` (see [configuration.md](configuration.md))
 - Redis ACL rules limiting access to broker data (`makim containers.redis-setup`)
 - Sentry DSN set for error tracking (`SENTRY_DSN`); it gets errors only and no
   client data (`config/sentry.py`); traces sampled at

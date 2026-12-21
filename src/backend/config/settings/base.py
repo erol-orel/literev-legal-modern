@@ -181,7 +181,7 @@ HYBRID_SEARCH_SIZE = _env_int("HYBRID_SEARCH_SIZE", 40)
 # "openai" (``text-embedding-3-large``, 3072-dim): the Geneva section vectors
 # were built with OpenAI, so the ES index and its queries stay in that space.
 # Set to "hactar" only for an index built with Hactar (``mxbai``, ~1024-dim).
-HYBRID_EMBED_ENGINE = os.environ.get("HYBRID_EMBED_ENGINE", "openai")
+HYBRID_EMBED_ENGINE = os.environ.get("HYBRID_EMBED_ENGINE") or "openai"
 
 # --- Legal research assistant ------------------------------------------------
 # The research engine (``lr_research``, see docs/legal-research.md) runs in the
@@ -355,6 +355,9 @@ INSTALLED_APPS = LOCAL_APPS + DJANGO_APPS + THIRD_PARTY_APPS
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    # Content-Security-Policy (config/security.py): none while the policy is
+    # empty, as here; production sets one.
+    "config.security.ContentSecurityPolicyMiddleware",
     # WhiteNoise serves the collected static files (the built React bundle
     # among them) straight from the app process, so ``/static/`` works with
     # ``DEBUG=False`` even when a request reaches Django directly on :8000
@@ -372,6 +375,10 @@ MIDDLEWARE = [
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     "allauth.account.middleware.AccountMiddleware",
 ]
+
+# Content-Security-Policy header (config/security.py); empty sends none.
+CONTENT_SECURITY_POLICY = ""
+CONTENT_SECURITY_POLICY_REPORT_ONLY = False
 
 ROOT_URLCONF = "config.urls"
 
@@ -660,14 +667,10 @@ REST_FRAMEWORK = {
     ],
 }
 
-DOWNLOAD_PDF_ARTICLE = False
-
 # CACHE CONFIGURATION
 LITEREV_CACHE_DIR = Path(
     env("LITEREV_CACHE_DIR", default="/opt/data/literev/cache")
 )
-CACHE_ACTIVE = env.bool("LITEREV_CACHE_ACTIVE", False)
-CACHE_EXPIRATION = 3600  # seconds
 
 MIN_CONFIDENCE = env.float("MIN_CONFIDENCE", default=0.0)
 
@@ -699,20 +702,13 @@ LOGGING = {
     },
 }
 
-# Log research summary
-# see more in workflow.libs.summary_log.py
-LOG_RESEARCH_SUMMARY = env.bool("LOG_RESEARCH_SUMMARY", default=False)
-
-# Deactivate all collectors
-DEACTIVATE_ALL_COLLECTORS = env.bool(
-    "DEACTIVATE_ALL_COLLECTORS", default=False
-)
-
 # ELASTICSEARCH
 ES_HOST_URL = os.environ.get("ES_HOST_URL")
 ES_USERNAME = os.environ.get("ES_USERNAME")
 ES_PASSWORD = os.environ.get("ES_PASSWORD")
-ES_SSL_CERTS = os.environ.get("ES_SSL_CERTS", default=False)
+# Verify the cluster's TLS certificate (an https ES_HOST_URL): ``true`` or
+# ``false``, parsed as a boolean (the string "False" is false).
+ES_SSL_CERTS = env.bool("ES_SSL_CERTS", default=False)
 
 PROCESS_ALL_CORPUS_QUERY = os.environ.get(
     "PROCESS_ALL_CORPUS_QUERY", default="#PROCESS-ALL-CORPUS-LITEREV-00"

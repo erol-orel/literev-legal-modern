@@ -287,7 +287,7 @@ def es_indices() -> Any:
         es.indices.refresh(index=f"{prefix}-*")
         yield es, federal, cantonal
     finally:
-        es.indices.delete(index=f"{prefix}-*", ignore_unavailable=True)
+        es.indices.delete(index=[federal, cantonal], ignore_unavailable=True)
 
 
 def _search(es: Any, indices: str, query: dict[str, Any]) -> dict[str, Any]:

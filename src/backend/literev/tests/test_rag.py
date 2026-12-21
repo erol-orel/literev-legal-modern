@@ -4,10 +4,8 @@ from __future__ import annotations
 
 import os
 
-from hashlib import sha256
 from pathlib import Path
 from typing import Any
-from unittest import skip
 
 import pytest
 import rago
@@ -518,31 +516,6 @@ def test_check_question_type_open_and_closed(project_rag):
     )
 
 
-@skip("removed function")
-@pytest.mark.django_db
-def test_fetch_valid_document_answers(project_rag, document_real):
-    ProjectDocumentRAG.objects.create(
-        project_rag=project_rag,
-        document=document_real,
-        answer="Réponse pertinente",
-        citation="Extrait A",
-        confidence_score=0.9,
-    )
-    ProjectDocumentRAG.objects.create(
-        project_rag=project_rag,
-        document=document_real,
-        answer="Réponse non disponible",
-        citation="Extrait B",
-        confidence_score=0.0,
-    )
-
-    processor = RagAnswersManager(
-        project_rag_id=project_rag.id, documents_ids=[document_real.id]
-    )
-    valid = processor._fetch_valid_document_answers()
-    assert valid == ["Réponse pertinente"]
-
-
 @pytest.mark.django_db
 def test_tag_answers_considerations(project_rag, document_real):
     ProjectDocumentRAG.objects.create(
@@ -604,94 +577,3 @@ def test_tag_answers_considerations(project_rag, document_real):
     assert isinstance(tagged["procedure_types"], list)
     assert isinstance(tagged["frequency"], int)
     assert "Obligation alimentaire" in tagged["tagged"]
-
-
-import pytest
-
-from literev.libs.rag_pdf import (
-    DOCUMENT_CACHE,
-    compute_document_cache_key,
-)
-from literev.models import Project
-
-
-@pytest.mark.django_db
-@skip("Investigate assert DOCUMENT_CACHE.load(cache_key) is None")
-def test_document_level_cache(project_factory, document_factory):
-    project = project_factory(
-        natural_language_query="Quels sont les critères d'un harcèlement au travail ?"
-    )
-    document = document_factory(
-        project=project,
-        raw_document_text="Extrait : un comportement hostile et répété.",
-    )
-
-    project_rag = ProjectRAG.objects.create(
-        project=project,
-        query=project.natural_language_query,
-        status="in-progress",
-    )
-
-    documents_ids = [document.id]
-
-    cache_key = compute_document_cache_key(
-        query=project_rag.query,
-        document_id=document.id,
-    )
-
-    # Ensure cache is empty before test
-    hashed = sha256(cache_key.encode("utf-8")).hexdigest()
-    cache_entry = Path(DOCUMENT_CACHE.target_dir) / f"{hashed}.pkl"
-    cache_entry.unlink(missing_ok=True)
-
-    assert DOCUMENT_CACHE.load(cache_key) is None
-
-    # First run: triggers generation and saves to cache
-    rag = RagAnswersManager(
-        project_rag_id=project_rag.id, documents_ids=documents_ids
-    )
-    rag.run_pipeline()
-
-    cached = DOCUMENT_CACHE.load(cache_key)
-    assert cached is not None
-    assert "citation" in cached
-    assert "answer" in cached
-
-    # Second run: should load from cache
-    project_rag_2 = ProjectRAG.objects.create(
-        project=project,
-        query=project.natural_language_query,
-        status="in-progress",
-    )
-
-    rag2 = RagAnswersManager(
-        project_rag_id=project_rag_2.id, documents_ids=documents_ids
-    )
-    rag2.run_pipeline()
-
-    # Ensure ProjectDocumentRAG is created again from cache
-    assert ProjectDocumentRAG.objects.filter(
-        project_rag=project_rag_2, document=document
-    ).exists()
-
-
-@pytest.fixture
-def project_factory(db):
-    def make_project(natural_language_query="Quel est le droit au repos ?"):
-        return Project.objects.create(
-            name="Test Project", natural_language_query=natural_language_query
-        )
-
-    return make_project
-
-
-@pytest.fixture
-def document_factory(db):
-    def make_doc(project, raw_document_text):
-        return Document.objects.create(
-            project=project,
-            raw_document_text=raw_document_text,
-            procedure_type="TestProc",
-        )
-
-    return make_doc

@@ -997,11 +997,9 @@ def _recovery_source(client: Any, index: str) -> int:
 def _compact_index(client: Any, alias: str) -> str:
     """A compact index behind ``alias``, one chunk per segment (3)."""
     index = f"{alias}-1"
-    client.indices.create(
-        index=index,
-        **section_index_mapping(4),
-        settings={"number_of_replicas": 0},
-    )
+    body = section_index_mapping(4)
+    body["settings"] = {**body.get("settings", {}), "number_of_replicas": 0}
+    client.indices.create(index=index, **body)
     client.indices.put_alias(index=index, name=alias)
     _write_chunks(client, alias, refresh_each=True)
     return index
