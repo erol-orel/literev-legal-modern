@@ -3199,8 +3199,8 @@ and a memo stored before has none of them (see "Older memos" below).
     `decisions`, `citations` (lowest award first) and `forum`, the same for
     the forum canton's courts alone with their `canton`, or `null`. It is
     what courts gave other claimants, never the line's own multiples. The
-    engine adds a sentence after the line (`calculation.practice`: « Dans
-    les décisions lues sur la même base, 1 à 6 mois de salaire alloués,
+    engine adds a sentence after the line (`calculation.practice`: « Les
+    décisions lues sur la même base ont alloué 1 à 6 mois de salaire,
     médiane 4 (3 décisions : [S2] [S7] [S3]) ; devant les tribunaux du
     canton (GE) : 6 mois [S3]. ») and its decisions to the calculation's
     `citations`; renderers add it to the line's cell (« 2 – 4 mois de

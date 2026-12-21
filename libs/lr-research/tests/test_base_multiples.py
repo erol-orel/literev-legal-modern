@@ -458,8 +458,8 @@ def test_the_practice_of_the_decisions_read_on_the_same_basis() -> None:
     calculation = memo["amounts"]["calculation"]
     assert calculation["components"][0]["practice"] == practice
     assert (
-        "Dans les décisions lues sur la même base, 1 à 6 mois de salaire "
-        "alloués, médiane 4 (3 décisions : [S2] [S7] [S3]) ; devant les "
+        "Les décisions lues sur la même base ont alloué 1 à 6 mois de "
+        "salaire, médiane 4 (3 décisions : [S2] [S7] [S3]) ; devant les "
         "tribunaux du canton (GE) : 6 mois [S3]." in calculation["text"]
     )
     for source_id in ("S2", "S7", "S3"):
@@ -532,3 +532,22 @@ def test_the_awards_a_reading_checked_are_the_practice() -> None:
     assert sources.awarded_multiples == (
         AwardedMultiple("S1", "month", 2.0, "CO 336a", forum=True),
     )
+
+
+@pytest.mark.parametrize("language", ["fr", "de", "it", "en"])
+def test_the_practice_sentence_is_no_time_limit(language: str) -> None:
+    # « Dans les décisions lues … 6 mois » read as « dans les 6 mois »
+    # warned of a time limit without statute (research 225).
+    from lr_research.verifying import _DEADLINE_RE
+
+    text = t(
+        "calculation.practice",
+        language,
+        quantity="1 - 6",
+        unit="mois",
+        base="salaire",
+        median="",
+        count="2",
+        markers="[S1] [S2]",
+    )
+    assert not _DEADLINE_RE.search(text)

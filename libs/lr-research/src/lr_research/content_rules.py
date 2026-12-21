@@ -3425,7 +3425,7 @@ def practice_range(
 def _practice_text(
     component: dict[str, Any], language: str, canton: str
 ) -> list[str]:
-    """« Dans les décisions lues sur la même base, de 1 à 6 mois de salaire,
+    """« Les décisions lues sur la même base ont alloué 1 à 6 mois de salaire,
     médiane 3 (4 décisions [S2] [S5] [S1] [S9]) ; devant les tribunaux du
     canton (GE) : 6 mois [S9]. » for a line with a ``practice``."""
     practice = component.get("practice")

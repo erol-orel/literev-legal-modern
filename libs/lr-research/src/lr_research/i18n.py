@@ -858,8 +858,8 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "en": "{label}: {quantity} {unit} of {base}{markers}.",
     },
     "calculation.practice": {
-        "fr": "Dans les décisions lues sur la même base, {quantity} {unit} "
-        "de {base} alloués{median} ({count} décisions : {markers})",
+        "fr": "Les décisions lues sur la même base ont alloué {quantity} "
+        "{unit} de {base}{median} ({count} décisions : {markers})",
         "de": "In den gelesenen Entscheiden auf derselben Grundlage wurden "
         "{quantity} {unit} {base} zugesprochen{median} ({count} Entscheide: "
         "{markers})",
