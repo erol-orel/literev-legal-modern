@@ -2,6 +2,12 @@ Release Notes
 ---
 
 
+## [1.17.1](https://github.com/erol-orel/literev-legal-modern/compare/1.17.0...1.17.1) (2026-12-21)
+
+### Bug Fixes
+
+* **statutes:** read the Zurich acts whose PDF name holds parentheses ([#204](https://github.com/erol-orel/literev-legal-modern/issues/204)) ([7d5f7d0](https://github.com/erol-orel/literev-legal-modern/commit/7d5f7d01e6309eb11b81be2287407c1db2ca39f7))
+
 ## [1.17.0](https://github.com/erol-orel/literev-legal-modern/compare/1.16.0...1.17.0) (2026-12-21)
 
 ### Features
