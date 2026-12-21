@@ -133,7 +133,7 @@ export function statuteSite(url: string): string {
   } catch {
     return "Fedlex";
   }
-  // A canton's collection (LexWork) by its site; federal law is Fedlex's.
+  // A canton's collection by its site; federal law is Fedlex's.
   return host && !host.endsWith("fedlex.admin.ch")
     ? host.replace(/^www\./, "")
     : "Fedlex";

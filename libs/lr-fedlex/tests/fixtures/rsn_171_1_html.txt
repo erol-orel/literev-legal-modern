@@ -1,0 +1,779 @@
+<html>
+
+<head>
+<meta http-equiv=Content-Type content="text/html; charset=windows-1252">
+<meta name=Generator content="Microsoft Word 15 (filtered)">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>171.1 : Loi sur les communes (LCo), du 21 décembre 1964</title>
+
+
+<script language='javascript' src='../../../scripts/LVMP.js'></script>
+</head>
+
+<body lang=FR link=blue vlink=purple style='word-wrap:break-word'>
+
+<div class=WordSection1>
+
+<div style='border:none;border-bottom:solid windowtext 1.0pt;padding:0cm 0cm 1.0pt 0cm'>
+
+<p class=MsoNormal align=right style='text-align:right;punctuation-wrap:hanging;
+text-autospace:ideograph-numeric ideograph-other;border:none;padding:0cm'><span
+lang=FR-CH style='font-size:14.0pt'>171.1 </span></p>
+
+</div>
+
+<p class=MsoNormal align=left style='text-align:left'><span lang=FR-CH
+style='font-size:3.0pt'> </span></p>
+
+<p class=MsoNormal align=left style='text-align:left'><span lang=FR-CH
+style='font-size:3.0pt'>&nbsp;</span></p>
+
+<table class=MsoNormalTable border=0 cellspacing=0 cellpadding=0 width=652
+ style='border-collapse:collapse'>
+ <tr style='page-break-inside:avoid'>
+  <td width=117 valign=top style='width:87.85pt;padding:0cm 5.65pt 0cm 5.65pt'>
+  <p class=xDateAdoption><span lang=FR-CH>21 </span></p>
+  <p class=xDateAdoption><span lang=FR-CH>décembre </span></p>
+  <p class=xDateAdoption><span lang=FR-CH>1964 </span></p>
+  <p class=MsoNormal align=left style='text-align:left'><span lang=FR-CH>&nbsp;</span></p>
+  </td>
+  <td width=535 colspan=2 valign=top style='width:401.2pt;padding:0cm 5.65pt 0cm 5.65pt'>
+  <p class=xNom><span lang=FR-CH>Loi<br>
+  sur les communes (LCo) </span></p>
+  <p class=MsoNormal align=left style='text-align:left'><a href="#_ftn1"
+  name="_ftnref1" title=""><span class=MsoFootnoteReference><span lang=FR-CH
+  style='font-size:9.0pt'>(*)</span></span></a></p>
+  <p class=MsoNormal align=left style='text-align:left'><b><span lang=FR-CH
+  style='font-size:13.0pt'>&nbsp;</span></b></p>
+  </td>
+ </tr>
+ <tr style='page-break-inside:avoid'>
+  <td width=539 colspan=2 valign=top style='width:403.95pt;padding:0cm 5.65pt 0cm 5.65pt'>
+  <p class=xEdition><span lang=FR-CH>Etat au<br>
+  1<sup>er</sup> janvier 2026</span></p>
+  </td>
+  <td width=113 valign=top style='width:85.1pt;padding:0cm 5.65pt 0cm 5.65pt'>
+  <p class=MsoNormal align=left style='text-align:left'><b><span lang=FR-CH>&nbsp;</span></b></p>
+  </td>
+ </tr>
+ <tr height=0>
+  <td width=117 style='border:none'></td>
+  <td width=421 style='border:none'></td>
+  <td width=113 style='border:none'></td>
+ </tr>
+</table>
+
+<p class=xItalique><span lang=FR-CH>Le Grand Conseil de la République et Canton
+de Neuchâtel, </span></p>
+
+<p class=xNormal><span lang=FR-CH>sur la proposition du Conseil d'Etat et d'une
+commission spéciale, </span></p>
+
+<p class=xItalique><span lang=FR-CH>décrète: </span></p>
+
+<p class=xLigneBlanche><span lang=FR-CH> </span></p>
+
+<p class=xLigneBlanche><span lang=FR-CH> </span></p>
+
+<p class=xTitre style='page-break-after:auto'><a name="LVMPTIT_1"><span
+lang=FR-CH>TITRE PREMIER  </span></a></p>
+
+<p class=xNomChapitre style='page-break-after:auto'><a name="LVMPCHN_1"><span
+lang=FR-CH>Dispositions générales </span></a></p>
+
+<p class=xMarginale style='page-break-after:auto'><a name="LVMPMRG_1"><span
+lang=FR-CH>Division administrative </span></a></p>
+
+<p class=xNormal><a name="LVMPART_1"><b><span lang=FR-CH>Article premier</span></b></a><a
+href="#_ftn2" name="_ftnref2" title=""><span class=MsoFootnoteReference><b><span
+lang=FR-CH style='font-size:7.0pt'><span class=MsoFootnoteReference><b><span
+lang=FR-CH style='font-size:7.0pt;font-family:"Arial",sans-serif'>[1]</span></b></span></span></b></span></a><span
+lang=FR-CH>   Le canton est composé de vingt-sept communes. </span></p>
+
+<p class=xLigneBlanche><span lang=FR-CH> </span></p>
+
+<p class=xMarginale style='page-break-after:auto'><a name="LVMPMRG_2"><span
+lang=FR-CH>Tableau des communes </span></a></p>
+
+<p class=xNormal><a name="LVMPART_2"><b><span lang=FR-CH>Art. 2</span></b></a><a
+href="#_ftn3" name="_ftnref3" title=""><span class=MsoFootnoteReference><b><span
+lang=FR-CH style='font-size:7.0pt'><span class=MsoFootnoteReference><b><span
+lang=FR-CH style='font-size:7.0pt;font-family:"Arial",sans-serif'>[2]</span></b></span></span></b></span></a><span
+lang=FR-CH>   </span><span lang=FR-CH>Les communes du canton sont: </span></p>
+
+<p class=xNormal>Boudry, Brot-Plamboz, Cornaux, Cortaillod, Cressier, Enges,
+Hauterive, La Brévine, La Chaux-de-Fonds, La Chaux-du-Milieu, La Côte-aux-Fées,
+La Grande Béroche, La Sagne, La Tène, Le Cerneux-Péquignot, Le Landeron, Le
+Locle, Les Planchettes, Les Ponts-de-Martel, Les Verrières, Lignières,
+Milvignes, Neuchâtel, Rochefort, Saint-Blaise, Val-de-Ruz, Val-de-Travers.<span
+lang=FR-CH> </span></p>
+
+<p class=xLigneBlanche><span lang=FR-CH> </span></p>
+
+<p class=xMarginale style='page-break-after:auto'><a name="LVMPMRG_3"><span
+lang=FR-CH>Notion de la commune </span></a></p>
+
+<p class=xNormal><a name="LVMPART_3"><b><span lang=FR-CH>Art. 3</span></b></a><span
+lang=FR-CH>   La commune réunit sous ce nom tous les habitants qui y sont
+domiciliés et tous les biens appartenant à la communauté. </span></p>
+
+<p class=xLigneBlanche><span lang=FR-CH> </span></p>
+
+<p class=xMarginale style='page-break-after:auto'><a name="LVMPMRG_4"><span
+lang=FR-CH>Ressortissants </span></a></p>
+
+<p class=xNormal><a name="LVMPART_4"><b><span lang=FR-CH>Art. 4</span></b></a><span
+lang=FR-CH>   La qualité de ressortissant de la commune est constatée par
+inscription dans le registre des familles. </span></p>
+
+<p class=xTitre style='page-break-after:auto'><a name="LVMPTIT_2"><span
+lang=FR-CH>TITRE II </span></a></p>
+
+<p class=xNomChapitre style='page-break-after:auto'><a name="LVMPCHN_2"><span
+lang=FR-CH>Autorités communales </span></a></p>
+
+<p class=xChapitre style='page-break-after:auto'><a name="LVMPCHA_1"><span
+lang=FR-CH>CHAPITRE PREMIER </span></a></p>
+
+<p class=xNomChapitre style='page-break-after:auto'><a name="LVMPCHN_3"><span
+lang=FR-CH>Constitution </span></a></p>
+
+<p class=xMarginale style='page-break-after:auto'><a name="LVMPMRG_14"><span
+lang=FR-CH>Autorités </span></a></p>
+
+<p class=xNormal><a name="LVMPART_14"><b><span lang=FR-CH>Art. 14</span></b></a><a
+href="#_ftn9" name="_ftnref9" title=""><span class=MsoFootnoteReference><b><span
+lang=FR-CH style='font-size:7.0pt'><span class=MsoFootnoteReference><b><span
+lang=FR-CH style='font-size:7.0pt;font-family:"Arial",sans-serif'>[8]</span></b></span></span></b></span></a><span
+lang=FR-CH>   Les autorités communales sont: </span></p>
+
+<p class=xRetrait1s><span lang=FR-CH>1.  le Conseil général, </span></p>
+
+<p class=xRetrait1s><span lang=FR-CH>2.  le Conseil communal, </span></p>
+
+<p class=xRetrait1s><span lang=FR-CH>3.  <i>abrogé</i> </span></p>
+
+<p class=xRetrait1a><span lang=FR-CH>4.  les autres commissions dont la loi
+ordonne ou autorise la nomination. </span></p>
+
+<p class=xLigneBlanche><span lang=FR-CH> </span></p>
+
+<p class=xMarginale style='page-break-after:auto'><a name="LVMPMRG_15"><span
+lang=FR-CH>Eligibilité </span></a></p>
+
+<p class=xNormal><a name="LVMPART_15"><b><span lang=FR-CH>Art. 15</span></b></a><a
+href="#_ftn10" name="_ftnref10" title=""><span class=MsoFootnoteReference><b><span
+lang=FR-CH style='font-size:7.0pt'><span class=MsoFootnoteReference><b><span
+lang=FR-CH style='font-size:7.0pt;font-family:"Arial",sans-serif'>[9]</span></b></span></span></b></span></a><span
+lang=FR-CH>   Tous les électeurs communaux sont éligibles, mais seulement dans
+la commune où ils sont électeurs. </span></p>
+
+<p class=xLigneBlanche><span lang=FR-CH> </span></p>
+
+<p class=xMarginale style='page-break-after:auto'><a name="LVMPMRG_16"><span
+lang=FR-CH>Durée du mandat </span></a></p>
+
+<p class=xNormal><a name="LVMPART_16"><b><span lang=FR-CH>Art. 16</span></b></a><a
+href="#_ftn11" name="_ftnref11" title=""><span class=MsoFootnoteReference><b><span
+lang=FR-CH style='font-size:7.0pt'><span class=MsoFootnoteReference><b><span
+lang=FR-CH style='font-size:7.0pt;font-family:"Arial",sans-serif'>[10]</span></b></span></span></b></span></a><span
+lang=FR-CH>   <sup>1</sup>Le Conseil général et le Conseil communal sont élus
+pour quatre ans, sauf les exceptions prévues par la présente loi. </span></p>
+
+<p class=xNormal><sup><span lang=FR-CH>2</span></sup><span lang=FR-CH>Les
+membres sortants sont rééligibles. </span></p>
+
+<p class=xLigneBlanche><span lang=FR-CH> </span></p>
+
+<p class=xMarginale style='page-break-after:auto'><a name="LVMPMRG_17"><span
+lang=FR-CH>Suppléance </span></a></p>
+
+<p class=xNormal><a name="LVMPART_17"><b><span lang=FR-CH>Art. 16a</span></b></a><a
+href="#_ftn12" name="_ftnref12" title=""><span class=MsoFootnoteReference><b><span
+lang=FR-CH style='font-size:7.0pt'><span class=MsoFootnoteReference><b><span
+lang=FR-CH style='font-size:7.0pt;font-family:"Arial",sans-serif'>[11]</span></b></span></span></b></span></a><span
+lang=FR-CH>   </span><sup>1</sup>Les communes peuvent prévoir dans leur
+règlement général un système de suppléance pour les membres du Conseil général.
+</p>
+
+<p class=xNormal><sup>2</sup>Le système de suppléance prévu pour les membres du
+Grand Conseil s’applique par analogie.<span lang=FR-CH> </span></p>
+
+<p class=xLigneBlanche><span lang=FR-CH> </span></p>
+
+<p class=xChapitre style='page-break-after:auto'><a name="LVMPCHA_2"><span
+lang=FR-CH>CHAPITRE 2 </span></a></p>
+
+<p class=xNomChapitre style='page-break-after:auto'><a name="LVMPCHN_4"><span
+lang=FR-CH>Incompatibilités, exclusions </span></a></p>
+
+<p class=xMarginale style='page-break-after:auto'><a name="LVMPMRG_18"><span
+lang=FR-CH>Incompatibilités </span></a></p>
+
+<p class=xMarginaleRetrait style='page-break-after:auto'><a name="LVMPMRGRET_1"><span
+lang=FR-CH>A. absolues </span></a></p>
+
+<p class=xNormal><a name="LVMPART_18"><b><span lang=FR-CH>Art. 17</span></b></a><a
+href="#_ftn13" name="_ftnref13" title=""><span class=MsoFootnoteReference><b><span
+lang=FR-CH style='font-size:7.0pt'><span class=MsoFootnoteReference><b><span
+lang=FR-CH style='font-size:7.0pt;font-family:"Arial",sans-serif'>[12]</span></b></span></span></b></span></a><span
+lang=FR-CH>   <sup>1</sup>Les époux, partenaires enregistrés </span><span
+lang=FR-CH>au sens de </span><span lang=FR-CH>la loi fédérale ou cantonale sur
+le partenariat, personnes menant de fait une vie de couple, parents ou alliés
+jusqu’au troisième degré inclusivement, ne peuvent siéger ensemble au bureau du
+Conseil général, au Conseil communal. Toutefois, dans les communes de moins de
+quatre cents habitants, le Conseil d’Etat peut autoriser des dérogations. </span></p>
+
+<p class=xNormal><sup><span lang=FR-CH>2</span></sup><span lang=FR-CH>Les
+membres du Conseil d'Etat et le chancelier d'Etat ne peuvent faire partie du
+Conseil communal ni du Conseil général. Les fonctionnaires et les employés
+communaux, à l'exception du corps enseignant, ne peuvent faire partie du
+Conseil communal. Ils peuvent faire partie du Conseil général dans la mesure où
+le règlement de la commune leur en reconnaît le droit. </span></p>
+
+<p class=xNormal><sup><span lang=FR-CH>3</span></sup><span lang=FR-CH>Les
+membres du Conseil communal ont voix consultative dans le Conseil général, mais
+ils ne peuvent en faire partie. </span></p>
+
+<p class=xNormal><sup><span lang=FR-CH>4</span></sup><i><span lang=FR-CH>Abrogé</span></i><span
+lang=FR-CH> </span></p>
+
+<p class=xNormal><sup><span lang=FR-CH>5</span></sup><i><span lang=FR-CH>Abrogé</span></i><span
+lang=FR-CH> </span></p>
+
+<p class=xLigneBlanche><span lang=FR-CH> </span></p>
+
+<p class=xMarginaleRetrait style='page-break-after:auto'><a name="LVMPMRGRET_2"><span
+lang=FR-CH>B. relatives </span></a></p>
+
+<p class=xNormal><a name="LVMPART_19"><b><span lang=FR-CH>Art. 18</span></b></a><a
+href="#_ftn14" name="_ftnref14" title=""><span class=MsoFootnoteReference><b><span
+lang=FR-CH style='font-size:7.0pt'><span class=MsoFootnoteReference><b><span
+lang=FR-CH style='font-size:7.0pt;font-family:"Arial",sans-serif'>[13]</span></b></span></span></b></span></a><span
+lang=FR-CH>   <sup>1</sup>Aucun membre du Conseil général, du Conseil communal
+ou d’une commission ne peut assister à une discussion dans laquelle il aurait
+un intérêt ou qui concernerait: </span></p>
+
+<p class=xRetrait1a><i><span lang=FR-CH>a)</span></i><span lang=FR-CH>  une
+personne à laquelle il est ou a été uni par le mariage; </span></p>
+
+<p class=xRetrait1a><i><span lang=FR-CH>b)</span></i><span lang=FR-CH>  une
+personne à laquelle il est ou a été lié par un partenariat enregistré</span><span
+lang=FR-CH> fédéral ou cantonal</span><span lang=FR-CH>; </span></p>
+
+<p class=xRetrait1a><i><span lang=FR-CH>c)</span></i><span lang=FR-CH>  une
+personne avec laquelle il mène de fait une vie de couple; </span></p>
+
+<p class=xRetrait1a><i><span lang=FR-CH>d)</span></i><span lang=FR-CH>  un de
+ses parents ou alliés jusqu'au troisième degré inclusivement. </span></p>
+
+<p class=xNormal><sup><span lang=FR-CH>2</span></sup><span lang=FR-CH>Les cas
+de récusation sont soumis à l’appréciation de l’autorité à laquelle appartient
+le membre récusable.  </span></p>
+
+<p class=xNormal><sup><span lang=FR-CH>3</span></sup><span lang=FR-CH>La
+présente disposition n’est pas applicable lors d’une élection.  </span></p>
+
+<p class=xLigneBlanche><span lang=FR-CH> </span></p>
+
+<p class=xMarginale style='page-break-after:auto'><a name="LVMPMRG_19"><span
+lang=FR-CH>Exclusions </span></a></p>
+
+<p class=xNormal><a name="LVMPART_20"><b><span lang=FR-CH>Art. 19</span></b></a><a
+href="#_ftn15" name="_ftnref15" title=""><span class=MsoFootnoteReference><b><span
+lang=FR-CH style='font-size:7.0pt'><span class=MsoFootnoteReference><b><span
+lang=FR-CH style='font-size:7.0pt;font-family:"Arial",sans-serif'>[14]</span></b></span></span></b></span></a><span
+lang=FR-CH>   Les membres du Conseil général ou du Conseil communal cessent de
+faire partie de ces autorités: </span></p>
+
+<p class=xRetrait1a><i><span lang=FR-CH>a)</span></i><span lang=FR-CH>  immédiatement,
+lorsqu'ils ne remplissent plus les conditions d'éligibilité, notamment s'ils
+cessent d'avoir leur domicile dans la commune ou s'ils sont déclarés, par
+jugement, incapables de revêtir une charge ou une fonction officielle; </span></p>
+
+<p class=xRetrait1a><i><span lang=FR-CH>b)</span></i><span lang=FR-CH>  à
+l'expiration d'un délai d'option de dix jours non utilisé, lorsqu'ils se
+trouvent dans l'un des cas d'incompatibilité prévus à l'article 17 de la
+présente loi; </span></p>
+
+<p class=xRetrait1a><i><span lang=FR-CH>c)</span></i><span lang=FR-CH>  après
+mise en demeure, lorsqu'il apparaît qu'ils ne veulent plus exercer leur mandat,
+l'autorité compétente étant celle à laquelle ils appartiennent. </span></p>
+
+<p class=xLigneBlanche><span lang=FR-CH> </span></p>
+
+<p class=xChapitre style='page-break-after:auto'><a name="LVMPCHA_3"><span
+lang=FR-CH>CHAPITRE 3 </span></a></p>
+
+<p class=xNomChapitre style='page-break-after:auto'><a name="LVMPCHN_5"><span
+lang=FR-CH>Conseil général </span></a></p>
+
+<p class=xNormal><b><span lang=FR-CH>Art. 20</span></b><a href="#_ftn16"
+name="_ftnref16" title=""><span class=MsoFootnoteReference><span lang=FR-CH
+style='font-size:7.0pt'><span class=MsoFootnoteReference><span lang=FR-CH
+style='font-size:7.0pt;font-family:"Arial",sans-serif'>[15]</span></span></span></span></a><sup><span
+lang=FR-CH> </span></sup></p>
+
+<p class=xLigneBlanche><span lang=FR-CH> </span></p>
+
+<p class=xNormal><b><span lang=FR-CH>Art. 21</span></b><a href="#_ftn17"
+name="_ftnref17" title=""><span class=MsoFootnoteReference><span lang=FR-CH
+style='font-size:7.0pt'><span class=MsoFootnoteReference><span lang=FR-CH
+style='font-size:7.0pt;font-family:"Arial",sans-serif'>[16]</span></span></span></span></a><sup><span
+lang=FR-CH> </span></sup></p>
+
+<p class=xLigneBlanche><span lang=FR-CH> </span></p>
+
+<p class=xMarginale style='page-break-after:auto'><a name="LVMPMRG_20"><span
+lang=FR-CH>Convocations </span></a></p>
+
+<p class=xNormal><b><span lang=FR-CH>Art. 22</span></b><span lang=FR-CH>   Le
+Conseil général se réunit aux époques fixes déterminées par le règlement; il
+s'assemble en outre lorsqu'il est convoqué par son bureau ou par le Conseil
+communal. Le bureau est tenu de faire la convocation si le quart des membres du
+Conseil général en fait au président la demande écrite. La convocation du
+Conseil général doit toujours être rendue publique et contenir l'ordre du jour.
+</span></p>
+
+<p class=xLigneBlanche><span lang=FR-CH> </span></p>
+
+<p class=xMarginale style='page-break-after:auto'><a name="LVMPMRG_21"><span
+lang=FR-CH>Délibérations </span></a></p>
+
+<p class=xNormal><a name="LVMPART_21"><b><span lang=FR-CH>Art. 23</span></b></a><a
+href="#_ftn18" name="_ftnref18" title=""><span class=MsoFootnoteReference><b><span
+lang=FR-CH style='font-size:7.0pt'><span class=MsoFootnoteReference><b><span
+lang=FR-CH style='font-size:7.0pt;font-family:"Arial",sans-serif'>[17]</span></b></span></span></b></span></a><span
+lang=FR-CH>   </span><sup>1</sup>Le Conseil général ne peut prendre de
+décisions valables que si les membres, et cas échéant membres suppléants,
+présents forment la majorité absolue du nombre total des membres effectifs.<span
+lang=FR-CH> </span></p>
+
+<p class=xNormal><sup><span lang=FR-CH>2</span></sup><span lang=FR-CH>Toutefois,
+si une première convocation ne réunit pas cette majorité, les membres présents
+pourront décider une nouvelle convocation par devoir; les décisions prises par
+l'assemblée ainsi convoquée seront valables, quel que soit le nombre de membres
+présents. </span></p>
+
+<p class=xNormal><a name="LVMPART_22"><b><span lang=FR-CH>Art. 24</span></b></a><a
+href="#_ftn19" name="_ftnref19" title=""><span class=MsoFootnoteReference><b><span
+lang=FR-CH style='font-size:7.0pt'><span class=MsoFootnoteReference><b><span
+lang=FR-CH style='font-size:7.0pt;font-family:"Arial",sans-serif'>[18]</span></b></span></span></b></span></a><span
+lang=FR-CH>   <sup>1</sup>Le nombre des membres, et cas échéant membres
+suppléants, présents à une séance est toujours constaté au procès-verbal. Celui
+des suffrages qu'a obtenus une décision doit l'être également. </span></p>
+
+<p class=xNormal><sup><span lang=FR-CH>2</span></sup><span lang=FR-CH>Le
+procès-verbal de chaque séance est, en règle générale, approuvé au plus tard
+dans la séance suivante. </span></p>
+
+<p class=xNormal><sup><span lang=FR-CH>3</span></sup><span lang=FR-CH>Les
+procès-verbaux, ainsi que toutes pièces émanant du Conseil général, doivent
+être signés par le président et le secrétaire. </span></p>
+
+<p class=xLigneBlanche><span lang=FR-CH> </span></p>
+
+<p class=xMarginale style='page-break-after:auto'><a name="LVMPMRG_23"><span
+lang=FR-CH>Attributions </span></a></p>
+
+<p class=xNormal><a name="LVMPART_23"><b><span lang=FR-CH>Art. 25</span></b></a><a
+href="#_ftn20" name="_ftnref20" title=""><span class=MsoFootnoteReference><b><span
+lang=FR-CH style='font-size:7.0pt'><span class=MsoFootnoteReference><b><span
+lang=FR-CH style='font-size:7.0pt;font-family:"Arial",sans-serif'>[19]</span></b></span></span></b></span></a><span
+lang=FR-CH>   Le Conseil général a les attributions suivantes: </span></p>
+
+<p class=xRetrait1a><span lang=FR-CH>1.  Il élit au scrutin secret, à la
+majorité absolue, l'élection tacite étant réservée: </span></p>
+
+<p class=xRetrait2a><i><span lang=FR-CH>a)</span></i><span lang=FR-CH>  son
+bureau pour un an; </span></p>
+
+<p class=xRetrait2a><i><span lang=FR-CH>b)</span></i><span lang=FR-CH>  les
+membres du Conseil communal, lorsque le règlement lui en donne la compétence,
+pour quatre ans au début de chaque période administrative; il procède à une
+nouvelle élection intégrale de ces autorités lorsque, du fait de vacances,
+celles-ci ont simultanément perdu la majorité de leurs membres et ne peuvent
+pas être entièrement complétées; </span></p>
+
+<p class=xRetrait2a><i><span lang=FR-CH>c)</span></i><span lang=FR-CH>  les
+membres de la commission financière chargés d'examiner le budget et les comptes
+de la commune pour tout ou partie de la période administrative; </span></p>
+
+<p class=xRetrait2a><i><span lang=FR-CH>d)</span></i><span lang=FR-CH>  les
+membres d'autres commissions lorsque la loi ou le règlement communal lui
+attribue cette compétence. </span></p>
+
+<p class=xRetrait1a><span lang=FR-CH>2.  Il arrête ou modifie les règlements
+communaux sous réserve de la sanction du Conseil d'Etat. </span></p>
+
+<p class=xRetrait1a><span lang=FR-CH>3.  Il adopte le budget communal, vote les
+crédits, les emprunts et engagements financiers et statue sur les comptes qui
+lui sont présentés annuellement par le Conseil communal. </span></p>
+
+<p class=xRetrait1a><span lang=FR-CH>4.  Il fixe par voie réglementaire la
+limite des compétences financières du Conseil communal. </span></p>
+
+<p class=xRetrait1a><span lang=FR-CH>5.  Il délibère et vote sur toutes les
+propositions qui lui sont faites et qui se rapportent: </span></p>
+
+<p class=xRetrait2a><i><span lang=FR-CH>a)</span></i><span lang=FR-CH>  aux
+impositions communales; </span></p>
+
+<p class=xRetrait2a><i><span lang=FR-CH>b)</span></i><span lang=FR-CH>  aux
+traitements des fonctionnaires, employés et agents communaux; </span></p>
+
+<p class=xRetrait2a><i><span lang=FR-CH>c)  </span></i><span lang=FR-CH>à la
+création de nouveaux emplois; </span></p>
+
+<p class=xRetrait2a><i><span lang=FR-CH>d)  </span></i><span lang=FR-CH>à
+l'acceptation des dons et legs faits à la commune;<i> </i></span></p>
+
+<p class=xRetrait2a><i><span lang=FR-CH>e)  </span></i><span lang=FR-CH>aux
+participations et garanties financières prévues aux articles 50 et 51; </span></p>
+
+<p class=xRetrait2a><i><span lang=FR-CH>f)</span></i><span lang=FR-CH>   aux
+actions judiciaires que la commune pourrait introduire, ainsi qu'aux
+transactions, désistements et acquiescements dans les procès intéressant la
+commune, l'article 30, chiffre 6, étant réservé; </span></p>
+
+<p class=xRetrait2a><i><span lang=FR-CH>g)</span></i><span lang=FR-CH>  <i>abrogée</i>;
+</span></p>
+
+<p class=xRetrait2a><i><span lang=FR-CH>h)</span></i><span lang=FR-CH>  à la
+délégation au Conseil communal de la compétence d'acquérir des immeubles par
+voie d'enchères publiques. </span></p>
+
+<p class=xRetrait1a><span lang=FR-CH>6.  Il exerce le droit d'initiative de la
+commune. </span></p>
+
+<p class=xRetrait1a><span lang=FR-CH>7.  Enfin, le Conseil général veille à la
+bonne gestion des biens de la commune et à leur conservation, ainsi qu'à la
+bonne marche des services publics. </span></p>
+
+<p class=xLigneBlanche><span lang=FR-CH> </span></p>
+
+<p class=xChapitre style='page-break-after:auto'><a name="LVMPCHA_4"><span
+lang=FR-CH>CHAPITRE 4 </span></a></p>
+
+<p class=xNomChapitre style='page-break-after:auto'><a name="LVMPCHN_6"><span
+lang=FR-CH>Conseil communal </span></a></p>
+
+<p class=xMarginale style='page-break-after:auto'><a name="LVMPMRG_24"><span
+lang=FR-CH>Composition et mode d'élection<b> </b></span></a></p>
+
+<p class=xNormal><a name="LVMPART_24"><b><span lang=FR-CH>Art. 26</span></b></a><a
+href="#_ftn21" name="_ftnref21" title=""><span class=MsoFootnoteReference><b><span
+lang=FR-CH style='font-size:7.0pt'><span class=MsoFootnoteReference><b><span
+lang=FR-CH style='font-size:7.0pt;font-family:"Arial",sans-serif'>[20]</span></b></span></span></b></span></a><span
+lang=FR-CH>   <sup>1</sup>Le Conseil communal se compose de trois, cinq ou sept
+membres.  </span></p>
+
+<p class=xNormal><sup><span lang=FR-CH>2</span></sup><span lang=FR-CH>Le nombre
+de membres du Conseil communal et leur mode d'élection sont fixés par le
+règlement de la commune. </span></p>
+
+<p class=xLigneBlanche><span lang=FR-CH> </span></p>
+
+<p class=xTitre style='page-break-after:auto'><a name="LVMPTIT_6"><span
+lang=FR-CH>TITRE V </span></a></p>
+
+<p class=xNomChapitre style='page-break-after:auto'><a name="LVMPCHN_11"><span
+lang=FR-CH>Gestion communale </span></a></p>
+
+<p class=xChapitre style='page-break-after:auto'><a name="LVMPCHA_6"><span
+lang=FR-CH>CHAPITRE PREMIER </span></a></p>
+
+<p class=xNomChapitre style='page-break-after:auto'><a name="LVMPCHN_12"><span
+lang=FR-CH>Finances </span></a></p>
+
+<p class=xNormal><a name="LVMPART_51"><b><span lang=FR-CH>Art. 42 à Art. 48</span></b></a><a
+href="#_ftn42" name="_ftnref42" title=""><span class=MsoFootnoteReference><b><span
+lang=FR-CH style='font-size:7.0pt'><span class=MsoFootnoteReference><b><span
+lang=FR-CH style='font-size:7.0pt;font-family:"Arial",sans-serif'>[41]</span></b></span></span></b></span></a><b><span
+lang=FR-CH>    </span></b></p>
+
+<p class=xLigneBlanche><span lang=FR-CH> </span></p>
+
+<p class=xMarginale style='page-break-after:auto'><a name="LVMPMRG_47"><span
+lang=FR-CH>Dons et legs </span></a></p>
+
+<p class=xNormal><a name="LVMPART_52"><b><span lang=FR-CH>Art. 49</span></b></a><a
+href="#_ftn43" name="_ftnref43" title=""><span class=MsoFootnoteReference><b><span
+lang=FR-CH style='font-size:7.0pt'><span class=MsoFootnoteReference><b><span
+lang=FR-CH style='font-size:7.0pt;font-family:"Arial",sans-serif'>[42]</span></b></span></span></b></span></a><span
+lang=FR-CH>   Les biens donnés ou légués aux communes avec affectation spéciale
+doivent être utilisés conformément à leur destination et cela tant et aussi
+longtemps que celle-ci est justifiée. </span></p>
+
+<p class=xLigneBlanche><span lang=FR-CH> </span></p>
+
+<p class=xChapitre style='page-break-after:auto'><a name="LVMPCHA_9"><span
+lang=FR-CH>CHAPITRE 4 </span></a></p>
+
+<p class=xNomChapitre style='page-break-after:auto'><a name="LVMPCHN_15"><span
+lang=FR-CH>Budget </span></a></p>
+
+<p class=xNormal><b><span lang=FR-CH>Art. 57 et Art. 58</span></b><a
+href="#_ftn46" name="_ftnref46" title=""><span class=MsoFootnoteReference><span
+lang=FR-CH style='font-size:7.0pt'><span class=MsoFootnoteReference><span
+lang=FR-CH style='font-size:7.0pt;font-family:"Arial",sans-serif'>[45]</span></span></span></span></a><span
+lang=FR-CH>   <span style='letter-spacing:-.1pt'> </span></span></p>
+
+<p class=xLigneBlanche><span lang=FR-CH> </span></p>
+
+<p class=xChapitre style='page-break-after:auto'><a name="LVMPCHA_10"><span
+lang=FR-CH>CHAPITRE 5 </span></a></p>
+
+<p class=xNomChapitre style='page-break-after:auto'><a name="LVMPCHN_16"><span
+lang=FR-CH>Comptes </span></a></p>
+
+<p class=xMarginale style='page-break-after:auto'><span lang=FR-CH> </span></p>
+
+<p class=xNormal><b><span lang=FR-CH>Art. 59 et Art. 60</span></b><a
+href="#_ftn47" name="_ftnref47" title=""><span class=MsoFootnoteReference><span
+lang=FR-CH style='font-size:7.0pt'><span class=MsoFootnoteReference><span
+lang=FR-CH style='font-size:7.0pt;font-family:"Arial",sans-serif'>[46]</span></span></span></span></a><span
+lang=FR-CH>    </span></p>
+
+<p class=xLigneBlanche><span lang=FR-CH> </span></p>
+
+<p class=xMarginale style='page-break-after:auto'><a name="LVMPMRG_58"><span
+lang=FR-CH>Plan comptable </span></a></p>
+
+<p class=xNormal><a name="LVMPART_60"><b><span lang=FR-CH>Art. 60</span></b></a><a
+href="#_ftn48" name="_ftnref48" title=""><span class=MsoFootnoteReference><b><span
+lang=FR-CH style='font-size:7.0pt'><span class=MsoFootnoteReference><b><span
+lang=FR-CH style='font-size:7.0pt;font-family:"Arial",sans-serif'>[47]</span></b></span></span></b></span></a><span
+lang=FR-CH>   Les comptes communaux sont présentés selon plan comptable et la
+réglementation édictés par le Conseil d'Etat. </span></p>
+
+<p class=xLigneBlanche><span lang=FR-CH> </span></p>
+
+<p class=xChapitre style='page-break-after:auto'><a name="LVMPCHA_11"><span
+lang=FR-CH>CHAPITRE 6 </span></a></p>
+
+<p class=xNomChapitre style='page-break-after:auto'><a name="LVMPCHN_17"><span
+lang=FR-CH>Marchés publics</span></a><a href="#_ftn49" name="_ftnref49" title=""><span
+class=MsoFootnoteReference><span lang=FR-CH style='font-size:7.0pt;font-weight:
+normal'><span class=MsoFootnoteReference><span lang=FR-CH style='font-size:
+7.0pt;font-family:"Arial",sans-serif'>[48]</span></span></span></span></a><span
+lang=FR-CH> </span></p>
+
+<p class=xMarginale style='page-break-after:auto'><a name="LVMPMRG_59"><span
+lang=FR-CH>Principe </span></a></p>
+
+<p class=xNormal><a name="LVMPART_61"><b><span lang=FR-CH>Art. 61</span></b></a><a
+href="#_ftn50" name="_ftnref50" title=""><span class=MsoFootnoteReference><b><span
+lang=FR-CH style='font-size:7.0pt'><span class=MsoFootnoteReference><b><span
+lang=FR-CH style='font-size:7.0pt;font-family:"Arial",sans-serif'>[49]</span></b></span></span></b></span></a><span
+lang=FR-CH>   <sup>1</sup><i>Abrogé</i>.</span><span lang=FR-CH> </span></p>
+
+<p class=xNormal><sup><span lang=FR-CH>2</span></sup><span lang=FR-CH>Sont
+réservées les dispositions particulières résultant d'accords internationaux ou
+intercantonaux liant le canton et les pouvoirs adjudicateurs qui en dépendent. </span></p>
+
+<p class=xLigneBlanche><span lang=FR-CH> </span></p>
+
+<p class=xMarginale style='page-break-after:auto'><a name="LVMPMRG_60"><span
+lang=FR-CH>Dispositions particulières </span></a></p>
+
+<p class=xMarginaleRetrait style='page-break-after:auto'><a name="LVMPMRGRET_8"><span
+lang=FR-CH>a) en cas de procédure de gré à gré </span></a></p>
+
+<p class=xNormal><a name="LVMPART_62"><b><span lang=FR-CH>Art.</span></b></a><b><span
+lang=FR-CH> 62</span></b><a href="#_ftn51" name="_ftnref51" title=""><span
+class=MsoFootnoteReference><b><span lang=FR-CH style='font-size:7.0pt'><span
+class=MsoFootnoteReference><b><span lang=FR-CH style='font-size:7.0pt;
+font-family:"Arial",sans-serif'>[50]</span></b></span></span></b></span></a><b><span
+lang=FR-CH>    </span></b></p>
+
+<p class=xLigneBlanche><span lang=FR-CH> </span></p>
+
+<p class=xLigneBlanche><span lang=FR-CH> </span></p>
+
+<p class=xLigneBlanche><span lang=FR-CH> </span></p>
+
+<p class=xMarginaleRetrait style='page-break-after:auto'><a name="LVMPMRGRET_9"><span
+lang=FR-CH>b) exclusion des conseillers communaux </span></a></p>
+
+<p class=xNormal><a name="LVMPART_63"><b><span lang=FR-CH>Art. 63</span></b></a><a
+href="#_ftn52" name="_ftnref52" title=""><span class=MsoFootnoteReference><b><span
+lang=FR-CH style='font-size:7.0pt'><span class=MsoFootnoteReference><b><span
+lang=FR-CH style='font-size:7.0pt;font-family:"Arial",sans-serif'>[51]</span></b></span></span></b></span></a><b><span
+lang=FR-CH>  </span></b><span lang=FR-CH> Aucun marché de la commune ne doit
+être adjugé, quelle que soit la procédure applicable, à un membre du Conseil
+communal. </span></p>
+
+<p class=xLigneBlanche><span lang=FR-CH> </span></p>
+
+<p class=xMarginale style='page-break-after:auto'><a name="LVMPMRG_61"><span
+lang=FR-CH>Soumissions par les conseillers communaux </span></a></p>
+
+<p class=xNormal><b><span lang=FR-CH>Art. 64</span></b><a href="#_ftn53"
+name="_ftnref53" title=""><span class=MsoFootnoteReference><span lang=FR-CH
+style='font-size:7.0pt'><span class=MsoFootnoteReference><span lang=FR-CH
+style='font-size:7.0pt;font-family:"Arial",sans-serif'>[52]</span></span></span></span></a><span
+lang=FR-CH> </span></p>
+
+<p class=xLigneBlanche><span lang=FR-CH> </span></p>
+
+<p class=xTitre style='page-break-after:auto'><a name="LVMPTIT_9"><span
+lang=FR-CH>TITRE VIII </span></a></p>
+
+<p class=xNomChapitre style='page-break-after:auto'><a name="LVMPCHN_21"><span
+lang=FR-CH>Dispositions finales </span></a></p>
+
+<p class=xMarginale style='page-break-after:auto'><a name="LVMPMRG_92"><span
+lang=FR-CH>Dispositions abrogées </span></a></p>
+
+<p class=xNormal><a name="LVMPART_100"><b><span lang=FR-CH>Art. 91</span></b></a><span
+lang=FR-CH>   Sont abrogées toutes les dispositions contraires à la présente
+loi, notamment: </span></p>
+
+<p class=xRetrait1a><i><span lang=FR-CH>a)</span></i><span lang=FR-CH>  la loi
+sur les communes, du 5 mars 1888, et ses modifications ultérieures; </span></p>
+
+<p class=xRetrait1a><i><span lang=FR-CH>b)</span></i><span lang=FR-CH>  sous
+réserve de l'article 89 de la présente loi, les articles 104, 112, 148 et 149
+de la loi sur l'exercice des droits politiques, du 21 novembre 1944</span><a
+href="#_ftn78" name="_ftnref78" title=""><span class=MsoFootnoteReference><span
+lang=FR-CH style='font-size:7.0pt'><span class=MsoFootnoteReference><span
+lang=FR-CH style='font-size:7.0pt;font-family:"Arial",sans-serif'>[77]</span></span></span></span></a><span
+lang=FR-CH>. </span></p>
+
+<p class=xLigneBlanche><span lang=FR-CH> </span></p>
+
+<p class=xMarginale style='page-break-after:auto'><a name="LVMPMRG_93"><span
+lang=FR-CH>Dispositions modifiées </span></a></p>
+
+<p class=xNormal><a name="LVMPART_101"><b><span lang=FR-CH>Art. 92</span></b></a><span
+lang=FR-CH>   Les articles 107, 108 et 146 de la loi sur l'exercice des droits
+politiques, du 21 novembre 1944</span><a href="#_ftn79" name="_ftnref79"
+title=""><span class=MsoFootnoteReference><span lang=FR-CH style='font-size:
+7.0pt'><span class=MsoFootnoteReference><span lang=FR-CH style='font-size:7.0pt;
+font-family:"Arial",sans-serif'>[78]</span></span></span></span></a><span
+lang=FR-CH>, sont abrogés et remplacés par les dispositions suivantes</span><a
+href="#_ftn80" name="_ftnref80" title=""><span class=MsoFootnoteReference><span
+lang=FR-CH style='font-size:7.0pt'><span class=MsoFootnoteReference><span
+lang=FR-CH style='font-size:7.0pt;font-family:"Arial",sans-serif'>[79]</span></span></span></span></a><span
+lang=FR-CH>. </span></p>
+
+<p class=xLigneBlanche><span lang=FR-CH> </span></p>
+
+<p class=xMarginale style='page-break-after:auto'><a name="LVMPMRG_94"><span
+lang=FR-CH>Exécution </span></a></p>
+
+<p class=xNormal><a name="LVMPART_102"><b><span lang=FR-CH>Art. 93</span></b></a><span
+lang=FR-CH>   Le Conseil d'Etat est chargé de pourvoir, s'il y a lieu, après
+les formalités du référendum, à la promulgation et à l'exécution de la présente
+loi et fixera la date de son entrée en vigueur. </span></p>
+
+<p class=xLigneBlanche><span lang=FR-CH> </span></p>
+
+<p class=xLigneBlanche><span lang=FR-CH> </span></p>
+
+<p class=xNormal style='margin-bottom:0cm'><span lang=FR-CH>Loi promulguée par
+le Conseil d'Etat le 26 mars 1965 et entrée en vigueur le 1<sup>er</sup> mai
+1965. </span></p>
+
+<p class=xLigneBlanche><span lang=FR-CH> </span></p>
+
+<p class=xLigneBlanche><span lang=FR-CH> </span></p>
+
+<p class=xNormal><b><span lang=FR-CH>Dispositions transitoires à la
+modification législative du 25 juin 2008</span></b><a href="#_ftn81"
+name="_ftnref81" title=""><span class=MsoFootnoteReference><span lang=FR-CH
+style='font-size:7.0pt'><span class=MsoFootnoteReference><span lang=FR-CH
+style='font-size:7.0pt;font-family:"Arial",sans-serif'>[80]</span></span></span></span></a><b><span
+lang=FR-CH> </span></b></p>
+
+<p class=xNormal><sup><span lang=FR-CH>1</span></sup><span lang=FR-CH>Les
+commissions scolaires peuvent demeurer en fonction jusqu’à la fin de l’année
+scolaire 2008-2009 dans leur composition et avec leurs compétences actuelles. </span></p>
+
+<p class=xNormal><sup><span lang=FR-CH>2</span></sup><span lang=FR-CH>Elles
+sont dissoutes de plein droit au plus tard à la fin de l’année scolaire
+2008-2009. </span></p>
+
+<p class=xNormal><sup><span lang=FR-CH>3</span></sup><span lang=FR-CH>Les
+Conseils d’établissement scolaire peuvent quant à eux être nommés dès le
+renouvellement des autorités communales en 2008. </span></p>
+
+<p class=xNormal><sup><span lang=FR-CH>4</span></sup><span lang=FR-CH>Ils
+doivent être nommés en tous les cas au début de l’année scolaire 2009-2010. </span></p>
+
+<p class=xNormal><sup><span lang=FR-CH>5</span></sup><span lang=FR-CH>Ils
+entrent en fonction dès qu’ils sont constitués. </span></p>
+
+<p class=xLigneBlanche><span lang=FR-CH> </span></p>
+
+<p class=xLigneBlanche><span lang=FR-CH> </span></p>
+
+<p class=xNormal><b><span lang=FR-CH>Disposition transitoire à la modification
+législative du 21 février 2017</span></b><a href="#_ftn82" name="_ftnref82"
+title=""><span class=MsoFootnoteReference><span lang=FR-CH style='font-size:
+7.0pt'><span class=MsoFootnoteReference><span lang=FR-CH style='font-size:7.0pt;
+font-family:"Arial",sans-serif'>[81]</span></span></span></span></a><b><span
+lang=FR-CH> </span></b></p>
+
+<p class=xNormal><span lang=FR-CH>Les modifications du 21 février 2017
+s’appliquent pour la première fois à l’élection générale du Grand Conseil de
+2021. </span></p>
+
+<p class=xNormal><span lang=FR-CH> </span></p>
+
+<p class=xNormal><span lang=FR-CH>&nbsp;</span></p>
+
+<p class=xNormal><b><span lang=FR-CH>TABLE DES MATIERES </span></b></p>
+
+<p class=xNormal><b><span lang=FR-CH style='font-size:13.0pt'>Loi sur les
+communes </span></b></p>
+
+<p class=xLigneBlanche><span lang=FR-CH>&nbsp;</span></p>
+
+</div>
+
+<div><br clear=all>
+
+<hr align=left size=1 width="33%">
+
+<div id=ftn1>
+
+<p class=MsoFootnoteText><a href="#_ftnref1" name="_ftn1" title=""><span
+class=MsoFootnoteReference><span lang=FR-CH>(*)</span></span></a><span
+lang=FR-CH> </span>RLN III 493</p>
+
+<p class=MsoFootnoteText>&nbsp;</p>
+
+</div>
+
+<div id=ftn2>
+
+<p class=MsoFootnoteText><a href="#_ftnref2" name="_ftn2" title=""><span
+class=MsoFootnoteReference><span lang=FR-CH><span class=MsoFootnoteReference><span
+lang=FR-CH style='font-size:9.0pt;font-family:"Arial",sans-serif'>[1]</span></span></span></span></a><span
+lang=FR-CH>     Teneur selon L du 21 février 2017 (FO 2017 N° 14) et s’applique
+pour la première fois à l’élection générale du Grand Conseil de 2021 et modifié
+par L du 1<sup>er</sup> décembre 2020 (FO 2020 N° 51) avec effet au 1<sup>er</sup>
+janvier 2021</span></p>
+
+</div>
+
+<div id=ftn3>
+
+<p class=MsoFootnoteText><a href="#_ftnref3" name="_ftn3" title=""><span
+class=MsoFootnoteReference><span lang=FR-CH><span class=MsoFootnoteReference><span
+lang=FR-CH style='font-size:9.0pt;font-family:"Arial",sans-serif'>[2]</span></span></span></span></a><span
+lang=FR-CH>     Teneur selon L du 5 décembre 2012 (FO 2012 N° 50) avec effet au
+1<sup>er</sup> janvier 2013, L du 21 février 2017 (FO 2017 N° 14</span><span
+lang=FR-CH>);</span><span lang=FR-CH> s’applique pour la première fois à
+l’élection générale du Grand Conseil de 2021 et modifié par L du 1<sup>er</sup>
+décembre 2020 (FO 2020 N° 51) avec effet au 1<sup>er</sup> janvier 2021</span></p>
+
+</div>
+
+</div>
+
+</body>
+
+</html>

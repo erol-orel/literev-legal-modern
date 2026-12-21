@@ -279,11 +279,11 @@ searched.
 
 ### Cantonal statute index `cantonal_articles`
 
-The acts in force of the nineteen cantons publishing on LexWork (AG, AI, AR, BE,
-BL, BS, FR, GL, GR, LU, NW, OW, SG, SH, SO, TG, UR, VS, ZG) are indexed in
+The acts in force of every canton but Geneva (its own index) and Schwyz (not
+read) are indexed in
 `CANTONAL_INDEX` (default `cantonal_articles`), with the mapping and fields of
 `fedlex_articles`, one document per article and language the canton publishes it
-in ([statutes.md](statutes.md#statutes-of-the-other-cantons-lexwork)). `sr` is
+in ([statutes.md](statutes.md#statutes-of-the-other-cantons)). `sr` is
 the canton and the act's number (`BE 161.1`) and `StatuteArticle.canton` the
 canton. Such an act is designated by that number (`BE 161.1`, `161.1/BE`) or by
 its abbreviation with the canton (`LOJM/BE`, `GSOG BE`); with a forum canton of
@@ -3502,8 +3502,15 @@ contrat de travail appels », « Zuständigkeit Arbeitsgericht … »), otherwis
 procedure issue's question; each query is searched in the canton's law
 (`canton` set) in every language of the forum, and up to 3 articles whose
 heading or opening speaks of competence (« compétence », « connaît »,
-« zuständig », « beurteilt ») are kept for the procedure issue, requested
-like the procedural articles (on top of the cap). Research 217 wrote
+« zuständig », « beurteilt ») and that name the query's area are kept for
+the procedure issue, requested like the procedural articles (on top of the
+cap). The area is what is left of the query without the court words
+(`statutes._COURT_WORDS`: « compétence », « tribunal », « litiges »,
+« recours » …); an article is kept when it holds at least a third of those
+words (`FORUM_COURT_AREA_SHARE`, by their first five letters): for a claim
+under an employment contract, the tenancy court's competence (« litiges
+relatifs au contrat de bail ») shares only « contrat » and is left out,
+the appeals chamber naming « prud'hommes » is kept. Research 217 wrote
 « autorité compétente à déterminer »: the planner had listed no Geneva act
 and the searches kept only the acts it listed.
 

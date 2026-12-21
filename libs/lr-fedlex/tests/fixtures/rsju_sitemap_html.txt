@@ -1,0 +1,48 @@
+<!-- rsju.jura.ch sitemap (Sitemap.aspx?idn=9574), December 2026, trimmed to its first categories -->
+		<li class="sitemap0">
+
+
+		        <a href="/fr/Sommaire/Sommaire.html" onclick="this.target='_self';">Sommaire</a>
+
+
+
+
+			<ul>
+
+				<li class="sitemap1 hideSubLevels"><a href="/Scripts/Modules/CustomView/List.aspx?idn=20001&name=SubCategories" onclick="this.target='_self';">1. &#201;tat, peuple, autorit&#233;s</a>
+
+					<ul>
+
+						<li class="sitemap2 hideSubLevels"><a href="/Scripts/Modules/CustomView/List.aspx?idn=20002&name=SubCategories" onclick="this.target='_self';">10. Constitution et autres actes fondamentaux</a>
+
+						</li>
+
+						<li class="sitemap2 hideSubLevels"><a href="/Scripts/Modules/CustomView/List.aspx?idn=20003&name=SubCategories" onclick="this.target='_self';">11. Trait&#233;s, concordats et conventions</a>
+
+						</li>
+
+						<li class="sitemap2 hideSubLevels"><a href="/Scripts/Modules/CustomView/List.aspx?idn=20004&name=SubCategories" onclick="this.target='_self';">13. Population et territoire</a>
+
+							<ul>
+
+								<li class="sitemap3 hideSubLevels"><a href="/Scripts/Modules/CustomView/List.aspx?idn=20005&name=SubCategories" onclick="this.target='_self';">131. Recensement et statistique annuelle de la population</a>
+
+								</li>
+
+								<li class="sitemap3 hideSubLevels"><a href="/Scripts/Modules/CustomView/List.aspx?idn=20006&name=SubCategories" onclick="this.target='_self';">132. Territoire cantonal</a>
+
+								</li>
+
+							</ul>
+
+						</li>
+
+				</li>
+
+				<li class="sitemap1 hideSubLevels"><a href="/Scripts/Modules/CustomView/List.aspx?idn=9675&name=Obsolete" onclick="this.target='_self';">Textes abrog&#233;s</a>
+
+				</li>
+
+				<li class="sitemap1 hideSubLevels"><a href="/fr/Sommaire/Telechargement-des-mises-a-jour/Telechargement-des-mises-a-jour.html" onclick="this.target='_self';">T&#233;l&#233;chargement des mises &#224; jour</a>
+
+</ul></li>

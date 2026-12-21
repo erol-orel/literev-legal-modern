@@ -1,5 +1,5 @@
 """Statute API: one article of a federal act (Fedlex), a Geneva act
-(silgeneve) or an act of a canton publishing on LexWork, with the commentaries on a federal article (onlinekommentar.ch),
+(silgeneve) or an act of another canton, with the commentaries on a federal article (onlinekommentar.ch),
 the decisions that apply a federal article, and the coverage of the statute
 and commentary indexes."""
 
@@ -48,10 +48,10 @@ class StatuteArticleAPIView(APIView):
     ``act`` is an abbreviation in any language (``CPP``, ``StPO``), an SR
     number, a Geneva designation: an rsGE number (``E 5 10``) or an
     abbreviation with the canton (``LPA/GE``, ``LPA-GE``), or the
-    designation of an act of a canton publishing on LexWork: the canton
+    designation of an act of another canton's collection: the canton
     and its number (``BE 161.1``) or its abbreviation with the canton
-    (``GSOG/BE``, ``LOJM BE``; ``LPA/VD`` answers 404 like any act outside
-    the indexes); ``article`` is the article number (``429``, ``5a``).
+    (``GSOG/BE``, ``LOJM BE``, ``LPA-VD``; an act outside the indexes
+    answers 404); ``article`` is the article number (``429``, ``5a``).
     When the article is not available in ``lang``, another language is
     returned (see the ``lang`` field of the response); a cantonal article
     carries its ``canton`` (a Geneva article is French).

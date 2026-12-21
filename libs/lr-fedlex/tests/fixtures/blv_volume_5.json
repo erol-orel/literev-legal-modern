@@ -1,0 +1,180 @@
+[
+  {
+    "id": "6afd5f49-026a-450e-8228-507193ddadb4",
+    "code": "1",
+    "idParent": null,
+    "libelle": "ÉTAT - PEUPLE - AUTORITÉS",
+    "typeElement": "VOLUME",
+    "children": [
+      {
+        "id": "590b8cbe-c36f-47eb-943b-a3b852f74971",
+        "code": "14",
+        "idParent": "6afd5f49-026a-450e-8228-507193ddadb4",
+        "libelle": "DROIT DE CITÉ - ÉTABLISSEMENT - SÉJOUR",
+        "typeElement": "CHAPITRE",
+        "children": [
+          {
+            "id": "2baf8312-a364-48de-aedd-f0f8db094dfb",
+            "code": "142",
+            "idParent": "590b8cbe-c36f-47eb-943b-a3b852f74971",
+            "libelle": "Établissement et séjour",
+            "typeElement": "SECTION",
+            "children": [
+              {
+                "id": "89ac97d5-3e11-42eb-ad11-91d9c93fc279",
+                "code": "142.500",
+                "idParent": "2baf8312-a364-48de-aedd-f0f8db094dfb",
+                "libelle": "Intégration",
+                "typeElement": "SOUS_SECTION",
+                "children": [
+                  {
+                    "id": null,
+                    "code": "142.52",
+                    "idParent": "142.500",
+                    "libelle": "LOI du 23.01.2007 sur l'intégration des étrangers et sur la prévention du racisme (LIEPR; BLV 142.52)",
+                    "typeElement": "ACTE",
+                    "children": [],
+                    "dateMiseEnVigueur": "01.05.2007",
+                    "atelierId": "510e56dc-3a0a-444b-b413-c43ba42893ed"
+                  }
+                ],
+                "dateMiseEnVigueur": null,
+                "atelierId": null
+              }
+            ],
+            "dateMiseEnVigueur": null,
+            "atelierId": null
+          }
+        ],
+        "dateMiseEnVigueur": null,
+        "atelierId": null
+      }
+    ],
+    "dateMiseEnVigueur": null,
+    "atelierId": null
+  },
+  {
+    "id": "c3f1289d-6db4-4a50-903b-04eb095d20b7",
+    "code": "2",
+    "idParent": null,
+    "libelle": "DROIT PRIVÉ - PROCÉDURE CIVILE - EXÉCUTION",
+    "typeElement": "VOLUME",
+    "children": [
+      {
+        "id": "20b90986-e3a9-4e64-abf9-574495c88985",
+        "code": "21",
+        "idParent": "c3f1289d-6db4-4a50-903b-04eb095d20b7",
+        "libelle": "DROIT CIVIL",
+        "typeElement": "CHAPITRE",
+        "children": [
+          {
+            "id": "6cb2f65a-65b5-4784-9b37-945e31edf1b2",
+            "code": "211",
+            "idParent": "20b90986-e3a9-4e64-abf9-574495c88985",
+            "libelle": "Dispositions complémentaires et d'exécution du Code civil",
+            "typeElement": "SECTION",
+            "children": [
+              {
+                "id": "f7a378d0-763f-4075-ac65-e232a821763d",
+                "code": "211.500",
+                "idParent": "6cb2f65a-65b5-4784-9b37-945e31edf1b2",
+                "libelle": "Acquisition d'immeubles par des personnes à l'Étranger",
+                "typeElement": "SOUS_SECTION",
+                "children": [
+                  {
+                    "id": null,
+                    "code": "211.51",
+                    "idParent": "211.500",
+                    "libelle": "LOI du 19.11.1986 d'application de la loi fédérale du 16 décembre 1983 sur l'acquisition d'immeubles par des personnes à l'étranger (LVLFAIE; BLV 211.51)",
+                    "typeElement": "ACTE",
+                    "children": [],
+                    "dateMiseEnVigueur": "01.07.1987",
+                    "atelierId": "bca2e81e-4d59-44c9-bbff-452be83ced15"
+                  }
+                ],
+                "dateMiseEnVigueur": null,
+                "atelierId": null
+              }
+            ],
+            "dateMiseEnVigueur": null,
+            "atelierId": null
+          }
+        ],
+        "dateMiseEnVigueur": null,
+        "atelierId": null
+      }
+    ],
+    "dateMiseEnVigueur": null,
+    "atelierId": null
+  },
+  {
+    "id": "cb7219ea-739a-4e62-a322-f87e088983f6",
+    "code": "3",
+    "idParent": null,
+    "libelle": "DROIT PÉNAL - PROCÉDURE PÉNALE - EXÉCUTION",
+    "typeElement": "VOLUME",
+    "children": [],
+    "dateMiseEnVigueur": null,
+    "atelierId": null
+  },
+  {
+    "id": "4f51864b-a32c-4326-b34f-fe3babd2d8a7",
+    "code": "4",
+    "idParent": null,
+    "libelle": "ECOLE - SCIENCE - CULTURE",
+    "typeElement": "VOLUME",
+    "children": [],
+    "dateMiseEnVigueur": null,
+    "atelierId": null
+  },
+  {
+    "id": "fe9caba9-4103-4ce5-bf7f-c7bc5ab02311",
+    "code": "5",
+    "idParent": null,
+    "libelle": "DÉFENSE GENERALE - PROTECTION DE LA POPULATION",
+    "typeElement": "VOLUME",
+    "children": [],
+    "dateMiseEnVigueur": null,
+    "atelierId": null
+  },
+  {
+    "id": "cd0bc03c-c65f-4445-8b99-4cb6ebf61f08",
+    "code": "6",
+    "idParent": null,
+    "libelle": "FINANCES",
+    "typeElement": "VOLUME",
+    "children": [],
+    "dateMiseEnVigueur": null,
+    "atelierId": null
+  },
+  {
+    "id": "2600f504-4463-404c-9f68-ad3233ad7e82",
+    "code": "7",
+    "idParent": null,
+    "libelle": "TRAVAUX PUBLICS - ÉNERGIE - TRANSPORTS - COMMUNICATIONS",
+    "typeElement": "VOLUME",
+    "children": [],
+    "dateMiseEnVigueur": null,
+    "atelierId": null
+  },
+  {
+    "id": "45696e61-58c7-42bb-94ad-af8083547d39",
+    "code": "8",
+    "idParent": null,
+    "libelle": "SANTÉ - TRAVAIL - SÉCURITÉ SOCIALE",
+    "typeElement": "VOLUME",
+    "children": [],
+    "dateMiseEnVigueur": null,
+    "atelierId": null
+  },
+  {
+    "id": "1b3e4046-f889-45f4-8b43-6fd482c052f3",
+    "code": "9",
+    "idParent": null,
+    "libelle": "ÉCONOMIE - COOPÉRATION TECHNIQUE",
+    "typeElement": "VOLUME",
+    "children": [],
+    "dateMiseEnVigueur": null,
+    "atelierId": null
+  }
+]

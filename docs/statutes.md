@@ -1145,22 +1145,32 @@ written again unchanged (silgeneve gives no list of the acts changed).
 - The link opens the act's page, not the article: silgeneve has no anchors.
 - Search is in French only (Geneva law exists in French only): the research's
   German and Italian queries do not search it.
-- The other cantons' acts are in their own index when the canton publishes
-  on LexWork (see below).
+- The other cantons' acts are in their own index (see below).
 
-## Statutes of the other cantons (LexWork)
+## Statutes of the other cantons
 
-Nineteen cantons publish their systematic collection on LexWork, the platform
-behind `gesetzessammlungen.ag.ch`: AG, AI, AR, BE, BL, BS, FR, GL, GR, LU, NW,
-OW, SG, SH, SO, TG, UR, VS and ZG (`lr_fedlex.LEXWORK_HOSTS`, the hosts as of
-December 2026). Their acts in force are indexed article by article in
-`CANTONAL_INDEX` (default `cantonal_articles`), with the mapping of
-`fedlex_articles`, by `lr_fedlex.lexwork` and `manage.py import_lexwork`. The
-other cantons are not indexed: ZH, SZ, JU and TI publish PDFs only (TI's HTML
-answers a JavaScript challenge), VD and NE their own formats (VD a JSON API with
-Akoma Ntoso XHTML, NE Word-exported HTML), and Geneva has its own index (above).
+The acts in force of every canton but Geneva and Schwyz are indexed article by
+article in `CANTONAL_INDEX` (default `cantonal_articles`), with the mapping of
+`fedlex_articles`, by `manage.py import_cantonal_statutes`. Each canton is read
+from its official systematic collection; `lr_fedlex.CANTONAL_SOURCES` names the
+platform of each (December 2026), and each platform has its reader, a
+`CantonalSource` (`fetch_index(canton)`: the acts in force; `fetch_act(canton,
+entry)`: one act as articles per language), sharing the shapes and the polite
+client of `lr_fedlex.cantonal`:
 
-### Source format
+| Platform                        | Cantons                                                                    | Reader              | Format                                       |
+| ------------------------------- | -------------------------------------------------------------------------- | ------------------- | -------------------------------------------- |
+| LexWork                         | AG, AI, AR, BE, BL, BS, FR, GL, GR, LU, NW, OW, SG, SH, SO, TG, UR, VS, ZG | `lr_fedlex.lexwork` | JSON listing and act tree                    |
+| BLV (`prestations.vd.ch`)       | VD                                                                         | `lr_fedlex.blv`     | JSON listing and versions, Akoma Ntoso XHTML |
+| RSN (`rsn.ne.ch/DATA/`)         | NE                                                                         | `lr_fedlex.rsn`     | Word-exported HTML (cp1252)                  |
+| RL (`www3.ti.ch`)               | TI                                                                         | `lr_fedlex.rl_ti`   | Word-exported HTML (Aspose)                  |
+| LS (`www.zh.ch`, `notes.zh.ch`) | ZH                                                                         | `lr_fedlex.zhlex`   | JSON listing, act page, PDF                  |
+| RSJU (`rsju.jura.ch`)           | JU                                                                         | `lr_fedlex.rsju`    | HTML listing, PDF                            |
+
+Geneva has its own index (above). Schwyz publishes PDFs on `sz.ch`, whose
+`robots.txt` refuses AI agents: it is not read.
+
+### LexWork
 
 Each host answers two JSON requests, no key needed:
 
@@ -1184,6 +1194,58 @@ paragraph is « … »: the article is left out (and counted), the paragraph
 dropped. LexWork's change marks (`*`) and zero-width spaces are removed. Article
 numbers are read with or without `§` (Aargau numbers its paragraphs `§ 1`).
 
+### Vaud (BLV)
+
+`https://prestations.vd.ch/pub/blv-publication/api/`:
+`recueil-systematique` gives the volumes, `recueil-systematique?code=<volume>`
+the tree whose `ACTE` leaves are the acts (number, « CODE du 12.01.2010 de
+droit privé judiciaire vaudois (CDPJ; BLV 211.02) », act id);
+`actes/CONSOLIDE?id=<act id>&cote=<number>` the versions (the `ACTUELLE` one,
+its start and the next version's date); `actes/<html id>/html` the text, an
+Akoma Ntoso rendering (`akn-article-container`, `akn-alinea`, `akn-point`) whose
+footnote calls and amendment history are dropped. About 900 acts, three
+requests each.
+
+### Neuchâtel (RSN)
+
+`https://rsn.ne.ch/DATA/program/books/rsne/toc.htm` lists the 824 acts in force;
+`htm/<number>.htm` is the act, Word-exported HTML in cp1252: articles in bold
+(`Article premier`, `Art. 16a`), the marginal note before the article
+(`xMarginale`), titles, chapters and sections (`xTitre`, `xChapitre`,
+`xSection`), items `xRetrait*`, footnote calls dropped, « État au 1er janvier
+2026 » the version. Repealed ranges (« Art. 42 à Art. 48 ») are listed as
+repealed. The site's `robots.txt` allows `/DATA/` only, the only path read.
+
+### Ticino (RL)
+
+`https://www3.ti.ch/CAN/RLeggi/public/index.php/raccolta-leggi/elenco-atti`
+lists the 623 acts in force; `legge-piatta/num/<id>` is the act, Word HTML
+(Aspose) read by its styles: the bold « Art. 2 », the bold heading line before
+it, capoversi in a small raised span, letters by their indent, « Capitolo … »
+lines for the path, « … » for what is repealed; « (stato 18 dicembre 2026) » is
+the version. Italian only.
+
+### Zurich (LS)
+
+The search of `zh.ch`'s collection answers JSON (`…zhweb-zhlex-ls.zhweb-cache.json?fileNumber=<1..14>&page=<n>`,
+15 acts a page, about 945 acts); the act's page gives the consolidation's date
+and the PDF on `www.notes.zh.ch`. The PDF is read by font size and position
+(`pypdf`): `§ 12.` or `Art. 12` in body size, the marginal note in a smaller
+size beside it, paragraph numbers raised at a line's start, footnote calls
+raised elsewhere (dropped), the endnotes and page headers dropped. German only.
+
+### Jura (RSJU)
+
+`https://rsju.jura.ch/Scripts/Modules/Sitemap/Sitemap.aspx?idn=9574` lists the
+categories (those named `Obsolete` hold repealed texts, skipped), each
+category's `List.aspx?idn=<n>&name=SubCategories` its acts; the act's
+`viewdocument.html?…&download=1` is the PDF in force, the file name giving the
+version (`913.1_01.07.2026.pdf`). The PDF is read by font size and position:
+`Article premier`, `Art. 12`, the note in the left margin, paragraph numbers,
+items, `TITRE` / `CHAPITRE` / `SECTION` lines, footnote calls (« 21) » glued to a
+number) dropped. A PDF without an article (« non publié dans le Recueil
+systématique ») is skipped. French only.
+
 ### Index
 
 The fields of `fedlex_articles`, per article and language:
@@ -1194,9 +1256,9 @@ The fields of `fedlex_articles`, per article and language:
 | `act_abbr`     | the abbreviation in the document's language: `GSOG` (de), `LOJM` (fr); empty when the act has none     |
 | `act_abbrs`    | every abbreviation, bare and with the canton: `GSOG`, `LOJM`, `GSOG/BE`, `LOJM/BE`                     |
 | `lang`         | each language the canton publishes the act in (fr, de, it)                                             |
-| `url`          | the act's page in that language, `https://www.belex.sites.be.ch/app/fr/texts_of_law/161.1` (no anchor) |
+| `url`          | the act's page on the canton's site, `https://www.belex.sites.be.ch/app/fr/texts_of_law/161.1`         |
 | `version_date` | the date the version in force took effect                                                              |
-| `valid_until`  | the end of that version when LexWork gives one, else empty                                             |
+| `valid_until`  | the end of that version when the platform gives one, else empty                                        |
 | `act_kind`     | `core` (the constitution), `act` (laws), `ordinance` (ordinances, regulations), `other`, by the title  |
 
 Document id: `{sr}:{lang}:{article}` (`BE 161.1:fr:2`). The canton is not a
@@ -1205,7 +1267,7 @@ from it.
 
 ### Designations
 
-`lr_fedlex.cantonal_designation` reads the act of a LexWork canton:
+`lr_fedlex.cantonal_designation` reads the act of a canton of the index:
 
 - by its number: `BE 161.1`, `161.1/BE`;
 - by its abbreviation with the canton: `GSOG/BE`, `LOJM BE`, `VRPG (BE)` (the
@@ -1217,11 +1279,11 @@ finds nothing. `CantonalStatuteStore.search(query, lang=..., canton=...)`
 searches one canton's articles in `lang`, and when the canton has none in that
 language (Aargau in French) in its other languages, the first with a match.
 `CombinedStatuteStore` routes a Geneva designation to the Geneva store, a
-LexWork canton's to the cantonal store and the rest to the federal one, and with
+index's cantons' to the cantonal store and the rest to the federal one, and with
 a `canton` whose law is indexed adds its best articles after the federal results
 (at most half of `size`).
 
-In a research whose forum canton is a LexWork canton, the planner's « art. 12
+In a research whose forum canton is a canton of the index, the planner's « art. 12
 LPers/VD » form is read as above; an abbreviation written without the canton
 that lr_fedlex left unresolved (not an act of the catalogue, or one a cantonal
 act may bear) is looked up first as the forum canton's act (`LOJM/BE`), then as
@@ -1233,16 +1295,16 @@ article's number as is (`BE 161.1`), and its source by the canton's site
 ### Import
 
 ```bash
-python manage.py import_lexwork --cantons BE --acts "161.1,155.21" --dry-run
-python manage.py import_lexwork                # every canton (weekly)
-python manage.py import_lexwork --cantons BE,FR,VS
-python manage.py import_lexwork --remove "BE 161.1"
-python manage.py import_lexwork --recreate     # new index, alias swapped when every act imported
+python manage.py import_cantonal_statutes --cantons BE --acts "161.1,155.21" --dry-run
+python manage.py import_cantonal_statutes                # every canton (weekly)
+python manage.py import_cantonal_statutes --cantons VD,NE,TI
+python manage.py import_cantonal_statutes --remove "BE 161.1"
+python manage.py import_cantonal_statutes --recreate     # new index, alias swapped when every act imported
 ```
 
-For each canton the listing is read, then each act with a structured text, one
-request at a time, `--delay` seconds apart (1 by default), with the User-Agent
-`literev-lexwork/<version> (statute index)`. Every language of an act is written
+For each canton the listing is read, then each act with a text, one request at a
+time over every platform, `--delay` seconds apart (1 by default), with the
+User-Agent `literev-statutes/<version> (statute index)`. Every language of an act is written
 with `index_documents`, like the federal and Geneva acts: in place by stable id,
 the articles no longer in the act deleted, unless the answer is older than the
 indexed version or would remove more than a few percent of the act's articles.
@@ -1252,26 +1314,33 @@ nothing). An act without articles is skipped and listed; a failed act never
 stops the run, which exits non-zero and lists the failures. The coverage page
 lists the index canton by canton, counted again as the run ends.
 
-The nineteen cantons hold about 11,500 acts in force; a full run is about three
-hours at one request a second. On the server, once deployed:
+The LexWork cantons hold about 11,500 acts in force (9,747 with articles at the
+first import, December 2026: 280,098 articles), the other five about 4,200; a
+full run is about five hours at one request a second. On the server, once
+deployed:
 
-1. `makim django.import-lexwork --cantons BE --dry-run true` (optional);
-2. `makim django.import-lexwork` creates `cantonal_articles` and imports every
-   canton;
+1. `makim django.import-cantonal-statutes --cantons VD --dry-run true`
+   (optional);
+2. `makim django.import-cantonal-statutes` creates `cantonal_articles` if
+   needed and imports every canton;
 3. the crontab gets a weekly run:
 
 ```cron
 # m h dom mon dow
-37 1 * * 3 flock -n /home/deploy/lexwork-import.lock /home/deploy/deploy/dc.sh run --rm --no-deps -T literev python manage.py import_lexwork >> /home/deploy/logs/cron-lexwork.log 2>&1
+37 1 * * 3 flock -n /home/deploy/cantonal-import.lock /home/deploy/deploy/dc.sh run --rm --no-deps -T literev python manage.py import_cantonal_statutes >> /home/deploy/logs/cron-cantonal.log 2>&1
 ```
 
 ### Limitations
 
-- ZH, SZ, JU, TI (PDF only), VD and NE (own formats) are not indexed: their acts
-  stay unresolved. LexFind (`lexfind.ch`) lists every canton's acts and serves
-  their PDFs, the way to cover them later.
-- Acts published as PDF only on LexWork (intercantonal agreements, some older
-  acts: 122 in Obwalden, 66 in Appenzell Ausserrhoden) are skipped.
+- Schwyz is not read (its site refuses AI agents); Geneva has its own index.
+- Acts LexWork publishes as PDF only, or whose structured text is empty
+  (intercantonal agreements, older acts: about 1,300 of the 19 cantons' acts,
+  among them 122 in Obwalden and 151 in Solothurn), are skipped and listed.
+- The PDF readers (Zurich, Jura) rebuild the text from the PDF's layout: a
+  table, a hyphenated word or a marginal note beside a paragraph may come out
+  rough, and a scanned PDF without text is skipped.
+- Text after the last article (promulgation, annexes, unnumbered transitional
+  provisions) is not read.
 - One version: the text in force (future versions are not read).
 - The link opens the act's page, not the article.
 - Cantonal articles have no « Décisions qui appliquent cet article », and their

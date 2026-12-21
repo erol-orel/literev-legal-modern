@@ -154,7 +154,7 @@ def elasticsearch_client() -> Any:
 def get_statute_store(client: Any | None = None) -> CombinedStatuteStore:
     """``StatutePort`` over the configured statute indexes (aliases):
     federal law (``FEDLEX_INDEX``), Geneva law (``RSGE_INDEX``) and the
-    law of the cantons publishing on LexWork (``CANTONAL_INDEX``).
+    law of the other cantons (``CANTONAL_INDEX``).
 
     ``client`` defaults to :func:`elasticsearch_client`; the research runner
     passes the client it shares with the case-law search.

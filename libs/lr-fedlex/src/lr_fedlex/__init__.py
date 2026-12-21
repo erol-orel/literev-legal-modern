@@ -20,8 +20,13 @@
   covers, designations (``E 4 10``, ``LPA/GE``) and index documents.
 * :mod:`lr_fedlex.silgeneve` - download and parse Geneva acts from
   silgeneve.ch.
-* :mod:`lr_fedlex.lexwork` - download and parse the acts of the 19 cantons
-  publishing on LexWork (Bern, Fribourg, Valais, Aargau, ...).
+* :mod:`lr_fedlex.cantonal` - the other cantons' acts: listing, act and
+  index document shapes shared by the platforms, polite HTTP client;
+* :mod:`lr_fedlex.lexwork` - the 19 cantons publishing on LexWork (Bern,
+  Fribourg, Valais, Aargau, ...); :mod:`lr_fedlex.blv` Vaud,
+  :mod:`lr_fedlex.rsn` Neuchâtel, :mod:`lr_fedlex.rl_ti` Ticino,
+  :mod:`lr_fedlex.zhlex` Zurich, :mod:`lr_fedlex.rsju` Jura;
+  :mod:`lr_fedlex.cantonal_sources` gives the reader of each canton.
 * :mod:`lr_fedlex.htmlcheck` - repair words the XML glued together using
   the HTML manifestation of the same version.
 * :mod:`lr_fedlex.importer` - download, parse and build index documents.
@@ -40,6 +45,26 @@ from .articles import (
     expand_article_range,
     normalize_article,
 )
+from .cantonal import (
+    CANTONAL_INDEX_NAME,
+    CANTONAL_SOURCES,
+    CantonalAct,
+    CantonalActImport,
+    CantonalClient,
+    CantonalListing,
+    CantonalNoArticle,
+    CantonalNotFound,
+    CantonalParseError,
+    CantonalSource,
+    CantonalSourceError,
+    cantonal_act_kind,
+    cantonal_article_document,
+    cantonal_designation,
+    cantonal_sr,
+    import_cantonal_act,
+    split_cantonal_sr,
+)
+from .cantonal_sources import CANTONAL_HOSTS, cantonal_sources
 from .catalogue import (
     ACT_KINDS,
     CATALOGUE,
@@ -122,24 +147,10 @@ from .inventory import (
     write_catalogue_file,
 )
 from .lexwork import (
-    CANTONAL_INDEX_NAME,
     LEXWORK_HOSTS,
-    CantonalAct,
-    CantonalActImport,
-    LexWorkClient,
-    LexWorkError,
-    LexWorkListing,
-    LexWorkNoArticle,
-    LexWorkNotFound,
-    LexWorkParseError,
-    cantonal_act_kind,
-    cantonal_article_document,
-    cantonal_designation,
-    cantonal_sr,
-    import_cantonal_act,
+    LexWorkSource,
     parse_lexwork_act,
     parse_lexwork_index,
-    split_cantonal_sr,
 )
 from .parser import (
     FedlexParseError,
@@ -197,7 +208,9 @@ __all__ = [
     "ACT_KINDS",
     "ACT_KIND_WEIGHTS",
     "CANTON",
+    "CANTONAL_HOSTS",
     "CANTONAL_INDEX_NAME",
+    "CANTONAL_SOURCES",
     "CANTONAL_SUFFIXES",
     "CATALOGUE",
     "CATALOGUE_RECHECK_S",
@@ -224,6 +237,13 @@ __all__ = [
     "ArticleCitationForms",
     "CantonalAct",
     "CantonalActImport",
+    "CantonalClient",
+    "CantonalListing",
+    "CantonalNoArticle",
+    "CantonalNotFound",
+    "CantonalParseError",
+    "CantonalSource",
+    "CantonalSourceError",
     "CantonalStatuteStore",
     "CatalogueBuild",
     "CatalogueRefusal",
@@ -241,12 +261,7 @@ __all__ = [
     "GenevaStatuteStore",
     "IndexSize",
     "IndexedVersion",
-    "LexWorkClient",
-    "LexWorkError",
-    "LexWorkListing",
-    "LexWorkNoArticle",
-    "LexWorkNotFound",
-    "LexWorkParseError",
+    "LexWorkSource",
     "ParsedAct",
     "ParsedArticle",
     "PublishedFormats",
@@ -275,6 +290,7 @@ __all__ = [
     "cantonal_act_kind",
     "cantonal_article_document",
     "cantonal_designation",
+    "cantonal_sources",
     "cantonal_sr",
     "catalogue_json",
     "catalogue_problems",

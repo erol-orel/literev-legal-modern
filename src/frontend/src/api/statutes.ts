@@ -71,7 +71,7 @@ export interface StatuteCoverage {
   catalogue_in_force_on: string | null;
 }
 
-/** One canton's acts in the cantonal statute index (LexWork). */
+/** One canton's acts in the cantonal statute index. */
 export interface CantonalStatuteCoverage extends StatuteCoverage {
   /** Two-letter canton code. */
   canton: string;

@@ -1,0 +1,73 @@
+<head>
+    <title>
+    	    	CAN - Raccolta delle leggi del Cantone Ticino
+	    </title>
+	<link rel="shortcut icon" href="/CAN/RLeggi/public/images/favicon.ico" />
+	<meta http-equiv="Content-Type" content="text/html;charset=utf-8" />
+	<meta name="author" content="CANC - ASG" />
+    <meta name="description" content="Modulo principale" />
+    <meta name="dipartimento" content="Cancelleria dello Stato" />
+	<meta name="livello1" content="Servizi giuridici del Consiglio di Stato" />
+	<meta name="livello2" content="Servizio della legislazione" />
+	<meta name="temamatomo" content="RL" />
+	<meta name="tipopagina" content="Pagina di spiegazione" />
+    <!--  <meta http-equiv="X-UA-Compatible" content="IE=8"> -->
+
+
+   <!-- 	<link rel="stylesheet" type="text/css" media="all" href="/CAN/RLeggi/public/css/css.css" />
+   	<link rel="stylesheet" type="text/css" media="all" href="/CAN/RLeggi/public/css/struttura.css" />	 -->
+	<!--[if lte IE 7]>
+	<link rel="stylesheet" type="text/css" media="all" href="/CAN/RLeggi/public/css/ie.css">
+	<![endif]-->
+
+	<!--[if IE 8]>
+   	<link rel="stylesheet" type="text/css" media="all" href="/CAN/RLeggi/public/css/ie8.css" />
+	<![endif]-->
+
+	<!--[if IE 7]>
+	<link rel="stylesheet" type="text/css" media="all" href="/CAN/RLeggi/public/css/ie7.css" />
+	<![endif]-->
+
+	<!--[if IE 6]>
+
+	<link rel="stylesheet" type="text/css" media="all" href="/CAN/RLeggi/public/css/ie6.css" />
+	<![endif]-->
+
+	<!--[if lte IE 8]>
+
+	<![endif]-->
+
+	<!--[if gte IE 9]>
+		<link rel="stylesheet" type="text/css" media="all" href="/CAN/RLeggi/public/css/ie9.css">
+	<![endif]-->
+
+<style>
+	body {font-family: arial;}
+	ul { list-style-type: none; }
+	a{ text-decoration: none; }
+	</style>
+
+
+    <!-- carica  le librerie jquery e javascript -->
+
+
+	 <!-- Google Tag Manager -->
+
+<!-- End Google Tag Manager -->
+
+</head>
+
+<body>
+ <!-- Google Tag Manager (noscript) -->
+
+<!-- End Google Tag Manager (noscript) -->
+
+<h1>Raccolta delle leggi del Cantone Ticino</h1><h3>data ultimo Bollettino ufficiale con modifiche: 18.12.2026</h3>
+
+
+
+		<ul>
+			<li><h3>1  STATO - POPOLO - AUTORITÀ</h3>
+				<ul>
+				</li><li>10  Costituzione<ul><li><a href="/CAN/RLeggi/public/index.php/raccolta-leggi/legge-piatta/num/1">101.000  Costituzione della Repubblica e Cantone Ticino - 14 dicembre 1997</a></li></ul></li><li>11  Stemma<ul><li><a href="/CAN/RLeggi/public/index.php/raccolta-leggi/legge-piatta/num/2">110.100  Legge sui colori e sigillo del Cantone - 25 maggio 1803</a></li><li><a href="/CAN/RLeggi/public/index.php/raccolta-leggi/legge-piatta/num/3">110.110  Decreto esecutivo concernente i colori e sigillo del Cantone - 18 aprile 1996</a></li></ul></li><li>12  Rapporti con Confederazione e Cantoni<ul><li><a href="/CAN/RLeggi/public/index.php/raccolta-leggi/legge-piatta/num/15">120.300  Convenzione quadro per la collaborazione intercantonale con compensazione degli oneri (Convenzione quadro intercantonale, CQI) - 24 giugno 2005</a></li></ul></li></ul></li><li><h3>7  TERRITORIO</h3><ul><li>70  Edilizia<ul><li><a href="/CAN/RLeggi/public/index.php/raccolta-leggi/legge-piatta/num/808">705.210  Regolamento sulla protezione antincendio (RPA) - 6 dicembre 2023</a></li></ul></li></ul></li><li><h3>8  SANITÀ</h3><ul><li>86  Abitazione<ul><li><a href="/CAN/RLeggi/public/index.php/raccolta-leggi/legge-piatta/num/387">861.110  Regolamento di applicazione della legge sull’abitazione -18 dicembre 1985</a></li></ul></li></ul></li></ul>
+</body></html>

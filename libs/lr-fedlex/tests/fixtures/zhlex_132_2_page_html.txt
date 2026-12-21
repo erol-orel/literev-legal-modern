@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="de">
+<body>
+<h1 class="atm-heading mdl-page-header__title">Staatsbeitragsgesetz</h1>
+<h3 class="atm-smallcaption">Erlasstext</h3>
+
+    <div class="mdl-download_list" data-init=" downloadList">
+        <ul class="mdl-download_list__list">
+            <li class="mdl-download_list__item">
+                <a class="atm-linklist_item atm-linklist_item--download" download href="https://www.notes.zh.ch/appl/zhlex_r.nsf/OpenAttachment?Open&docid=CB54B46581CBA635C1258645002E31EC&file=132.2_1.4.90_111.pdf" target="_blank" rel="noopener">
+                    <svg class="icon atm-linklist_item__download" focusable="false" aria-hidden="true">
+                        <use xlink:href="#download"></use>
+                    </svg>
+                    <span class="visuallyhidden">Download</span>
+                    <span class="atm-linklist_item__text">
+                        <span>132.2_1.4.90_111</span>
+                        <span class="atm-linklist_item__label">PDF</span>
+                    </span>
+                </a>
+            </li>
+        </ul>
+    </div>
+    <div class="mdl-metablock mod-smaller-headings" data-init="metablock">
+        <div class="mdl-metablock__row">
+            <dl class="mdl-descriptionlist">
+                <dt>Erlasstitel</dt>
+                <dd> Staatsbeitragsgesetz</dd>
+            </dl>
+        </div>
+        <div class="mdl-metablock__row">
+            <dl class="mdl-descriptionlist">
+                <dt>Ordnungsnummer</dt>
+                <dd>132.2</dd>
+            </dl>
+            <dl class="mdl-descriptionlist">
+                <dt>Kurztitel</dt>
+                <dd>-</dd>
+            </dl>
+        </div>
+        <div class="mdl-metablock__row">
+            <dl class="mdl-descriptionlist">
+                <dt>Erlassdatum</dt>
+                <dd>01.04.1990</dd>
+            </dl>
+            <dl class="mdl-descriptionlist">
+                <dt>Inkraftsetzungsdatum</dt>
+                <dd>01.01.1991</dd>
+            </dl>
+        </div>
+        <div class="mdl-metablock__row">
+            <dl class="mdl-descriptionlist">
+                <dt>Aufhebungsdatum</dt>
+                <dd>-</dd>
+            </dl>
+            <dl class="mdl-descriptionlist">
+                <dt>Bandnummer</dt>
+                <dd>1</dd>
+            </dl>
+        </div>
+        <div class="mdl-metablock__row">
+            <dl class="mdl-descriptionlist">
+                <dt>Publikationsdatum</dt>
+                <dd>01.01.2021</dd>
+            </dl>
+            <dl class="mdl-descriptionlist">
+                <dt>Hinweise</dt>
+                <dd>-</dd>
+            </dl>
+        </div>
+    </div>
+</body>
+</html>

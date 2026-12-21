@@ -1,0 +1,376 @@
+<head>
+    <title>
+    	    	CAN - Raccolta delle leggi vigenti del Cantone Ticino
+	    </title>
+	<link rel="shortcut icon" href="/CAN/RLeggi/public/images/favicon.ico" />
+	<meta http-equiv="Content-Type" content="text/html;charset=utf-8" />
+	<meta name="author" content="CANC - ASG" />
+    <meta name="description" content="Modulo principale" />
+    <!--  <meta http-equiv="X-UA-Compatible" content="IE=8"> -->
+
+    <!-- carica i css di blueprint e il css principale -->
+   	<link rel="stylesheet" type="text/css" media="all" href="/CAN/RLeggi/public/css/css.css" /><link rel="stylesheet" type="text/css" media="all" href="/CAN/RLeggi/public/css/struttura.css" />
+	<!--[if lte IE 7]>
+	<link rel="stylesheet" type="text/css" media="all" href="/CAN/RLeggi/public/css/ie.css">
+	<![endif]-->
+
+	<!--[if IE 8]>
+   	<link rel="stylesheet" type="text/css" media="all" href="/CAN/RLeggi/public/css/ie8.css" />
+	<![endif]-->
+
+	<!--[if IE 7]>
+	<link rel="stylesheet" type="text/css" media="all" href="/CAN/RLeggi/public/css/ie7.css" />
+	<![endif]-->
+
+	<!--[if IE 6]>
+   	<script src="../../scripts/IE7/ie7-standard-p.js" type="text/javascript"></script>
+	<link rel="stylesheet" type="text/css" media="all" href="/CAN/RLeggi/public/css/ie6.css" />
+	<![endif]-->
+
+	<!--[if lte IE 8]>
+		<script language="javascript" type="text/javascript" src="/CAN/RLeggi/public/scripts/flot/excanvas.min.js"></script>
+	<![endif]-->
+
+	<!--[if gte IE 9]>
+		<link rel="stylesheet" type="text/css" media="all" href="/CAN/RLeggi/public/css/ie9.css">
+	<![endif]-->
+
+<style>
+	body {font-family: arial;}
+	ul { list-style-type: none; }
+	</style>
+
+	<script type="text/javascript" >
+		var baseurl = '/CAN/RLeggi/public/';
+		var controller = 'raccolta-leggi';
+	</script>
+    <!-- carica  le librerie jquery e javascript -->
+	<script type="text/javascript" src="/CAN/RLeggi/public/scripts/jquery.js"></script><script type="text/javascript" src="/CAN/RLeggi/public/scripts/jquery-ui.js"></script><script type="text/javascript" src="/CAN/RLeggi/public/scripts/js960.js"></script><script type="text/javascript" src="/CAN/RLeggi/public/scripts/jquery.blockUI.js"></script><script type="text/javascript" src="/CAN/RLeggi/public/scripts/jquery.scrollIntoView.js"></script><script type="text/javascript" src="/CAN/RLeggi/public/scripts/splitter.js"></script>
+</head>
+
+	<body onload="javascript:eliminaMeta();" id="contenutoLeggePiatta">
+
+	<h2 style="margin-left:25px;">705.210</h2>
+
+		﻿<html>
+	<head>
+		<meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
+		<meta http-equiv="Content-Style-Type" content="text/css" />
+		<meta name="generator" content="Aspose.Words for Java 16.4.0.0" />
+		<title>Regolamento sulla protezione antincendio del 6 dicembre 2023 (RPA)</title>
+	</head>
+	<body>
+		<div>
+			<p style="margin:0pt 9.35pt 0pt 36pt; text-align:center; font-size:12pt">
+				<span style="font-family:Arial; font-weight:bold">Regolamento</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 36pt; text-align:center; font-size:12pt">
+				<span style="font-family:Arial; font-weight:bold">sulla protezione antincendio</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 36pt; text-align:center; font-size:12pt">
+				<span style="font-family:Arial; font-weight:bold">(RPA)</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 36pt; text-align:center; font-size:10pt">
+				<span style="font-family:Arial">del 6 dicembre 2023 (stato 18 dicembre 2026)</span>
+			</p>
+<p style="margin-top:0pt; margin-left:36pt; margin-bottom:0pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial">&#xa0;</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 36pt; text-align:center; font-size:10pt">
+				<span style="font-family:Arial; text-transform:uppercase">IL CONSIGLIO DI STATO</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 36pt; text-align:center; font-size:10pt">
+				<span style="font-family:Arial; text-transform:uppercase">DELLA REPUBBLICA E CANTONE TICINO</span>
+			</p>
+<p style="margin-top:0pt; margin-left:36pt; margin-bottom:0pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial">&#xa0;</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 36pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial">vista la legge sulla protezione antincendio del 14 dicembre 2022 (LPA),</span>
+			</p>
+<p style="margin:12pt 9.35pt 12pt 36pt; text-align:center; font-size:10pt">
+				<span style="font-family:Arial; font-weight:bold; letter-spacing:1.5pt">decreta:</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 36pt; text-align:center; font-size:10pt">
+				<span style="font-family:Arial">Capitolo primo</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 36pt; text-align:center; font-size:10pt">
+				<span style="font-family:Arial; font-weight:bold">Disposizioni generali</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 36pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial">&#xa0;</span>
+			</p>
+<p style="margin:0pt 9.35pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial; font-weight:bold">Oggetto </span><span style="font-family:Arial">(art. 1 LPA)</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 36pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial; font-weight:bold">Art. 1</span><span style="width:23.49pt; display:inline-block; -aw-tabstop-align:left; -aw-tabstop-pos:85.05pt"></span><span style="font-family:Arial">Il presente regolamento disciplina l’applicazione della legge sulla protezione antincendio del 14 dicembre 2022 (LPA).</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 36pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial">&#xa0;</span>
+			</p>
+<p style="margin:0pt 9.35pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial; font-weight:bold">Prescrizioni antincendio </span><span style="font-family:Arial">(art. 2 cpv. 2 LPA)</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 36pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial; font-weight:bold">Art. 2</span><span style="width:23.49pt; display:inline-block; -aw-tabstop-align:left; -aw-tabstop-pos:85.05pt"></span><span style="font-family:Arial; font-size:8pt; vertical-align:2pt">1</span><span style="font-family:Arial">Le prescrizioni di protezione antincendio applicabili ai sensi della legge sono quelle dichiarate vincolanti dal concordato intercantonale concernente l’eliminazione degli ostacoli tecnici al commercio del 23 ottobre 1998 (CIOTC).</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 36pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial; font-size:8pt; vertical-align:2pt">2</span><span style="font-family:Arial">In ambiti specifici sono pure applicabili le norme e le direttive emanate da associazioni professionali riconosciute dall’Associazione degli istituti cantonali di assicurazione antincendio (AICAA).</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 36pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial; font-size:8pt; vertical-align:2pt">3</span><span style="font-family:Arial">In caso di contrasto fra diverse norme e direttive, fanno stato quelle che offrono il maggior grado di sicurezza.</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 36pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial">&#xa0;</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 36pt; text-align:center; font-size:10pt">
+				<span style="font-family:Arial">Capitolo secondo</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 36pt; text-align:center; font-size:10pt">
+				<span style="font-family:Arial; font-weight:bold">Protezione in caso di nuove costruzioni, riattamenti o trasformazioni</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 36pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial">&#xa0;</span>
+			</p>
+<p style="margin:0pt 9.35pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial; font-weight:bold">Eccezioni all’obbligo di allestire il concetto di protezione antincendio e l’attestato di conformità antincendio </span><span style="font-family:Arial">(art. 3 cpv. 1 LPA)</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 36pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial; font-weight:bold">Art. 3</span><a name="_ftnref1"></a><a href="#_ftn1" style="text-decoration:none"><span style="font-family:Arial; font-size:6.67pt; vertical-align:super; color:#000000">[1]</span></a><span style="width:12.37pt; display:inline-block; -aw-tabstop-align:left; -aw-tabstop-pos:85.05pt"></span><span style="font-family:Arial; font-size:8pt; vertical-align:2pt">1</span><span style="font-family:Arial">Il concetto di protezione antincendio e l’attestato di conformità non sono necessari per gli interventi senza influenza sulla sicurezza antincendio.</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 36pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial; font-size:8pt; vertical-align:2pt">2</span><span style="font-family:Arial">Possono influire sulla sicurezza antincendio, in particolare interventi che riguardano:</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 56.7pt; text-indent:-20.7pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial">a)</span><span style="width:11.81pt; text-indent:0pt; display:inline-block; -aw-tabstop-align:left; -aw-tabstop-pos:56.7pt"></span><span style="font-family:Arial">la compartimentazione tagliafuoco;</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 56.7pt; text-indent:-20.7pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial">b)</span><span style="width:11.81pt; text-indent:0pt; display:inline-block; -aw-tabstop-align:left; -aw-tabstop-pos:56.7pt"></span><span style="font-family:Arial">la presenza di vie di fuga e uscite di soccorso;</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 56.7pt; text-indent:-20.7pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial">c)</span><span style="width:12.37pt; text-indent:0pt; display:inline-block; -aw-tabstop-align:left; -aw-tabstop-pos:56.7pt"></span><span style="font-family:Arial">le distanze di sicurezza antincendio;</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 56.7pt; text-indent:-20.7pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial">d)</span><span style="width:11.81pt; text-indent:0pt; display:inline-block; -aw-tabstop-align:left; -aw-tabstop-pos:56.7pt"></span><span style="font-family:Arial">la presenza di materiali combustibili;</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 56.7pt; text-indent:-20.7pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial">e)</span><span style="width:11.81pt; text-indent:0pt; display:inline-block; -aw-tabstop-align:left; -aw-tabstop-pos:56.7pt"></span><span style="font-family:Arial">la presenza di liquidi refrigeranti infiammabili;</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 56.7pt; text-indent:-20.7pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial">f)</span><span style="width:14.59pt; text-indent:0pt; display:inline-block; -aw-tabstop-align:left; -aw-tabstop-pos:56.7pt"></span><span style="font-family:Arial">la presenza di evacuatori di fumo e calore;</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 56.7pt; text-indent:-20.7pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial">g)</span><span style="width:11.81pt; text-indent:0pt; display:inline-block; -aw-tabstop-align:left; -aw-tabstop-pos:56.7pt"></span><span style="font-family:Arial">la presenza di batterie ad accumulo;</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 56.7pt; text-indent:-20.7pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial">h)</span><span style="width:11.81pt; text-indent:0pt; display:inline-block; -aw-tabstop-align:left; -aw-tabstop-pos:56.7pt"></span><span style="font-family:Arial">locali con carico d’incendio elevato;</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 56.7pt; text-indent:-20.7pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial">i)</span><span style="width:15.15pt; text-indent:0pt; display:inline-block; -aw-tabstop-align:left; -aw-tabstop-pos:56.7pt"></span><span style="font-family:Arial">il cambio di destinazione.</span>
+			</p>
+<p style="margin:0pt 9.35pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial; font-weight:bold">Collaudo dell’installazione di un impianto di rivelazione incendio o di spegnimento</span>
+			</p>
+<p style="margin:0pt 9.35pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial">(art. 5 cpv. 1 LPA)</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 36pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial; font-weight:bold">Art. 5</span><span style="width:23.49pt; display:inline-block; -aw-tabstop-align:left; -aw-tabstop-pos:85.05pt"></span><span style="font-family:Arial">Il tecnico riconosciuto, prima di rilasciare il certificato di collaudo antincendio, deve essere in possesso del rapporto di collaudo per l’installazione di un impianto di rivelazione incendio o di spegnimento di prima ispezione rilasciato da una ditta abilitata secondo la norma ISO/IEC 17020 “Accreditamento degli organismi d’ispezione”.</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 36pt; text-align:center; font-size:10pt">
+				<span style="font-family:Arial">Capitolo terzo</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 36pt; text-align:center; font-size:10pt">
+				<span style="font-family:Arial; font-weight:bold">Protezione delle costruzioni esistenti</span>
+			</p>
+<p style="margin:0pt 9.35pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial; font-weight:bold">Controlli periodici </span><span style="font-family:Arial">(art. 7 cpv. 2 e 3 LPA)</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 36pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial; font-weight:bold">Art. 6</span><span style="width:23.49pt; display:inline-block; -aw-tabstop-align:left; -aw-tabstop-pos:85.05pt"></span><span style="font-family:Arial; font-size:8pt; vertical-align:2pt">1</span><span style="font-family:Arial">Per gli edifici e impianti soggetti ai controlli periodici che non dispongono del certificato di collaudo antincendio deve essere presentata al Municipio una perizia attestante il rischio residuo d’incendio accettabile.</span><a name="_ftnref3"></a><a href="#_ftn3" style="text-decoration:none"><span style="font-family:Arial; font-size:6.67pt; vertical-align:super; color:#000000">[3]</span></a>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 36pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial; font-size:8pt; vertical-align:2pt">2</span><span style="font-family:Arial">I controlli ai sensi dell’articolo 7 della legge sono obbligatori, con le seguenti scadenze e per le seguenti costruzioni:</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 56.7pt; text-indent:-20.7pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial">a)</span><span style="width:11.81pt; text-indent:0pt; display:inline-block; -aw-tabstop-align:left; -aw-tabstop-pos:56.7pt"></span><span style="font-family:Arial">ogni dieci anni per:</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 70.9pt; text-indent:-14.2pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial">-</span><span style="width:10.87pt; text-indent:0pt; display:inline-block; -aw-tabstop-align:left; -aw-tabstop-pos:70.9pt"></span><span style="font-family:Arial">edifici amministrativi;</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 56.7pt; text-indent:-20.7pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial">b)</span><span style="width:11.81pt; text-indent:0pt; display:inline-block; -aw-tabstop-align:left; -aw-tabstop-pos:56.7pt"></span><span style="font-family:Arial">ogni cinque anni per:</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 70.9pt; text-indent:-14.2pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial">-</span><span style="width:10.87pt; text-indent:0pt; display:inline-block; -aw-tabstop-align:left; -aw-tabstop-pos:70.9pt"></span><span style="font-family:Arial">edifici destinati ad attività di alloggio (tipo a, b, c secondo l'articolo 13 della norma di protezione antincendio dell’Associazione degli istituti cantonali di assicurazione antincendio, di seguito NA) che ospitano permanentemente o temporaneamente 20 o più persone, in particolare: ospedali, case di riposo, case di cura, alberghi, pensioni, colonie di vacanza, attività di alloggio isolate per escursionisti di montagna, non completamente servite e allacciate;</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 70.9pt; text-indent:-14.2pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial">-</span><span style="width:10.87pt; text-indent:0pt; display:inline-block; -aw-tabstop-align:left; -aw-tabstop-pos:70.9pt"></span><span style="font-family:Arial">edifici alti più di 30 m di altezza complessiva;</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 36pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial; font-size:8pt; vertical-align:2pt">3</span><span style="font-family:Arial">I controlli devono assicurare almeno che:</span>
+			</p>
+<p style="margin:0pt 9.35pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial; font-weight:bold">Controllo visivo e pulizia degli impianti calorici a combustione </span><span style="font-family:Arial">(art. 9 LPA)</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 36pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial; font-weight:bold">Art. 7</span><span style="width:23.49pt; display:inline-block; -aw-tabstop-align:left; -aw-tabstop-pos:85.05pt"></span><span style="font-family:Arial; font-size:8pt; vertical-align:2pt">1</span><span style="font-family:Arial">Il controllo visivo e la pulizia degli impianti calorici a combustione (ovvero impianti costituiti da un aggregato di combustione e da un impianto di evacuazione dei gas combusti) devono essere eseguiti con la frequenza minima stabilita nell’allegato 1.</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 36pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial; font-size:8pt; vertical-align:2pt">6</span><span style="font-family:Arial">Lo spazzacamino abilitato è tenuto a:</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 56.7pt; text-indent:-20.7pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial">a)</span><span style="width:11.81pt; text-indent:0pt; display:inline-block; -aw-tabstop-align:left; -aw-tabstop-pos:56.7pt"></span><span style="font-family:Arial">controllare visivamente il buono stato di pulizia dell’impianto e se del caso procedere con la sua pulizia;</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 56.7pt; text-indent:-20.7pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial">b)</span><span style="width:11.81pt; text-indent:0pt; display:inline-block; -aw-tabstop-align:left; -aw-tabstop-pos:56.7pt"></span><span style="font-family:Arial">segnalare al proprietario e al municipio eventuali inosservanze riscontrate dal profilo della protezione antincendio;</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 56.7pt; text-indent:-20.7pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial">c)</span><span style="width:12.37pt; text-indent:0pt; display:inline-block; -aw-tabstop-align:left; -aw-tabstop-pos:56.7pt"></span><span style="font-family:Arial">smaltire le acque risultanti dalla pulizia delle caldaie come rifiuti speciali conformemente all’ordinanza sul traffico dei rifiuti del 22 giugno 2005 (OTRif) oppure pretrattarle; in tal caso il loro scarico nella canalizzazione pubblica può avvenire solo previa autorizzazione della Sezione protezione aria, acqua e suolo (SPAAS);</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 56.7pt; text-indent:-20.7pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial">d)</span><span style="width:11.81pt; text-indent:0pt; display:inline-block; -aw-tabstop-align:left; -aw-tabstop-pos:56.7pt"></span><span style="font-family:Arial">richiedere alla SPAAS l’assegnazione di un numero di esercizio aziendale quale fornitore di rifiuti speciali (numero di esercizio VeVa) per lo smaltimento dei rifiuti speciali o altri rifiuti soggetti a controllo conformemente ai disposti dell’OTRif.</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 36pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial; font-size:8pt; vertical-align:2pt">7</span><span style="font-family:Arial">…</span><a name="_ftnref7"></a><a href="#_ftn7" style="text-decoration:none"><span style="font-family:Arial; font-size:6.67pt; vertical-align:super; color:#000000">[7]</span></a>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 36pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial; font-size:8pt; vertical-align:2pt">8</span><span style="font-family:Arial">Per le prestazioni dello spazzacamino la tariffa massima applicabile è stabilita nell’allegato 2.</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 36pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial">&#xa0;</span>
+			</p>
+<p style="margin:0pt 9.35pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial; font-weight:bold">Sistema informatico cantonale degli impianti fissi </span><span style="font-family:Arial">(art. 10 cpv. 2 LPA)</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 36pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial; font-weight:bold">Art. 8</span><span style="width:23.49pt; display:inline-block; -aw-tabstop-align:left; -aw-tabstop-pos:85.05pt"></span><span style="font-family:Arial">…</span><a name="_ftnref8"></a><a href="#_ftn8" style="text-decoration:none"><span style="font-family:Arial; font-size:6.67pt; vertical-align:super; color:#000000">[8]</span></a>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 36pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial">&#xa0;</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 36pt; text-align:center; font-size:10pt">
+				<span style="font-family:Arial">Capitolo quarto</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 36pt; text-align:center; font-size:10pt">
+				<span style="font-family:Arial; font-weight:bold">Organizzazione della protezione antincendio</span>
+			</p>
+<p style="margin:0pt 9.35pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial; font-weight:bold">Commissione cantonale per la protezione antincendio</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 36pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial; font-weight:bold">Art. 11</span><span style="width:17.93pt; display:inline-block; -aw-tabstop-align:left; -aw-tabstop-pos:85.05pt"></span><span style="font-family:Arial; font-size:8pt; vertical-align:2pt">1</span><span style="font-family:Arial">La Commissione cantonale per la protezione antincendio (CCPA) è nominata dal Consiglio di Stato per un periodo di quattro anni ed è composta da un presidente e almeno otto membri.</span><a name="_ftnref9"></a><a href="#_ftn9" style="text-decoration:none"><span style="font-family:Arial; font-size:6.67pt; vertical-align:super; color:#000000">[9]</span></a>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 36pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial; font-size:8pt; vertical-align:2pt">1bis</span><span style="font-family:Arial">La composizione della Commissione deve comprendere una maggioranza di membri esperti o specialisti in protezione antincendio, e inoltre rappresentare i seguenti enti o associazioni:</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 56.7pt; text-indent:-20.7pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial">- Associazione Svizzera d’Assicurazioni;</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 56.7pt; text-indent:-20.7pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial">- Associazione Tecnici Riconosciuti Antincendio;</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 56.7pt; text-indent:-20.7pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial">- Federazione Pompieri Ticino;</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 56.7pt; text-indent:-20.7pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial">- Società Svizzera Specialisti per la Protezione antincendio e per la Sicurezza;</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 56.7pt; text-indent:-20.7pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial">- Scuola universitaria professionale della Svizzera Italiana;</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 56.7pt; text-indent:-20.7pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial">- Conferenza delle Associazioni Tecniche del Cantone Ticino;</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 56.7pt; text-indent:-20.7pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial">- Comuni.</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 36pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial">Della stessa possono inoltre far parte rappresentanti del Dipartimento del territorio e del Dipartimento delle finanze e dell’economia.</span><a name="_ftnref10"></a><a href="#_ftn10" style="text-decoration:none"><span style="font-family:Arial; font-size:6.67pt; vertical-align:super; color:#000000">[10]</span></a>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 36pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial; font-size:8pt; vertical-align:2pt">1ter</span><span style="font-family:Arial">I membri esperti o specialisti in protezione antincendio non sono soggetti alla limitazione della durata del mandato ai sensi dell’articolo 1a del regolamento concernente le commissioni, i gruppi di lavoro e le rappresentanze presso gli enti di nomina del Consiglio di Stato del 6 maggio 2008.</span><a name="_ftnref11"></a><a href="#_ftn11" style="text-decoration:none"><span style="font-family:Arial; font-size:6.67pt; vertical-align:super; color:#000000">[11]</span></a>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 36pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial; font-size:8pt; vertical-align:2pt">2</span><span style="font-family:Arial">In particolare la CCPA:</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 56.7pt; text-indent:-20.7pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial">a)</span><span style="width:11.81pt; text-indent:0pt; display:inline-block; -aw-tabstop-align:left; -aw-tabstop-pos:56.7pt"></span><span style="font-family:Arial">designa al suo interno i rappresentanti cantonali nei gremi specialistici federali e intercantonali;</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 56.7pt; text-indent:-20.7pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial">b)</span><span style="width:11.81pt; text-indent:0pt; display:inline-block; -aw-tabstop-align:left; -aw-tabstop-pos:56.7pt"></span><span style="font-family:Arial">promuove e coordina la formazione nell’ambito della protezione antincendio;</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 56.7pt; text-indent:-20.7pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial">c)</span><span style="width:12.37pt; text-indent:0pt; display:inline-block; -aw-tabstop-align:left; -aw-tabstop-pos:56.7pt"></span><span style="font-family:Arial">può emanare direttive e raccomandazioni;</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 56.7pt; text-indent:-20.7pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial">d)</span><span style="width:11.81pt; text-indent:0pt; display:inline-block; -aw-tabstop-align:left; -aw-tabstop-pos:56.7pt"></span><span style="font-family:Arial">verifica l’adempimento dei requisiti e decide l’iscrizione dei tecnici riconosciuti nell’elenco di cui all’articolo 13 capoverso 3 della legge, cura la tenuta a giorno del medesimo e provvede alle necessarie pubblicazioni;</span>
+			</p>
+<p style="margin:0pt 9.35pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial; font-weight:bold">Norme transitorie</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 36pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial; font-weight:bold">Art. 13</span><span style="width:17.93pt; display:inline-block; -aw-tabstop-align:left; -aw-tabstop-pos:85.05pt"></span><span style="font-family:Arial; font-size:8pt; vertical-align:2pt">1</span><span style="font-family:Arial">Gli spazzacamini che dispongono di un AFC rilasciato prima del 2015 che non comprende la formazione per impianti alimentati automaticamente con combustibili solidi, quali ad esempio pellets, trucioli e cippato, possono eseguire il controllo visivo e la pulizia di detti impianti a condizione che abbiano conseguito il relativo certificato rilasciato dalla Società Cantonale Spazzacamini Ticino (SCST).</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 36pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial; font-size:8pt; vertical-align:2pt">2</span><span style="font-family:Arial">Sino all’entrata in vigore degli articoli 9 capoverso 3 e 10 della legge e degli articoli 7 capoversi 7 e 8 di questo regolamento, al termine di ogni intervento e al più tardi entro 30 giorni, lo spazzacamino trasmette al municipio l’attestazione dell’avvenuto controllo visivo e della pulizia dell’impianto ai sensi dell’articolo 9 della legge mediante l’apposito registro di controllo accessibile su internet e gestito dalla SCST oppure per scritto mediante invio postale.</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 36pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial; font-size:8pt; vertical-align:2pt">3</span><span style="font-family:Arial">Per gli edifici e impianti soggetti ai controlli periodici di cui all’articolo 6 capoverso 2 lettere b) e c) che non dispongono di un certificato di collaudo antincendio, la perizia di valutazione del rischio residuo d’incendio deve essere presentata al Municipio entro il 31 dicembre 2027; per quelli di cui alla lettera a) entro il 31 dicembre 2028.</span><a name="_ftnref13"></a><a href="#_ftn13" style="text-decoration:none"><span style="font-family:Arial; font-size:6.67pt; vertical-align:super; color:#000000">[13]</span></a>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 36pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial; font-size:8pt; vertical-align:2pt">4</span><span style="font-family:Arial">Se la perizia indica un rischio residuo d’incendio non accettabile, il proprietario è tenuto ad adottare immediatamente i provvedimenti necessari per ripristinare una sicurezza accettabile. Il Municipio ordina, se del caso, l’adozione dei provvedimenti necessari e ne stabilisce i termini tenendo conto di quanto indicato nella perizia. Il proprietario notifica al Municipio il raggiungimento di un livello di rischio residuo accettabile entro il termine impartito dal Municipio.</span><a name="_ftnref14"></a><a href="#_ftn14" style="text-decoration:none"><span style="font-family:Arial; font-size:6.67pt; vertical-align:super; color:#000000">[14]</span></a>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 36pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial; font-size:8pt; vertical-align:2pt">4bisI</span><span style="font-family:Arial">l termine per l’esecuzione del primo controllo periodico previsto dall’articolo 6 capoverso 2 decorre dalla data della perizia che attesta il raggiungimento di un livello di rischio residuo d’incendio accettabile.</span><a name="_ftnref15"></a><a href="#_ftn15" style="text-decoration:none"><span style="font-family:Arial; font-size:6.67pt; vertical-align:super; color:#000000">[15]</span></a>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 36pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial; font-size:8pt; vertical-align:2pt">5</span><span style="font-family:Arial">Il primo controllo periodico obbligatorio per gli edifici di cui all’articolo 6 capoverso 2 che dispongono di un certificato di collaudo o di una perizia di rischio residuo d’incendio accettabile deve essere fatto:</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 56.7pt; text-indent:-20.7pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial">- per le costruzioni di cui alla lettera a) entro il 31 dicembre 2034;</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 56.7pt; text-indent:-20.7pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial">- per le costruzioni di cui alla lettera b) entro il 31 dicembre 2029;</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 56.7pt; text-indent:-20.7pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial">- per le costruzioni di cui alla lettera c) entro il 31 dicembre 2027.</span><a name="_ftnref16"></a><a href="#_ftn16" style="text-decoration:none"><span style="font-family:Arial; font-size:6.67pt; vertical-align:super; color:#000000">[16]</span></a>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 56.7pt; text-indent:-20.7pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial">&#xa0;</span>
+			</p>
+<p style="margin:0pt 9.35pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial; font-weight:bold">Entrata in vigore</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 36pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial; font-weight:bold">Art. 14</span><span style="width:17.93pt; display:inline-block; -aw-tabstop-align:left; -aw-tabstop-pos:85.05pt"></span><span style="font-family:Arial; font-size:8pt; vertical-align:2pt">1</span><span style="font-family:Arial">Il presente regolamento entra in vigore il 1° gennaio 2024.</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 36pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial; font-size:8pt; vertical-align:2pt">2</span><span style="font-family:Arial">L’entrata in vigore degli articoli 7 capoverso 7 e 8 viene differita e sarà fissata successivamente.</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 36pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial">&#xa0;</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 36pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial">&#xa0;</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 36pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial">Pubblicato nel BU </span><span style="font-family:Arial; font-weight:bold">2023</span><span style="font-family:Arial">, 352.</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 36pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial">&#xa0;</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 36pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial">&#xa0;</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 36pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial">Allegato 1</span>
+			</p>
+<div style="clear:both"><hr /></div><div id="_ftn1" style="-aw-footnote-isauto:1">
+			<p style="margin:0pt 9.35pt 0pt 7.1pt; text-align:justify; font-size:10pt">
+				<a href="#_ftnref1" style="text-decoration:none"><span style="font-family:Arial; font-size:6.67pt; vertical-align:super; color:#000000">[1]</span></a><span style="font-family:Arial">  Art. modificato dal R 16.4.2025; in vigore dal 18.4.2025 - BU 2025, 84.</span>
+			</p>
+		</div>
+</div></body></html>
+</body></html>

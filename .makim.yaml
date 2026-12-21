@@ -507,10 +507,10 @@ groups:
           fi
           echo "[II] silgeneve import done."
 
-      import-lexwork:
+      import-cantonal-statutes:
         help: |
-          Import the acts in force of the 19 cantons publishing on LexWork
-          (Bern, Fribourg, Valais, Aargau, ...) into the cantonal statute index
+          Import the acts in force of the cantons other than Geneva (LexWork,
+          Vaud, Neuchatel, Ticino, Zurich, Jura) into the cantonal statute index
           (CANTONAL_INDEX alias, default cantonal_articles): one document per
           article and language, for every canton or those given with
           --cantons, every act in force or the numbers given with --acts (one
@@ -518,11 +518,11 @@ groups:
           no longer in force are deleted; --recreate true imports every act
           into a new index and swaps the alias when all imported; --remove
           deletes acts (BE 161.1). Weekly cron. See docs/statutes.md.
-          e.g. makim django.import-lexwork --cantons BE --acts "161.1" --dry-run true
+          e.g. makim django.import-cantonal-statutes --cantons BE --acts "161.1" --dry-run true
         env-files: .env
         args:
           cantons:
-            help: Comma-separated canton codes (BE,FR,VS); empty = every canton on LexWork.
+            help: Comma-separated canton codes (BE,VD,ZH); empty = every canton of the cantonal index.
             type: string
             default: ""
           acts:
@@ -546,7 +546,7 @@ groups:
             type: string
             default: "false"
         run: |
-          CMD="python manage.py import_lexwork --delay ${{ args.delay }}"
+          CMD="python manage.py import_cantonal_statutes --delay ${{ args.delay }}"
           if [[ -n "${{ args.cantons }}" ]]; then
             CMD="$CMD --cantons '${{ args.cantons }}'"
           fi
@@ -569,7 +569,7 @@ groups:
             cd ./src/backend/
             eval "$CMD"
           fi
-          echo "[II] LexWork import done."
+          echo "[II] Cantonal statute import done."
 
       build-fedlex-catalogue:
         help: |

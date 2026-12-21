@@ -1,0 +1,153 @@
+<html>
+
+<head>
+<meta http-equiv=Content-Type content="text/html; charset=windows-1252">
+<meta name=Generator content="Microsoft Word 15 (filtered)">
+<title>TabSys 2026/6</title>
+
+
+<script src='../../scripts/jquery-3.2.1.min.js'></script><script type="text/javascript"> var myD = Date.now(); $(document).ready(function() { document.querySelectorAll("[href]").forEach(link => {link.href = link.href + '?myd=' + myD;}); }); </script>
+<script language='javascript' src='../../scripts/LVMP.js'></script>
+
+</head>
+
+<body lang=FR-CH link=blue vlink=purple style='word-wrap:break-word'>
+
+<div class=WordSection1>
+
+<p class=MsoNormal align=left style='text-align:left'><b><span lang=FR
+style='font-size:14.0pt'>Table systématique RSN</span></b></p>
+
+<p class=MsoNormal align=left style='text-align:left'><span lang=FR
+style='font-size:12.0pt'>État au 1er novembre 2026</span></p>
+
+<p class=MsoNormal align=left style='text-align:left'><span lang=FR
+style='font-size:12.0pt'>&nbsp;</span></p>
+
+<table class=MsoNormalTable border=0 cellspacing=0 cellpadding=0
+ style='border-collapse:collapse'>
+<tr style='page-break-inside:avoid'>
+  <td valign=top style='background:#F2F2F2;padding:0cm 3.5pt 0cm 3.5pt'>
+  <p class=NA align=center style='text-align:center'><span lang=FR
+  style='color:black'><a href="pdf/101.pdf" target="_blank"><span
+  style='font-size:11.0pt'><span style='text-decoration:none'><img width=13  height=13 src='pdf.gif'></span></span></a>&nbsp;</span></p>
+  </td>
+  <td valign=top style='background:#F2F2F2;padding:0cm 3.5pt 0cm 3.5pt'>
+  <p class=NA align=left style='text-align:left'><span lang=FR
+  style='color:black'><a href="htm/101.htm">101</a>&nbsp;</span></p>
+  </td>
+  <td valign=top style='background:#F2F2F2;padding:0cm 3.5pt 0cm 3.5pt'>
+  <p class=NA align=left style='text-align:left'><span lang=FR
+  style='color:black'>Constitution de la République et Canton de Neuchâtel
+  (Cst. NE), du 24 septembre 2000</span></p>
+  </td>
+ </tr>
+<tr style='page-break-inside:avoid'>
+  <td valign=top style='background:#F2F2F2;padding:0cm 3.5pt 0cm 3.5pt'>
+  <p class=T2 style='text-align:justify'><span lang=FR>&nbsp;</span></p>
+  </td>
+  <td valign=top style='background:#F2F2F2;padding:0cm 3.5pt 0cm 3.5pt'>
+  <p class=T2 style='text-align:justify'><span lang=FR style='color:black'>131.0</span></p>
+  </td>
+  <td valign=top style='background:#F2F2F2;padding:0cm 3.5pt 0cm 3.5pt'>
+  <p class=T2><span lang=FR style='color:black'>Loi sur le droit de cité
+  neuchâtelois (LDCN), du 27 mars 2017</span></p>
+  </td>
+ </tr>
+<tr style='page-break-inside:avoid'>
+  <td valign=top style='padding:0cm 3.5pt 0cm 3.5pt'>
+  <p class=NA align=center style='text-align:center'><span lang=FR><a
+  href="pdf/131.0.pdf" target="_blank"><span style='font-size:
+  11.0pt'><span style='text-decoration:none'><img width=13  height=13 src='pdf.gif'></span></span></a>&nbsp;</span></p>
+  </td>
+  <td valign=top style='padding:0cm 3.5pt 0cm 3.5pt'>
+  <p class=NA align=left style='text-align:left'><span lang=FR><a
+  href="htm/131.0.htm">131.0</a>&nbsp;</span></p>
+  </td>
+  <td valign=top style='padding:0cm 3.5pt 0cm 3.5pt'>
+  <p class=NA align=left style='text-align:left'><span lang=FR>Loi sur le droit
+  de cité neuchâtelois (LDCN), du 27 mars 2017</span></p>
+  </td>
+ </tr>
+<tr style='page-break-inside:avoid'>
+  <td valign=top style='background:#F2F2F2;padding:0cm 3.5pt 0cm 3.5pt'>
+  <p class=NA align=center style='text-align:center'><span lang=FR
+  style='color:black'><a href="pdf/152.112.pdf" target="_blank"><span
+  style='font-size:11.0pt'><span style='text-decoration:none'><img width=13  height=13 src='pdf.gif'></span></span></a>&nbsp;</span></p>
+  </td>
+  <td valign=top style='background:#F2F2F2;padding:0cm 3.5pt 0cm 3.5pt'>
+  <p class=NA align=left style='text-align:left'><span lang=FR
+  style='color:black'><a href="htm/152.112.htm">152.112</a>&nbsp;</span></p>
+  </td>
+  <td valign=top style='background:#F2F2F2;padding:0cm 3.5pt 0cm 3.5pt'>
+  <p class=NA align=left style='text-align:left'><span lang=FR
+  style='color:black'>Règlement concernant une formulation des textes officiels
+  qui respecte l'égalité des sexes, du 25 novembre 2015</span></p>
+  </td>
+ </tr>
+<tr style='page-break-inside:avoid'>
+  <td valign=top style='padding:0cm 3.5pt 0cm 3.5pt'>
+  <p class=NA align=center style='text-align:center'><span lang=FR><a
+  href="pdf/152.113.pdf" target="_blank"><span style='font-size:
+  11.0pt'><span style='text-decoration:none'><img width=13  height=13 src='pdf.gif'></span></span></a>&nbsp;</span></p>
+  </td>
+  <td valign=top style='padding:0cm 3.5pt 0cm 3.5pt'>
+  <p class=NA align=left style='text-align:left'><span lang=FR><a
+  href="htm/152.113.htm">152.113</a>&nbsp;</span></p>
+  </td>
+  <td valign=top style='padding:0cm 3.5pt 0cm 3.5pt'>
+  <p class=NA align=left style='text-align:left'><span lang=FR>Arrêté concernant
+  une représentation équilibrée des genres et de la diversité des origines dans
+  les entités nommées par le Conseil d’État, du 16 décembre 2020</span></p>
+  </td>
+ </tr>
+<tr style='page-break-inside:avoid'>
+  <td valign=top style='background:#F2F2F2;padding:0cm 3.5pt 0cm 3.5pt'>
+  <p class=NT align=left style='text-align:left'><span lang=FR>&nbsp;</span></p>
+  </td>
+  <td valign=top style='background:#F2F2F2;padding:0cm 3.5pt 0cm 3.5pt'>
+  <p class=NT align=left style='text-align:left'><span lang=FR
+  style='color:black'>152.13</span></p>
+  </td>
+  <td valign=top style='background:#F2F2F2;padding:0cm 3.5pt 0cm 3.5pt'>
+  <p class=NT align=left style='text-align:left'><span lang=FR
+  style='color:black'>Procédure administrative</span></p>
+  </td>
+ </tr>
+<tr style='page-break-inside:avoid'>
+  <td valign=top style='padding:0cm 3.5pt 0cm 3.5pt'>
+  <p class=NA align=center style='text-align:center'><span lang=FR><a
+  href="pdf/152.130.pdf" target="_blank"><span style='font-size:
+  11.0pt'><span style='text-decoration:none'><img width=13  height=13 src='pdf.gif'></span></span></a>&nbsp;</span></p>
+  </td>
+  <td valign=top style='padding:0cm 3.5pt 0cm 3.5pt'>
+  <p class=NA align=left style='text-align:left'><span lang=FR><a
+  href="htm/152.130.htm">152.130</a>&nbsp;</span></p>
+  </td>
+  <td valign=top style='padding:0cm 3.5pt 0cm 3.5pt'>
+  <p class=NA align=left style='text-align:left'><span lang=FR>Loi sur la
+  procédure administrative (LPA), du 18 mars 2025</span></p>
+  </td>
+ </tr>
+<tr style='page-break-inside:avoid'>
+  <td valign=top style='background:#F2F2F2;padding:0cm 3.5pt 0cm 3.5pt'>
+  <p class=NR align=left style='text-align:left'><span lang=FR>&nbsp;</span></p>
+  </td>
+  <td valign=top style='background:#F2F2F2;padding:0cm 3.5pt 0cm 3.5pt'>
+  <p class=NR align=left style='text-align:left'><span lang=FR
+  style='color:black'>162.114</span></p>
+  </td>
+  <td valign=top style='background:#F2F2F2;padding:0cm 3.5pt 0cm 3.5pt'>
+  <p class=NR align=left style='text-align:left'><span lang=FR
+  style='color:black'>Tribunal administratif <br>
+  Dispositions générales<br>
+  <i>Voir sous 152.130</i></span></p>
+  </td>
+ </tr>
+</table>
+
+</div>
+
+</body>
+
+</html>

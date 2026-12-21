@@ -343,7 +343,7 @@ function GenevaStatuteSection() {
 }
 
 /**
- * The acts of the other cantons (LexWork), one row per canton, shown once
+ * The acts of the other cantons, one row per canton, shown once
  * one is imported.
  */
 function CantonalStatuteSection() {

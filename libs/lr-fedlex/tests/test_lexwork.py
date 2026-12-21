@@ -19,15 +19,17 @@ import requests
 from lr_contracts import StatutePort
 from lr_fedlex import (
     LEXWORK_HOSTS,
+    CantonalClient,
+    CantonalListing,
+    CantonalNoArticle,
+    CantonalNotFound,
+    CantonalParseError,
+    CantonalSourceError,
     CantonalStatuteStore,
     CombinedStatuteStore,
     ElasticsearchStatuteStore,
     GenevaStatuteStore,
-    LexWorkClient,
-    LexWorkError,
-    LexWorkNoArticle,
-    LexWorkNotFound,
-    LexWorkParseError,
+    LexWorkSource,
     cantonal_act_kind,
     cantonal_designation,
     cantonal_sr,
@@ -74,17 +76,24 @@ class _Session:
         return answer
 
 
-def client(answers: dict[str, Any]) -> tuple[LexWorkClient, _Session]:
+def client(answers: dict[str, Any]) -> tuple[LexWorkSource, _Session]:
     session = _Session(answers)
     return (
-        LexWorkClient(
-            session=session,  # type: ignore[arg-type]
-            delay=0,
-            backoff=0,
-            sleep=lambda _: None,
+        LexWorkSource(
+            CantonalClient(
+                LEXWORK_HOSTS.values(),
+                session=session,  # type: ignore[arg-type]
+                delay=0,
+                backoff=0,
+                sleep=lambda _: None,
+            )
         ),
         session,
     )
+
+
+def entry(number: str) -> CantonalListing:
+    return CantonalListing(number=number, title="")
 
 
 BE_ACT_URL = (
@@ -105,7 +114,7 @@ def test_the_listing_keeps_the_acts_in_force_and_says_which_have_a_text() -> (
     # The abrogated act is left out; the PDF-only one has no text to read.
     assert [act.number for act in acts if not act.structured] == ["998.1"]
     assert acts[0].title == "Verfassung des Kantons Bern (KV)"
-    with pytest.raises(LexWorkParseError):
+    with pytest.raises(CantonalParseError):
         parse_lexwork_index([1, 2])
 
 
@@ -177,9 +186,9 @@ def test_a_short_title_before_the_abbreviation_is_left_out() -> None:
 def test_an_act_without_a_structured_text_is_no_article() -> None:
     answer = payload("ag_621_111")
     answer["text_of_law"]["selected_version"]["json_content"] = None
-    with pytest.raises(LexWorkNoArticle):
+    with pytest.raises(CantonalNoArticle):
         parse_lexwork_act(answer, "AG")
-    with pytest.raises(LexWorkParseError):
+    with pytest.raises(CantonalParseError):
         parse_lexwork_act({"error": "nope"}, "AG")
 
 
@@ -193,7 +202,8 @@ def test_an_act_without_a_structured_text_is_no_article() -> None:
         ("VRPG (BE)", ("BE", "", "VRPG")),
         ("EG ZGB/AG", ("AG", "", "EG ZGB")),
         ("LPA/GE", None),
-        ("LPers/VD", None),
+        ("LPers/VD", ("VD", "", "LPers")),
+        ("LaCC/GE", None),
         ("CPP", None),
         ("", None),
     ],
@@ -235,7 +245,7 @@ def test_the_import_builds_one_document_per_article_and_language() -> None:
     lexwork, session = client(
         {BE_ACT_URL: _Response(200, payload("be_161_1"))}
     )
-    result = import_cantonal_act(lexwork, "BE", "161.1")
+    result = import_cantonal_act(lexwork, "BE", entry("161.1"))
     documents = dict(result.documents)
     assert set(documents) == {"de", "fr"}
     document = documents["fr"][1]
@@ -248,14 +258,14 @@ def test_the_import_builds_one_document_per_article_and_language() -> None:
     assert document["text"].startswith(
         "1 Les autorités judiciaires du canton se subdivisent en a. "
     )
-    assert session.headers[0]["User-Agent"].startswith("literev-lexwork")
+    assert session.headers[0]["User-Agent"].startswith("literev-statutes")
 
 
 def test_the_import_refuses_another_act_s_answer() -> None:
     url = BE_ACT_URL.replace("161.1", "161.2")
     lexwork, _ = client({url: _Response(200, payload("be_161_1"))})
-    with pytest.raises(LexWorkParseError, match=r"161\.1"):
-        import_cantonal_act(lexwork, "BE", "161.2")
+    with pytest.raises(CantonalParseError, match=r"161\.1"):
+        import_cantonal_act(lexwork, "BE", entry("161.2"))
 
 
 def test_the_client_retries_lists_and_refuses_other_hosts() -> None:
@@ -270,14 +280,14 @@ def test_the_client_retries_lists_and_refuses_other_hosts() -> None:
     )
     assert len(lexwork.fetch_index("BE")) == 5
     assert len(session.urls) == 3
-    with pytest.raises(LexWorkError, match="not a LexWork URL"):
-        lexwork.get_json("https://example.org/api")
+    with pytest.raises(CantonalSourceError, match="not a cantonal"):
+        lexwork.client.get_json("https://example.org/api")
     missing, _ = client({BE_ACT_URL: _Response(404)})
-    with pytest.raises(LexWorkNotFound):
-        missing.fetch_act("BE", "161.1")
+    with pytest.raises(CantonalNotFound):
+        missing.fetch_act("BE", entry("161.1"))
     broken, _ = client({BE_ACT_URL: _Response(200, ValueError("html"))})
-    with pytest.raises(LexWorkParseError):
-        broken.fetch_act("BE", "161.1")
+    with pytest.raises(CantonalParseError):
+        broken.fetch_act("BE", entry("161.1"))
 
 
 def test_a_number_with_slashes_is_sent_encoded() -> None:
@@ -285,8 +295,8 @@ def test_a_number_with_slashes_is_sent_encoded() -> None:
         "https://gesetze.gl.ch/api/de/texts_of_law/IV%20G%2F1%2F7/show_as_json"
     )
     lexwork, session = client({url: _Response(404)})
-    with pytest.raises(LexWorkNotFound):
-        lexwork.fetch_act("GL", "IV G/1/7")
+    with pytest.raises(CantonalNotFound):
+        lexwork.fetch_act("GL", entry("IV G/1/7"))
     assert session.urls == [url]
     assert set(LEXWORK_HOSTS) >= {"BE", "FR", "VS", "AG", "GL"}
 
@@ -302,7 +312,7 @@ def cantonal_documents() -> list[dict[str, Any]]:
     )
     documents: list[dict[str, Any]] = []
     for canton, number in (("BE", "161.1"), ("AG", "621.111")):
-        result = import_cantonal_act(lexwork, canton, number)
+        result = import_cantonal_act(lexwork, canton, entry(number))
         for _, docs in result.documents:
             documents.extend(docs)
     return documents
