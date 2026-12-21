@@ -1471,6 +1471,16 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "it": "Citata per la questione «{question}».",
         "en": 'Cited on the question "{question}".',
     },
+    "statute.cited_by_case_law": {
+        "fr": "Disposition citée par {count} décisions lues ({decisions}) ; "
+        "ajoutée d'après la jurisprudence.",
+        "de": "Von {count} gelesenen Entscheiden zitierte Bestimmung "
+        "({decisions}); aus der Rechtsprechung ergänzt.",
+        "it": "Disposizione citata da {count} decisioni lette "
+        "({decisions}); aggiunta in base alla giurisprudenza.",
+        "en": "Provision cited by {count} decisions read ({decisions}); "
+        "added from the case law.",
+    },
     "statute.found_by_search": {
         "fr": "Disposition trouvée par recherche pour la question {issue} ; "
         "pertinence à confirmer.",

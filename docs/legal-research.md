@@ -307,7 +307,7 @@ through `on_snapshot(preview: dict)` (see "Partial results" below):
 | `planning`  | 0–15    | LLM analyses the question: language, facts as stated, missing facts, legal issues, the forum canton; for each issue the candidate legal bases (article references), keyword search queries in French, German and Italian (one without the claim's article for a side point the courts decide apart from it: the lawfulness of an activity, the validity of a contract, proof of income). |
 | `statutes`  | 15–30   | Resolve every candidate reference with `StatutePort.get` (with the forum canton `GE`, the Geneva acts too: « art. 4 LREC », « art. 62 LPA/GE »; with a forum of the cantonal index, its acts: « art. 2 LOJM », « art. 2 LOJM/BE »); add `StatutePort.search` hits per issue (with `canton` the forum's when its law is indexed); deduplicate; keep at most 28 plus the articles the engine requests: the forum's procedural articles, the claim's own, the interest rate and the Convention articles searched, first, whoever listed them (`procedure.py`), then the issues taking turns so each keeps its first references, and each issue's acts taking turns among its references (the appeal to the Federal Supreme Court, art. 100 LTF, after a dozen CPP articles was cut).                                                                                             |
 | `case_law`  | 30–55   | Run each issue's searches of the forum canton's courts and its keyword queries, each language its share of the budget, through `CaseLawSearchPort.search` (with `RESEARCH_DENSE_ENABLED`, also one semantic search per issue and one for the question through `SimilarCaseLawPort.similar`, court decisions only); fuse the results by rank; rank higher the decisions the decisions found keep citing, and look up those no search found (co-citation); the model chooses the decisions to read among the best 60 and the forum's best 6 (fallback: the best decisions per level, so the memo is not all one court, and up to 2 of the forum's courts, which the model's choice keeps); practice at most a quarter of them. |
-| `reading`   | 55–80   | For each kept decision (bounded concurrency), LLM reads the excerpts below and extracts: holding, relevance to the issue, pinpoint (consid.), a verbatim quote, and any amounts awarded (at most 24 kept, the awards first, then the claims, the other sums and the costs, in the reader's order; a warning says when the cap cuts, and `ReadDecision.amounts_found` keeps the reader's count). Then up to 4 decisions the reads cite (citation chaining) and up to 2 leading decisions with the evidence of an authority are read ("Citation chaining and authority reads" below). Last, when an issue still has no decision read as its source, one search after reading: one model call writes new queries for those issues from what the reads taught, and up to 4 more decisions are read ("Searching again after reading" below). |
+| `reading`   | 55–80   | For each kept decision (bounded concurrency), LLM reads the excerpts below and extracts: holding, relevance to the issue, pinpoint (consid.), a verbatim quote, and any amounts awarded (at most 24 kept, the awards first, then the claims, the other sums and the costs, in the reader's order; a warning says when the cap cuts, and `ReadDecision.amounts_found` keeps the reader's count). Then up to 4 decisions the reads cite (citation chaining) and up to 2 leading decisions with the evidence of an authority are read ("Citation chaining and authority reads" below). Last, when an issue still has no decision read as its source, one search after reading: one model call writes new queries for those issues from what the reads taught, and up to 4 more decisions are read ("Searching again after reading" below). Then the articles at least 2 decisions read (and 15 % of them) cite near what the reader kept, and the plan missed, are added as statutes ("Statutes cited by the case law read" below). |
 | `writing`   | 80–95   | LLM writes the memo JSON (schema below), citing only the provided statutes (`L1`, `L2`, …) and decisions (`S1`, `S2`, …).                                                                                   |
 | `verifying` | 95–100  | One model call grounds the sentences the checks leave without a source, then the checks run again ("Grounding the sentences without a source"). Deterministic checks: every citation id exists; every quote is found in the decision text (fuzzy match); statements citing nothing are listed; numbers in the memo that appear in no source are flagged; a citation's marker naming another retrieved source is corrected, unless the group of markers after it names the citation's own (« art. 318 et 429 al. 2 CPP [L22] [L6] » stays). A cantonal ruling cited with the wrong chamber prefix (« AARP/434/2014 » when the ACPR/434/2014 was given, « ZK 2026 12 » for BK 2026 12: chambers number their rulings per year) gets the prefix of the one given ruling with that number and year, in any canton (cantonal dockets are read in every court's shape: « ACPR/434/2014 », « FI.2026.0250 », « BK 2026 423 », « 7H 24 318 », « 17.2022.295 », Zurich « PS260330 ») (« Référence corrigée »), unless its sentence's decision markers name only other decisions; otherwise an unretrieved decision is removed. A time limit must cite the statute stating it, except in what the reader wrote about a decision (its facts, holding, relevance), which tells the case's time limits, not the client's.    |
 
@@ -1069,6 +1069,56 @@ the corpus has nothing on it; the reads show the words the courts use and
 the provisions they apply, which the planner did not know. The default (on,
 4 reads) is not measured yet: three G1 runs with it against three with
 `RESEARCH_AFTER_READING_READS=0` decide it (HANDOFF.md).
+
+#### Statutes cited by the case law read
+
+The statutes stage resolves the planner's legal bases before any decision
+is read: a memo could miss an article the decisions read all rely on (G1:
+the 5 % interest, art. 73 CO, and the right to compensation, art. 5 par. 5
+CEDH, which the courts cite beside art. 429 CPP and a plan may not list).
+Once every reading round is done (chaining, authority reads, the search
+after reading, the forum's daily rate) and before writing,
+`lr_research.cited_statutes.statutes_from_case_law` counts the articles the
+decisions read cite (lr_fedlex's citation parser, through
+`references.find_references`) and resolves, with `StatutePort.get`, those
+the statutes stage did not retrieve that enough decisions cite. No model
+call. What counts, against the obvious biases:
+
+- **Decisions, not mentions**: an article counts once per decision (the
+  reads of one judgment merged, `chaining.dedupe_reads`).
+- **Decisions that are a source**: court decisions only (no practice), read
+  successfully, judged `high` or `medium` and tied to an issue, not marked
+  by the reader as applying the former law.
+- **The governing law**: federal law and treaties, and the forum canton's
+  law only (a Geneva act with a Geneva forum; an act a cantonal decision
+  leaves unresolved, read as the forum's act `<act>/<canton>`, only in a
+  decision of the forum's courts). A decision dated before a regime change
+  the plan records for the act cited (or without a date) does not count for
+  that act.
+- **The reasoning, near what the reader kept**: only the court's reasoning
+  is read (`lr_legal.split_decision`; without it the text less the facts
+  and the operative part found, else the whole text): not the headers, the
+  parties' pleadings or the costs. And at least one counting decision must
+  cite the article within `KEPT_PASSAGE_CHARS` (1,600) of a passage the
+  reader kept (its verified quote, a rule's quote): an article cited in
+  every appeal (arbitrariness, the right to be heard) but never where the
+  rule is stated stays out. The acts of the federal courts' own procedure
+  (`EXCLUDED_ACTS`: LTF, LTAF, LOAP), cited by every judgment of these
+  courts for admissibility, review and costs, never count.
+- **Thresholds**: at least `MIN_DECISIONS` (2) distinct decisions and
+  `MIN_SHARE` (15 %) of the counting decisions; at most `MAX_ADDED` (5)
+  articles added, the most cited first. The paragraph more than half of
+  the citing decisions name is kept (when the article has it).
+- **The text in force**: an article the port does not hold (`not_found`),
+  whose version expired (`not_in_force`) or that the port failed to return
+  (`unavailable`) is skipped and recorded.
+
+The articles added are ordinary statute entries numbered after the others
+(`L29`…, `from_plan` false, the issues of the decisions citing them), with a
+relevance naming the decisions; they are on top of `MAX_STATUTES`, and an
+article the memo does not cite is dropped as any other. The step fails
+open: when nothing qualifies nothing changes, and an error is logged and
+recorded (`search_trace.statutes_from_case_law`).
 
 ### Reading excerpts
 
@@ -2382,6 +2432,24 @@ for decisions; the frontend turns them into links to the corresponding item.
         "429 CPP réparation tort moral jours de détention indemnité journalière"
       ],
       "read": ["AARP/605/2013", "AARP/145/2016", "ACPR/434/2014", "AARP/328/2015"]
+    },
+    "statutes_from_case_law": {
+      "outcome": "ran",
+      "decisions": 9,
+      "articles": [
+        {
+          "article": "Art. 73 al. 1 CO",
+          "cited_by": 4,
+          "near_kept": 3,
+          "outcome": "added"
+        },
+        {
+          "article": "Art. 5 par. 5 CEDH",
+          "cited_by": 3,
+          "near_kept": 2,
+          "outcome": "added"
+        }
+      ]
     },
     "grounding": {
       "outcome": "ran",
@@ -3720,6 +3788,14 @@ can be told from its sources alone:
 - `forum_rates`: the reading of the forum's practice on a daily rate and of
   its comparable awards (see « The forum's daily rate »): `outcome`,
   `queries`, `read` (citations).
+- `statutes_from_case_law`: the statutes added from the case law read (see
+  « Statutes cited by the case law read »): `outcome` (`ran`: articles
+  qualified, `none`: none did, or `failed:<error type>`: the step failed and
+  the research went on without it), the number of `decisions` that counted,
+  and for each article that qualified, most cited first, its `article`
+  label, `cited_by` (distinct decisions), `near_kept` (of those, the
+  decisions citing it near a passage the reader kept) and `outcome`
+  (`added`, `not_found`, `not_in_force`, `unavailable` or `cap`).
 - `grounding`: the pass on the sentences without a source (see « Grounding
   the sentences without a source »): `outcome` (`ran`, `none`: nothing to
   ground, `off`, or `failed:<error type>`), the `sentences` shown to the
