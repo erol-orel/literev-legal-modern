@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState, type KeyboardEvent } from "react";
 
 import type { ClusterSummaryItem, MapPoint } from "@/api/project-overview";
 import { corpusMessages } from "@/i18n/messages/corpus";
@@ -43,7 +43,10 @@ function shorten(text: string): string {
  * that each shows (`lib/theme-areas.ts`). Hovering a dot
  * names its decision and theme; clicking it picks it (`onPick`). `picked`
  * (a decision, then its neighbours) stays bright, the others dim, the
- * decision with a ring.
+ * decision with a ring. With `onPick` the dots are buttons for the keyboard
+ * too: one tab stop on the map, the arrow keys going from decision to
+ * decision theme by theme (Home, End: the first, the last), Enter or Space
+ * picking one; a legend entry moves the focus to its theme's first decision.
  */
 export function ThemeMap({
   points,
@@ -62,6 +65,8 @@ export function ThemeMap({
 }) {
   const t = useT(corpusMessages);
   const [hovered, setHovered] = useState<Placed | null>(null);
+  const [cursor, setCursor] = useState(0);
+  const dots = useRef<(SVGCircleElement | null)[]>([]);
 
   const colours = useMemo(() => themeColours(themes), [themes]);
   const colourOf = (id: number) =>
@@ -115,6 +120,48 @@ export function ThemeMap({
     });
   }, [areas, themes]);
 
+  // The keyboard's path through the dots: theme by theme (in the legend's
+  // order), left to right within a theme.
+  const keyOrder = useMemo(() => {
+    const rank = new Map(themes.map((theme, i) => [theme.cluster_id, i]));
+    const order = (id: number) => rank.get(id) ?? themes.length;
+    return placed
+      .map((_, index) => index)
+      .sort(
+        (a, b) =>
+          order(placed[a].cluster_id) - order(placed[b].cluster_id) ||
+          placed[a].px - placed[b].px,
+      );
+  }, [placed, themes]);
+  const position = Math.min(cursor, Math.max(keyOrder.length - 1, 0));
+  const focusDot = (next: number) => {
+    const at = Math.min(Math.max(next, 0), keyOrder.length - 1);
+    setCursor(at);
+    dots.current[keyOrder[at]]?.focus();
+  };
+  const describe = (p: Placed) =>
+    `${p.citation || p.record_key}${p.year ? ` · ${p.year}` : ""}${
+      byTheme.get(p.cluster_id) ? `, ${byTheme.get(p.cluster_id)}` : ""
+    }`;
+  const onDotKey = (event: KeyboardEvent, p: Placed) => {
+    const moves: Record<string, number> = {
+      ArrowRight: position + 1,
+      ArrowDown: position + 1,
+      ArrowLeft: position - 1,
+      ArrowUp: position - 1,
+      Home: 0,
+      End: keyOrder.length - 1,
+    };
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      onPick?.(p);
+    } else if (event.key in moves) {
+      event.preventDefault();
+      focusDot(moves[event.key]);
+    }
+  };
+  const tabStop = keyOrder[position];
+
   const focus = hovered?.cluster_id ?? activeTheme;
   const pickedSet = useMemo(() => new Set(picked), [picked]);
   const dimmed = focus != null || pickedSet.size > 0;
@@ -125,7 +172,7 @@ export function ThemeMap({
       <svg
         viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
         className="h-auto w-full select-none"
-        role="img"
+        role={onPick ? "group" : "img"}
         aria-label={t("themeMapLabel", {
           decisions: placed.length,
           themes: themes.length,
@@ -151,7 +198,7 @@ export function ThemeMap({
             onMouseLeave={() => onActiveTheme(null)}
           />
         ))}
-        {placed.map((p) => {
+        {placed.map((p, index) => {
           const active =
             pickedSet.has(p.document_id) ||
             (focus != null && p.cluster_id === focus);
@@ -164,13 +211,27 @@ export function ThemeMap({
               r={first ? 7 : active ? 5 : 4}
               style={{ fill: colourOf(p.cluster_id) }}
               className={cn(
-                "cursor-pointer transition-opacity",
+                "cursor-pointer transition-opacity outline-hidden focus-visible:stroke-foreground focus-visible:[stroke-width:3px]",
                 first ? "stroke-foreground" : "stroke-background",
                 active ? "opacity-100" : dimmed ? "opacity-20" : "opacity-85",
               )}
               strokeWidth={first ? 2.5 : 1}
               onMouseEnter={() => setHovered(p)}
               onClick={() => onPick?.(p)}
+              {...(onPick && {
+                ref: (node: SVGCircleElement | null) => {
+                  dots.current[index] = node;
+                },
+                role: "button",
+                tabIndex: index === tabStop ? 0 : -1,
+                "aria-label": describe(p),
+                onKeyDown: (event: KeyboardEvent) => onDotKey(event, p),
+                onFocus: () => {
+                  setCursor(keyOrder.indexOf(index));
+                  setHovered(p);
+                },
+                onBlur: () => setHovered(null),
+              })}
             />
           );
         })}
@@ -206,7 +267,12 @@ export function ThemeMap({
                 "inline-flex max-w-72 items-center gap-1.5 rounded text-left text-foreground/90 transition-opacity hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring",
                 focus != null && focus !== theme.cluster_id && "opacity-45",
               )}
-              aria-pressed={activeTheme === theme.cluster_id}
+              onClick={() => {
+                const at = keyOrder.findIndex(
+                  (index) => placed[index].cluster_id === theme.cluster_id,
+                );
+                if (onPick && at >= 0) focusDot(at);
+              }}
               onMouseEnter={() => onActiveTheme(theme.cluster_id)}
               onMouseLeave={() => onActiveTheme(null)}
               onFocus={() => onActiveTheme(theme.cluster_id)}

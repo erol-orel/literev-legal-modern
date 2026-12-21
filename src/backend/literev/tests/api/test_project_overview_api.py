@@ -190,7 +190,11 @@ class ProjectOverviewApiTests(APITestCase):
         )
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(response.json()["project"]["step_label"], "Finished")
+        project = response.json()["project"]
+        # The step's code, worded by the interface in the user's language.
+        self.assertEqual(project["step"], "")
+        self.assertNotIn("step_label", project)
+        self.assertEqual(project["progress"], {"kind": "status"})
 
     def test_unclassified_cluster_is_shown_as_unclassified_decisions(
         self,

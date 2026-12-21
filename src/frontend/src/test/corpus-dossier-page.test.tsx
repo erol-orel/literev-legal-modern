@@ -185,7 +185,9 @@ describe("CorpusDossierPage header", () => {
     expect(
       await screen.findByRole("link", { name: /Retour aux dossiers/ }),
     ).toHaveAttribute("href", "/dossiers/");
-    expect(screen.getByText("Finished")).toBeInTheDocument();
+    // The step is worded in the user's language, not the server's.
+    expect(screen.getByText("Terminé")).toBeInTheDocument();
+    expect(screen.queryByText("Finished")).not.toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: /ACJC\/12\/2024/ }),
     ).toHaveAttribute("href", "/document/41/");
@@ -391,7 +393,7 @@ describe("CorpusDossierPage questions to a theme or to neighbours", () => {
     const user = userEvent.setup();
 
     renderProject();
-    const map = await screen.findByRole("img", {
+    const map = await screen.findByRole("group", {
       name: "Carte de 3 décisions en 2 thèmes",
     });
     await user.click(map.querySelectorAll("circle")[0]);

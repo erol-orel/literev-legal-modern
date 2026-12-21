@@ -22,7 +22,7 @@ import { useAppContext } from "@/hooks/use-app-context";
 import { api } from "@/lib/api-client";
 import type { ApiUrls } from "@/lib/context";
 import { isSessionError, isTransientError } from "@/lib/errors";
-import { assignLocation, currentPath } from "@/lib/navigation";
+import { redirectToLogin } from "@/lib/session";
 import { normalizeQuestion } from "@/lib/question";
 import { routes } from "@/lib/routes";
 import { httpUrl } from "@/lib/safe-url";
@@ -1434,11 +1434,6 @@ export function normalizeDecision(raw: unknown): Decision {
 // ---------------------------------------------------------------------------
 // Session expiry
 // ---------------------------------------------------------------------------
-
-/** Send the user to the login page, coming back to `next` afterwards. */
-export function redirectToLogin(next: string = currentPath()): void {
-  assignLocation(routes.login(next));
-}
 
 /**
  * Await an API call; a 401/403 means the session expired (DRF answers 403

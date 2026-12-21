@@ -86,6 +86,7 @@ function useAnalyses() {
     queryKey: ["running"],
     queryFn: () => fetchRunningProjects(apiUrls),
     refetchInterval: (query) =>
+      query.state.status !== "error" &&
       (query.state.data?.projects.length ?? 0) > 0
         ? PROJECT_POLL_INTERVAL_MS
         : false,
@@ -313,7 +314,7 @@ function AnalysisRow({
         </div>
         {!project.is_finish && (
           <div className="mt-2 max-w-md">
-            <ProgressDisplay progress={project.progress} />
+            <ProgressDisplay project={project} />
           </div>
         )}
       </div>

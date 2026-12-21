@@ -49,6 +49,7 @@ import {
 import { corpusMessages } from "@/i18n/messages/corpus";
 import { useT } from "@/i18n/use-t";
 import { ApiError } from "@/lib/api-client";
+import { errorMessage } from "@/lib/errors";
 import { cn, formatDate } from "@/lib/utils";
 
 /** A set of decisions a question can be asked to, besides the selection. */
@@ -120,8 +121,12 @@ export function AskPanel({
     queryKey: ["rag-status", projectId, ragId],
     queryFn: () => fetchRagStatus(apiUrls, projectId, ragId!),
     enabled: Boolean(ragId),
+    // Poll while it runs; a failed read (question deleted, session ended)
+    // stops the polling and is shown instead of the last status read.
     refetchInterval: (query) =>
-      isProcessing(query.state.data?.status) ? 1200 : false,
+      query.state.status !== "error" && isProcessing(query.state.data?.status)
+        ? 1200
+        : false,
   });
 
   const answersEnabled = status.data?.status === "completed";
@@ -135,10 +140,7 @@ export function AskPanel({
     toast({
       variant: "destructive",
       title: t("requestFailed"),
-      description:
-        error instanceof ApiError
-          ? error.messages.join(" ")
-          : t("unexpectedError"),
+      description: errorMessage(error, t("unexpectedError")),
     });
 
   const ask = useMutation({
@@ -191,10 +193,11 @@ export function AskPanel({
   }
 
   const data = context.data;
-  const current = status.data ?? data.current;
-  const processing = isProcessing(current?.status);
-  const failed = current?.status === "failed";
-  const completed = current?.status === "completed";
+  const statusError = status.isError ? status.error : null;
+  const current = (statusError ? null : status.data) ?? data.current;
+  const processing = !statusError && isProcessing(current?.status);
+  const failed = !statusError && current?.status === "failed";
+  const completed = !statusError && current?.status === "completed";
   const viewingResult = Boolean(ragId && current);
 
   const chosen = scopes.find((option) => option.key === scope) ?? null;
@@ -337,6 +340,19 @@ export function AskPanel({
             </Card>
           )}
 
+          {ragId && statusError && (
+            <StatusErrorState
+              error={statusError}
+              onRetry={() => void status.refetch()}
+              onBack={() => {
+                queryClient.invalidateQueries({
+                  queryKey: ["rag-context", projectId],
+                });
+                onOpenRag(undefined);
+              }}
+            />
+          )}
+
           {viewingResult && processing && (
             <AnalyzingState
               statusDisplay={current!.status_display}
@@ -427,6 +443,51 @@ function AnalyzingState({
         <Skeleton key={i} className="h-32 w-full" />
       ))}
     </div>
+  );
+}
+
+/**
+ * The question's status could not be read: deleted (404), offering the way
+ * back to the questions, or another failure, with its message and a retry.
+ */
+function StatusErrorState({
+  error,
+  onRetry,
+  onBack,
+}: {
+  error: Error;
+  onRetry: () => void;
+  onBack: () => void;
+}) {
+  const t = useT(corpusMessages);
+  const gone = error instanceof ApiError && error.status === 404;
+  return (
+    <Card className="border-destructive/40" role="alert">
+      <CardContent className="flex items-center justify-between gap-3 py-4">
+        <div className="flex items-center gap-3">
+          <span className="size-2.5 shrink-0 rounded-full bg-destructive" />
+          <div>
+            <p className="text-sm font-medium text-foreground">
+              {t(gone ? "questionGone" : "statusFailed")}
+            </p>
+            <p className="text-xs text-destructive-text">
+              {gone
+                ? t("questionGoneBody")
+                : errorMessage(error, t("unexpectedError"))}
+            </p>
+          </div>
+        </div>
+        {gone ? (
+          <Button variant="outline" size="sm" onClick={onBack}>
+            {t("backToQuestions")}
+          </Button>
+        ) : (
+          <Button variant="outline" size="sm" onClick={onRetry}>
+            <RotateCcw className="size-3.5" /> {t("retry")}
+          </Button>
+        )}
+      </CardContent>
+    </Card>
   );
 }
 

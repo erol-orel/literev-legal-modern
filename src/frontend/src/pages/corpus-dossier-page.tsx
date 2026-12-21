@@ -34,6 +34,7 @@ import { corpusMessages } from "@/i18n/messages/corpus";
 import { dossierMessages } from "@/i18n/messages/dossier";
 import { useT } from "@/i18n/use-t";
 import { corpusStep, routes, type CorpusStep } from "@/lib/routes";
+import { projectStepKey } from "@/lib/project-steps";
 
 function BackLink() {
   const t = useT(corpusMessages);
@@ -165,7 +166,7 @@ export function CorpusDossierPage() {
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <Badge variant={project.is_finish ? "success" : "secondary"}>
-              {project.step_label}
+              {t(projectStepKey(project))}
             </Badge>
             {project.is_finish && (
               <SeeAllDocumentsButton projectId={projectId} overview={loaded} />

@@ -19,7 +19,7 @@ import {
 } from "@/api/documents";
 import { corpusMessages } from "@/i18n/messages/corpus";
 import { useT } from "@/i18n/use-t";
-import { ApiError } from "@/lib/api-client";
+import { errorMessage } from "@/lib/errors";
 import { routes } from "@/lib/routes";
 import { sanitizeHtml } from "@/lib/sanitize";
 import { formatDate } from "@/lib/utils";
@@ -69,9 +69,7 @@ export function DocumentPage() {
         <Alert variant="destructive">
           <AlertTitle>{t("decisionLoadFailed")}</AlertTitle>
           <AlertDescription>
-            {query.error instanceof ApiError
-              ? query.error.messages.join(" ")
-              : t("pleaseRetry")}
+            {errorMessage(query.error, t("pleaseRetry"))}
           </AlertDescription>
         </Alert>
       </>

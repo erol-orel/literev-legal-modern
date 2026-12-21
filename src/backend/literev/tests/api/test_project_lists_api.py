@@ -117,10 +117,16 @@ class ProjectListsApiTests(APITestCase):
         self.assertEqual(len(payload), 2)
         self.assertEqual(payload[0]["name"], "Shared Running")
         self.assertFalse(payload[0]["can_delete"])
-        self.assertEqual(payload[0]["progress"]["label"], "Themes")
+        # Codes and counts only: the interface words them per language.
+        self.assertEqual(payload[0]["step"], "themes")
+        self.assertEqual(payload[0]["progress"], {"kind": "status"})
+        self.assertNotIn("step_label", payload[0])
         self.assertEqual(payload[1]["name"], "Running Alpha")
         self.assertTrue(payload[1]["can_delete"])
-        self.assertEqual(payload[1]["progress"]["percentage"], 20)
+        self.assertEqual(
+            payload[1]["progress"],
+            {"kind": "progress", "current": 2, "max": 10, "percentage": 20},
+        )
 
     @patch("literev.libs.project_listing.running_restart")
     def test_running_restart_endpoint_restarts_owned_project(

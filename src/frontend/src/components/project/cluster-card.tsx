@@ -26,7 +26,7 @@ import {
 } from "@/api/project-overview";
 import { corpusMessages } from "@/i18n/messages/corpus";
 import { useT } from "@/i18n/use-t";
-import { ApiError } from "@/lib/api-client";
+import { errorMessage } from "@/lib/errors";
 import { routes } from "@/lib/routes";
 
 /**
@@ -80,10 +80,7 @@ export function ClusterCard({
       toast({
         variant: "destructive",
         title: t("summaryUnavailable"),
-        description:
-          error instanceof ApiError
-            ? error.messages.join(" ")
-            : t("unexpectedError"),
+        description: errorMessage(error, t("unexpectedError")),
       }),
   });
 
