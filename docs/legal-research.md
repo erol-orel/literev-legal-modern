@@ -2278,6 +2278,7 @@ for decisions; the frontend turns them into links to the corresponding item.
             "awarded": [{ "amount": 35, "citations": ["S5"] }]
           },
           "base": "",
+          "practice": null,
           "low": 13700,
           "high": 27400,
           "citations": ["L1", "S3"]
@@ -3187,7 +3188,26 @@ and a memo stored before has none of them (see "Older memos" below).
     in a new theme `calculation.base_theme` (« Chiffrage », its `stakes` the
     lines' labels), or among the last theme's questions when there are six
     themes, and in `facts.missing_facts`. Renderers write such a line « 2 –
-    4 mois de salaire » (`baseMultiple` in `memo-labels.json`). `[]` and no
+    4 mois de salaire » (`baseMultiple` in `memo-labels.json`). Such a line
+    also carries `practice`, what the decisions read awarded on its legal
+    basis (`content_rules.practice_range`): the amounts the reading kept as
+    awarded with a number of months and a stated basis whose articles are
+    all among the line's (an award on art. 337c CO is no practice for a line
+    on art. 336a CO; one with no basis never counts), each decision once at
+    its highest award, at least two decisions (`PRACTICE_MIN`). It holds
+    `low`, `high`, `median` (three decisions or more, else `null`),
+    `decisions`, `citations` (lowest award first) and `forum`, the same for
+    the forum canton's courts alone with their `canton`, or `null`. It is
+    what courts gave other claimants, never the line's own multiples. The
+    engine adds a sentence after the line (`calculation.practice`: « Les
+    décisions lues sur la même base ont alloué 1 à 6 mois de salaire,
+    médiane 4 (3 décisions : [S2] [S7] [S3]) ; devant les tribunaux du
+    canton (GE) : 6 mois [S3]. ») and its decisions to the calculation's
+    `citations`; renderers add it to the line's cell (« 2 – 4 mois de
+    salaire (pratique des décisions lues : 1 – 6 mois, médiane 4 ; GE : 6
+    mois) », `basePractice`, `practiceMedian`, `practiceForum`) and its
+    decisions to the line's sources. Absent (or `null`) when fewer than two
+    decisions qualify. `[]` and no
     `base` in older memos.
 
   When every component is determined, they are summed. Where the model's

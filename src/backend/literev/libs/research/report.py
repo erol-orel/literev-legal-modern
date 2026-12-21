@@ -525,6 +525,39 @@ def _decision(raw: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _practice_summary(raw: Any) -> dict[str, Any] | None:
+    """One summary of a base line's practice (lowest, highest, median,
+    decisions, their ids), or ``None`` when absent or malformed."""
+    if not isinstance(raw, dict):
+        return None
+    low, high = _finite(raw.get("low")), _finite(raw.get("high"))
+    decisions = _count(raw.get("decisions"))
+    if low is None or high is None or not decisions:
+        return None
+    return {
+        "low": low,
+        "high": high,
+        "median": _finite(raw.get("median")),
+        "decisions": int(decisions),
+        "citations": _strings(raw.get("citations")),
+    }
+
+
+def _practice(raw: Any) -> dict[str, Any] | None:
+    """What the decisions read awarded on a base line's basis, the forum
+    canton's courts apart (``forum`` with its ``canton``)."""
+    found = _practice_summary(raw)
+    if found is None:
+        return None
+    forum = _practice_summary(raw.get("forum"))
+    found["forum"] = (
+        {**forum, "canton": text_of(raw["forum"].get("canton"))}
+        if forum
+        else None
+    )
+    return found
+
+
 def _rate(raw: Any) -> dict[str, Any] | None:
     rate = _record(raw)
     amount = _finite(rate.get("amount"))
@@ -559,6 +592,7 @@ def _calculation(raw: Any) -> dict[str, Any] | None:
             # The base a line is counted in when the question does not give
             # it (« 2 - 4 mois de salaire »): no rate, no figure.
             "base": text_of(item.get("base")),
+            "practice": _practice(item.get("practice")),
             "low": figure(item.get("low")),
             "high": figure(item.get("high")),
             "citations": _strings(item.get("citations")),
@@ -2540,6 +2574,37 @@ def covered_by_step(
     return False
 
 
+def practice_text(
+    practice: dict[str, Any] | None,
+    unit: str,
+    labels: dict[str, Any],
+    language: str,
+) -> str:
+    """« pratique des décisions lues : 1 - 6 mois, médiane 4 ; GE : 6
+    mois »: what the decisions read awarded on a base line's basis."""
+    if not practice:
+        return ""
+
+    def span(found: dict[str, Any]) -> str:
+        bounds = dict.fromkeys(
+            format_number(value, language)
+            for value in (found["low"], found["high"])
+        )
+        return f"{_EN_DASH.join(bounds)} {unit}"
+
+    text = fill(labels["basePractice"], quantity=span(practice))
+    if practice.get("median") is not None:
+        median = format_number(practice["median"], language)
+        text += ", " + fill(labels["practiceMedian"], median=median)
+    if practice.get("forum"):
+        text += fill(
+            labels["practiceForum"],
+            canton=practice["forum"]["canton"],
+            quantity=span(practice["forum"]),
+        )
+    return text
+
+
 def component_formula(
     component: dict[str, Any], labels: dict[str, Any], language: str
 ) -> str:
@@ -2557,14 +2622,22 @@ def component_formula(
     quantity = f"{_EN_DASH.join(quantities)} {unit}" if quantities else ""
     rate, low_rate = component["rate"], component["low_rate"]
     if rate is None and component.get("base"):
-        return (
-            fill(
-                labels["baseMultiple"],
-                quantity=quantity,
-                base=component["base"],
+        practice = practice_text(
+            component.get("practice"), unit, labels, language
+        )
+        return " ".join(
+            part
+            for part in (
+                fill(
+                    labels["baseMultiple"],
+                    quantity=quantity,
+                    base=component["base"],
+                )
+                if quantity
+                else "",
+                f"({practice})" if practice else "",
             )
-            if quantity
-            else ""
+            if part
         )
     if rate is None:
         rate_text = ""
@@ -2652,6 +2725,7 @@ def quantum_rows(
                     component["citations"]
                     + (component["rate"] or {}).get("citations", [])
                     + (component["low_rate"] or {}).get("citations", [])
+                    + (component.get("practice") or {}).get("citations", [])
                 )
             ),
         }

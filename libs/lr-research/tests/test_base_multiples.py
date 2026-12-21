@@ -16,9 +16,11 @@ from typing import Any
 import pytest
 
 from lr_research.content_rules import (
+    AwardedMultiple,
     CalculationSources,
     base_multiples,
     check_calculation,
+    practice_range,
 )
 from lr_research.i18n import t
 from lr_research.intake import AMOUNT_NOTE, asks_for_amount, key_questions
@@ -408,3 +410,144 @@ def test_the_key_questions_ask_for_the_base_of_an_amount() -> None:
         llm,  # type: ignore[arg-type]
     )
     assert AMOUNT_NOTE not in llm.users[0]
+
+
+def _awards(*awards: tuple[str, float, str, bool]) -> Any:
+    return CalculationSources(
+        {"L1": [CAP_FR], "S1": [POINT]},
+        QUESTION,
+        multiples={"S1": frozenset({("month", 2.0), ("month", 4.0)})},
+        awarded_multiples=tuple(
+            AwardedMultiple(i, "month", value, basis, forum=local)
+            for i, value, basis, local in awards
+        ),
+        forum="GE",
+    )
+
+
+def test_the_practice_of_the_decisions_read_on_the_same_basis() -> None:
+    line = {**_line(2, 4, ["S1", "L1"]), "basis": "art. 336a al. 2 CO"}
+    sources = _awards(
+        ("S2", 1, "CO 336a", False),
+        ("S3", 6, "CO 336a 2", True),
+        ("S3", 3, "CO 336a", True),  # one decision counts once, at most
+        ("S4", 3, "CO 336a + CO 336", False),  # 336 is not cited: out
+        ("S5", 3, "CO 337c 3", False),  # another basis: out
+        ("S6", 2, "", False),  # no stated basis: out
+        ("S7", 4, "CO 336a", False),
+    )
+    practice = practice_range(line, sources)
+    assert practice == {
+        "low": 1,
+        "high": 6,
+        "median": 4,
+        "decisions": 3,
+        "citations": ["S2", "S7", "S3"],
+        "forum": {
+            "low": 6,
+            "high": 6,
+            "median": None,
+            "decisions": 1,
+            "citations": ["S3"],
+            "canton": "GE",
+        },
+    }
+    memo = _memo([line])
+    _, warn = _warns()
+    check_calculation(memo, sources, warn, "fr")
+    calculation = memo["amounts"]["calculation"]
+    assert calculation["components"][0]["practice"] == practice
+    assert (
+        "Les décisions lues sur la même base ont alloué 1 à 6 mois de "
+        "salaire, médiane 4 (3 décisions : [S2] [S7] [S3]) ; devant les "
+        "tribunaux du canton (GE) : 6 mois [S3]." in calculation["text"]
+    )
+    for source_id in ("S2", "S7", "S3"):
+        assert source_id in calculation["citations"]
+
+
+def test_one_decision_is_no_practice() -> None:
+    line = {**_line(2, 4, ["S1", "L1"]), "basis": "art. 336a CO"}
+    sources = _awards(("S2", 3, "CO 336a", False))
+    assert practice_range(line, sources) is None
+    memo = _memo([line])
+    _, warn = _warns()
+    check_calculation(memo, sources, warn, "fr")
+    calculation = memo["amounts"]["calculation"]
+    assert "practice" not in calculation["components"][0]
+    assert "décisions lues sur la même base" not in calculation["text"]
+
+
+def test_the_awards_a_reading_checked_are_the_practice() -> None:
+    memo = {
+        "case_law": [
+            {
+                "id": "S1",
+                "level": "cantonal",
+                "canton": "GE",
+                "quote": "",
+                "quote_verified": False,
+                "points": [],
+                "amounts": [
+                    {
+                        "amount": 12000,
+                        "currency": "CHF",
+                        "context": "indemnité pour congé abusif",
+                        "kind": "awarded",
+                        "months": 2,
+                        "basis": "art. 336a CO",
+                    },
+                    {
+                        "amount": 30000,
+                        "currency": "CHF",
+                        "context": "réclamé",
+                        "kind": "claimed",
+                        "months": 5,
+                        "basis": "art. 336a CO",
+                    },
+                ],
+            },
+            {
+                "id": "S2",
+                "level": "federal",
+                "quote": "",
+                "quote_verified": False,
+                "points": [],
+                "amounts": [
+                    {
+                        "amount": 9000,
+                        "currency": "CHF",
+                        "context": "indemnité",
+                        "kind": "awarded",
+                        "months": 3,
+                    }
+                ],
+            },
+        ]
+    }
+    sources = calculation_sources(
+        memo, SourceIndex([], []), QUESTION, forum="GE"
+    )
+    assert sources.forum == "GE"
+    assert sources.awarded_multiples == (
+        AwardedMultiple("S1", "month", 2.0, "CO 336a", forum=True),
+    )
+
+
+@pytest.mark.parametrize("language", ["fr", "de", "it", "en"])
+def test_the_practice_sentence_is_no_time_limit(language: str) -> None:
+    # « Dans les décisions lues … 6 mois » read as « dans les 6 mois »
+    # warned of a time limit without statute (research 225).
+    from lr_research.verifying import _DEADLINE_RE
+
+    text = t(
+        "calculation.practice",
+        language,
+        quantity="1 - 6",
+        unit="mois",
+        base="salaire",
+        median="",
+        count="2",
+        markers="[S1] [S2]",
+    )
+    assert not _DEADLINE_RE.search(text)
