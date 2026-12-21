@@ -117,6 +117,29 @@ def test_page_gives_version_date_and_direct_pdf_address() -> None:
     assert parse_zhlex_page(page()) == ("2021-01-01", PDF_URL)
 
 
+def test_page_reads_a_file_name_with_parentheses() -> None:
+    """Older acts name their PDF « …_(Vollversion)_115.pdf »."""
+    docid = "1B03F228805ADD3BC1258781002FD7D4"
+    link = (
+        "https://www.notes.zh.ch/appl/zhlex_r.nsf/OpenAttachment?Open&amp;"
+        f"docid={docid}&amp;file=412.138.1_20.10.03_(Vollversion)_115.pdf"
+    )
+    _, url = parse_zhlex_page(f'<a href="{link}">PDF</a>')
+    assert url == (
+        f"https://www.notes.zh.ch/appl/zhlex_r.nsf/WebView/{docid}/$File/"
+        "412.138.1_20.10.03_%28Vollversion%29_115.pdf"
+    )
+
+
+def test_page_rejects_a_file_name_with_a_path() -> None:
+    link = (
+        "https://www.notes.zh.ch/appl/zhlex_r.nsf/OpenAttachment?Open&amp;"
+        "docid=1B03F228805ADD3BC1258781002FD7D4&amp;file=../x.pdf"
+    )
+    with pytest.raises(CantonalParseError):
+        parse_zhlex_page(f'<a href="{link}">PDF</a>')
+
+
 def test_page_without_pdf_is_rejected() -> None:
     with pytest.raises(CantonalParseError):
         parse_zhlex_page("<html><dt>Publikationsdatum</dt><dd>-</dd></html>")

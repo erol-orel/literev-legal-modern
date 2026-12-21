@@ -91,7 +91,7 @@ _ATTACHMENT_RE = re.compile(
     r"[^\"']*)[\"']"
 )
 _DOCID_RE = re.compile(r"^[0-9A-Fa-f]{16,64}$")
-_FILE_RE = re.compile(r"^[\w.\-]+\.pdf$")
+_FILE_RE = re.compile(r"^[^/\\]+\.pdf$", re.IGNORECASE)
 
 # Size classes, relative to the body size of the document.
 _SUPERSCRIPT_MAX = 0.72
