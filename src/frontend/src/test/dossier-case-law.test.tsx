@@ -663,13 +663,73 @@ describe("« Mettre à jour avec ma sélection »", () => {
   });
 });
 
+describe("« Nouvelle analyse » on a shared dossier", () => {
+  function withAnalysis(sharedBy: string | null): MockHandler {
+    return backend((url) => {
+      if (url === "/api/project/research/12/") {
+        return {
+          body: researchFixture({
+            result: memo,
+            shared_by: sharedBy,
+            analysis: {
+              project_id: 40,
+              mode: "found",
+              query: "",
+              is_finish: true,
+              is_running: false,
+              step: "",
+              total_documents: 3,
+              collected_documents: 3,
+            },
+          }),
+        };
+      }
+      if (url === "/api/project/projects/40/overview/") {
+        return { body: mapped() };
+      }
+      return undefined;
+    });
+  }
+
+  it("is offered to the owner", async () => {
+    mockFetch(withAnalysis(null));
+    renderApp("/dossiers/12/?tab=themes");
+
+    expect(
+      await screen.findByRole("button", { name: /Nouvelle analyse/ }),
+    ).toBeInTheDocument();
+  });
+
+  it("is not offered to a viewer: replacing deletes the owner's analysis", async () => {
+    mockFetch(withAnalysis("sebastien"));
+    renderApp("/dossiers/12/?tab=themes");
+
+    expect(
+      await screen.findByRole("img", {
+        name: "Carte de 3 décisions en 2 thèmes",
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /Nouvelle analyse/ }),
+    ).not.toBeInTheDocument();
+  });
+});
+
 describe("the themes of a research dossier", () => {
   /** The found decisions on the map: ACPR/1/2020 in theme 1, AARP/9/2024 in 2. */
   function themed(): Extra {
     const overview = mapped();
     overview.map = [
-      { ...overview.map[0], source: "chambre_penale", record_key: "ACPR_1_2020" },
-      { ...overview.map[2], source: "chambre_penale", record_key: "AARP_9_2024" },
+      {
+        ...overview.map[0],
+        source: "chambre_penale",
+        record_key: "ACPR_1_2020",
+      },
+      {
+        ...overview.map[2],
+        source: "chambre_penale",
+        record_key: "AARP_9_2024",
+      },
     ];
     return (url) => {
       if (url === "/api/project/research/12/") {
@@ -706,7 +766,9 @@ describe("the themes of a research dossier", () => {
     });
     expect(advanced).toHaveAttribute("aria-expanded", "false");
     // Plain: the theme's title, not its keywords.
-    expect(screen.queryByText(/bail, congé, locataire/)).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(/bail, congé, locataire/),
+    ).not.toBeInTheDocument();
 
     const loyer = screen
       .getAllByRole("button", { name: /Voir ses décisions/ })
@@ -783,9 +845,10 @@ describe("the step « Question »", () => {
     renderApp("/dossiers/12/?tab=question");
 
     expect(await screen.findByText("Lues en premier")).toBeInTheDocument();
-    expect(
-      screen.getByRole("link", { name: "ATF 140 III 1" }),
-    ).toHaveAttribute("href", "/decision/atf/ATF_1/");
+    expect(screen.getByRole("link", { name: "ATF 140 III 1" })).toHaveAttribute(
+      "href",
+      "/decision/atf/ATF_1/",
+    );
     expect(screen.queryByText("Écartées")).not.toBeInTheDocument();
   });
 });

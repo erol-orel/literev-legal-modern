@@ -597,7 +597,7 @@ Select via `DJANGO_SETTINGS_MODULE`:
 | `RESEARCH_AFTER_READING_READS`                                                | Decisions read after a search for the issues without a source (default 4; 0 turns it off)   |
 | `RESEARCH_DENSE_ENABLED`                                                      | Add the research dense leg: kNN over `<source>_sections`, fused by rank (default off)       |
 | `RESEARCH_DENSE_K` / `RESEARCH_DENSE_NUM_CANDIDATES`                          | Chunks per semantic text and court level / kNN candidates per shard (defaults 50 / 200)     |
-| `RESEARCH_MAX_RUNNING_PER_USER`                                               | Pending or running research per user before HTTP 429 (default 3, below the global cap)      |
+| `RESEARCH_MAX_RUNNING_PER_USER`                                               | Pending or running research per user before HTTP 429 (default 3, at most global cap - 1)    |
 | `RESEARCH_MAX_RUNNING_GLOBAL`                                                 | Pending or running research across all users before HTTP 429 (default 2)                    |
 | `RESEARCH_TIME_LIMIT_S`                                                       | Wall-clock limit of one research job, enforced by the job itself (default 1800)             |
 | `RESEARCH_RETENTION_DAYS`                                                     | Days `manage.py purge_research` keeps research (unset = forever)                            |

@@ -379,8 +379,8 @@ Rules the endpoints enforce:
   `RESEARCH_MAX_RUNNING_GLOBAL` across all users (`429` with a message saying
   which); the user's limit is kept below the global one when that one is 2 or
   more (`service.user_research_limit`: with the defaults, 1), so one user
-  never holds every slot; creation is serialised by a PostgreSQL advisory lock while counting,
-  so concurrent requests cannot exceed either limit.
+  never holds every slot; creation is serialised by a PostgreSQL advisory lock
+  while counting, so concurrent requests cannot exceed either limit.
 - Every read first marks the user's pending or running rows failed when they
   have not been updated for `RESEARCH_TIME_LIMIT_S` plus 10 minutes, with one
   message for a job no worker picked up and another for a job whose worker died

@@ -1496,8 +1496,9 @@ Validation and status codes:
   completed, and for `rerun` while it is still pending or running.
 - `429` when the user already has `RESEARCH_MAX_RUNNING_PER_USER` research
   pending or running (at most `RESEARCH_MAX_RUNNING_GLOBAL` minus one when
-  the global cap is 2 or more, so one user never holds every slot), or the app `RESEARCH_MAX_RUNNING_GLOBAL` (also for
-  `rerun`); for `intake`, after `INTAKE_PER_HOUR` requests in the hour.
+  the global cap is 2 or more, so one user never holds every slot), or the app
+  `RESEARCH_MAX_RUNNING_GLOBAL` (also for `rerun`); for `intake`, after
+  `INTAKE_PER_HOUR` requests in the hour.
 - `502` from `intake` when the model gives no usable questions (unreachable,
   too slow, fewer than three): the lawyer can still start the research from
   the question alone.
