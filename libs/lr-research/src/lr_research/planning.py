@@ -681,13 +681,18 @@ _FEDERAL_SEAT_RE = re.compile(
 # Canton names that are also common words: German « Zug » (a train),
 # « Jura » (law, the subject studied). Such a name is the canton only
 # after a word placing something there (« in Zug », « Kanton Zug »,
-# « canton du Jura », « dans le Jura »), never in « im Zug », « mit dem
-# Zug » or « studiert Jura ». Folded text.
+# « canton du Jura », « dans le Jura ») or a court or authority
+# (« Obergericht Zug », « Kantonsgerichts Zug », « Stadt Zug »), never in
+# « im Zug », « mit dem Zug » or « studiert Jura ». Folded text.
 _COMMON_WORD_NAMES = frozenset({"zug", "jura"})
 _PLACED_RE = re.compile(
-    r"\b(?:kanton|kantons|canton|cantone|in|nach|aus|bei|von|du|de|le|a|au"
-    r"|en|di|del|nel|da|of)\s+$"
+    r"\b(?:kanton|kantons|canton|cantone|\w*gerichts?|\w*gerichtes"
+    r"|\w*behorde|staatsanwaltschaft|regierungsrat(?:es|s)?|stadt|gemeinde"
+    r"|tribunal|tribunale|in|nach|aus|bei|von|du|de|le|a|au|en|di|del|nel"
+    r"|da|of)\s+$"
 )
+# How far before a common-word name its placing word is looked for.
+_PLACED_WINDOW = 40
 # Places abroad sharing a canton's name: Freiburg im Breisgau (Germany).
 _ABROAD_RE = re.compile(r"\s+(?:im|in)\s+breisgau\b|\s+i\.\s?br\b")
 
@@ -699,7 +704,9 @@ def _names_canton(folded: str, start: int, end: int) -> bool:
     if _ABROAD_RE.match(folded, end):
         return False
     if folded[start:end] in _COMMON_WORD_NAMES:
-        return bool(_PLACED_RE.search(folded[max(0, start - 12) : start]))
+        return bool(
+            _PLACED_RE.search(folded[max(0, start - _PLACED_WINDOW) : start])
+        )
     return True
 
 

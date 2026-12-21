@@ -321,22 +321,22 @@ court standing for the court (« Tribunal fédéral à Lausanne », « recourir 
 Lausanne », « Bundesstrafgericht in Bellinzona ») names no forum. Nor does a
 canton's name used as a common word: « Zug » and « Jura » name the canton only
 after a word placing something there (« in Zug », « Kanton Zug », « canton du
-Jura »), never in « im Zug » (on the train) or « studiert Jura » (studies
-law); and « Freiburg im Breisgau » is no Fribourg. Its legal
-bases are read as federal references unless they name a Geneva act: the prompt
-asks it to write the canton after a cantonal act (`art. 12 LPers/VD`), which
-never resolves to the federal act of the same abbreviation. A Geneva act
-(`art. 4 LREC/GE`, `art. 62 LPA/GE`, or the rsGE number) resolves to the
-Geneva statute index; with the forum canton `GE`, so does a bare abbreviation
-that names no federal act there (`art. 9 LaCP`, `art. 4 LREC`,
-[Geneva statute index](#geneva-statute-index-rsge_articles)). Other cantons'
-acts have no statute index yet: their references stay unresolved. A
-decision's own text is read by its court, federal only when its canton is
-`CH` (a federal court or authority), a Geneva court's in Geneva law: the legal
-basis the reader gives an amount, and a memo citation of an article that no
-search retrieved but the reader's decision cites, count only when the decision
-cites the same act. `art. 12 LPers` in a Vaud decision is the canton's staff
-act and backs neither the federal LPers nor a citation of it.
+Jura ») or a court or authority (« Obergericht Zug », « Stadt Zug »), never in «
+im Zug » (on the train) or « studiert Jura » (studies law); and « Freiburg im
+Breisgau » is no Fribourg. Its legal bases are read as federal references unless
+they name a Geneva act: the prompt asks it to write the canton after a cantonal
+act (`art. 12 LPers/VD`), which never resolves to the federal act of the same
+abbreviation. A Geneva act (`art. 4 LREC/GE`, `art. 62 LPA/GE`, or the rsGE
+number) resolves to the Geneva statute index; with the forum canton `GE`, so
+does a bare abbreviation that names no federal act there (`art. 9 LaCP`,
+`art. 4 LREC`, [Geneva statute index](#geneva-statute-index-rsge_articles)).
+Other cantons' acts have no statute index yet: their references stay unresolved.
+A decision's own text is read by its court, federal only when its canton is `CH`
+(a federal court or authority), a Geneva court's in Geneva law: the legal basis
+the reader gives an amount, and a memo citation of an article that no search
+retrieved but the reader's decision cites, count only when the decision cites
+the same act. `art. 12 LPers` in a Vaud decision is the canton's staff act and
+backs neither the federal LPers nor a citation of it.
 
 The case-law stage builds its searches in this order:
 
@@ -348,10 +348,10 @@ The case-law stage builds its searches in this order:
 2. per issue, its first `LEADING_QUERIES` (1) keyword query in the question's
    language (for an English question, in the first query language, where the
    planner writes its queries), restricted to the leading decisions
-   (`LEADING_SOURCES`: `atf`; kind `leading`, never cut by the budget, none
-   when the research leaves the ATF out): run on every court, the query of research 218 on art. 336b
-   CO ranked ATF 149 III 304, the leading case on the objection it
-   requires, below dozens of cantonal decisions, and the memo never read it;
+   (`LEADING_SOURCES`: `atf`; kind `leading`, never cut by the budget, none when
+   the research leaves the ATF out): run on every court, the query of research
+   218 on art. 336b CO ranked ATF 149 III 304, the leading case on the objection
+   it requires, below dozens of cantonal decisions, and the memo never read it;
 3. the keyword queries: each issue's first query in every language before any
    second query, rule queries before adverse ones, then the ECHR queries.
 

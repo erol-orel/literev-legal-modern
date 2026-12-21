@@ -3048,6 +3048,11 @@ def test_every_canton_can_be_the_forum(question: str, canton: str) -> None:
         ("Mietstreit im Kanton Zug", "ZG"),
         ("bail résilié dans le Jura", "JU"),
         ("Arbeitsvertrag in Freiburg, Kündigung", "FR"),
+        # A court or authority before the name places it.
+        ("Das Obergericht Zug hat die Klage abgewiesen", "ZG"),
+        ("Urteil des Kantonsgerichts Zug zur Kündigung", "ZG"),
+        ("Baubewilligung der Stadt Zug", "ZG"),
+        ("Strafgericht Jura, Betrug", "JU"),
     ],
 )
 def test_a_common_word_is_no_canton(question: str, canton: str) -> None:
