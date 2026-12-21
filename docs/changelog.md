@@ -2,6 +2,12 @@ Release Notes
 ---
 
 
+## [1.19.0](https://github.com/erol-orel/literev-legal-modern/compare/1.18.0...1.19.0) (2026-12-21)
+
+### Features
+
+* **research:** practice range for amounts in units of a missing base ([#215](https://github.com/erol-orel/literev-legal-modern/issues/215)) ([1f1c890](https://github.com/erol-orel/literev-legal-modern/commit/1f1c89066bcb2e9d936db06a69a329960da4a35f))
+
 ## [1.18.0](https://github.com/erol-orel/literev-legal-modern/compare/1.17.7...1.18.0) (2026-12-21)
 
 ### Features
