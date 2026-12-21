@@ -23,8 +23,11 @@ sharing with them. Deleting and restarting stay the owner's. The list marks a
 shared dossier « De sebastien » (`shared_by` in the research and project list
 items) and offers no delete on it. What the viewer adds is theirs: a re-run or a
 follow-up is the viewer's research; an analysis started from a shared research
-belongs to the research's owner, like the research. The access log records the
-viewer's reads under the viewer's name.
+belongs to the research's owner, like the research, and only the owner may
+replace it (`replace`: 403 for the viewer). A question asked in « Interroger »
+is its asker's: the asker or the project's owner may delete it
+(`ProjectRAG.user`). The access log records the viewer's reads under the
+viewer's name, with the research's owner as its owner.
 
 ## Consequences
 

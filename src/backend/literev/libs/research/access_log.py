@@ -73,8 +73,9 @@ def record_access(
     action
         One of ``ResearchAccessLog.ACTION_*``.
     owner
-        Whose research it is; defaults to ``user`` (the research API is
-        owner-only).
+        Whose research it is; by default the owner of research
+        ``research_id`` (another user than ``user`` when it is shared with
+        them, ADR 0011), ``user`` for ``list``.
 
     Raises
     ------
@@ -94,6 +95,8 @@ def record_access(
         ).exists()
     ):
         return
+    if owner is None and research_id is not None:
+        owner = User.objects.filter(legal_researches__pk=research_id).first()
     owner = owner or user
     ResearchAccessLog.objects.create(
         user=user,

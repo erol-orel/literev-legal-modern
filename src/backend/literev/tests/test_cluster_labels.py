@@ -2,14 +2,14 @@
 
 from __future__ import annotations
 
-import tempfile
+import io
 
-from pathlib import Path
 from unittest.mock import patch
 
 import pandas as pd
 
-from django.test import TestCase, override_settings
+from django.contrib.auth.models import User
+from django.test import TestCase
 
 from literev.libs import select_functions, table_choice
 from literev.models import (
@@ -90,7 +90,15 @@ class ClusterLabelDisplayTests(TestCase):
         # Already on the badge: not repeated as secondary text.
         self.assertEqual(row["topic_keywords"], "")
 
+    def _export(self, user: User) -> pd.DataFrame:
+        with patch.object(select_functions, "CLUSTERING_MIN_DOCUMENTS", 1):
+            text = select_functions.create_final_file(self.project, user)
+        return pd.read_csv(
+            io.StringIO(text), index_col=0, keep_default_na=False
+        )
+
     def test_csv_export_has_the_label_and_unclustered_rows(self) -> None:
+        user = User.objects.create_user("exporter", password="pw")
         unclustered = Document.objects.create(
             project=self.project,
             raw_document_text="The applicant complained under Article 5.",
@@ -98,19 +106,13 @@ class ClusterLabelDisplayTests(TestCase):
         )
         for document in (self.clustered, unclustered):
             TableChoice.objects.create(
-                project=self.project, document=document, is_check=True
+                project=self.project,
+                user=user,
+                document=document,
+                is_check=True,
             )
 
-        with (
-            tempfile.TemporaryDirectory() as tmp,
-            override_settings(ARTICLE_DATA=Path(tmp)),
-            patch.object(select_functions, "CLUSTERING_MIN_DOCUMENTS", 1),
-        ):
-            frame = pd.read_csv(
-                select_functions.create_final_file(self.project),
-                index_col=0,
-                keep_default_na=False,
-            )
+        frame = self._export(user)
 
         self.assertEqual(list(frame["topic_label"]), [LABEL, ""])
         self.assertEqual(list(frame["topic"]), [TEN_KEYWORDS, ""])
@@ -121,3 +123,28 @@ class ClusterLabelDisplayTests(TestCase):
             ["number_cluster", "topic", "decision_type"],
         )
         self.assertEqual(frame.columns[-1], "topic_label")
+
+    def test_csv_export_holds_only_the_users_own_selection(self) -> None:
+        owner = User.objects.create_user("owner", password="pw")
+        viewer = User.objects.create_user("viewer", password="pw")
+        other = Document.objects.create(
+            project=self.project,
+            raw_document_text="Autre décision.",
+            decision_type="ACJC/2/2024",
+        )
+        TableChoice.objects.create(
+            project=self.project,
+            user=owner,
+            document=self.clustered,
+            is_check=True,
+        )
+        TableChoice.objects.create(
+            project=self.project, user=viewer, document=other, is_check=True
+        )
+
+        self.assertEqual(
+            list(self._export(owner)["decision_type"]), ["ACJC/1/2024"]
+        )
+        self.assertEqual(
+            list(self._export(viewer)["decision_type"]), ["ACJC/2/2024"]
+        )

@@ -557,14 +557,16 @@ function HistoryList({
                       {entry.status_display} · {formatDate(entry.created_at)}
                     </p>
                   </Link>
-                  <button
-                    type="button"
-                    onClick={() => onDelete(entry)}
-                    aria-label={t("removeNamed", { name: entry.query })}
-                    className="rounded p-1 text-muted-foreground opacity-0 transition-opacity hover:text-destructive-text group-hover:opacity-100"
-                  >
-                    <Trash2 className="size-3.5" />
-                  </button>
+                  {entry.can_delete && (
+                    <button
+                      type="button"
+                      onClick={() => onDelete(entry)}
+                      aria-label={t("removeNamed", { name: entry.query })}
+                      className="rounded p-1 text-muted-foreground opacity-0 transition-opacity hover:text-destructive-text group-hover:opacity-100"
+                    >
+                      <Trash2 className="size-3.5" />
+                    </button>
+                  )}
                 </li>
               );
             })}

@@ -589,6 +589,19 @@ class ResearchAnalysisAPIView(APIView):
         )
         serializer.is_valid(raise_exception=True)
         before = research_analysis(research)
+        if (
+            serializer.validated_data["replace"]
+            and before is not None
+            and research.user_id != user.pk
+        ):
+            # Replacing deletes the analysis with its questions: the owner's
+            # alone, like deleting and restarting (ADR 0011).
+            return Response(
+                {
+                    "detail": "Only the dossier's owner may replace its analysis."
+                },
+                status=status.HTTP_403_FORBIDDEN,
+            )
         try:
             project = start_analysis(
                 research.user,

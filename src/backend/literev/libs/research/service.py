@@ -368,11 +368,15 @@ def research_page(
     """
     queryset = (
         user_research(user, search)
+        # Every field the list item serializes: a deferred one costs one
+        # query per row.
         .only(
             "id",
             "question",
             "title",
             "status",
+            "stage",
+            "progress",
             "created_at",
             "parent_id",
             "user__username",
@@ -559,6 +563,25 @@ def _selection_options(
     }
 
 
+def user_research_limit() -> int:
+    """Pending or running research one user may have at once.
+
+    ``RESEARCH_MAX_RUNNING_PER_USER``, kept below the global cap
+    (``RESEARCH_MAX_RUNNING_GLOBAL``) when that cap leaves room for two jobs:
+    one user never holds every research slot and turns everyone else away.
+
+    Returns
+    -------
+    int
+        The user's limit.
+    """
+    per_user = int(settings.RESEARCH_MAX_RUNNING_PER_USER)
+    global_limit = int(settings.RESEARCH_MAX_RUNNING_GLOBAL)
+    if global_limit > 1:
+        return max(1, min(per_user, global_limit - 1))
+    return per_user
+
+
 def create_research(
     user: User,
     *,
@@ -578,7 +601,7 @@ def create_research(
     (:func:`engine_options` hands them to the engine).
 
     Two limits count pending and running jobs: the user's
-    (``RESEARCH_MAX_RUNNING_PER_USER``) and the whole app's
+    (:func:`user_research_limit`) and the whole app's
     (``RESEARCH_MAX_RUNNING_GLOBAL``, so research jobs never take every
     Celery worker slot from the project pipeline). Creation is serialised
     while counting (:func:`_lock_creation`), so simultaneous requests cannot
@@ -591,7 +614,7 @@ def create_research(
     ResearchCapacityExceeded
         When the app is at its limit.
     """
-    limit = int(settings.RESEARCH_MAX_RUNNING_PER_USER)
+    limit = user_research_limit()
     global_limit = int(settings.RESEARCH_MAX_RUNNING_GLOBAL)
     with transaction.atomic():
         _lock_creation(user)

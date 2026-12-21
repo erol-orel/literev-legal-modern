@@ -177,9 +177,16 @@ function AnalysisSection({
               </>
             )}
           </p>
-          <Button variant="outline" size="sm" onClick={() => setChoosing(true)}>
-            <RefreshCw aria-hidden /> {t("analysisNew")}
-          </Button>
+          {/* Replacing deletes the analysis: the owner's alone (ADR 0011). */}
+          {!research.shared_by && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setChoosing(true)}
+            >
+              <RefreshCw aria-hidden /> {t("analysisNew")}
+            </Button>
+          )}
         </div>
         <AnalysisOverview
           projectId={String(analysis.project_id)}

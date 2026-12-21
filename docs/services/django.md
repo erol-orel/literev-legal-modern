@@ -144,7 +144,12 @@ search), the
 table-selection workspace exposes dedicated DRF endpoints
 under `/api/project/tableselect/<project_id>/<refinement_id>/...` for state
 loading, iteration changes, selection persistence, bulk actions, export, and RAG
-hand-off, and the RAG workspace uses `/api/project/rag/<project_id>/context/`,
+hand-off (each user's selection, `TableChoice`, is theirs on a shared project:
+loading an iteration rewrites only the caller's rows, and the CSV export, built
+in memory, holds only the caller's ticked decisions; « Itérer » runs as the
+Celery task `task_iterate_selection`, and a project whose task was lost stops
+showing "being prepared" once its cache marker expires, 30 minutes), and the
+RAG workspace uses `/api/project/rag/<project_id>/context/`,
 `/api/project-rags-by-project/<project_id>/`, and
 `/api/project/project-documents-rag/?project_rag=<id>` for status and answers.
 The document page consumes `/api/project/documents/<id>/`, or, for one answer,
@@ -183,10 +188,23 @@ RAG runs follow these rules, kept in `libs/rag_runs.py`:
   queued run never starts; a running one stops at its next database write (the
   pipeline saves the run with `force_update`, so a deleted run is never
   re-created) and the task ends quietly.
+- A run records who asked it (`ProjectRAG.user`). Only that user or the
+  project's owner may delete it (`libs/rag_workspace.can_delete_rag`; anyone
+  else gets 404): a viewer of a shared dossier (ADR 0011) or a user of a corpus
+  project deletes their own questions, never another user's. Each `history`
+  entry of the RAG context carries `can_delete`, and the « Interroger » panel
+  offers deletion only on those.
 
 `/api/project/project-rags/` and `/api/project/project-documents-rag/` are
 read-only and list only the runs and answers of the user's own projects and of
 the shared corpus projects.
+
+The endpoints that call a language model inside the request are limited per
+user and hour (`libs/rate_limits.py`, a cache counter; `429` past it):
+`research/intake/` (30), `search/convert-query/` (60, `CONVERT_PER_HOUR`) and
+`projects/<id>/clusters/<cluster_id>/summary/` (120,
+`CLUSTER_SUMMARY_PER_HOUR`; a theme that has a summary already is returned
+without a model call and is not counted).
 
 `POST /api/project/search/convert-query/` turns a question in plain language
 into a Boolean query for the search page. It takes `natural_language_query` and
@@ -262,7 +280,7 @@ no label. A failed description leaves both empty without stopping the task.
   `topic` (all keywords: the colour and filter key).
   `POST .../clusters/<cluster_id>/summary/` writes both summary and label (a
   reply without a label keeps the existing one) and answers 503 when the LLM
-  gives no summary.
+  gives no summary; a cluster that has a summary is returned as it is.
 - **Where labels show**: the project page cards (keywords as secondary text),
   the Topic filter options and chips (the option value keeps the keywords, which
   the filter matches on and saved refinements store), the table-selection topic
@@ -359,7 +377,9 @@ Rules the endpoints enforce:
   research.
 - At most `RESEARCH_MAX_RUNNING_PER_USER` pending or running jobs per user and
   `RESEARCH_MAX_RUNNING_GLOBAL` across all users (`429` with a message saying
-  which); creation is serialised by a PostgreSQL advisory lock while counting,
+  which); the user's limit is kept below the global one when that one is 2 or
+  more (`service.user_research_limit`: with the defaults, 1), so one user
+  never holds every slot; creation is serialised by a PostgreSQL advisory lock while counting,
   so concurrent requests cannot exceed either limit.
 - Every read first marks the user's pending or running rows failed when they
   have not been updated for `RESEARCH_TIME_LIMIT_S` plus 10 minutes, with one

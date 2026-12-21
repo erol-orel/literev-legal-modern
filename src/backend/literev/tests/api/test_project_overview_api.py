@@ -346,6 +346,45 @@ class ProjectOverviewApiTests(APITestCase):
         self.assertEqual(cluster["keywords"], TEN_KEYWORDS)
 
     @patch("literev.libs.nlp.nlp_topic_description")
+    def test_a_stored_summary_is_returned_without_a_model_call(
+        self,
+        mocked_nlp_topic_description,
+    ) -> None:
+        self.cluster.summary = "Stored summary"
+        self.cluster.save(update_fields=["summary"])
+
+        response = self.client.post(
+            reverse(
+                "api-project-cluster-summary",
+                args=[self.project.id, self.cluster.id],
+            )
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(
+            response.json()["cluster"]["summary_text"], "Stored summary"
+        )
+        mocked_nlp_topic_description.assert_not_called()
+
+    @patch("literev.libs.project_overview.CLUSTER_SUMMARY_PER_HOUR", 0)
+    @patch("literev.libs.nlp.nlp_topic_description")
+    def test_cluster_summaries_are_limited_per_hour(
+        self,
+        mocked_nlp_topic_description,
+    ) -> None:
+        response = self.client.post(
+            reverse(
+                "api-project-cluster-summary",
+                args=[self.project.id, self.cluster.id],
+            )
+        )
+
+        self.assertEqual(
+            response.status_code, status.HTTP_429_TOO_MANY_REQUESTS
+        )
+        mocked_nlp_topic_description.assert_not_called()
+
+    @patch("literev.libs.nlp.nlp_topic_description")
     def test_summary_without_label_keeps_the_existing_label(
         self,
         mocked_nlp_topic_description,

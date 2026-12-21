@@ -150,6 +150,8 @@ class ProjectRAG(models.Model):
 
     Fields:
         project (ForeignKey): Points to the related Project model.
+        user (ForeignKey): Who asked the question; with the project's owner,
+            the only one who may delete it (empty for the runs of before).
         query (CharField): The query used for the RAG.
         created_at (DateTimeField): Timestamp of when this data was created.
         status (CharField): Indicates the current status of the RAG, either 'completed' or 'in-progress'.
@@ -168,6 +170,13 @@ class ProjectRAG(models.Model):
 
     project = models.ForeignKey(
         "Project", on_delete=models.CASCADE, related_name="project_rags"
+    )
+    user = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="project_rags",
     )
     # A project's own question can be a research question (up to
     # QUESTION_MAX_LENGTH) or a search's natural-language query (4096).

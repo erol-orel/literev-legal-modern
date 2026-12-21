@@ -107,6 +107,12 @@ running for good:
 | `score_rag_answers_task`    | After `run_rag_task`          | Faithfulness scoring for all answers |
 | `generate_rag_summary_task` | After scoring                 | Overall summary generation           |
 
+### Selection task
+
+| Task                     | Triggered by                                                  | What it does                                                                                                                                                                                                                       |
+| ------------------------ | ------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `task_iterate_selection` | `POST /api/project/tableselect/<id>/<refinement_id>/iterate/` | Prepares the next iteration of the user's selection (`libs/table_choice.back_process_iterate`): one transaction, and `Project.step_number` always reset at the end; a cache marker (30 minutes) frees the page if the task is lost |
+
 ### Legal research task
 
 | Task                 | Triggered by                  | What it does                                                                                        |

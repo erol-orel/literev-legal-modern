@@ -3,17 +3,25 @@ from __future__ import annotations
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
+from django.core.cache import cache
 from django.test import SimpleTestCase
 from django.urls import reverse
 from rest_framework import status
 from rest_framework.test import APITestCase
 
-from literev.libs.table_choice import back_process_iterate
+from literev.libs.table_choice import (
+    ITERATE_STEP_NUMBER,
+    back_process_iterate,
+    iterate_check_list,
+    neighbour_documents,
+)
 from literev.libs.table_selection import (
     build_selection_url,
     describe_refinement_filters,
 )
 from literev.models import (
+    Cluster,
+    ClusterElement,
     Document,
     Project,
     ProjectRefinement,
@@ -22,7 +30,7 @@ from literev.models import (
 )
 
 
-class TableSelectionApiTests(APITestCase):
+class TableSelectionFixture(APITestCase):
     def setUp(self) -> None:
         self.user = get_user_model().objects.create_user(
             username="tableselect-user",
@@ -93,6 +101,8 @@ class TableSelectionApiTests(APITestCase):
             is_check=None,
         )
 
+
+class TableSelectionApiTests(TableSelectionFixture):
     def test_state_endpoint_returns_workspace_payload(self) -> None:
         response = self.client.get(
             reverse(
@@ -319,6 +329,118 @@ class TableSelectionApiTests(APITestCase):
         )
         self.project.refresh_from_db()
         self.assertEqual(self.project.step_number, 0)
+
+
+class IterateTests(TableSelectionFixture):
+    """The iterate work: a Celery task, never left "being prepared"."""
+
+    def test_an_error_still_resets_the_project_and_keeps_iterations(
+        self,
+    ) -> None:
+        with (
+            patch(
+                "literev.libs.table_choice.create_iteration",
+                side_effect=RuntimeError("boom"),
+            ),
+            self.assertRaises(RuntimeError),
+        ):
+            back_process_iterate(
+                self.user,
+                self.project,
+                self.refinement.id,
+                self.iteration_1.id,
+            )
+
+        self.project.refresh_from_db()
+        self.assertEqual(self.project.step_number, 0)
+        # The child iteration deleted before the error is back.
+        self.assertTrue(
+            RefinementIteration.objects.filter(pk=self.iteration_2.pk).exists()
+        )
+
+    def test_iterate_runs_the_task_and_ends_ready(self) -> None:
+        with self.captureOnCommitCallbacks(execute=True):
+            iterate_check_list(
+                self.user,
+                self.project,
+                self.refinement.id,
+                self.iteration_1.id,
+            )
+
+        self.project.refresh_from_db()
+        self.assertEqual(self.project.step_number, 0)
+        self.assertFalse(
+            RefinementIteration.objects.filter(pk=self.iteration_2.pk).exists()
+        )
+        self.assertEqual(
+            RefinementIteration.objects.filter(
+                refinement=self.refinement
+            ).count(),
+            2,
+        )
+
+    def test_a_lost_task_no_longer_holds_the_page(self) -> None:
+        Project.objects.filter(pk=self.project.pk).update(
+            step_number=ITERATE_STEP_NUMBER
+        )
+        cache.delete(f"selection-iterate:{self.project.pk}")
+
+        response = self.client.get(
+            reverse(
+                "api-tableselect-state",
+                args=[self.project.id, self.refinement.id],
+            ),
+            {"iteration_id": self.iteration_1.id},
+        )
+
+        self.assertFalse(response.json()["processing_filters"])
+        self.project.refresh_from_db()
+        self.assertEqual(self.project.step_number, 0)
+
+    def test_a_running_task_holds_the_page(self) -> None:
+        Project.objects.filter(pk=self.project.pk).update(
+            step_number=ITERATE_STEP_NUMBER
+        )
+        cache.set(f"selection-iterate:{self.project.pk}", 1, 60)
+        self.addCleanup(cache.delete, f"selection-iterate:{self.project.pk}")
+
+        response = self.client.get(
+            reverse(
+                "api-tableselect-state",
+                args=[self.project.id, self.refinement.id],
+            ),
+            {"iteration_id": self.iteration_1.id},
+        )
+
+        self.assertTrue(response.json()["processing_filters"])
+
+
+class NeighbourTests(TableSelectionFixture):
+    def test_neighbours_are_the_nearest_on_the_map_in_one_query(
+        self,
+    ) -> None:
+        cluster = Cluster.objects.create(project=self.project, order=1)
+        documents = [self.document_1, self.document_2] + [
+            Document.objects.create(project=self.project) for _ in range(12)
+        ]
+        for x, document in enumerate(documents):
+            ClusterElement.objects.create(
+                cluster=cluster, document=document, pos_x=x, pos_y=0
+            )
+
+        with self.assertNumQueries(1):
+            nearest = neighbour_documents(
+                self.project, [self.document_1.id, documents[5].id]
+            )
+
+        self.assertEqual(
+            nearest[self.document_1.id],
+            [document.id for document in documents[1:11]],
+        )
+        self.assertEqual(
+            nearest[documents[5].id][:2], [documents[4].id, documents[6].id]
+        )
+        self.assertNotIn(documents[5].id, nearest[documents[5].id])
 
 
 class SelectionUrlAndFilterTests(SimpleTestCase):
