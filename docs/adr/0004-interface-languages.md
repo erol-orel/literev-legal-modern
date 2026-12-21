@@ -59,7 +59,9 @@ platforms, lazy-loaded locale bundles or ICU message syntax beyond plurals.
    and the headings that come
    from the decision or article language stay in that language. Only the
    chrome around them follows the interface. Messages written by the backend
-   (API errors, Django `messages`, project step labels) are shown as sent.
+   (API errors, Django `messages`) are shown as sent; a corpus project's step
+   comes as its code (`Project.step`) and is worded by the interface
+   (`lib/project-steps.ts`).
 
 ## Consequences
 
