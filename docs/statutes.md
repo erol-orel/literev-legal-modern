@@ -368,13 +368,13 @@ error that counts as a failure:
 
 So a Fedlex outage, a truncated or empty answer is never taken for an act that
 is not published: that needs a successful answer that names the act and its
-other files. An Akoma Ntoso file without any article (no `<body>`, nor the
-`<mainBody>` of another document type: about 140 act and language pairs, the
-staff regulations of FINMA, Swissmedic, PUBLICA, … and a few ordinances
-published as their preface only) is not published either (`no article in the
-Akoma Ntoso file of version …`), rather than a failure repeated every night. A
-curated act must be published: one that is not fails like an error
-(`curated act(s) failed`).
+other files. An Akoma Ntoso file without any article (usually one with no
+`<body>`, nor the `<mainBody>` of another document type: about 140 act and
+language pairs, the staff regulations of FINMA, Swissmedic, PUBLICA, … and a
+few ordinances published as their preface only) is not published either (`no
+article in the Akoma Ntoso file of version …`), rather than a failure repeated
+every night. A curated act must be published: one that is not fails like an
+error (`curated act(s) failed`).
 
 The catalogue does not record which acts have an Akoma Ntoso version. The
 catalogue build would need a per-language check over every version's files in
