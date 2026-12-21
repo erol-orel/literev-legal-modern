@@ -14,6 +14,10 @@ import os
 
 import sentry_sdk
 
+from config.security import (
+    DEFAULT_CONTENT_SECURITY_POLICY,
+    DEFAULT_HSTS_SECONDS,
+)
 from config.sentry import env_rate, sentry_options
 from config.settings.base import *  # noqa: F403  # noqa: F403
 from config.settings.base import ALLOWED_HOSTS, env
@@ -78,25 +82,34 @@ SESSION_COOKIE_SECURE = True
 CSRF_COOKIE_SECURE = True
 # https://docs.djangoproject.com/en/dev/topics/security/#ssl-https
 # https://docs.djangoproject.com/en/dev/ref/settings/#secure-hsts-seconds
-# TODO: set this to 60 seconds first and then to 518400 once you prove the
-#       former works
-SECURE_HSTS_SECONDS = 60
+# One year by default (the preload list's minimum); HTTPS is served by the
+# reverse proxy for every name of the site. An empty value keeps the default.
+SECURE_HSTS_SECONDS = int(
+    env("DJANGO_SECURE_HSTS_SECONDS", default="") or DEFAULT_HSTS_SECONDS
+)
 # https://docs.djangoproject.com/en/dev/ref/settings/#secure-hsts-include-subdomains
 SECURE_HSTS_INCLUDE_SUBDOMAINS = env.bool(
     "DJANGO_SECURE_HSTS_INCLUDE_SUBDOMAINS", default=True
 )
 # https://docs.djangoproject.com/en/dev/ref/settings/#secure-hsts-preload
-SECURE_HSTS_PRELOAD = env.bool("DJANGO_SECURE_HSTS_PRELOAD", default=True)
+# Off by default: only a registrable domain submitted to the preload list
+# (hstspreload.org) should ask for it.
+SECURE_HSTS_PRELOAD = env.bool("DJANGO_SECURE_HSTS_PRELOAD", default=False)
 # https://docs.djangoproject.com/en/dev/ref/middleware/#x-content-type-options-nosniff
 SECURE_CONTENT_TYPE_NOSNIFF = env.bool(
     "DJANGO_SECURE_CONTENT_TYPE_NOSNIFF", default=True
 )
+# Content-Security-Policy (config/security.py): same-origin scripts only, no
+# framing. An empty value keeps the default; DJANGO_CSP_REPORT_ONLY sends it
+# as Report-Only (to try a change without blocking).
+CONTENT_SECURITY_POLICY = (
+    env("DJANGO_CONTENT_SECURITY_POLICY", default="")
+    or DEFAULT_CONTENT_SECURITY_POLICY
+)
+CONTENT_SECURITY_POLICY_REPORT_ONLY = env.bool(
+    "DJANGO_CSP_REPORT_ONLY", default=False
+)
 
-CSRF_TRUSTED_ORIGINS = [
-    f"{prot}://{domain}"
-    for prot in ["http", "https"]
-    for domain in os.getenv("CERTBOT_DOMAIN", "").split(",")
-]
 CSRF_TRUSTED_ORIGINS = [
     f"{prot}://{domain}"
     for prot in ["http", "https"]

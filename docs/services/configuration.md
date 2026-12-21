@@ -64,17 +64,20 @@ DJANGO_SETTINGS_MODULE=config.settings.dev
 
 | Variable                                                                              | Description                                                                                                                                    |
 | ------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `POSTGRES_HOST`, `POSTGRES_PORT`, `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` | primary database connection                                                                                                                    |
+| `POSTGRES_HOST`, `POSTGRES_PORT`, `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` | primary database connection (`POSTGRES_DB` / `USER` / `PASSWORD`: the admin account)                                                           |
+| `POSTGRES_DB_LITEREV`, `POSTGRES_USER_LITEREV`, `POSTGRES_PASSWORD_LITEREV`           | the app's own database, user and password (default `literev`)                                                                                  |
 | `REDIS_HOST`, `REDIS_PORT`, `REDIS_DB`, `REDIS_USERNAME`, `REDIS_PASSWORD`            | Celery broker and the default Django cache (allauth rate limits, the coverage page, an article's citing decisions; key prefix `literev-cache`) |
+| `CELERY_BROKER_URL`, `CELERY_RESULT_BACKEND`                                          | override the broker and result backend built from `REDIS_*` (the test settings use in-memory ones); not in `.env.tpl`                          |
+| `REDIS_URL`                                                                           | Redis URL of `config.celery.get_redis_client` (the test fixtures), else built from `REDIS_*`; not in `.env.tpl`                                |
 
 ### Elasticsearch
 
-| Variable        | Description            |
-| --------------- | ---------------------- |
-| `ES_HOST_URL`   | Elasticsearch base URL |
-| `ES_USERNAME`   | Elasticsearch username |
-| `ES_PASSWORD`   | Elasticsearch password |
-| `ES_INDEX_NAME` | default search index   |
+| Variable       | Description                                                                                             |
+| -------------- | ------------------------------------------------------------------------------------------------------- |
+| `ES_HOST_URL`  | Elasticsearch base URL                                                                                  |
+| `ES_USERNAME`  | Elasticsearch username                                                                                  |
+| `ES_PASSWORD`  | Elasticsearch password                                                                                  |
+| `ES_SSL_CERTS` | verify the cluster's TLS certificate (an `https` URL): `true` or `false` (default), parsed as a boolean |
 
 | Variable                     | Default | Description                                                                                                         |
 | ---------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------- |
@@ -82,13 +85,17 @@ DJANGO_SETTINGS_MODULE=config.settings.dev
 
 ### LLM and RAG
 
-| Variable            | Description                                        |
-| ------------------- | -------------------------------------------------- |
-| `OPENAI_API_KEY`    | OpenAI access key                                  |
-| `USE_HACTAR_LLM`    | switch to the Hactar-compatible backend            |
-| `HACTAR_API_KEY`    | Hactar authentication key                          |
-| `HACTAR_BASE_URL`   | Hactar service base URL                            |
-| `LITEREV_CACHE_DIR` | cache directory for retrieval/generation artifacts |
+| Variable                           | Description                                                                                            |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `OPENAI_API_KEY`                   | OpenAI access key                                                                                      |
+| `USE_HACTAR_LLM`                   | switch to the Hactar-compatible backend                                                                |
+| `USE_HACTAR_LLM_FOR_BOOLEAN_QUERY` | natural-language → boolean conversion on Hactar (`HACTAR_BOOLEAN_QUERY_MODEL`) instead of `CHAT_MODEL` |
+| `HACTAR_API_KEY`                   | Hactar authentication key                                                                              |
+| `HACTAR_BASE_URL`                  | Hactar service base URL                                                                                |
+| `HACTAR_VERIFY_SSL`                | verify Hactar's TLS certificate (default `false`)                                                      |
+| `HACTAR_BOOLEAN_QUERY_MODEL`       | Hactar model of the boolean conversion (default `mistral-small3.1:24b`)                                |
+| `HACTAR_EMBED_MODEL`               | Hactar embedding model (default `mxbai-embed-large:latest`), see `HYBRID_EMBED_ENGINE`                 |
+| `LITEREV_CACHE_DIR`                | cache directory for retrieval/generation artifacts                                                     |
 
 ### OpenAI Chat Models
 
@@ -233,20 +240,21 @@ deleted research keeps its memo and loses its `parent` link.
 
 ### Sign-in, Sessions and Error Reporting
 
-| Variable                      | Default             | Description                                                                                                    |
-| ----------------------------- | ------------------- | -------------------------------------------------------------------------------------------------------------- |
-| `SIGNUP_SECRET_CODE`          | empty (sign-up off) | code a new user types to create an account; while it is unset or empty the sign-up page says sign-up is closed |
-| `SESSION_COOKIE_AGE`          | `28800` (8 hours)   | seconds a session lasts after its last save (sign-in or a change); it also ends when the browser closes        |
-| `EMAIL_HOST` / `EMAIL_PORT`   | `smtp.unige.ch`, 25 | SMTP relay (prod only); it must resolve from the server, or every sign-up and password reset answers 500       |
-| `EMAIL_HOST_USER`             | empty               | SMTP user, when the relay needs one                                                                            |
-| `EMAIL_HOST_PASSWORD`         | empty               | SMTP password or app password                                                                                  |
-| `EMAIL_USE_TLS`               | `false`             | STARTTLS (`true` for port 587)                                                                                 |
-| `EMAIL_TIMEOUT`               | `10`                | seconds before an unreachable relay fails the request                                                          |
-| `EMAIL_BACKEND`               | SMTP                | Django e-mail backend; `django.core.mail.backends.console.EmailBackend` logs e-mails instead of sending them   |
-| `DEFAULT_FROM_EMAIL`          | `noreply@unige.ch`  | sender of the account e-mails                                                                                  |
-| `SENTRY_DSN`                  | empty (Sentry off)  | Sentry project DSN, read by `config.settings.prod` only                                                        |
-| `SENTRY_TRACES_SAMPLE_RATE`   | `0.1`               | share of requests and tasks traced (0 to 1; empty or invalid uses the default)                                 |
-| `SENTRY_PROFILES_SAMPLE_RATE` | `0`                 | share of traced transactions profiled (0 to 1)                                                                 |
+| Variable                      | Default             | Description                                                                                                                            |
+| ----------------------------- | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `SIGNUP_SECRET_CODE`          | empty (sign-up off) | code a new user types to create an account; while it is unset or empty the sign-up page says sign-up is closed                         |
+| `SESSION_COOKIE_AGE`          | `28800` (8 hours)   | seconds a session lasts after its last save (sign-in or a change); it also ends when the browser closes                                |
+| `EMAIL_HOST` / `EMAIL_PORT`   | `smtp.unige.ch`, 25 | SMTP relay (prod only); it must resolve from the server, or every sign-up and password reset answers 500                               |
+| `EMAIL_HOST_USER`             | empty               | SMTP user, when the relay needs one                                                                                                    |
+| `EMAIL_HOST_PASSWORD`         | empty               | SMTP password or app password                                                                                                          |
+| `EMAIL_USE_TLS`               | `false`             | STARTTLS (`true` for port 587)                                                                                                         |
+| `EMAIL_TIMEOUT`               | `10`                | seconds before an unreachable relay fails the request                                                                                  |
+| `EMAIL_BACKEND`               | SMTP                | Django e-mail backend; `django.core.mail.backends.console.EmailBackend` logs e-mails instead of sending them                           |
+| `DEFAULT_FROM_EMAIL`          | `noreply@unige.ch`  | sender of the account e-mails                                                                                                          |
+| `SENTRY_DSN`                  | empty (Sentry off)  | Sentry project DSN, read by `config.settings.prod` only                                                                                |
+| `SENTRY_TRACES_SAMPLE_RATE`   | `0.1`               | share of requests and tasks traced (0 to 1; empty or invalid uses the default)                                                         |
+| `SENTRY_PROFILES_SAMPLE_RATE` | `0`                 | share of traced transactions profiled (0 to 1)                                                                                         |
+| `ACCOUNT_EMAIL_VERIFICATION`  | `optional`          | django-allauth's e-mail verification (`optional`, `mandatory` or `none`); not in `.env.tpl` (an empty value would replace the default) |
 
 Production sets `SESSION_COOKIE_SECURE` and `CSRF_COOKIE_SECURE`; every settings
 module sets `SESSION_COOKIE_HTTPONLY` and `SESSION_EXPIRE_AT_BROWSER_CLOSE`
@@ -282,12 +290,43 @@ Vendor usage telemetry is off: the settings set `RAGAS_DO_NOT_TRACK=true` unless
 the environment sets it. Do not set `LANGSMITH_TRACING` /
 `LANGCHAIN_TRACING_V2`: they send prompts to LangSmith.
 
+### Web Server and Security Headers
+
+| Variable                                | Default                                           | Description                                                                                                                         |
+| --------------------------------------- | ------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `GUNICORN_WORKERS`                      | `2`                                               | gunicorn worker processes of the app container in production (`start.sh`)                                                           |
+| `GUNICORN_THREADS`                      | `8`                                               | threads per worker (`gthread`): a request waiting on a model, Elasticsearch or a PDF conversion holds one thread, not a worker      |
+| `DJANGO_SECURE_HSTS_SECONDS`            | `31536000` (1 year)                               | `Strict-Transport-Security` max-age (prod only; empty keeps the default)                                                            |
+| `DJANGO_SECURE_HSTS_INCLUDE_SUBDOMAINS` | `true`                                            | add `includeSubDomains` to the HSTS header                                                                                          |
+| `DJANGO_SECURE_HSTS_PRELOAD`            | `false`                                           | add `preload`: only for a registrable domain submitted to the preload list                                                          |
+| `DJANGO_CONTENT_SECURITY_POLICY`        | `config.security.DEFAULT_CONTENT_SECURITY_POLICY` | `Content-Security-Policy` of every response (prod only; empty keeps the default): same-origin scripts, no inline script, no framing |
+| `DJANGO_CSP_REPORT_ONLY`                | `false`                                           | send the policy as `Content-Security-Policy-Report-Only` (to try a change without blocking)                                         |
+| `DJANGO_SECURE_CONTENT_TYPE_NOSNIFF`    | `true`                                            | send `X-Content-Type-Options: nosniff`; not in `.env.tpl`, like `DJANGO_SECURE_HSTS_INCLUDE_SUBDOMAINS` (an empty value is false)   |
+| `CERTBOT_DOMAIN`                        | empty                                             | the site's host names (comma-separated): production adds them to `ALLOWED_HOSTS` and to the trusted CSRF origins                    |
+
+The React shell runs no inline script (the theme is picked by
+`static/theme-init.js`), so the policy allows same-origin scripts only; styles
+keep `'unsafe-inline'` (the UI libraries and the decision texts set inline
+styles). A web request's model calls get `WEB_REQUEST_LLM_BUDGET_S` (90 s,
+`literev/libs/openai_chat.py`) together, with no retry, under gunicorn's 120 s
+timeout: the theme summary and the natural-language → boolean conversion answer
+« service unavailable » instead of a killed worker when a provider hangs.
+
 ### Performance and Clustering
 
-| Variable                 | Description                                                                                          |
-| ------------------------ | ---------------------------------------------------------------------------------------------------- |
-| `NUMBER_THREADS_ALLOWED` | multiprocessing and worker parallelism                                                               |
-| `NUMBA_CACHE_DIR`        | writable cache directory for Numba/PacMAP compiled functions; defaults to `/tmp/literev/numba-cache` |
+| Variable                     | Description                                                                                                                                                      |
+| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `NUMBER_THREADS_ALLOWED`     | multiprocessing and worker parallelism                                                                                                                           |
+| `NUMBA_CACHE_DIR`            | writable cache directory for Numba/PacMAP compiled functions; defaults to `/tmp/literev/numba-cache`                                                             |
+| `CLUSTERING_MIN_DOCUMENTS`   | minimum corpus size before clustering runs (default 20)                                                                                                          |
+| `LIMIT_NUMBER_REFINEMENTS`   | refinements a project may have (default 15); not in `.env.tpl` (an empty value is refused)                                                                       |
+| `LIMIT_NUMBER_ITERATIONS`    | iterations a refinement may have (default 15); not in `.env.tpl`                                                                                                 |
+| `NUMBER_ARTICLE_BY_PAGE`     | decisions per page of the selection table (default 30)                                                                                                           |
+| `MIN_CONFIDENCE`             | meant as the minimum faithfulness score of a RAG answer; currently ignored (default 0)                                                                           |
+| `LITEREV_CHAMBER_NAMES`      | extra sources (comma-separated) added to the Geneva chambers for the corpus commands                                                                             |
+| `PROCESS_ALL_CORPUS_QUERY`   | the query that makes a staff member's project a corpus project shared with every user; not in `.env.tpl` (an empty value would make the empty query that marker) |
+| `CONTAINER_VOLUME_DATA_DIR`  | data directory of the containers (default `/opt/data/literev`)                                                                                                   |
+| `STATIC_ROOT` / `MEDIA_ROOT` | where `collectstatic` writes the static files / where uploads go                                                                                                 |
 
 ### Celery and RAG Concurrency
 
