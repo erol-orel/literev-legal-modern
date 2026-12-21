@@ -2,6 +2,12 @@ Release Notes
 ---
 
 
+## [1.17.4](https://github.com/erol-orel/literev-legal-modern/compare/1.17.3...1.17.4) (2026-12-21)
+
+### Bug Fixes
+
+* **sharing:** keep deletions, selections and capacity per user ([#209](https://github.com/erol-orel/literev-legal-modern/issues/209)) ([2813e48](https://github.com/erol-orel/literev-legal-modern/commit/2813e48fd2be05078709a29125e8c4c64a4f39a5))
+
 ## [1.17.3](https://github.com/erol-orel/literev-legal-modern/compare/1.17.2...1.17.3) (2026-12-21)
 
 ### Bug Fixes
