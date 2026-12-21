@@ -301,7 +301,7 @@ def active_rag_run(project: Project) -> ProjectRAG | None:
 
 
 def start_rag_run(
-    project: Project, query: str, document_ids: list[int]
+    project: Project, query: str, document_ids: list[int], user: User
 ) -> ProjectRAG:
     """Create a run and queue its Celery task once the row is committed.
 
@@ -314,6 +314,8 @@ def start_rag_run(
     document_ids : list[int]
         Documents of the project, already checked with
         :func:`documents_belong_to`.
+    user : User
+        Who asks: with the project's owner, the only one who may delete it.
 
     Returns
     -------
@@ -336,7 +338,10 @@ def start_rag_run(
         if running is not None:
             raise RagRunConflict(running)
         run = ProjectRAG.objects.create(
-            query=query.strip(), project=project, status="in-progress"
+            query=query.strip(),
+            project=project,
+            user=user,
+            status="in-progress",
         )
 
         def queue() -> None:

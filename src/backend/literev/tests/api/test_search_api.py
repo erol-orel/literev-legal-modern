@@ -201,6 +201,16 @@ class ConvertQueryApiTests(APITestCase):
             format="json",
         )
 
+    @patch("literev.api.search.CONVERT_PER_HOUR", 0)
+    @patch("literev.api.search.convert_natural_language_query")
+    def test_conversions_are_limited_per_hour(self, convert: Any) -> None:
+        response = self._convert("chambre_penale")
+
+        self.assertEqual(
+            response.status_code, status.HTTP_429_TOO_MANY_REQUESTS
+        )
+        convert.assert_not_called()
+
     @override_settings(
         USE_HACTAR_LLM_FOR_BOOLEAN_QUERY=True,
         HACTAR_BOOLEAN_QUERY_MODEL="test-model",

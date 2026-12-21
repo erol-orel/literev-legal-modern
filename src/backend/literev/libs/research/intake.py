@@ -16,8 +16,8 @@ from __future__ import annotations
 import logging
 
 from django.contrib.auth.models import User
-from django.core.cache import cache
 
+from literev.libs.rate_limits import count_hourly_call
 from literev.libs.research.llm import LLMLimits, build_research_llm
 
 logger = logging.getLogger(__name__)
@@ -31,7 +31,6 @@ INTAKE_LIMITS = LLMLimits(
     max_retries=1,
 )
 INTAKE_PER_HOUR = 30
-_WINDOW_S = 3600
 
 UNAVAILABLE_ERROR = (
     "The key questions could not be prepared. Start the research from your "
@@ -45,18 +44,6 @@ class IntakeUnavailable(Exception):
 
 class IntakeLimitExceeded(Exception):
     """The user asked for key questions too often (HTTP 429)."""
-
-
-def _count_call(user: User) -> int:
-    """Count one call in the user's hourly window and return the count."""
-    key = f"research-intake:{user.pk}"
-    cache.add(key, 0, _WINDOW_S)
-    try:
-        return int(cache.incr(key))
-    except ValueError:
-        # The key expired between add and incr: this call opens a window.
-        cache.set(key, 1, _WINDOW_S)
-        return 1
 
 
 def suggest_key_questions(user: User, question: str) -> list[dict[str, str]]:
@@ -84,7 +71,7 @@ def suggest_key_questions(user: User, question: str) -> list[dict[str, str]]:
     """
     from lr_research import key_questions
 
-    if _count_call(user) > INTAKE_PER_HOUR:
+    if count_hourly_call("research-intake", user) > INTAKE_PER_HOUR:
         raise IntakeLimitExceeded(
             "You asked for key questions too often. Start the research from "
             "your question, or try again later."

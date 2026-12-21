@@ -13,6 +13,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from literev.libs.rate_limits import HourlyLimitExceeded, check_hourly_limit
 from literev.libs.search import (
     SearchPayload,
     build_search_payload,
@@ -21,9 +22,13 @@ from literev.libs.search import (
     get_source_status,
     validate_selected_indices,
 )
+from literev.models import User
 from literev_core.boolean_query import ConceptQueryError
 
 logger = logging.getLogger(__name__)
+
+# Boolean queries written by the model, per user and hour.
+CONVERT_PER_HOUR = 60
 
 
 class SearchSourcesAPIView(APIView):
@@ -116,6 +121,15 @@ class ConvertToBooleanQueryAPIView(APIView):
         serializer = NaturalLanguageQuerySerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
+        try:
+            check_hourly_limit(
+                "convert-query", cast(User, request.user), CONVERT_PER_HOUR
+            )
+        except HourlyLimitExceeded as exc:
+            return Response(
+                {"detail": str(exc)},
+                status=status.HTTP_429_TOO_MANY_REQUESTS,
+            )
 
         try:
             result = convert_natural_language_query(

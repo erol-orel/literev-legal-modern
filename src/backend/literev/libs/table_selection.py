@@ -14,10 +14,12 @@ from literev.libs.project_listing import count_processed_documents
 from literev.libs.project_workflows import validate_project_access
 from literev.libs.select_functions import download_finalcsv
 from literev.libs.table_choice import (
+    ITERATE_STEP_NUMBER,
     UNCLASSIFIED_PAPERS_TOPIC,
     UNCLASSIFIED_TOPIC_LABEL,
     check_all2_maybe_tablechoice,
     check_all2_yes_tablechoice,
+    clear_stale_iteration,
     get_iteration,
     get_iterations_render,
     iterate_check_list,
@@ -308,7 +310,8 @@ def build_table_selection_state(
     last_iteration = iterations_queryset.last()
     canonical_url = ""
 
-    if project.step_number == 50:
+    clear_stale_iteration(project)
+    if project.step_number == ITERATE_STEP_NUMBER:
         active_iteration_id = iteration_id or (
             last_iteration.id if last_iteration else None
         )
@@ -626,7 +629,7 @@ def export_selected_table_documents(
         deselected_documents=deselected_documents,
         maybe_documents=maybe_documents,
     )
-    return download_finalcsv(project=project)
+    return download_finalcsv(project=project, user=user)
 
 
 def ask_selected_documents(

@@ -1354,7 +1354,7 @@ its creator can read or delete it.
 | DELETE | `/api/project/research/<id>/`                        | —                                                                           | `204`                                            |
 | POST   | `/api/project/research/<id>/rerun/`                  | —                                                                           | `201` new research object (status `pending`)     |
 | GET    | `/api/project/research/<id>/analysis/`               | —                                                                           | `{"analysis": analysis object or null}`          |
-| POST   | `/api/project/research/<id>/analysis/`               | optional `{"keywords": {query, selected_indices, range_begin_date, range_end_date, natural_language_query?}, "replace": bool}` | `201` (started) or `200` (the one there is) `{"analysis": analysis object}`; `400` invalid keywords; `409` when not completed, under 2 decisions, or no decision or more than `PROJECT_MAX_DOCUMENTS` match the query. The analysis object: `project_id`, `mode` (`found` or `keywords`), `query`, `is_finish`, `is_running`, `step`, `total_documents`, `collected_documents` |
+| POST   | `/api/project/research/<id>/analysis/`               | optional `{"keywords": {query, selected_indices, range_begin_date, range_end_date, natural_language_query?}, "replace": bool}` | `201` (started) or `200` (the one there is) `{"analysis": analysis object}`; `400` invalid keywords; `403` when a viewer of a shared dossier asks `replace` over an analysis there is (replacing deletes it: the owner's alone); `409` when not completed, under 2 decisions, or no decision or more than `PROJECT_MAX_DOCUMENTS` match the query. The analysis object: `project_id`, `mode` (`found` or `keywords`), `query`, `is_finish`, `is_running`, `step`, `total_documents`, `collected_documents` |
 | GET    | `/api/project/research/<id>/feedback/`               | —                                                                           | feedback object (empty when none was given)      |
 | PUT    | `/api/project/research/<id>/feedback/`               | feedback object                                                             | `200` feedback object                            |
 | GET    | `/api/project/research/<id>/report.docx/`            | `?mode=note` (default) or `?mode=full`                                      | Word memo: the note or the full dossier          |
@@ -1495,8 +1495,10 @@ Validation and status codes:
 - `409` for `report.docx`, `report.pdf` and `feedback` before the research is
   completed, and for `rerun` while it is still pending or running.
 - `429` when the user already has `RESEARCH_MAX_RUNNING_PER_USER` research
-  pending or running, or the app `RESEARCH_MAX_RUNNING_GLOBAL` (also for
-  `rerun`); for `intake`, after `INTAKE_PER_HOUR` requests in the hour.
+  pending or running (at most `RESEARCH_MAX_RUNNING_GLOBAL` minus one when
+  the global cap is 2 or more, so one user never holds every slot), or the app
+  `RESEARCH_MAX_RUNNING_GLOBAL` (also for `rerun`); for `intake`, after
+  `INTAKE_PER_HOUR` requests in the hour.
 - `502` from `intake` when the model gives no usable questions (unreachable,
   too slow, fewer than three): the lawyer can still start the research from
   the question alone.

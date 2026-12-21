@@ -3,7 +3,6 @@ from __future__ import annotations
 import datetime
 import json
 import logging
-import os
 
 from typing import Any, Iterable
 
@@ -26,31 +25,32 @@ UNCLASSIFIED_PAPERS_TOPIC = "unclassified papers"
 CLUSTERING_MIN_DOCUMENTS = settings.CLUSTERING_MIN_DOCUMENTS
 
 
-def create_final_file(project: Project) -> str:
-    """Creates a csv file with all metadata for every document
-    from the list selected documents related with the project an user.
+def create_final_file(project: Project, user: User) -> str:
+    """The CSV of the metadata of the decisions the user selected.
+
+    Built in memory: two users exporting at once never read or delete each
+    other's file.
 
     Parameters
     ----------
-    project : project object Model database
-               The project object model where is used to store
-               search query, status and related data.
+    project : Project
+        The project whose decisions are exported.
     user : User
-        A User object related with the data of the user.
+        The user whose selection (``TableChoice``, one per user) is
+        exported; another user's ticks on a shared project are not.
 
     Returns
     -------
-    path_to_file : str
-        path to the csv file.
-
+    str
+        The CSV text.
     """
     documents_count = Document.objects.filter(project=project).count()
     exist_clusters = documents_count >= CLUSTERING_MIN_DOCUMENTS
 
     # get the documents
     list_tablechoice = TableChoice.objects.filter(
-        project=project, is_check=True
-    )
+        project=project, user=user, is_check=True
+    ).select_related("document")
 
     # create the csv file from a dictionary
     metadata: dict[str, list[int | str | datetime.date | None]] = {}
@@ -102,43 +102,25 @@ def create_final_file(project: Project) -> str:
             metadata["topic_label"].append(cluster_element.cluster.label)
             metadata["topic"].append(", ".join(topic.split(", ")[:10]))
 
-    path_to_file = f"{settings.ARTICLE_DATA}/export_project_{project.id}_"
-
-    # Create csv file from pandas
-    metadata_df = pd.DataFrame(metadata)
-
-    metadata_df.to_csv(path_to_file)
-
-    return path_to_file
+    return str(pd.DataFrame(metadata).to_csv())
 
 
-def download_finalcsv(project: Project) -> HttpResponse:
-    """Return a csv file as attachment.
+def download_finalcsv(project: Project, user: User) -> HttpResponse:
+    """Return the CSV of the user's selected decisions as an attachment.
 
     Parameters
     ----------
-    project : project object Model database
-               The project object model where is used to store
-               search query, status and related data.
+    project : Project
+        The project whose decisions are exported.
     user : User
-        A User object related with the data of the user.
+        The user whose selection is exported.
 
     Returns
     -------
-    response : HttpResponse
-        A csv file as attachment.
-
+    HttpResponse
+        The CSV file as an attachment.
     """
-    # Create a csv file
-    filepath = create_final_file(project)
-    # Open the file for reading content
-
-    with open(filepath, "rb") as f:
-        reader = f.read()
-
-    # Remove the csv file because we do not needed anymore
-    os.remove(filepath)
-
+    reader = create_final_file(project, user)
     # Set the return value of the HttpResponse
     response = HttpResponse(reader, content_type="text/csv")
     # Set the HTTP header for sending to browser

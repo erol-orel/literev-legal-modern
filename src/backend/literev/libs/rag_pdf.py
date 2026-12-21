@@ -875,12 +875,12 @@ class StatsGenerator:
                         consideration_obj, f"argument_{idx + 1}", False
                     ):
                         results[cons_text] += 1
-                        docs_affirmed[cons_text].add(doc_rag.document.id)
+                        docs_affirmed[cons_text].add(doc_rag.document_id)
 
             except Exception as e:
                 logger.warning(
                     "Evaluation failed for doc %s (%s).",
-                    doc_rag.document.id,
+                    doc_rag.document_id,
                     type(e).__name__,
                 )
 
@@ -980,7 +980,7 @@ class StatsGenerator:
             return []
 
         tagged_data = {
-            rag.document.id: {
+            rag.document_id: {
                 "procedure_type": rag.document.procedure_type or "Inconnu"
             }
             for rag in valid_rags
@@ -2034,9 +2034,11 @@ class CustomRagAnswersGenerator:
             )
 
         # Implement answers for missing
+        # One query for the answers and their decisions (the considerations'
+        # tagging reads each decision's procedure type).
         documents_rags = ProjectDocumentRAG.objects.filter(
             project_rag=self.project_rag
-        )
+        ).select_related("document")
 
         self.project_rag.valid_answer_count = self.count_valid_rags(
             documents_rags
@@ -2059,10 +2061,10 @@ class CustomRagAnswersGenerator:
             subsomption_doc_ans = self.get_mineure_subsommation_ans(
                 answer_block
             )
-            subsommation_dict[doc_rag.document.id] = "\n".join(
+            subsommation_dict[doc_rag.document_id] = "\n".join(
                 subsomption_doc_ans
             )
-            majueres_dict[doc_rag.document.id] = "\n".join(
+            majueres_dict[doc_rag.document_id] = "\n".join(
                 doc_rag.citation_context.get("Majeure", [])
             )
 

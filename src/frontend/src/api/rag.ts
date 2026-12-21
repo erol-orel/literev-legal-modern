@@ -45,6 +45,8 @@ export interface RagHistoryEntry {
   valid_answer_count: number;
   num_documents: number;
   created_at: string;
+  /** Asked by the user, or on the user's own project: they may delete it. */
+  can_delete: boolean;
 }
 
 export interface CurrentRag {

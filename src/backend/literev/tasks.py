@@ -482,6 +482,7 @@ def get_nl_rag_ans(self, project_id: int) -> None:
         project_rag, _ = ProjectRAG.objects.get_or_create(
             project=project,
             query=project.natural_language_query,
+            defaults={"user": project.user},
         )
         section_source = _section_source_for(project.selected_indices)
         if section_source:
@@ -579,6 +580,35 @@ def task_rag_result_table(
         raise e
 
     return project_rag_id
+
+
+@app.task
+def task_iterate_selection(
+    user_id: int,
+    project_id: int,
+    refinement_id: int,
+    parent_iteration_id: int,
+) -> None:
+    """Prepare the next iteration of a user's selection (selection page).
+
+    Parameters
+    ----------
+    user_id : int
+        The user whose selection is iterated.
+    project_id : int
+        The project.
+    refinement_id : int
+        The user's refinement.
+    parent_iteration_id : int
+        The iteration to continue, ``-1`` for the refinement's last one.
+    """
+    from literev.libs.table_choice import back_process_iterate
+
+    user = User.objects.filter(pk=user_id).first()
+    project = Project.objects.filter(pk=project_id).first()
+    if user is None or project is None:
+        return
+    back_process_iterate(user, project, refinement_id, parent_iteration_id)
 
 
 @app.task(bind=True)

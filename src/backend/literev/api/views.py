@@ -127,7 +127,9 @@ class ProjectRAGbyProjectIdAPIView(APIView):
             )
 
         try:
-            project_rag = start_rag_run(project, query, document_ids)
+            project_rag = start_rag_run(
+                project, query, document_ids, cast(User, request.user)
+            )
         except RagRunConflict as conflict:
             return Response(
                 {

@@ -21,6 +21,7 @@ from literev.libs.project_overview import (
     preview_project_filters,
     start_top_documents_rag,
 )
+from literev.libs.rate_limits import HourlyLimitExceeded
 from literev.libs.research.case_law import CaseLawUnavailable
 from literev.libs.research.similar import SimilarSearchUnavailable
 from literev.libs.themes import neighbours, outside_neighbours
@@ -176,7 +177,12 @@ class ProjectClusterSummaryAPIView(APIView):
             return Response(status=status.HTTP_404_NOT_FOUND)
 
         try:
-            payload = generate_cluster_summary(project, cluster_id)
+            payload = generate_cluster_summary(user, project, cluster_id)
+        except HourlyLimitExceeded as exc:
+            return Response(
+                {"detail": str(exc)},
+                status=status.HTTP_429_TOO_MANY_REQUESTS,
+            )
         except ValueError:
             return Response(status=status.HTTP_404_NOT_FOUND)
         except RuntimeError as exc:

@@ -19,6 +19,7 @@ from literev.libs.project_workflows import (
     get_grouped_clusters,
     validate_project_access,
 )
+from literev.libs.rate_limits import check_hourly_limit
 from literev.libs.select_functions import (
     create_refinement,
     get_filtered_document,
@@ -49,6 +50,8 @@ logger = logging.getLogger(__name__)
 
 # Keywords of a cluster shown in the UI (``Cluster.topic`` keeps 30).
 SHOWN_KEYWORDS = 10
+# Theme summaries written by the model, per user and hour.
+CLUSTER_SUMMARY_PER_HOUR = 120
 RESULT_OPTIONS = [
     "REJETE",
     "ADMIS",
@@ -547,22 +550,58 @@ def delete_project_refinement(
 
 
 def generate_cluster_summary(
+    user: User,
     project: Project,
     cluster_id: int,
 ) -> GeneratedSummaryPayload:
     """Generate and persist a cluster's summary and label.
 
+    A cluster that has a summary already is returned as it is, without a
+    model call; the calls are limited to ``CLUSTER_SUMMARY_PER_HOUR`` per
+    user.
+
+    Parameters
+    ----------
+    user : User
+        The user asking (for the hourly limit).
+    project : Project
+        The project, already checked for access.
+    cluster_id : int
+        The cluster.
+
+    Returns
+    -------
+    GeneratedSummaryPayload
+        The cluster's summary item.
+
     Raises
     ------
     ValueError
         The cluster is not in the project.
+    HourlyLimitExceeded
+        The user asked for too many summaries this hour.
     RuntimeError
         The LLM gave no summary (service unavailable or failed call).
     """
     cluster = Cluster.objects.filter(project=project, id=cluster_id).first()
     if not cluster:
         raise ValueError("Cluster not found.")
+    if not cluster.summary:
+        check_hourly_limit("cluster-summary", user, CLUSTER_SUMMARY_PER_HOUR)
+        _describe_cluster(cluster)
 
+    summary_lookup = {
+        item["cluster_id"]: item
+        for item in serialize_cluster_summaries(project)
+    }
+    return {
+        "cluster": summary_lookup[cluster_id],
+        "detail": "Summary generated.",
+    }
+
+
+def _describe_cluster(cluster: Cluster) -> None:
+    """Write the cluster's summary and label (one model call)."""
     from literev.libs.nlp import nlp_topic_description
 
     unavailable = (
@@ -580,15 +619,6 @@ def generate_cluster_summary(
     # A reply without a label keeps the label the cluster already has.
     cluster.label = description.label or cluster.label
     cluster.save(update_fields=["summary", "label"])
-
-    summary_lookup = {
-        item["cluster_id"]: item
-        for item in serialize_cluster_summaries(project)
-    }
-    return {
-        "cluster": summary_lookup[cluster_id],
-        "detail": "Summary generated.",
-    }
 
 
 def start_top_documents_rag(user: User, project: Project) -> str:

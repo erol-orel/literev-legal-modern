@@ -2,11 +2,14 @@ from __future__ import annotations
 
 import logging
 
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterable, Iterator, Sequence
 from datetime import date
-from threading import Thread
 from typing import TypeAlias
 
+import numpy as np
+
+from django.core.cache import cache
+from django.db import transaction
 from django.db.models.query import QuerySet
 
 from literev.libs.data_files import get_es_scores, load_hdbscan_prob
@@ -41,8 +44,6 @@ from lr_refinement import (
 from lr_refinement import (
     highlight_words_topic as highlight_words_topic_contract,
 )
-
-filter_thread_dict: dict[int, Thread] = {}
 
 TableChoiceRenderValue: TypeAlias = bool | date | float | int | str | None
 TableChoiceRenderRow: TypeAlias = dict[str, TableChoiceRenderValue]
@@ -225,47 +226,58 @@ def sort_table_choice(
     return list(tablechoice)
 
 
-def neighbour_document(document: Document, project: Project) -> list[Document]:
+NEIGHBOURS_PER_DOCUMENT = 10
+
+
+def neighbour_documents(
+    project: Project, document_ids: Iterable[int]
+) -> dict[int, list[int]]:
+    """The decisions nearest each given decision on the project's map.
+
+    The map's coordinates are read once (one query) and every distance is
+    computed from them, whatever the number of decisions asked.
+
+    Parameters
+    ----------
+    project : Project
+        The project whose map (``ClusterElement``) is read.
+    document_ids : Iterable[int]
+        The decisions whose neighbours are wanted.
+
+    Returns
+    -------
+    dict[int, list[int]]
+        For each given decision on the map, the ids of its
+        ``NEIGHBOURS_PER_DOCUMENT`` nearest decisions, nearest first, itself
+        left out; a decision not on the map has no entry.
     """
-    Return a list of document but there isn't the center document in the list.
+    rows = list(
+        ClusterElement.objects.filter(cluster__project=project)
+        .order_by("id")
+        .values_list("document_id", "pos_x", "pos_y")
+    )
+    if not rows:
+        return {}
+    ids = np.array([row[0] for row in rows])
+    points = np.array([(row[1], row[2]) for row in rows], dtype=float)
+    first_row: dict[int, int] = {}
+    for index, document_id in enumerate(ids.tolist()):
+        first_row.setdefault(document_id, index)
 
-    The function take an document, a project and process with clusterelement
-    object, the nearest neighbor. By default, take the 5 nearest.
-    by iteration, search around the document +-100 and if doesn't
-    have enough, the same but with +-200 around. We make max +-1000.
-    """
-    number_neighbor = 10
-
-    neighbour_documents: list[Document] = []
-
-    clusters_elements = ClusterElement.objects.filter(cluster__project=project)
-
-    cluster_center_document = ClusterElement.objects.filter(
-        document=document, cluster__project=project
-    ).first()
-
-    # if the document doesn't exist in the cluster
-    if not cluster_center_document:
-        return neighbour_documents
-
-    distances = {}
-
-    for cluster_e in clusters_elements:
-        distances[cluster_e] = (
-            cluster_center_document.pos_x - cluster_e.pos_x
-        ) ** 2 + (cluster_center_document.pos_y - cluster_e.pos_y) ** 2
-
-    sorted_cluster_elems = sorted(distances.keys(), key=lambda x: distances[x])
-    # counting from 1 because in the position 0 is the same center cluster element
-    if len(sorted_cluster_elems) <= number_neighbor:
-        for cluster_e in sorted_cluster_elems[1:]:
-            neighbour_documents.append(cluster_e.document)
-        return neighbour_documents
-
-    for cluster_e in sorted_cluster_elems[1 : number_neighbor + 1]:
-        neighbour_documents.append(cluster_e.document)
-
-    return neighbour_documents
+    neighbours: dict[int, list[int]] = {}
+    for document_id in dict.fromkeys(document_ids):
+        centre = first_row.get(document_id)
+        if centre is None:
+            continue
+        distances = ((points - points[centre]) ** 2).sum(axis=1)
+        nearest: list[int] = []
+        for candidate in ids[np.argsort(distances, kind="stable")].tolist():
+            if candidate != document_id and candidate not in nearest:
+                nearest.append(candidate)
+                if len(nearest) == NEIGHBOURS_PER_DOCUMENT:
+                    break
+        neighbours[document_id] = nearest
+    return neighbours
 
 
 def create_iteration(
@@ -297,19 +309,14 @@ def create_iteration(
         logging.info("There no table choice for project {project.id}")
         return
 
-    result_documents_ids = [tc.document.id for tc in table_choice]
+    def ids(choices: QuerySet[TableChoice]) -> list[int]:
+        return list(choices.values_list("document_id", flat=True))
 
-    no_display = [
-        tc.document.id for tc in table_choice.filter(to_display=False)
-    ]  # it could be valid to use as well `is_check=False`
-
-    new_neighbors_ids = [
-        tc.document.id for tc in table_choice.filter(is_initial=False)
-    ]
-
-    checked_documents_ids = [
-        tc.document.id for tc in table_choice.filter(is_check=True)
-    ]
+    result_documents_ids = ids(table_choice)
+    # It could be valid to use `is_check=False` as well.
+    no_display = ids(table_choice.filter(to_display=False))
+    new_neighbors_ids = ids(table_choice.filter(is_initial=False))
+    checked_documents_ids = ids(table_choice.filter(is_check=True))
 
     number_documents = table_choice.filter(to_display=True).count()
 
@@ -462,45 +469,28 @@ def get_iteration(
     if not iteration:
         return
 
-    all_documents_ids = iteration.result_documents_ids
-    no_display_ids = iteration.excluded_documents_ids
-    no_initial_ids = iteration.new_neighbors_ids
-    checked_ids = iteration.checked_documents_ids
+    no_display_ids = set(iteration.excluded_documents_ids)
+    no_initial_ids = set(iteration.new_neighbors_ids)
+    checked_ids = set(iteration.checked_documents_ids)
 
+    # Only the caller's rows: on a shared project every user keeps their own
+    # selection (ADR 0011), so the iteration's flags are set on the rows built
+    # here, never by an update over the project's documents.
     TableChoice.objects.filter(user=user, project=project).delete()
-
-    # create tablechoice with different documents id
-    batch_size = 1000
-
-    for document_id_list in divide_in_chunks(all_documents_ids, batch_size):
-        table_choice_objs = []
-
-        for document_id in document_id_list:
-            table_choice_objs.append(
-                TableChoice(
-                    user=user,
-                    project=project,
-                    document_id=document_id,
-                )
+    TableChoice.objects.bulk_create(
+        (
+            TableChoice(
+                user=user,
+                project=project,
+                document_id=document_id,
+                to_display=document_id not in no_display_ids,
+                is_initial=document_id not in no_initial_ids,
+                # Unchecked documents keep the default "maybe" (None).
+                is_check=True if document_id in checked_ids else None,
             )
-
-        TableChoice.objects.bulk_create(table_choice_objs)
-
-    # There is no need to set maybe documents selection because is created by default
-
-    # set excluded ids
-    TableChoice.objects.filter(document_id__in=no_display_ids).update(
-        to_display=False
-    )
-
-    # set no initial documents
-    TableChoice.objects.filter(document_id__in=no_initial_ids).update(
-        is_initial=False
-    )
-
-    # set checked(yes) documents
-    TableChoice.objects.filter(document_id__in=checked_ids).update(
-        is_check=True
+            for document_id in iteration.result_documents_ids
+        ),
+        batch_size=1000,
     )
 
 
@@ -578,33 +568,41 @@ def update_new_table_choice(
 def update_neighbour_table_choice(
     user: User, project: Project, excluded_set: set[int]
 ) -> None:
+    """Add the map neighbours of the user's checked decisions to the table.
+
+    Parameters
+    ----------
+    user : User
+        The user whose selection (``TableChoice``) grows.
+    project : Project
+        The project.
+    excluded_set : set[int]
+        Decisions never added (excluded before or unticked now).
     """
-    With an initial list of document from all row who are to_display
-    True, add the nearest neighbour of these document in table choice.
-    """
-    table_choice = TableChoice.objects.filter(
-        user=user,
-        project=project,
+    table_choice = TableChoice.objects.filter(user=user, project=project)
+    present = set(table_choice.values_list("document_id", flat=True))
+    checked = table_choice.filter(is_check=True).values_list(
+        "document_id", flat=True
     )
-
-    for row in table_choice.filter(is_check=True):
-        neighbours = neighbour_document(row.document, project)
-
-        for document in neighbours:
-            # Check if the document id is in the excluded set
-            if document.id in excluded_set:
+    new_ids: list[int] = []
+    for nearest in neighbour_documents(project, checked).values():
+        for document_id in nearest:
+            if document_id in excluded_set or document_id in present:
                 continue
-
-            # check if a tablechoice with the documente has been created before
-            if table_choice.filter(document=document).first():
-                continue
-
-            TableChoice.objects.create(
+            present.add(document_id)
+            new_ids.append(document_id)
+    TableChoice.objects.bulk_create(
+        [
+            TableChoice(
                 user=user,
                 project=project,
-                document=document,
+                document_id=document_id,
                 is_initial=False,
             )
+            for document_id in new_ids
+        ],
+        batch_size=1000,
+    )
 
 
 def reset_table_choice(
@@ -728,36 +726,87 @@ def all_display_table_choice(project: Project) -> None:
         row.to_display = True
 
 
+# ``Project.step_number`` while a selection iteration is being prepared.
+ITERATE_STEP_NUMBER = 50
+# How long the "being prepared" state may last without its task: past it, a
+# task lost with its worker no longer holds the selection page.
+ITERATE_MARKER_TTL_S = 1800
+
+
+def _iterate_marker(project_id: int) -> str:
+    return f"selection-iterate:{project_id}"
+
+
+def _set_step_number(project: Project, step_number: int) -> None:
+    # An update of the one column: the clustering task may save the project
+    # meanwhile, and a full save from here would undo its progress.
+    Project.objects.filter(pk=project.pk).update(step_number=step_number)
+    project.step_number = step_number
+
+
+def clear_stale_iteration(project: Project) -> None:
+    """End a "being prepared" state whose task is gone.
+
+    A worker killed while preparing an iteration (redeploy, crash) never
+    resets ``step_number``; once the marker set at the start has expired,
+    the selection page is given back.
+
+    Parameters
+    ----------
+    project : Project
+        The project shown; its ``step_number`` is reset in place too.
+    """
+    if project.step_number != ITERATE_STEP_NUMBER:
+        return
+    if cache.get(_iterate_marker(project.pk)) is None:
+        logging.warning(
+            "Selection iteration of project %s lost its task; reset.",
+            project.pk,
+        )
+        _set_step_number(project, 0)
+
+
 def back_process_iterate(
     user: User,
     project: Project,
     refinement_id: int,
     parent_iteration_id: int,
 ) -> None:
-    """
-    Execute the iterate process in brackground.
+    """Prepare the next iteration of the user's selection.
+
+    Unticked decisions are excluded, the map neighbours of the ticked ones
+    added, and the new iteration saved under its parent (the iterations
+    after the parent are dropped first). ``step_number`` is
+    ``ITERATE_STEP_NUMBER`` meanwhile and always reset at the end, even on
+    an error; the iterations change in one transaction, so an error never
+    leaves the parent's children deleted without their replacement.
 
     Parameters
     ----------
     user : User
-        user object who has the project ownership
-    project : project object Model database
-        The project object model where is used to store
-        search query, status and related data.
+        The user whose selection is iterated.
+    project : Project
+        The project.
     refinement_id : int
-        Refinement object id which is related with the iterations.
-
-    Notes
-    -----
-    This function modifies the project.step status to
-    "processing_filters" meawhile the filtering
-    process is happening.
-    At the end of the process removes that status.
+        The user's refinement the iterations belong to.
+    parent_iteration_id : int
+        The iteration to continue, ``-1`` for the refinement's last one.
     """
-    # TODO: update this step to not crush with clustering , plotting step
-    project.step_number = 50
-    project.save()
+    _set_step_number(project, ITERATE_STEP_NUMBER)
+    try:
+        with transaction.atomic():
+            _iterate(user, project, refinement_id, parent_iteration_id)
+    finally:
+        _set_step_number(project, 0)
+        cache.delete(_iterate_marker(project.pk))
 
+
+def _iterate(
+    user: User,
+    project: Project,
+    refinement_id: int,
+    parent_iteration_id: int,
+) -> None:
     update_document_to_display_table_choice(
         user=user,
         project=project,
@@ -780,8 +829,6 @@ def back_process_iterate(
         refinement__owner=user,
     ).first()
     if parent_iteration is None:
-        project.step_number = 0
-        project.save()
         return
 
     # remove child iterations
@@ -799,17 +846,14 @@ def back_process_iterate(
         last_iteration.delete()
         last_iteration = next_iteration
 
-    # update exluded documents id set
-    table_choices_not_selected = TableChoice.objects.filter(
-        user=user, project=project, is_check=False
-    )
+    # The decisions excluded before, and the ones unticked now.
     excluded_document_ids_set = set(parent_iteration.excluded_documents_ids)
+    excluded_document_ids_set.update(
+        TableChoice.objects.filter(
+            user=user, project=project, is_check=False
+        ).values_list("document_id", flat=True)
+    )
 
-    # update excluded documents ids
-    for table_choice in table_choices_not_selected:
-        excluded_document_ids_set.add(table_choice.document.id)
-
-    # update update neighbor table choice
     update_neighbour_table_choice(
         user=user, project=project, excluded_set=excluded_document_ids_set
     )
@@ -820,11 +864,6 @@ def back_process_iterate(
         refinement_id=refinement_id,
         parent_iteration=parent_iteration,
     )
-
-    project.step_number = 0
-    project.save()
-
-    del filter_thread_dict[project.id]
 
 
 def update_check_list_iteration(
@@ -859,9 +898,10 @@ def update_check_list_iteration(
         is_check=True,
     )
 
-    new_check_set = set(tc.document.id for tc in tablechoice)
     # update check list in iteration
-    iteration.checked_documents_ids = list(new_check_set)
+    iteration.checked_documents_ids = list(
+        set(tablechoice.values_list("document_id", flat=True))
+    )
     iteration.save()
 
 
@@ -871,27 +911,34 @@ def iterate_check_list(
     refinement_id: int,
     active_iteration_id: int,
 ) -> None:
-    """
-    It is a wrapper to execute back_process_iterate in a separated thread.
+    """Queue the preparation of the next iteration (a Celery task).
+
+    The project shows "being prepared" at once; the task
+    (:func:`back_process_iterate`) resets it when it ends, and
+    :func:`clear_stale_iteration` when the task was lost.
 
     Parameters
     ----------
     user : User
-        user object who has the project ownership
-    project : project object Model database
-        The project object model where is used to store
-        search query, status and related data.
+        The user whose selection is iterated.
+    project : Project
+        The project.
+    refinement_id : int
+        The user's refinement.
+    active_iteration_id : int
+        The iteration to continue, ``-1`` for the refinement's last one.
     """
+    from literev.tasks import task_iterate_selection
 
     # TODO:  Check if the project has another step in progress,
     # if there is any this do nothing
     if project.step not in ["", "clustering", "plotting"]:
         return
 
-    filter_thread_dict[project.id] = Thread(
-        target=back_process_iterate,
-        args=[user, project, refinement_id, active_iteration_id],
-        daemon=True,
+    cache.set(_iterate_marker(project.pk), 1, ITERATE_MARKER_TTL_S)
+    _set_step_number(project, ITERATE_STEP_NUMBER)
+    transaction.on_commit(
+        lambda: task_iterate_selection.delay(
+            user.pk, project.pk, refinement_id, active_iteration_id
+        )
     )
-
-    filter_thread_dict[project.id].start()

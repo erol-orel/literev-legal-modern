@@ -29,6 +29,7 @@ class RagHistoryEntry(TypedDict):
     valid_answer_count: int
     num_documents: int
     created_at: str
+    can_delete: bool
 
 
 class RagReference(TypedDict):
@@ -56,7 +57,31 @@ def _parse_summary_answer(summary_answer: Any) -> dict[str, Any]:
     return {"summary": "", "considerations": []}
 
 
-def _serialize_history(project: Project) -> list[RagHistoryEntry]:
+def can_delete_rag(user: User, project: Project, rag: ProjectRAG) -> bool:
+    """Whether the user may delete the run.
+
+    The project's owner may delete every run; another user who sees the
+    project (a viewer it is shared with, ADR 0011, or anyone on a corpus
+    project) only the runs they asked.
+
+    Parameters
+    ----------
+    user : User
+        The signed-in user.
+    project : Project
+        The run's project.
+    rag : ProjectRAG
+        The run.
+
+    Returns
+    -------
+    bool
+        ``True`` when the user may delete it.
+    """
+    return user.pk in (project.user_id, rag.user_id)
+
+
+def _serialize_history(project: Project, user: User) -> list[RagHistoryEntry]:
     history: list[RagHistoryEntry] = []
     for rag in ProjectRAG.objects.filter(project=project).order_by(
         "-created_at"
@@ -70,6 +95,7 @@ def _serialize_history(project: Project) -> list[RagHistoryEntry]:
                 "valid_answer_count": rag.valid_answer_count,
                 "num_documents": rag.num_documents,
                 "created_at": rag.created_at.isoformat(),
+                "can_delete": can_delete_rag(user, project, rag),
             }
         )
     return history
@@ -251,7 +277,7 @@ def build_rag_context(
             "natural_language_query": project.natural_language_query or "",
         },
         "current": current_rag,
-        "history": _serialize_history(project),
+        "history": _serialize_history(project, user),
         "documents_ids": documents_ids,
         "number_documents": len(documents_ids),
         "refinement": {
@@ -277,13 +303,16 @@ def delete_rag_entry(user: User, project_id: int, rag_id: int) -> bool:
     Returns
     -------
     bool
-        ``True`` when a run was deleted.
+        ``True`` when a run was deleted; ``False`` when there is none the
+        user may delete (see :func:`can_delete_rag`).
     """
     project = validate_project_access(user, project_id)
     if not project:
         return False
 
-    deleted, _ = ProjectRAG.objects.filter(project=project, id=rag_id).delete()
-    if deleted:
-        revoke_rag_task(rag_id)
-    return deleted > 0
+    rag = ProjectRAG.objects.filter(project=project, id=rag_id).first()
+    if rag is None or not can_delete_rag(user, project, rag):
+        return False
+    rag.delete()
+    revoke_rag_task(rag_id)
+    return True

@@ -549,6 +549,20 @@ class ResearchListTests(ResearchApiTestCase):
         self.assertNotIn("\x01", pattern)
         self.assertEqual(service.accent_insensitive_pattern("   "), "")
 
+    def test_list_queries_do_not_grow_with_the_rows(self) -> None:
+        def queries() -> int:
+            with CaptureQueriesContext(connection) as captured:
+                self._page(page_size=20)
+            return len(captured)
+
+        self._research(status=LegalResearch.STATUS_RUNNING)
+        self._page()  # the list is logged once per window
+        one_row = queries()
+        for n in range(4):
+            self._research(question=f"Question juridique numéro {n}")
+
+        self.assertEqual(queries(), one_row)
+
     def test_active_counts_every_page(self) -> None:
         running = self._research(status=LegalResearch.STATUS_RUNNING)
         LegalResearch.objects.filter(pk=running.pk).update(
@@ -1052,7 +1066,9 @@ class ResearchCreateTests(ResearchApiTestCase):
                 )
                 self.assertIn("parent", response.json())
 
-    @override_settings(RESEARCH_MAX_RUNNING_PER_USER=2)
+    @override_settings(
+        RESEARCH_MAX_RUNNING_GLOBAL=4, RESEARCH_MAX_RUNNING_PER_USER=2
+    )
     def test_limit_on_active_jobs_answers_429(self) -> None:
         self._research(status=LegalResearch.STATUS_PENDING)
         self._research(status=LegalResearch.STATUS_RUNNING)
@@ -1070,6 +1086,21 @@ class ResearchCreateTests(ResearchApiTestCase):
         self.assertEqual(
             LegalResearch.objects.filter(user=self.user).count(), 3
         )
+
+    @override_settings(
+        RESEARCH_MAX_RUNNING_GLOBAL=2, RESEARCH_MAX_RUNNING_PER_USER=3
+    )
+    def test_one_user_never_holds_every_research_slot(self) -> None:
+        self._research(status=LegalResearch.STATUS_RUNNING)
+
+        with patch(DELAY):
+            mine = self._post({"question": QUESTION})
+            self.client.force_authenticate(user=self.other)
+            theirs = self._post({"question": QUESTION})
+
+        self.assertEqual(mine.status_code, status.HTTP_429_TOO_MANY_REQUESTS)
+        self.assertIn("1 research job in progress", mine.json()["detail"])
+        self.assertEqual(theirs.status_code, status.HTTP_201_CREATED)
 
     @override_settings(
         RESEARCH_MAX_RUNNING_GLOBAL=2, RESEARCH_MAX_RUNNING_PER_USER=5

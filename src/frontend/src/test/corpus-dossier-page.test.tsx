@@ -5,12 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { __setAppContextForTests } from "@/lib/context";
 import { CorpusDossierPage } from "@/pages/corpus-dossier-page";
 import { fetchBody, fetchCalls, mockFetch } from "@/test/mock-fetch";
-import {
-  cluster,
-  KEYWORDS,
-  mapped,
-  overview,
-} from "@/test/fixtures/overview";
+import { cluster, KEYWORDS, mapped, overview } from "@/test/fixtures/overview";
 import type { ProjectOverview } from "@/api/project-overview";
 import { TestProviders } from "@/test/research-test-utils";
 
@@ -479,5 +474,45 @@ describe("CorpusDossierPage refinements", () => {
     expect(
       screen.getByRole("button", { name: "Supprimer Tous les documents" }),
     ).toBeInTheDocument();
+  });
+});
+
+describe("CorpusDossierPage previous questions", () => {
+  it("offers deletion only of the questions the user may delete", async () => {
+    const entry = {
+      status: "completed",
+      status_display: "Completed",
+      valid_answer_count: 3,
+      num_documents: 3,
+      created_at: "2026-12-20T10:00:00Z",
+    };
+    mockFetch((url) => ({
+      body: url.includes("/context/")
+        ? {
+            ...RAG_CONTEXT,
+            history: [
+              {
+                ...entry,
+                id: 1,
+                query: "Question du titulaire",
+                can_delete: false,
+              },
+              { ...entry, id: 2, query: "Ma question", can_delete: true },
+            ],
+          }
+        : overview([cluster({})]),
+    }));
+
+    renderProject("/dossiers/corpus/7/?tab=ask");
+
+    expect(
+      await screen.findByText("Question du titulaire"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Supprimer Ma question" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Supprimer Question du titulaire" }),
+    ).not.toBeInTheDocument();
   });
 });
