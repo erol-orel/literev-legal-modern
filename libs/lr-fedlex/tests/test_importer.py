@@ -374,6 +374,54 @@ def test_warnings_for_lagging_language_and_changed_eli() -> None:
     )
 
 
+def test_another_act_than_the_catalogue_lists_is_refused() -> None:
+    # Fedlex's current version belongs to an act enacted before the
+    # catalogue's: the catalogue chose the wrong act of the SR number, whose
+    # title and abbreviations would label this text. Nothing is downloaded.
+    fake = FakeFedlex(
+        {
+            "fr": {
+                "xml": _file(
+                    "fr",
+                    act_uri="https://fedlex.data.admin.ch/eli/cc/1972/1",
+                )
+            }
+        },
+        {},
+    )
+    (french,) = import_act(fake, _cpp(), ["fr"])  # type: ignore[arg-type]
+    assert french.error == (
+        "Fedlex's act under SR 312.0 is eli/cc/1972/1, the catalogue lists "
+        "eli/cc/2010/267: rebuild the catalogue (build_fedlex_catalogue)"
+    )
+    assert fake.downloads == []
+
+
+_NO_BODY = """<?xml version="1.0" encoding="UTF-8"?>
+<akomaNtoso xmlns="http://docs.oasis-open.org/legaldocml/ns/akn/3.0">
+<act><meta><identification>
+<FRBRWork><FRBRnumber value="312.0"/></FRBRWork>
+<FRBRExpression><FRBRlanguage language="fr"/></FRBRExpression>
+</identification></meta><preface><p>Approuvé par le Conseil fédéral</p>
+</preface></act></akomaNtoso>""".encode()
+
+
+def test_a_version_without_articles_is_not_published() -> None:
+    # A regulation Fedlex publishes as its preface only: no article to
+    # index, recorded like a version without Akoma Ntoso (no failure), so
+    # --stale asks again only for a newer version.
+    fake = FakeFedlex(
+        {"fr": {"xml": _file("fr", version_date="2026-01-01")}},
+        {_file("fr").url: _NO_BODY},
+    )
+    (french,) = import_act(fake, _cpp(), ["fr"])  # type: ignore[arg-type]
+    assert french.unpublished == (
+        "no article in the Akoma Ntoso file of version 2026-01-01"
+    )
+    assert french.version_date == "2026-01-01"
+    assert not french.error and not french.ok and not french.documents
+
+
 def test_resolve_acts() -> None:
     # The whole catalogue: the curated acts, then the generated ones.
     acts = list(default_catalogue().acts)

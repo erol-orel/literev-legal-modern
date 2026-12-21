@@ -88,6 +88,7 @@ from .client import (
     PublishedFormats,
     build_formats_query,
     build_versions_query,
+    eli_order,
     published_formats,
     select_current,
 )
@@ -296,6 +297,7 @@ __all__ = [
     "catalogue_problems",
     "catalogue_source",
     "default_catalogue",
+    "eli_order",
     "expand_article_range",
     "extract_references",
     "find_act",

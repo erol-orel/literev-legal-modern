@@ -19,6 +19,7 @@ from lr_fedlex import (
     PublishedFormats,
     build_formats_query,
     build_versions_query,
+    eli_order,
     published_formats,
     select_current,
 )
@@ -344,3 +345,32 @@ def test_a_failed_formats_query_raises(
     client, _ = _client(FakeSession(*responses))
     with pytest.raises(FedlexError):
         client.published_formats("172.010.1", on=dt.date(2026, 1, 1))
+
+
+def test_eli_order_puts_the_act_enacted_last_first() -> None:
+    assert eli_order("eli/cc/1979/1573_1573_1573") > eli_order(
+        "eli/cc/1972/644_652_576"
+    )
+    assert eli_order("https://fedlex.data.admin.ch/eli/cc/2000/10") > (
+        eli_order("eli/cc/2000/2")
+    )
+    assert eli_order("eli/cc/1948/1_1_1") > eli_order("eli/cc/63/1_1_1")
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+def test_select_current_keeps_the_act_enacted_last_on_a_tie(
+    reverse: bool,
+) -> None:
+    rows = [
+        {
+            "act": f"https://fedlex.data.admin.ch/eli/cc/{year}/1",
+            "lang": "FRA",
+            "validFrom": "2026-07-01",
+            "format": "xml",
+            "url": f"fr-{year}",
+        }
+        for year in ("1972", "1979")
+    ]
+    current = select_current("700", rows[::-1] if reverse else rows)
+    assert current["fr"].url == "fr-1979"
+    assert current["fr"].eli == "eli/cc/1979/1"

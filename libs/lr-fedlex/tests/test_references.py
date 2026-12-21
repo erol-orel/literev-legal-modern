@@ -465,6 +465,11 @@ GENERATED = (
     ("943.02", {"fr": "LMI", "de": "BGBM", "it": "LMI"}),
     ("999.1", {"fr": "LMI"}),
     ("999.2", {"fr": "CO", "de": "Ord. X"}),
+    # The same once case and hyphens are dropped, four acts as written.
+    ("142.201", {"fr": "OASA", "de": "VZAE", "it": "OASA"}),
+    ("814.812.34", {"it": "OAS-A"}),
+    ("832.112.31", {"fr": "OPAS", "de": "KLV", "it": "OPre"}),
+    ("814.310.1", {"de": "KlV"}),
 )
 
 
@@ -527,6 +532,11 @@ def generated_catalogue(monkeypatch: pytest.MonkeyPatch) -> ActCatalogue:
         ("art. 3 LCD-GE", ("LCD-GE", None, "3", None, None, None)),
         # An abbreviation not used without its number.
         ("art. 13 OLT", ("OLT", None, "13", None, None, None)),
+        # Abbreviations that differ only by case or a hyphen.
+        ("art. 31 al. 1 OASA", ("OASA", "142.201", "31", "1", None, None)),
+        ("art. 2 OAS-A", ("OAS-A", "814.812.34", "2", None, None, None)),
+        ("Art. 7 Abs. 2 KLV", ("KLV", "832.112.31", "7", "2", None, None)),
+        ("Art. 3 KlV", ("KlV", "814.310.1", "3", None, None, None)),
     ],
 )
 def test_generated_acts_in_citations(

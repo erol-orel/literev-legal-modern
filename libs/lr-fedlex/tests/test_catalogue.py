@@ -258,6 +258,42 @@ def test_generated_abbreviations_resolve_only_when_unambiguous() -> None:
     assert not catalogue.ambiguous("")
 
 
+def test_abbreviations_written_differently_resolve_as_written() -> None:
+    # OASA (the ordinance on foreigners' admission) and OAS-A, KLV (health
+    # care benefits) and KlV are four acts: each resolves as it is written,
+    # although they are the same once case and hyphens are dropped.
+    catalogue = ActCatalogue(
+        CATALOGUE,
+        [
+            _generated("142.201", ("fr", "OASA"), ("de", "VZAE")),
+            _generated("814.812.34", ("it", "OAS-A")),
+            _generated("832.112.31", ("fr", "OPAS"), ("de", "KLV")),
+            _generated("814.310.1", ("de", "KlV")),
+            _generated("999.4", ("de", "AB-CD")),
+        ],
+    )
+    for name, sr in (
+        ("OASA", "142.201"),
+        ("OAS-A", "814.812.34"),
+        ("OAS A", "814.812.34"),
+        ("KLV", "832.112.31"),
+        ("KlV", "814.310.1"),
+        # Without its hyphen, an abbreviation only one act writes so.
+        ("ABCD", "999.4"),
+    ):
+        found = catalogue.find(name)
+        assert found is not None and found.sr == sr, name
+        assert not catalogue.ambiguous(name), name
+        assert name in catalogue.generated_abbreviations or name in (
+            "OAS A",
+            "ABCD",
+        )
+    # Neither written form: both acts claim it.
+    for name in ("oasa", "klv", "Klv"):
+        assert catalogue.find(name) is None, name
+        assert catalogue.ambiguous(name), name
+
+
 @pytest.mark.parametrize(
     ("curated", "generated", "message"),
     [

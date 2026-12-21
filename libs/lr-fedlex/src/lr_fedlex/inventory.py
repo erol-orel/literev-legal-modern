@@ -53,7 +53,7 @@ from .catalogue import (
     act_record,
     normalize_act_key,
 )
-from .client import SPARQL_URL
+from .client import SPARQL_URL, eli_order
 
 __all__ = [
     "EXCLUDED_SR_PREFIXES",
@@ -417,7 +417,8 @@ def acts_from_rows(rows: Iterable[Mapping[str, str]]) -> list[FedlexAct]:
     """Generated acts from the rows of :func:`build_inventory_query`.
 
     One act per SR number (when two acts in force share one, the one with
-    the latest applicable version, then the smallest URI), sorted by SR
+    the latest applicable version, then the one enacted last:
+    :func:`lr_fedlex.eli_order`, as the import chooses), sorted by SR
     number. Rows without a plain SR number, an ELI URI under ``eli/cc/``,
     a language of :data:`lr_fedlex.LANGUAGES` or a title are skipped; for a
     language with several titles, the first in sorted order is kept so the
@@ -454,9 +455,11 @@ def acts_from_rows(rows: Iterable[Mapping[str, str]]) -> list[FedlexAct]:
         if other is None:
             chosen[sr] = uri
             continue
-        # The latest applicable version wins, then the smallest URI.
+        # The latest applicable version wins, then the act enacted last (a
+        # total revision under the same SR number, as the import chooses).
         if current > meta[other][1] or (
-            current == meta[other][1] and uri < other
+            current == meta[other][1]
+            and (eli_order(uri), uri) > (eli_order(other), other)
         ):
             chosen[sr] = uri
     acts = []
@@ -568,7 +571,8 @@ def catalogue_json(acts: Iterable[FedlexAct], *, on: dt.date) -> str:
 
 def catalogue_summary(catalogue: ActCatalogue, listed: int) -> list[str]:
     """Lines describing a built catalogue: acts per kind, abbreviations per
-    language and the abbreviations several acts share (not resolved). The
+    language and the abbreviations that do not resolve to their act (written
+    the same way by several acts, or withheld). The
     curated acts missing from the list are a :func:`catalogue_problems`
     problem."""
     kinds = collections.Counter(act.kind for act in catalogue.generated)
@@ -594,13 +598,16 @@ def catalogue_summary(catalogue: ActCatalogue, listed: int) -> list[str]:
     owners: dict[str, set[str]] = collections.defaultdict(set)
     for act in catalogue.generated:
         for abbreviation in act.all_abbreviations:
-            owners[normalize_act_key(abbreviation)].add(act.sr)
-    shared = sorted(key for key, srs in owners.items() if len(srs) > 1)
-    if shared:
+            found = catalogue.find(abbreviation)
+            if found is None or found.sr != act.sr:
+                owners[abbreviation].add(act.sr)
+    lost = sorted(owners, key=lambda name: (normalize_act_key(name), name))
+    if lost:
         lines.append(
-            f"Abbreviations of several acts, not resolved ({len(shared)}): "
+            "Abbreviations not resolved, shared by several acts or withheld "
+            f"({len(lost)}): "
             + ", ".join(
-                f"{key} ({'/'.join(sorted(owners[key]))})" for key in shared
+                f"{name} ({'/'.join(sorted(owners[name]))})" for name in lost
             )
         )
     return lines

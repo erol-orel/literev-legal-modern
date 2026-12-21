@@ -719,10 +719,16 @@ def _meta(root: ET.Element) -> tuple[str, str, str, str, str]:
 def parse_act(document: bytes | str) -> ParsedAct:
     """Parse a Fedlex Akoma Ntoso document into articles.
 
+    The articles are read from the act's ``<body>``, or from the
+    ``<mainBody>`` of a document of another Akoma Ntoso type. A document
+    with neither (Fedlex publishes some regulations as a preface and an
+    approval only) has no articles: :attr:`ParsedAct.articles` is empty.
+
     Raises
     ------
     FedlexParseError
-        When the document is not well-formed XML or not an Akoma Ntoso act.
+        When the document is not well-formed XML or not an Akoma Ntoso
+        document, or lacks its FRBR metadata.
     """
     try:
         root = ET.fromstring(document)  # nosec B314 - official Fedlex XML
@@ -732,10 +738,11 @@ def parse_act(document: bytes | str) -> ParsedAct:
         raise FedlexParseError(f"not an Akoma Ntoso document: {root.tag}")
     body = root.find(f".//{_NS}body")
     if body is None:
-        raise FedlexParseError("Akoma Ntoso document without <body>")
+        body = root.find(f".//{_NS}mainBody")
     sr, lang, version_date, title, abbreviation = _meta(root)
     walker = _Walker()
-    walker.walk(body, (), (), "")
+    if body is not None:
+        walker.walk(body, (), (), "")
     return ParsedAct(
         sr=sr,
         lang=lang,

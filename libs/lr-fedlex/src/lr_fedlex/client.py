@@ -50,6 +50,7 @@ __all__ = [
     "PublishedFormats",
     "build_formats_query",
     "build_versions_query",
+    "eli_order",
     "published_formats",
     "select_current",
 ]
@@ -95,6 +96,26 @@ class FedlexManifestation:
     def eli(self) -> str:
         """ELI path of the act (``eli/cc/2010/267``)."""
         return urlparse(self.act_uri).path.strip("/")
+
+
+_ELI_NUMBER_RE = re.compile(r"\d+")
+
+
+def eli_order(eli: str) -> tuple[int, ...]:
+    """Sort key of an act's ELI (path or URI): later enactments sort higher.
+
+    ``eli/cc/1979/1573_1573_1573`` (the Spatial Planning Act) sorts after
+    ``eli/cc/1972/644_652_576``, and ``eli/cc/2000/10`` after
+    ``eli/cc/2000/2``; the volume numbers of the old compilation
+    (``eli/cc/24/233_245_233``) sort before every year. When two acts in
+    force share an SR number with the same latest version, the one enacted
+    last is the act Fedlex consolidates (a total revision keeps the SR
+    number): the catalogue (:func:`lr_fedlex.acts_from_rows`) and the import
+    (:func:`select_current`) both keep it.
+    """
+    path = urlparse(eli).path if "://" in eli else eli
+    _, _, tail = path.partition("eli/cc/")
+    return tuple(int(number) for number in _ELI_NUMBER_RE.findall(tail))
 
 
 def build_versions_query(sr: str, on: dt.date) -> str:
@@ -260,6 +281,8 @@ def select_current(
     ``file_format``. When the latest version lacks a language (translations
     sometimes follow later), that language falls back to its latest
     available version; compare ``version_date`` across languages to spot it.
+    Two acts in force under ``sr`` with a version of the same date: the one
+    enacted last wins (:func:`eli_order`), whatever the row order.
     """
     best: dict[str, FedlexManifestation] = {}
     for row in rows:
@@ -270,12 +293,20 @@ def select_current(
         version_date = row.get("validFrom", "")[:10]
         if not url or not version_date:
             continue
+        act_uri = row.get("act", "")
         current = best.get(lang)
-        if current is None or version_date > current.version_date:
+        if (
+            current is None
+            or version_date > current.version_date
+            or (
+                version_date == current.version_date
+                and eli_order(act_uri) > eli_order(current.act_uri)
+            )
+        ):
             best[lang] = FedlexManifestation(
                 sr=sr,
                 lang=lang,
-                act_uri=row.get("act", ""),
+                act_uri=act_uri,
                 version_date=version_date,
                 format=file_format,
                 url=url,
