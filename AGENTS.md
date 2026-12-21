@@ -688,17 +688,18 @@ Frontend checks run from `src/frontend/`: `npm run typecheck`, `npm run lint`
 
 All of the following run automatically via `pre-commit` on every commit:
 
-| Tool          | What it checks                   |
-| ------------- | -------------------------------- |
-| `ruff format` | Code formatting                  |
-| `ruff check`  | Linting (PEP 8, imports, etc.)   |
-| `mypy`        | Static types (with django-stubs) |
-| `bandit`      | Security vulnerabilities         |
-| `vulture`     | Dead code                        |
-| `djlint`      | HTML template formatting         |
-| `mccabe`      | Cyclomatic complexity (min 25)   |
-| `prettier`    | JS/CSS/Markdown formatting       |
-| `gitleaks`    | Committed secrets                |
+| Tool               | What it checks                                                            |
+| ------------------ | ------------------------------------------------------------------------- |
+| `ruff format`      | Code formatting                                                           |
+| `ruff check`       | Linting (PEP 8, imports, etc.)                                            |
+| `mypy`             | Static types (with django-stubs)                                          |
+| `bandit`           | Security vulnerabilities                                                  |
+| `vulture`          | Dead code                                                                 |
+| `djlint`           | HTML template formatting                                                  |
+| `mccabe`           | Cyclomatic complexity (min 25)                                            |
+| `prettier`         | JS/CSS/Markdown formatting                                                |
+| `gitleaks`         | Committed secrets                                                         |
+| `docs-consistency` | Settings variables, management commands and makim tasks named in the docs |
 
 Run manually: `pre-commit run --all-files`
 
@@ -796,20 +797,21 @@ src/frontend/src/test/
 - Use **`APITestCase`** + **`APIClient`** for REST API tests — not plain
   `TestCase`
 - Use fixtures from `conftest.py` — do not create duplicate setup logic
-- Celery tests use a real worker (prefork pool) — Redis is flushed before each
-  test
+- Celery tasks run eagerly in the test process (`CELERY_TASK_ALWAYS_EAGER`,
+  in-memory broker): no worker is started; Redis is flushed once per session
 - Flaky tests can be annotated with `pytest-rerunfailures`
 - Tests that need a real Elasticsearch skip unless pointed at one, never at
   `ES_HOST_URL` (shared or production clusters): `TEST_ES_URL` is a disposable
-  cluster where tests create and delete their own indexes; `LR_FEDLEX_ES_URL` is
-  a cluster holding an imported `fedlex_articles` index, read by the
-  statute-ranking tests
+  cluster where tests create and delete their own indexes (CI starts one for the
+  app and lib jobs, so these tests run there); `LR_FEDLEX_ES_URL` is a cluster
+  holding an imported `fedlex_articles` index, read by the statute-ranking tests
 - The research engine, importers and statute parser are tested on trimmed real
   fixtures and fake ports — no test may call an LLM, HUDOC, Fedlex or
   entscheidsuche. The few live OpenAI tests of the project RAG (`test_rag.py`,
   `test_views.py`) run only when `LITEREV_LIVE_LLM_TESTS=1` is set beside a key
-- Coverage minimum: **35%**, enforced by `makim tests.unit`. CI posts app,
-  per-lib and frontend coverage as a PR comment
+- Coverage minimum: **35%**, enforced by `makim tests.app`, `makim tests.lib`
+  (each lib) and `makim tests.unit`, so CI fails below it. CI posts app, per-lib
+  and frontend coverage as a PR comment
 
 ### What to Test
 

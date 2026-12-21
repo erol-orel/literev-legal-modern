@@ -702,6 +702,41 @@ in one statement; the command is idempotent, so it is safe to run daily from
 cron or to interrupt. `--dry-run` only counts. A running job whose row is purged
 stops at its next progress update, as after a delete.
 
+### Other commands
+
+The corpus, clustering and evaluation helpers below predate the research
+assistant; most are run through a `makim django.*` task.
+
+- `rag_section_status`: which sources have a usable `<source>_sections` index
+  (section RAG) and which fall back to the generic RAG pipeline (see
+  [hybrid-retrieval.md](../hybrid-retrieval.md)).
+- `ensure_language_models`: downloads the optional German and Italian spaCy
+  models used by the multilingual preprocessing.
+- `process_corpus`: starts the processing of every decision of an index over a
+  date range (a corpus project; `makim elasticsearch.process-documents`).
+- `fill_order_cluster`: fills the display order of existing clusters
+  (`makim django.fill-order-clusters`).
+- `count_tokens`: token statistics of a project's decisions
+  (`makim django.count-tokens`).
+- `cache_embeddings`: builds and caches the FAISS index of the decision
+  embeddings (`makim django.cache-embeddings`, see [celery.md](celery.md)).
+- `faithfulness_metrics`: benchmarks the faithfulness scores of stored RAG
+  answers with one or more models, with the time per decision
+  (`makim django.faithfulness-benchmark`).
+- `count_documents_chambre`: counts the decisions of an index per chamber
+  (`makim django.get-count-chambers`).
+- `extract_mineur_majeur`, `prepare_input`, `classify_document_sentences` and
+  `prepare_classified_documents`: the minor/major classification of a chamber's
+  decisions into JSON files and the documents prepared for embedding from them
+  (`makim django.extract-chunks`, `django.prepare-input`,
+  `django.classify-documents`, `django.prepare-structured-documents`).
+
+The pre-commit hook `docs-consistency` (`scripts/check_docs_consistency.py`)
+fails when a command of `management/commands/` is not named on this page, when
+a variable the settings read is missing from
+[configuration.md](configuration.md) or `.env.tpl`, or when a doc names a
+`makim` task `.makim.yaml` does not define.
+
 ## Test Commands
 
 Use the split test suites that match the new architecture:
@@ -738,6 +773,13 @@ The main GitHub Actions workflow now mirrors the architecture:
 - `lib_tests`: matrix job over changed `lr-*` libraries on pull requests.
 - `app_tests`: Django regression suite when app-side code or shared tooling
   changes.
+
+`lib_tests` and `app_tests` start a disposable single-node Elasticsearch
+(service `elasticsearch`, security off) and point `TEST_ES_URL` and
+`ES_HOST_URL` at it, so the tests that need a real cluster run; the workflow
+holds no credential of a real cluster and no real OpenAI key (no test calls a
+model). Both suites fail under 35% coverage (`--cov-fail-under`), and the app
+suite lists its skipped tests (`-rs`).
 - `coverage_report`: sticky pull-request comment that aggregates the app and
   per-library coverage summaries, even when one of the test jobs fails, and
   includes run metadata so reruns visibly refresh the same comment.

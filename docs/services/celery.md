@@ -281,9 +281,9 @@ project.save()
 ### Development (local)
 
 ```bash
-# Start worker (from project root, conda env active)
-makim containers.start-celery
-# or directly:
+# Start the worker container (from the project root)
+sugar compose-ext start --services literev-celery -- -d
+# or directly, in the conda env:
 celery -A config.celery worker --loglevel=info --pool=prefork --concurrency=4
 ```
 

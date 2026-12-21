@@ -65,7 +65,7 @@ makim reactjs.install
 makim reactjs.build
 makim tests.reactjs
 makim django.collectstatic
-makim containers.start
+sugar compose-ext start -- -d
 ```
 
 ## Pull Request Checklist

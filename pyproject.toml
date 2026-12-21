@@ -171,8 +171,10 @@ targets = "src/backend/, libs/"
 [tool.vulture]
 exclude = ["tests", "migrations", "scripts"]
 ignore_decorators = []
-ignore_names = []
-make_whitelist = true
+# Parameters a caller's signature requires: DRF permissions (view), signal
+# receivers (sender), gensim's Phrases (lr_preprocessing.phrases_compat).
+ignore_names = ["view", "sender", "max_vocab_size", "progress_per", "scoring"]
+make_whitelist = false
 min_confidence = 80
 paths = ["src/backend/", "libs/"]
 verbose = false
