@@ -808,6 +808,28 @@ class TestCalculation:
             f"Indemnité pour congé abusif | art. 336a CO | 2 {DASH} 4 mois "
             "de salaire |"
         ) in rows
+        # What the decisions read awarded on the same basis, the forum's
+        # courts apart.
+        memo["amounts"]["calculation"]["components"][0]["practice"] = {
+            "low": 1,
+            "high": 6,
+            "median": 4,
+            "decisions": 3,
+            "citations": ["S2", "S1"],
+            "forum": {
+                "low": 6,
+                "high": 6,
+                "median": None,
+                "decisions": 1,
+                "citations": ["S1"],
+                "canton": "GE",
+            },
+        }
+        rows = _between(_document(memo), "Chiffrage", "Analyse")
+        assert (
+            f"2 {DASH} 4 mois de salaire (pratique des décisions lues : "
+            f"1 {DASH} 6 mois, médiane 4 ; GE : 6 mois) |"
+        ) in rows
 
     def test_without_a_reason_the_line_is_bare(self) -> None:
         memo = _v2()

@@ -491,6 +491,9 @@
       "daysUnit": "jours",
       "monthsUnit": "mois",
       "baseMultiple": "{quantity} de {base}",
+      "basePractice": "pratique des décisions lues : {quantity}",
+      "practiceMedian": "médiane {median}",
+      "practiceForum": " ; {canton} : {quantity}",
       "amountUnits": {
         "per_day": "par jour",
         "per_month": "par mois",
@@ -888,6 +891,9 @@
       "daysUnit": "Tage",
       "monthsUnit": "Monate",
       "baseMultiple": "{quantity} {base}",
+      "basePractice": "Praxis der gelesenen Entscheide: {quantity}",
+      "practiceMedian": "Median {median}",
+      "practiceForum": "; {canton}: {quantity}",
       "amountUnits": {
         "per_day": "pro Tag",
         "per_month": "pro Monat",
@@ -1285,6 +1291,9 @@
       "daysUnit": "giorni",
       "monthsUnit": "mesi",
       "baseMultiple": "{quantity} di {base}",
+      "basePractice": "prassi delle decisioni lette: {quantity}",
+      "practiceMedian": "mediana {median}",
+      "practiceForum": "; {canton}: {quantity}",
       "amountUnits": {
         "per_day": "al giorno",
         "per_month": "al mese",
@@ -1682,6 +1691,9 @@
       "daysUnit": "days",
       "monthsUnit": "months",
       "baseMultiple": "{quantity} of {base}",
+      "basePractice": "practice of the decisions read: {quantity}",
+      "practiceMedian": "median {median}",
+      "practiceForum": "; {canton}: {quantity}",
       "amountUnits": {
         "per_day": "per day",
         "per_month": "per month",

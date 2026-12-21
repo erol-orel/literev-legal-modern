@@ -55,6 +55,7 @@ from .content_rules import (
     CLIENT_RE,
     EURO_RE,
     NEGATION_RE,
+    AwardedMultiple,
     CalculationSources,
     DailyRate,
     base_multiples,
@@ -2712,7 +2713,9 @@ def verify_memo(memo: dict[str, Any], data: VerificationInput) -> None:
         log.add("warn.links_removed", count=report.links_removed)
     determined = check_calculation(
         memo,
-        calculation_sources(memo, index, data.question),
+        calculation_sources(
+            memo, index, data.question, forum=data.forum_canton
+        ),
         log.add,
         data.language,
     )
@@ -2884,7 +2887,10 @@ def _scrub_ids(memo: dict[str, Any], data: VerificationInput) -> None:
 
 
 def calculation_sources(
-    memo: dict[str, Any], index: SourceIndex, question: str
+    memo: dict[str, Any],
+    index: SourceIndex,
+    question: str,
+    forum: str = "",
 ) -> CalculationSources:
     """What the memo's calculation may rest on: per decision, its verified
     quote and points and the sums awarded the reading checked (with the
@@ -2896,15 +2902,22 @@ def calculation_sources(
     claimant's case. The multiples of a base a decision awarded (the months
     of wages of its awards) or its verified quote and points state
     (:func:`~lr_research.content_rules.base_multiples`) ground a line
-    counted in a base the question does not give. The facts the writer
-    states never ground."""
+    counted in a base the question does not give; those it awarded on a
+    stated basis are also the practice such a line is set against
+    (``awarded_multiples``, those of the courts of ``forum``, the forum
+    canton, marked). The facts the writer states never ground."""
     texts: dict[str, list[str]] = {}
     amounts: dict[str, frozenset[float]] = {}
     daily: list[DailyRate] = []
     bases: list[DailyRate] = []
     reducing: list[str] = []
     multiples: dict[str, frozenset[tuple[str, float]]] = {}
+    awarded: list[AwardedMultiple] = []
     for decision in memo["case_law"]:
+        local = bool(forum) and (
+            decision.get("level") == "cantonal"
+            and decision.get("canton") == forum
+        )
         own = [decision["quote"]] if decision.get("quote_verified") else []
         own += [point["quote"] for point in decision.get("points", [])]
         stated = {pair for text in own for pair in base_multiples(text)}
@@ -2941,6 +2954,17 @@ def calculation_sources(
             if amount.get("months"):
                 own.append(f"{amount['months']} months")
                 stated.add(("month", float(amount["months"])))
+                key = basis_key(amount.get("basis") or "")
+                if key:
+                    awarded.append(
+                        AwardedMultiple(
+                            decision["id"],
+                            "month",
+                            float(amount["months"]),
+                            key,
+                            forum=local,
+                        )
+                    )
         texts[decision["id"]] = own
         multiples[decision["id"]] = frozenset(stated)
         amounts[decision["id"]] = frozenset(found)
@@ -2958,6 +2982,8 @@ def calculation_sources(
         length_reduction=tuple(reducing),
         base_rates=tuple(bases),
         multiples=multiples,
+        awarded_multiples=tuple(awarded),
+        forum=forum,
     )
 
 

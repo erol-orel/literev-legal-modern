@@ -228,6 +228,11 @@ class CalculationSources:
     and points state (« trois mois de salaire »), as ``(unit, value)``
     pairs (:func:`base_multiples`): the only decision figures a line
     counted in an unknown base may take (:func:`_check_multiples`).
+    ``awarded_multiples`` gives the multiples of a base the decisions read
+    awarded, each with its legal basis and whether a court of the forum
+    canton awarded it (:class:`AwardedMultiple`): the practice a line
+    counted in an unknown base is set against (:func:`practice_range`).
+    ``forum`` is the forum canton's code, or ``""``.
     """
 
     rate_texts: dict[str, list[str]]
@@ -240,6 +245,22 @@ class CalculationSources:
     multiples: dict[str, frozenset[tuple[str, float]]] = field(
         default_factory=dict
     )
+    awarded_multiples: tuple[AwardedMultiple, ...] = ()
+    forum: str = ""
+
+
+@dataclass(frozen=True, slots=True)
+class AwardedMultiple:
+    """A multiple of a base one decision read awarded: ``value`` ``unit``
+    (« 3 mois de salaire ») on ``basis`` (a :func:`basis_key`), the reading
+    having checked the sum in the decision's text; ``forum`` when a court of
+    the forum canton awarded it."""
+
+    source_id: str
+    unit: str
+    value: float
+    basis: str
+    forum: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -3187,10 +3208,11 @@ def check_calculation(
         statement = " ".join(
             [
                 t("calculation.undetermined", language, reason=reason),
-                *_multiples_text(components, language),
+                *_multiples_text(components, language, sources, sources.forum),
             ]
         )
         calculation["text"] = statement
+        _cite_practice(calculation)
         warn("warn.calculation_undetermined", reason=reason)
         lines = [
             (stated.lines[index], (float(c["low"]), float(c["high"])))
@@ -3319,25 +3341,181 @@ def check_calculation(
                     language,
                     base=", ".join(bases),
                 ),
-                *_multiples_text(every, language),
+                *_multiples_text(every, language, sources, sources.forum),
             ]
         )
+        _cite_practice(calculation)
     determined = {low, high}
     for pair in good:
         determined |= set(pair)
     return {round(value, 2) for value in determined}
 
 
+# Decisions read awarding a multiple on the line's basis needed to state the
+# practice: one award is a case, not a practice.
+PRACTICE_MIN = 2
+
+
+def _articles_of(key: str) -> set[str]:
+    """The articles of a basis key, without paragraph or letter (« CO
+    336a » for ``CO 336a 1 + CO 336a 2``)."""
+    return {" ".join(member.split()[:2]) for member in basis_members(key)}
+
+
+def practice_range(
+    component: dict[str, Any], sources: CalculationSources
+) -> dict[str, Any] | None:
+    """What the decisions read awarded for a line counted in a base the
+    question does not give (« 2 à 4 mois de salaire »), or ``None``.
+
+    The awards counted are the multiples the reading checked as awarded
+    (:attr:`CalculationSources.awarded_multiples`) in the line's unit, on
+    the line's legal basis: every article the award rests on is one the line
+    cites (an award on art. 337c CO is no practice for a line on art. 336a
+    CO), an award with no stated basis never counts. Each decision counts
+    once, with its highest award. With at least ``PRACTICE_MIN`` decisions,
+    returns ``low``, ``high``, ``median`` (with three decisions or more),
+    ``decisions`` (their count) and ``citations`` (their ids, lowest award
+    first), and ``forum``, the same for the forum's courts alone (with the
+    ``canton``) when one of them awarded such a multiple. The practice is what courts did for
+    other claimants: the line itself keeps its own checked multiples.
+    """
+    articles = _articles_of(basis_key(str(component.get("basis") or "")))
+    unit = component.get("unit", "day")
+    if not articles:
+        return None
+    best: dict[str, AwardedMultiple] = {}
+    for award in sources.awarded_multiples:
+        if award.unit != unit or award.value <= 0:
+            continue
+        cited = _articles_of(award.basis)
+        if not cited or not cited <= articles:
+            continue
+        known = best.get(award.source_id)
+        if known is None or award.value > known.value:
+            best[award.source_id] = award
+    if len(best) < PRACTICE_MIN:
+        return None
+
+    def summary(awards: list[AwardedMultiple]) -> dict[str, Any]:
+        ordered = sorted(awards, key=lambda a: (a.value, a.source_id))
+        values = [a.value for a in ordered]
+        middle = len(values) // 2
+        median = (
+            values[middle]
+            if len(values) % 2
+            else (values[middle - 1] + values[middle]) / 2
+        )
+        return {
+            "low": _number(values[0]),
+            "high": _number(values[-1]),
+            "median": _number(median) if len(values) >= 3 else None,
+            "decisions": len(values),
+            "citations": [a.source_id for a in ordered],
+        }
+
+    found = summary(list(best.values()))
+    local = [a for a in best.values() if a.forum]
+    found["forum"] = (
+        {**summary(local), "canton": sources.forum} if local else None
+    )
+    return found
+
+
+def _practice_text(
+    component: dict[str, Any], language: str, canton: str
+) -> list[str]:
+    """« Dans les décisions lues sur la même base, de 1 à 6 mois de salaire,
+    médiane 3 (4 décisions [S2] [S5] [S1] [S9]) ; devant les tribunaux du
+    canton (GE) : 6 mois [S9]. » for a line with a ``practice``."""
+    practice = component.get("practice")
+    if not practice:
+        return []
+    unit = t(f"calculation.unit.{component.get('unit', 'day')}", language)
+
+    def span(found: dict[str, Any]) -> str:
+        low, high = float(found["low"]), float(found["high"])
+        if low == high:
+            return format_number(low)
+        return t(
+            "calculation.multiple_range",
+            language,
+            low=format_number(low),
+            high=format_number(high),
+        )
+
+    def markers(found: dict[str, Any]) -> str:
+        return " ".join(f"[{i}]" for i in found["citations"])
+
+    median = practice.get("median")
+    text = t(
+        "calculation.practice",
+        language,
+        quantity=span(practice),
+        unit=unit,
+        base=str(component["base"]),
+        median=(
+            t(
+                "calculation.practice_median",
+                language,
+                median=format_number(float(median)),
+            )
+            if median is not None
+            else ""
+        ),
+        count=str(practice["decisions"]),
+        markers=markers(practice),
+    )
+    local = practice.get("forum")
+    if local:
+        text += t(
+            "calculation.practice_forum",
+            language,
+            canton=canton,
+            quantity=span(local),
+            unit=unit,
+            markers=markers(local),
+        )
+    return [text + "."]
+
+
+def _cite_practice(calculation: dict[str, Any]) -> None:
+    """Add the decisions a line's ``practice`` rests on to the
+    calculation's ``citations``, after its own."""
+    cited = list(calculation.get("citations", []))
+    for component in calculation.get("components", []):
+        for source_id in (component.get("practice") or {}).get(
+            "citations", []
+        ):
+            if source_id not in cited:
+                cited.append(source_id)
+    calculation["citations"] = cited
+
+
 def _multiples_text(
-    components: list[dict[str, Any]], language: str
+    components: list[dict[str, Any]],
+    language: str,
+    sources: CalculationSources | None = None,
+    canton: str = "",
 ) -> list[str]:
     """« Indemnité : 2 à 4 mois de salaire [S3] [L1]. »: one sentence per
     line counted in a base the question does not give, its multiples
     checked (:func:`_check_multiples`); a line whose multiples were dropped
-    has none."""
+    has none. With ``sources``, each such line gets its ``practice``
+    (:func:`practice_range`), stated after it (:func:`_practice_text`),
+    even when its own multiples were dropped."""
     lines = []
     for component in components:
-        if not component.get("base") or component.get("quantity") is None:
+        if not component.get("base"):
+            continue
+        if sources is not None:
+            practice = practice_range(component, sources)
+            if practice is None:
+                component.pop("practice", None)
+            else:
+                component["practice"] = practice
+        if component.get("quantity") is None:
+            lines += _practice_text(component, language, canton)
             continue
         low = float(component["quantity"])
         high = component.get("quantity_high")
@@ -3371,6 +3549,7 @@ def _multiples_text(
                 markers=f" {markers}" if markers else "",
             )
         )
+        lines += _practice_text(component, language, canton)
     return lines
 
 

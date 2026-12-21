@@ -784,6 +784,53 @@ describe("Amounts", () => {
     expect(row.low).toBeNull();
   });
 
+  it("shows the practice of the decisions read beside a base line", () => {
+    const raw = structuredClone(v2Fixture) as Record<string, unknown> & {
+      amounts: { calculation: Record<string, unknown> };
+    };
+    Object.assign(raw.amounts.calculation, {
+      determined: false,
+      low: null,
+      high: null,
+      components: [
+        {
+          label: "Indemnité pour congé abusif",
+          basis: "art. 336a CO",
+          quantity: 2,
+          quantity_high: 4,
+          unit: "month",
+          base: "salaire",
+          rate: null,
+          low_rate: null,
+          low: null,
+          high: null,
+          citations: ["S1"],
+          practice: {
+            low: 1,
+            high: 6,
+            median: 4,
+            decisions: 3,
+            citations: ["S2", "S1"],
+            forum: {
+              low: 6,
+              high: 6,
+              median: null,
+              decisions: 1,
+              citations: ["S1"],
+              canton: "GE",
+            },
+          },
+        },
+      ],
+    });
+    const [row] = quantumRows(normalizeMemo(raw), memoLabels("fr"));
+    expect(row.calculation).toBe(
+      "2 – 4 mois de salaire (pratique des décisions lues : 1 – 6 mois, " +
+        "médiane 4 ; GE : 6 mois)",
+    );
+    expect(row.citations).toEqual(["S1", "S2"]);
+  });
+
   it("compares indemnities in months of salary", () => {
     const memo = v2Memo();
     renderMemo({

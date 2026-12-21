@@ -1875,7 +1875,7 @@ export function componentFormula(
     CalculationComponent,
     "quantity" | "quantity_high" | "unit" | "rate" | "low_rate"
   > &
-    Partial<Pick<CalculationComponent, "base">>,
+    Partial<Pick<CalculationComponent, "base" | "practice">>,
   labels: MemoLabels,
 ): string {
   const unit = component.unit === "month" ? labels.monthsUnit : labels.daysUnit;
@@ -1891,7 +1891,13 @@ export function componentFormula(
   // « 2 – 4 mois de salaire »: a line counted in a base the question does
   // not give has no rate.
   if (!rate && base) {
-    return quantity ? fill(labels.baseMultiple, { quantity, base }) : "";
+    const practice = practiceText(component.practice, unit, labels);
+    return [
+      quantity ? fill(labels.baseMultiple, { quantity, base }) : "",
+      practice ? `(${practice})` : "",
+    ]
+      .filter(Boolean)
+      .join(" ");
   }
   const rateText = !rate
     ? ""
@@ -1901,6 +1907,36 @@ export function componentFormula(
         }`
       : formatAmount(rate, labels);
   return [quantity, rateText].filter(Boolean).join(" × ");
+}
+
+/**
+ * « pratique des décisions lues : 1 – 6 mois, médiane 4 ; GE : 6 mois »:
+ * what the decisions read awarded on a base line's basis.
+ */
+function practiceText(
+  practice: CalculationComponent["practice"],
+  unit: string,
+  labels: MemoLabels,
+): string {
+  if (!practice) return "";
+  const span = (low: number, high: number) => {
+    const bounds = new Set([low, high].map((v) => formatMemoNumber(v, labels)));
+    return `${[...bounds].join(" – ")} ${unit}`;
+  };
+  let text = fill(labels.basePractice, {
+    quantity: span(practice.low, practice.high),
+  });
+  if (practice.median !== null) {
+    const median = formatMemoNumber(practice.median, labels);
+    text += `, ${fill(labels.practiceMedian, { median })}`;
+  }
+  if (practice.forum) {
+    text += fill(labels.practiceForum, {
+      canton: practice.forum.canton,
+      quantity: span(practice.forum.low, practice.forum.high),
+    });
+  }
+  return text;
 }
 
 /** One row of the « Chiffrage » table. */
@@ -1988,6 +2024,7 @@ export function quantumRows(
         ...component.citations,
         ...(component.rate?.citations ?? []),
         ...(component.low_rate?.citations ?? []),
+        ...(component.practice?.citations ?? []),
       ]),
     ],
   }));

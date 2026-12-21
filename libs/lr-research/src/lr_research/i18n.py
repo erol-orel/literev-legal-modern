@@ -857,6 +857,33 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "it": "{label}: {quantity} {unit} di {base}{markers}.",
         "en": "{label}: {quantity} {unit} of {base}{markers}.",
     },
+    "calculation.practice": {
+        "fr": "Dans les décisions lues sur la même base, {quantity} {unit} "
+        "de {base} alloués{median} ({count} décisions : {markers})",
+        "de": "In den gelesenen Entscheiden auf derselben Grundlage wurden "
+        "{quantity} {unit} {base} zugesprochen{median} ({count} Entscheide: "
+        "{markers})",
+        "it": "Nelle decisioni lette sulla stessa base, {quantity} {unit} di "
+        "{base} accordati{median} ({count} decisioni: {markers})",
+        "en": "In the decisions read on the same basis, {quantity} {unit} of "
+        "{base} awarded{median} ({count} decisions: {markers})",
+    },
+    "calculation.practice_median": {
+        "fr": ", médiane {median}",
+        "de": ", Median {median}",
+        "it": ", mediana {median}",
+        "en": ", median {median}",
+    },
+    "calculation.practice_forum": {
+        "fr": " ; devant les tribunaux du canton ({canton}) : {quantity} "
+        "{unit} {markers}",
+        "de": "; vor den Gerichten des Kantons ({canton}): {quantity} {unit} "
+        "{markers}",
+        "it": "; davanti ai tribunali del cantone ({canton}): {quantity} "
+        "{unit} {markers}",
+        "en": "; before the canton's courts ({canton}): {quantity} {unit} "
+        "{markers}",
+    },
     "calculation.multiple_range": {
         "fr": "{low} à {high}",
         "de": "{low} bis {high}",

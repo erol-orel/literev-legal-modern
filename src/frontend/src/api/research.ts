@@ -255,6 +255,24 @@ export interface CalculationRate {
   citations: string[];
 }
 
+/**
+ * What the decisions read awarded on a line's basis, in its unit (« 1 – 6
+ * mois »): lowest, highest, median (three decisions or more), how many
+ * decisions, their ids (lowest award first).
+ */
+export interface PracticeSummary {
+  low: number;
+  high: number;
+  median: number | null;
+  decisions: number;
+  citations: string[];
+}
+
+/** The practice of a line, with the forum canton's courts apart. */
+export interface CalculationPractice extends PracticeSummary {
+  forum: (PracticeSummary & { canton: string }) | null;
+}
+
 /** One head of claim of the calculation: quantity × rate. */
 export interface CalculationComponent {
   label: string;
@@ -271,6 +289,8 @@ export interface CalculationComponent {
    * no figure); "" for a line with a rate.
    */
   base: string;
+  /** What the decisions read awarded on its basis, for a base line. */
+  practice?: CalculationPractice | null;
   low: number | null;
   high: number | null;
   citations: string[];
@@ -1092,6 +1112,35 @@ function normalizeRate(raw: unknown): CalculationRate | null {
       };
 }
 
+/** One summary of a line's practice; null when absent or malformed. */
+function normalizePracticeSummary(raw: unknown): PracticeSummary | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const summary = raw as Loose;
+  const low = finite(summary.low);
+  const high = finite(summary.high);
+  const decisions = count(summary.decisions);
+  if (low === null || high === null || !decisions) return null;
+  return {
+    low,
+    high,
+    median: finite(summary.median),
+    decisions,
+    citations: strList(summary.citations),
+  };
+}
+
+/** A line's practice, with the forum's courts apart; null when absent. */
+function normalizePractice(raw: unknown): CalculationPractice | null {
+  const found = normalizePracticeSummary(raw);
+  if (!found) return null;
+  const forumRaw = (raw as Loose).forum;
+  const forum = normalizePracticeSummary(forumRaw);
+  return {
+    ...found,
+    forum: forum ? { ...forum, canton: str((forumRaw as Loose).canton) } : null,
+  };
+}
+
 /** The checked amount calculation; null when absent or empty. */
 function normalizeCalculation(raw: unknown): AmountCalculation | null {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
@@ -1110,6 +1159,7 @@ function normalizeCalculation(raw: unknown): AmountCalculation | null {
       rate: normalizeRate(component.rate),
       low_rate: normalizeRate(component.low_rate),
       base: str(component.base),
+      practice: normalizePractice(component.practice),
       low: determined ? finite(component.low) : null,
       high: determined ? finite(component.high) : null,
       citations: strList(component.citations),
