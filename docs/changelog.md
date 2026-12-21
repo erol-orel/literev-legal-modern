@@ -2,6 +2,12 @@ Release Notes
 ---
 
 
+## [1.17.6](https://github.com/erol-orel/literev-legal-modern/compare/1.17.5...1.17.6) (2026-12-21)
+
+### Bug Fixes
+
+* **statutes:** re-import with --stale the acts whose catalogue entry changed ([#212](https://github.com/erol-orel/literev-legal-modern/issues/212)) ([ac3d5dd](https://github.com/erol-orel/literev-legal-modern/commit/ac3d5dd6eb8d39d1aa44709138f17ffb7092bb36)), references [#206](https://github.com/erol-orel/literev-legal-modern/issues/206)
+
 ## [1.17.5](https://github.com/erol-orel/literev-legal-modern/compare/1.17.4...1.17.5) (2026-12-21)
 
 ### Bug Fixes
