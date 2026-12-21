@@ -107,7 +107,10 @@ SEARCH_SIZE = 40
 # for about twice the search time.
 MAX_SEARCHES = 96
 # An issue's first queries in a language of the forum's courts, each also
-# run on those courts alone.
+# run on those courts alone. Replayed on stored G1 and G7 runs, four queries
+# and an adverse one ranked the forum's gold decisions lower among the
+# forum's (ACJC/1388/2025 11th instead of 2nd), as did ranking the forum's
+# decisions by the fusion of their ranks among the forum's (13th).
 FORUM_QUERIES = 2
 # The leading decisions' own series: each issue's first query in the
 # question's language runs there too, never cut by the budget. Research 218
@@ -191,9 +194,16 @@ REGIME_CHANGES_BY_ACT = True
 # search was lost (audit 2-F8). False keeps the words longer than two
 # letters only.
 QUERY_KEY_STEMS = True
-# Reading slots kept for decisions of the forum canton's courts whose best
-# hit clears the score floor (of the best raw score, without bonuses).
-FORUM_MIN = 2
+# Share of the reading budget kept for the decisions of the forum canton's
+# courts: the practice the judge will follow (how its courts apply the rule,
+# the amounts they award, their procedure), beside the Federal Court's
+# principles. Only the decisions whose forum score clears the score floor
+# (of the best raw score, without bonuses) count, so a forum with little on
+# the point leaves its slots to the others (:func:`forum_reads`). Research
+# 219 and 220 read 7 and 2 of the forum's decisions with a fixed minimum of
+# 2, the model choosing the rest among a pool where the forum had 12 places
+# of 66: the forum's share depended on the model's draw.
+FORUM_SHARE = 1 / 3
 # A similar search (the dense leg) contributes what a keyword search would at
 # the same rank, times this weight. Its texts are cut (at a word) to these
 # lengths in characters before they are embedded: the facts added to each
@@ -259,8 +269,9 @@ class CaseLawResult:
     of ``searches`` (empty for a failed one), and ``outcomes`` how each
     went (:func:`search_outcome`). ``chooser`` says who chose the decisions
     to read (:func:`lr_research.choosing.choose_decisions`): ``model``,
-    ``fallback:<error type>`` or ``ranking`` (nothing to choose from);
-    ``lawyer`` what became of the decisions the lawyer chose
+    ``fallback:<error type>`` or ``ranking`` (nothing to choose from), and
+    ``forum_chooser`` the same for the forum canton's slots (empty without
+    any); ``lawyer`` what became of the decisions the lawyer chose
     (:func:`lr_research.lawyer.lawyer_first`), empty without any.
     """
 
@@ -274,6 +285,7 @@ class CaseLawResult:
     results: list[list[CaseLawHit]] = field(default_factory=list)
     outcomes: list[dict[str, Any]] = field(default_factory=list)
     chooser: str = ""
+    forum_chooser: str = ""
     lawyer: dict[str, Any] = field(default_factory=dict)
 
 
@@ -333,6 +345,28 @@ def canton_of(hit: CaseLawHit) -> str:
         prefix = hit.source.split("_", 1)[0].upper()
         return prefix if prefix in CANTON_LANGUAGES else ""
     return ""
+
+
+def forum_reads(
+    ranked: list[Candidate], forum: str, max_decisions: int
+) -> int:
+    """The reading slots kept for the forum canton's courts.
+
+    ``FORUM_SHARE`` of ``max_decisions`` (rounded, at least one when there
+    is a forum), never more than the forum's decisions whose
+    ``forum_score`` reaches ``SCORE_FLOOR`` of the best raw score of all
+    decisions (raw scores on both sides: bonuses would put the floor out of
+    a forum decision's reach). None without a forum.
+    """
+    if not forum or max_decisions <= 0:
+        return 0
+    floor = SCORE_FLOOR * max((c.score for c in ranked), default=0.0)
+    above = sum(
+        1
+        for candidate in forum_decisions(ranked, forum, skip=set())
+        if candidate.forum_score >= floor
+    )
+    return min(max(1, round(FORUM_SHARE * max_decisions)), above)
 
 
 def forum_decisions(
@@ -1108,10 +1142,10 @@ def merge_hits(
         An ATF and the docket it was published from (one of its
         ``aliases``) are one candidate under the ATF, with the better rank
         of the two in each search; the docket is its ``twin``, with its own
-        passages. A forum search's
-        contribution counts in ``forum_score`` only: the decision's best
-        contribution in any search, so a decision found by one forum search
-        scores what it would have as the first hit of a keyword search.
+        passages. A forum search's contribution counts in
+        ``forum_score`` only: the decision's best contribution in any
+        search, so a decision found by one forum search scores what it
+        would have as the first hit of a keyword search.
     """
     results = merge_duplicates(results)
     identity = _twin_identity(results)
@@ -1188,7 +1222,34 @@ def select_decisions(
     issue_ids: list[str],
     forum: str = "",
 ) -> list[Candidate]:
-    """Choose the decisions to read.
+    """Choose the decisions to read: the forum's, then the others.
+
+    The forum canton's courts get :func:`forum_reads` slots, filled with
+    their best decisions by ``forum_score``; the rest of the budget is
+    chosen among the other decisions by :func:`select_general`. In rank
+    order.
+    """
+    slots = forum_reads(ranked, forum, max_decisions)
+    local = forum_decisions(ranked, forum, skip=set())[:slots]
+    keys = {candidate.key for candidate in local}
+    general = select_general(
+        [candidate for candidate in ranked if candidate.key not in keys],
+        max_decisions=max_decisions - len(local),
+        per_level_min=per_level_min,
+        issue_ids=issue_ids,
+    )
+    rank_of = {c.key: index for index, c in enumerate(ranked)}
+    return sorted(general + local, key=lambda c: rank_of[c.key])
+
+
+def select_general(
+    ranked: list[Candidate],
+    *,
+    max_decisions: int,
+    per_level_min: int,
+    issue_ids: list[str],
+) -> list[Candidate]:
+    """Choose the decisions to read by quotas.
 
     Parameters
     ----------
@@ -1201,8 +1262,6 @@ def select_decisions(
         round-robin by rank when available. The practice levels have none.
     issue_ids
         Issues that should each get at least one decision.
-    forum
-        The forum canton's code, or ``""``.
 
     Returns
     -------
@@ -1212,13 +1271,11 @@ def select_decisions(
         exist; a decision no search found, added because the others cite
         it, answers no issue here), then the level minimum, then the
         leading decisions ranking among the first ``LEADING_TOP_RANK + 1``
-        of some search, then up to ``FORUM_MIN`` decisions of the forum's
-        courts by ``forum_score`` (their best hit, which must reach
-        ``SCORE_FLOOR`` of the best decision's raw score), then up to
+        of some search, then up to
         ``ADVERSE_MIN`` decisions found mainly by adverse queries, then the
         best remaining ones. Leading decisions take at most
         ``LEADING_SHARE`` of the budget, and decisions in another language
-        than the question's (leading ones and the forum's excepted) at most
+        than the question's (leading ones excepted) at most
         ``OTHER_LANGUAGE_SHARE``, unless nothing else is left or an issue
         has no other decision. Every other quota only takes decisions
         scoring at least ``SCORE_FLOOR`` (leading ones ``LEADING_FLOOR``)
@@ -1302,21 +1359,6 @@ def select_decisions(
             and final_score(candidate) >= LEADING_FLOOR * best_score
         ):
             take(candidate)
-    if forum:
-        local = [
-            c
-            for c in ranked
-            if c.hit.level == "cantonal" and canton_of(c.hit) == forum
-        ]
-        have = sum(1 for c in local if c.key in keys)
-        # Raw scores on both sides: bonuses (leading, several issues) would
-        # put the floor out of a forum decision's reach.
-        forum_floor = SCORE_FLOOR * max((c.score for c in ranked), default=0.0)
-        for candidate in sorted(local, key=lambda c: -c.forum_score):
-            if have >= FORUM_MIN or candidate.forum_score < forum_floor:
-                break
-            if take(candidate, shares=False):
-                have += 1
     missing_adverse = ADVERSE_MIN - sum(1 for c in chosen if c.adverse)
     for candidate in ranked:
         if missing_adverse <= 0:

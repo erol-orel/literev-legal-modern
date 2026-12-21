@@ -315,11 +315,10 @@ signals: "leading" for a published leading decision (ATF / BGE / DTF, Grand \
 Chamber); "cited by N" when N of the decisions found cite it (the courts rely \
 on it for the point searched); "#N in a search" for its best place among the \
 decisions of its court level in one search (#1: a search put it first, \
-often a precise one on the facts); "forum court" for a court of the forum \
-canton; then the issues whose searches found it. The list is in keyword \
-rank, then the forum canton's courts, then decisions one search put among \
-its first that few other searches found: rank is no reason to leave them \
-out.
+often a precise one on the facts); then the issues whose searches found \
+it. The list is in keyword rank, then decisions one search put among its \
+first that few other searches found: rank is no reason to leave them out. \
+The decisions of the forum canton's courts are chosen apart, not here.
 
 Choose the {count} candidates most worth reading, best first:
 - decisions that decide the same legal issue in a comparable situation \
@@ -332,8 +331,7 @@ the client's figure with them. Choose them beside the leading decisions on \
 the issue, never in their place;
 - for every issue listed, at least one decision on it, when there is one;
 - decisions that refused or reduced such claims, so the memo can face the \
-other side's authority;
-- the decisions of the forum canton's courts on the point, if any.
+other side's authority.
 Leave out decisions that only share a statute or a topic but decide \
 another issue, however famous. Do not prefer a decision for its language. \
 Candidates marked ADMINISTRATIVE PRACTICE or ARBITRATION were not decided \
@@ -344,18 +342,46 @@ same point, and at most {practice} of them.
 Reply with JSON only: {"pick": ["c3", "c0", ...]} with exactly the ids of \
 the decisions you chose (at most {count}), best first."""
 
+CHOOSING_FORUM_SYSTEM = """\
+You choose which decisions of the courts of the forum canton a Swiss \
+litigator pleading there should read in full for a client's question. The \
+Federal Court's leading decisions are chosen apart: these show the practice \
+the forum's judge will follow, how its courts apply the rule to facts, the \
+amounts they award, their procedure. The candidates were found by keyword \
+searches of those courts: many only share words with the question. For \
+each, you see its citation, court, date, the signals the searches gave \
+("#N in a search": its best place among the decisions of its court level in \
+one search of all courts; then the issues whose searches found it), its \
+title and the passages that matched. The list is best first by the \
+searches of the forum's courts.
+
+Choose the {count} candidates most worth reading, best first:
+- decisions that decide the same legal issue in a comparable situation;
+- when the question asks for an amount, decisions that award or refuse one \
+for facts like the client's: the memo places the client's figure in the \
+forum's practice;
+- the issues the forum's courts decided: cover as many of the issues listed \
+as the candidates allow;
+- a decision that refused or reduced such a claim, when there is one;
+- between decisions of equal use, the more recent: practice moves.
+Leave out decisions that only share a statute or a topic but decide \
+another issue.
+
+Reply with JSON only: {"pick": ["c3", "c0", ...]} with exactly the ids of \
+the decisions you chose (at most {count}), best first."""
+
 CHOOSING_PASSAGES = 2
 CHOOSING_PASSAGE_CHARS = 300
 CHOOSING_TITLE_CHARS = 150
 
 
-def choosing_signals(candidate: Candidate, *, forum: bool) -> list[str]:
+def choosing_signals(candidate: Candidate) -> list[str]:
     """What the searches say of ``candidate``, for the chooser.
 
     ``leading`` for a published leading decision, ``cited by N`` when it
     earned a co-citation bonus, ``#N in a search`` for its best place in a
-    keyword or similar search, ``forum court`` when ``forum``, and the
-    issues it ranked high for (else those whose searches found it).
+    keyword or similar search, and the issues it ranked high for (else
+    those whose searches found it).
     """
     signals: list[str] = []
     if candidate.leading:
@@ -364,8 +390,6 @@ def choosing_signals(candidate: Candidate, *, forum: bool) -> list[str]:
         signals.append(f"cited by {candidate.cited_by}")
     if candidate.contributions:
         signals.append(f"#{candidate.best_rank + 1} in a search")
-    if forum:
-        signals.append("forum court")
     issues = candidate.strong_issues or candidate.issues
     if issues:
         signals.append("issues " + "/".join(issues))
@@ -379,7 +403,7 @@ def choosing_messages(
     count: int,
     *,
     practice: int = 0,
-    forum_keys: frozenset[tuple[str, str]] = frozenset(),
+    system: str | None = None,
 ) -> tuple[str, str]:
     """Build the prompts that choose the decisions to read.
 
@@ -397,15 +421,18 @@ def choosing_messages(
     practice
         How many of them may be practice decisions (administrative
         authorities, private tribunals).
-    forum_keys
-        Keys of the candidates decided by a court of the forum canton.
+    system
+        The system prompt's template (``CHOOSING_SYSTEM`` by default;
+        ``CHOOSING_FORUM_SYSTEM`` for the forum's decisions).
 
     Returns
     -------
     tuple[str, str]
         ``(system, user)``.
     """
-    system = fill(CHOOSING_SYSTEM, count=str(count), practice=str(practice))
+    system = fill(
+        system or CHOOSING_SYSTEM, count=str(count), practice=str(practice)
+    )
     parts = ["CLIENT MATTER", question.strip(), "", "ISSUES"]
     parts += [f"- {issue.id}: {issue.question}" for issue in plan.issues]
     if plan.forum_canton:
@@ -422,9 +449,7 @@ def choosing_messages(
         level = level_label(hit.level)
         if hit.level == "cantonal" and hit.canton:
             level = f"{level} {hit.canton}"
-        signals = choosing_signals(
-            candidate, forum=candidate.key in forum_keys
-        )
+        signals = choosing_signals(candidate)
         parts.append(
             f"[c{index}] {candidate.display} ({level}, "
             f"{hit.decision_date or 'no date'}"
@@ -1016,8 +1041,10 @@ de salaire", "höchstens sechs Monatslöhne"; for such a ceiling "quantity" \
 is 0, never null), "unit": \
 "day" | "month", "rate": {"amount", "currency", "citations" (the decisions \
 whose verified quote or point states the rate, or the statute; for a salary, \
-the question)}, "low_rate" (a reduced rate, same shape, or null), "low", \
-"high", "citations"}], "low", "high", "currency", "interest" (head of \
+the question)}, "low_rate" (a reduced rate, same shape, or null), "base" \
+("" when the line has a rate; else below), "low", "high", "citations"}], \
+"missing_bases" (the bases the figure needs that the question does not \
+give, as in "base"; [] when none), "low", "high", "currency", "interest" (head of \
 claim by head of claim, « ; » between them: moral damages, economic loss, \
 default interest, each with its rate and the date it runs from, and that it \
 must be requested), "citations"}, "items": [one per head \
@@ -1028,6 +1055,18 @@ figure; else « Montant non chiffrable en l'absence de » the missing fact \
 with its marker, in the memo language), "days" (or null), \
 "basis", "citations"}; never another case's award]}. The app recomputes \
 every figure and rejects a rate or quantity no source gives.
+- A base the question does not give (the salary, the rent, the income a \
+head is a multiple of): never invent it, never leave the head out. Give \
+its component with "rate": null, "base": the base's name in {language} as \
+it follows the unit (« salaire », « Lohn », « stipendio », « salary », \
+« loyer »), and the multiples in "quantity" and "quantity_high" ("unit" \
+"month" for months of salary): the multiples the cited decisions awarded \
+(the COMPARABLES' months of wages) or state, a duration the question or a \
+cited statute sets, 0 for the low end of a range, and never above the \
+maximum the cited statute states; cite those decisions and that statute in \
+the component's "citations". The app writes « 2 à 4 mois de salaire » and \
+asks the lawyer for the base. Name it in "missing_bases" too, and ask for \
+it in "to_complete".
 - "arguments": {"for": [{"text", "citations"}], "against": [{"text", \
 "citations"}]}: the client's best arguments, and the other side's (the \
 State, the prosecution, the opposing party), including every adverse \
@@ -1102,10 +1141,10 @@ WRITING_SCHEMA = """\
                       "quantity_high": null, "unit": "day | month",
                       "rate": {"amount": 200, "currency": "CHF",
                                "citations": ["S1"]},
-                      "low_rate": null, "low": 27400, "high": 27400,
-                      "citations": ["L1", "S1"]}],
-      "low": 27400, "high": 27400, "currency": "CHF", "interest": "",
-      "citations": ["L1", "S1"]
+                      "low_rate": null, "base": "", "low": 27400,
+                      "high": 27400, "citations": ["L1", "S1"]}],
+      "missing_bases": [], "low": 27400, "high": 27400, "currency": "CHF",
+      "interest": "", "citations": ["L1", "S1"]
     },
     "items": [{"label": "", "value": "", "days": null, "basis": "",
                "citations": ["S1"]}]

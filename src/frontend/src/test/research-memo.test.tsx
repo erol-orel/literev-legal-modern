@@ -749,6 +749,41 @@ describe("Amounts", () => {
     expect(row).not.toHaveTextContent("CHF 27'400 – 27'400");
   });
 
+  it("shows a head counted in a base the question does not give", () => {
+    // No salary in the question: « 2 – 4 mois de salaire », no figure.
+    const raw = structuredClone(v2Fixture) as Record<string, unknown> & {
+      amounts: { calculation: Record<string, unknown> };
+    };
+    Object.assign(raw.amounts.calculation, {
+      determined: false,
+      low: null,
+      high: null,
+      reason: "la question ne donne pas le montant de base (salaire)",
+      missing_bases: ["salaire"],
+      components: [
+        {
+          label: "Indemnité pour congé abusif",
+          basis: "",
+          quantity: 2,
+          quantity_high: 4,
+          unit: "month",
+          base: "salaire",
+          rate: null,
+          low_rate: null,
+          low: null,
+          high: null,
+          citations: ["S1"],
+        },
+      ],
+    });
+    const memo = normalizeMemo(raw);
+    expect(memo.amounts.calculation?.missing_bases).toEqual(["salaire"]);
+    const [row] = quantumRows(memo, memoLabels("fr"));
+    expect(row.label).toBe("Indemnité pour congé abusif");
+    expect(row.calculation).toBe("2 – 4 mois de salaire");
+    expect(row.low).toBeNull();
+  });
+
   it("compares indemnities in months of salary", () => {
     const memo = v2Memo();
     renderMemo({

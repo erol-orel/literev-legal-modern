@@ -307,7 +307,7 @@ through `on_snapshot(preview: dict)` (see "Partial results" below):
 | `planning`  | 0–15    | LLM analyses the question: language, facts as stated, missing facts, legal issues, the forum canton; for each issue the candidate legal bases (article references), keyword search queries in French, German and Italian (one without the claim's article for a side point the courts decide apart from it: the lawfulness of an activity, the validity of a contract, proof of income). |
 | `statutes`  | 15–30   | Resolve every candidate reference with `StatutePort.get` (with the forum canton `GE`, the Geneva acts too: « art. 4 LREC », « art. 62 LPA/GE »; with a forum of the cantonal index, its acts: « art. 2 LOJM », « art. 2 LOJM/BE »); add `StatutePort.search` hits per issue (with `canton` the forum's when its law is indexed); deduplicate; keep at most 28 plus the articles the engine requests: the forum's procedural articles, the claim's own, the interest rate and the Convention articles searched, first, whoever listed them (`procedure.py`), then the issues taking turns so each keeps its first references, and each issue's acts taking turns among its references (the appeal to the Federal Supreme Court, art. 100 LTF, after a dozen CPP articles was cut).                                                                                             |
 | `case_law`  | 30–55   | Run each issue's searches of the forum canton's courts and its keyword queries, each language its share of the budget, through `CaseLawSearchPort.search` (with `RESEARCH_DENSE_ENABLED`, also one semantic search per issue and one for the question through `SimilarCaseLawPort.similar`, court decisions only); fuse the results by rank; rank higher the decisions the decisions found keep citing, and look up those no search found (co-citation); the model chooses the decisions to read among the best 60 and the forum's best 6 (fallback: the best decisions per level, so the memo is not all one court, and up to 2 of the forum's courts, which the model's choice keeps); practice at most a quarter of them. |
-| `reading`   | 55–80   | For each kept decision (bounded concurrency), LLM reads the excerpts below and extracts: holding, relevance to the issue, pinpoint (consid.), a verbatim quote, and any amounts awarded (at most 24 kept, the awards first, then the claims, the other sums and the costs, in the reader's order; a warning says when the cap cuts, and `ReadDecision.amounts_found` keeps the reader's count). Then up to 4 decisions the reads cite (citation chaining) and up to 2 leading decisions with the evidence of an authority are read ("Citation chaining and authority reads" below). Last, when an issue still has no decision read as its source, one search after reading: one model call writes new queries for those issues from what the reads taught, and up to 4 more decisions are read ("Searching again after reading" below). |
+| `reading`   | 55–80   | For each kept decision (bounded concurrency), LLM reads the excerpts below and extracts: holding, relevance to the issue, pinpoint (consid.), a verbatim quote, and any amounts awarded (at most 24 kept, the awards first, then the claims, the other sums and the costs, in the reader's order; a warning says when the cap cuts, and `ReadDecision.amounts_found` keeps the reader's count). Then up to 4 decisions the reads cite (citation chaining) and up to 2 leading decisions with the evidence of an authority are read ("Citation chaining and authority reads" below). Last, when an issue still has no decision read as its source, one search after reading: one model call writes new queries for those issues from what the reads taught, and up to 4 more decisions are read ("Searching again after reading" below). Then the articles at least 2 decisions read (and 15 % of them) cite near what the reader kept, and the plan missed, are added as statutes ("Statutes cited by the case law read" below). |
 | `writing`   | 80–95   | LLM writes the memo JSON (schema below), citing only the provided statutes (`L1`, `L2`, …) and decisions (`S1`, `S2`, …).                                                                                   |
 | `verifying` | 95–100  | One model call grounds the sentences the checks leave without a source, then the checks run again ("Grounding the sentences without a source"). Deterministic checks: every citation id exists; every quote is found in the decision text (fuzzy match); statements citing nothing are listed; numbers in the memo that appear in no source are flagged; a citation's marker naming another retrieved source is corrected, unless the group of markers after it names the citation's own (« art. 318 et 429 al. 2 CPP [L22] [L6] » stays). A cantonal ruling cited with the wrong chamber prefix (« AARP/434/2014 » when the ACPR/434/2014 was given, « ZK 2026 12 » for BK 2026 12: chambers number their rulings per year) gets the prefix of the one given ruling with that number and year, in any canton (cantonal dockets are read in every court's shape: « ACPR/434/2014 », « FI.2026.0250 », « BK 2026 423 », « 7H 24 318 », « 17.2022.295 », Zurich « PS260330 ») (« Référence corrigée »), unless its sentence's decision markers name only other decisions; otherwise an unretrieved decision is removed. A time limit must cite the statute stating it, except in what the reader wrote about a decision (its facts, holding, relevance), which tells the case's time limits, not the client's.    |
 
@@ -512,10 +512,23 @@ whose copy was merged into another's still counts as having results
 The forum-scoped search does not raise a decision's rank among all decisions:
 it only counts in a separate `forum_score`, the decision's best contribution in
 any search (the first hit of a forum search scores 1, as the first hit of a
-keyword search does). Up to `FORUM_MIN` (2) of the forum's decisions, best
-`forum_score` first, are added to the reading set after the leading decisions,
-as long as their `forum_score` reaches `SCORE_FLOOR` of the best decision's raw
-score (without the leading and issue bonuses).
+keyword search does). The forum's courts have a share of the reading set of
+their own (`case_law.forum_reads`): `FORUM_SHARE` (a third) of
+`max_decisions`, rounded (4 of 12), never more than the forum's decisions whose
+`forum_score` reaches `SCORE_FLOOR` of the best decision's raw score (without
+the leading and issue bonuses), so a forum with little on the point leaves its
+slots to the other courts. The quota selection fills them with the forum's best
+decisions by `forum_score`, and the rest of the budget by the quotas below
+among the other decisions (`select_general`). They are the practice the judge
+will follow: how the forum's courts apply the rule, the amounts they award,
+their procedure. Research 219 and 220 read 7 and 2 of the forum's decisions
+with the former fixed minimum of 2, the model choosing the rest among a pool
+where the forum had 12 places of 66: the forum's share depended on the
+model's draw. Measured and left out on the stored G1 and G7 runs: ranking the
+forum's decisions by the fusion of their ranks among the forum's, breaking the
+ties of the best contribution by that fusion, and four forum queries per issue
+with an adverse one; each ranked the forum's gold decisions lower among the
+forum's (ACJC/1388/2025 9th to 13th instead of 2nd).
 
 When the planner reports that the law governing an issue changed
 (`regime_changes`: an act and the date from which it applies), a decision
@@ -688,14 +701,11 @@ the model then chooses the reading set (`lr_research.choosing`): it is shown
 the best `CHOOSING_POOL` (54) candidates — citation, court level (with the
 canton of a cantonal court), date, what the searches say of it (« leading »,
 « cited by N » for an authority, « #N in a search » for its best rank in its
-level in any search, « forum court », the issues it ranks high for), title and
+level in any search, the issues it ranks high for), title and
 two matched passages each — of which the decisions in another language than
 the question's (`language_factor` below 1, so leading ones excepted) take at
-most `CHOOSING_OTHER_LANGUAGE_SHARE` (0.15) unless nothing else is left, then
-up to `CHOOSING_FORUM` (12) decisions of the forum's courts not among them,
-best `forum_score` first (found by the forum's searches alone, they have no
-keyword score and would rank last; the slots the forum leaves empty go to the
-next ones of the ranking), then up to
+most `CHOOSING_OTHER_LANGUAGE_SHARE` (0.15) unless nothing else is left, the
+forum's courts left out (they are chosen apart, below), then up to
 `CHOOSING_TOP_EXTRA` (12) decisions not shown yet that a search ranked within
 the first `CHOOSING_TOP_RANK + 1` (5) of their court level, best place first
 (the fusion ranks a decision many searches return mid-list above one a single
@@ -711,17 +721,18 @@ December, only one G1 run of three read an award for a duration within half
 to twice the client's, and the range stayed a single figure) beside the
 leading decisions on the issue, never in their place (G2, candidate F: BGE
 135 III 405, fourth of the pool, gave way to award decisions), at least one
-per issue, the adverse ones and the forum's. A short pick
-is completed from the quota selection above. When the model picks fewer of the
-forum's decisions than the quota selection reserved (up to `FORUM_MIN`, 2),
-the reserved ones replace its last picks from other courts
-(`choosing.keep_forum`): the forum's practice (the daily rate a chamber
-grants, its interest rules) is what the lawyer pleads before it; no more than
-`FORUM_MIN` of the model's picks are replaced. The pick replaced is the last
-one whose issues (those the model is shown for it) the other decisions read
-still cover, the forum's included, so the model's only pick for an issue
-stays; when every pick is the only one for one of its issues, the last pick
-goes. Then the `AUTHORITY_READS` (2) most cited authorities of the pool (an
+per issue and the adverse ones. A short pick is completed from the quota
+selection above. The forum's slots are chosen by a call of their own, run
+beside that one (`CHOOSING_FORUM_SYSTEM`): the model is shown the forum's best
+`CHOOSING_FORUM_POOL` (30) decisions by `forum_score`, in the same form, and
+picks the ones showing the practice the forum's judge will follow (the same
+issue in a comparable situation, the amounts awarded or refused for facts like
+the client's, as many issues as the candidates allow, a claim refused or
+reduced, the more recent of two decisions of equal use); a short pick is
+completed by `forum_score`, and a failed call keeps the quota selection's
+forum decisions (`search_trace.forum_chooser`: `model`, `ranking` when there
+are no more candidates than slots, or `fallback:<error type>`, which the
+warning reports too). Then the `AUTHORITY_READS` (2) most cited authorities of the pool (an
 authority bonus: cited by at least `COCITED_MIN` decisions found; no practice
 decision) are read whatever the model picked (`choosing.keep_authorities`): in
 research 32 the model left out ATF 143 IV 339, cited by five decisions found.
@@ -1069,6 +1080,56 @@ the corpus has nothing on it; the reads show the words the courts use and
 the provisions they apply, which the planner did not know. The default (on,
 4 reads) is not measured yet: three G1 runs with it against three with
 `RESEARCH_AFTER_READING_READS=0` decide it (HANDOFF.md).
+
+#### Statutes cited by the case law read
+
+The statutes stage resolves the planner's legal bases before any decision
+is read: a memo could miss an article the decisions read all rely on (G1:
+the 5 % interest, art. 73 CO, and the right to compensation, art. 5 par. 5
+CEDH, which the courts cite beside art. 429 CPP and a plan may not list).
+Once every reading round is done (chaining, authority reads, the search
+after reading, the forum's daily rate) and before writing,
+`lr_research.cited_statutes.statutes_from_case_law` counts the articles the
+decisions read cite (lr_fedlex's citation parser, through
+`references.find_references`) and resolves, with `StatutePort.get`, those
+the statutes stage did not retrieve that enough decisions cite. No model
+call. What counts, against the obvious biases:
+
+- **Decisions, not mentions**: an article counts once per decision (the
+  reads of one judgment merged, `chaining.dedupe_reads`).
+- **Decisions that are a source**: court decisions only (no practice), read
+  successfully, judged `high` or `medium` and tied to an issue, not marked
+  by the reader as applying the former law.
+- **The governing law**: federal law and treaties, and the forum canton's
+  law only (a Geneva act with a Geneva forum; an act a cantonal decision
+  leaves unresolved, read as the forum's act `<act>/<canton>`, only in a
+  decision of the forum's courts). A decision dated before a regime change
+  the plan records for the act cited (or without a date) does not count for
+  that act.
+- **The reasoning, near what the reader kept**: only the court's reasoning
+  is read (`lr_legal.split_decision`; without it the text less the facts
+  and the operative part found, else the whole text): not the headers, the
+  parties' pleadings or the costs. And at least one counting decision must
+  cite the article within `KEPT_PASSAGE_CHARS` (1,600) of a passage the
+  reader kept (its verified quote, a rule's quote): an article cited in
+  every appeal (arbitrariness, the right to be heard) but never where the
+  rule is stated stays out. The acts of the federal courts' own procedure
+  (`EXCLUDED_ACTS`: LTF, LTAF, LOAP), cited by every judgment of these
+  courts for admissibility, review and costs, never count.
+- **Thresholds**: at least `MIN_DECISIONS` (2) distinct decisions and
+  `MIN_SHARE` (15 %) of the counting decisions; at most `MAX_ADDED` (5)
+  articles added, the most cited first. The paragraph more than half of
+  the citing decisions name is kept (when the article has it).
+- **The text in force**: an article the port does not hold (`not_found`),
+  whose version expired (`not_in_force`) or that the port failed to return
+  (`unavailable`) is skipped and recorded.
+
+The articles added are ordinary statute entries numbered after the others
+(`L29`…, `from_plan` false, the issues of the decisions citing them), with a
+relevance naming the decisions; they are on top of `MAX_STATUTES`, and an
+article the memo does not cite is dropped as any other. The step fails
+open: when nothing qualifies nothing changes, and an error is logged and
+recorded (`search_trace.statutes_from_case_law`).
 
 ### Reading excerpts
 
@@ -1421,7 +1482,13 @@ first asks for the key facts (« Préciser les faits »): `intake` sends the
 question to the research model once (`lr_research.key_questions`) and returns
 three to five questions, in the question's language, whose answers change the
 analysis (the outcome of a procedure, dates, amounts, status, steps already
-taken), each with `why` it matters. Nothing is stored. The call is synchronous
+taken), each with `why` it matters. When the question asks for an amount
+(`lr_research.intake.asks_for_amount`: « indemnités », « combien »,
+« Genugtuung », « wie viel », « risarcimento », « how much »…), the model is
+told to ask for every fact the calculation needs that the question does not
+give: the base amount it is computed on (the salary, the rent, the income,
+the value) and the durations, dates and rates it multiplies (research 220 had
+no salary, and no figure could be given). Nothing is stored. The call is synchronous
 with tight limits (`INTAKE_LIMITS` in `libs/research/intake.py`: 60 s per
 output, 90 s in all, one retry) and each user may ask `INTAKE_PER_HOUR` (30)
 times an hour.
@@ -2210,6 +2277,7 @@ for decisions; the frontend turns them into links to the corresponding item.
             "citations": ["S5"],
             "awarded": [{ "amount": 35, "citations": ["S5"] }]
           },
+          "base": "",
           "low": 13700,
           "high": 27400,
           "citations": ["L1", "S3"]
@@ -2229,7 +2297,8 @@ for decisions; the frontend turns them into links to the corresponding item.
       "interest": "5 % dès la date moyenne de la détention",
       "citations": ["L1", "S3", "S5"],
       "determined": true,
-      "reason": ""
+      "reason": "",
+      "missing_bases": []
     },
     "items": [
       {
@@ -2374,6 +2443,7 @@ for decisions; the frontend turns them into links to the corresponding item.
       }
     ],
     "chooser": "model",
+    "forum_chooser": "model",
     "after_reading": { "outcome": "ran", "issues": ["I3"], "read": 2 },
     "forum_rates": {
       "outcome": "ran",
@@ -2382,6 +2452,24 @@ for decisions; the frontend turns them into links to the corresponding item.
         "429 CPP réparation tort moral jours de détention indemnité journalière"
       ],
       "read": ["AARP/605/2013", "AARP/145/2016", "ACPR/434/2014", "AARP/328/2015"]
+    },
+    "statutes_from_case_law": {
+      "outcome": "ran",
+      "decisions": 9,
+      "articles": [
+        {
+          "article": "Art. 73 al. 1 CO",
+          "cited_by": 4,
+          "near_kept": 3,
+          "outcome": "added"
+        },
+        {
+          "article": "Art. 5 par. 5 CEDH",
+          "cited_by": 3,
+          "near_kept": 2,
+          "outcome": "added"
+        }
+      ]
     },
     "grounding": {
       "outcome": "ran",
@@ -3046,6 +3134,61 @@ and a memo stored before has none of them (see "Older memos" below).
     (`facts.summary`) never ground a quantity, a rate or a protected
     figure: only the question and the verified sources do;
   - `low` and `high` are recomputed for every component.
+  - a component counted in a base the question does not give (the salary,
+    the rent, the income a head is a multiple of) names it in
+    `base` (« salaire », « Lohn », « stipendio », « salary », as it follows the unit)
+    and has `rate` `null`: the writer is told never to invent the base nor
+    to leave the head out (research 220: a dismissal without the salary, the
+    calculation left without lines and its reason saying « la durée et le
+    taux »). `quantity` and `quantity_high` are then its multiples, in
+    `unit` (`month`: months of salary), checked by
+    `content_rules._check_multiples` on the component's own citations: each
+    is a duration of the question or one a cited statute sets for the client
+    (as a quantity above), or a multiple a cited decision gives
+    (`CalculationSources.multiples`: the months of wages of the sums the
+    reading verified as awarded, `months`, and the days or months its
+    verified quote and points write next to a salary, income or rent word,
+    « quatre mois de salaire », « sechs Monatslöhne », « due mensilità di
+    stipendio », `content_rules.base_multiples`; « un délai de trois mois »
+    is none); the lower end of a range may be 0 and its upper end a maximum
+    a cited statute writes. The upper end is never above the highest maximum
+    the cited statutes write (« ne peut dépasser le montant correspondant à
+    six mois de salaire »): above it, it is lowered to it
+    (`warn.calculation_multiple_capped`), and a range wholly above it is
+    dropped. Not the lowest: an article often caps a special case lower than
+    the rule (art. 336a CO: six months, two for one ground of dismissal), and
+    which case is the client's the engine cannot tell (research 222 lowered a
+    six-month line to two). A line giving only its maximum runs from 0 (« au plus 6 mois de
+    salaire »). A multiple no source gives drops both ends (`quantity` and
+    `quantity_high` `null`) and the reason is `calculation.no_multiple`; a
+    decision the component does not cite grounds nothing. Such a line has
+    no sum (`low` and `high` `null`). When every line with a sum is
+    determined, those are the calculation's figures (`determined` true, its
+    totals theirs) and the engine writes its `text`: their arithmetic, then
+    `calculation.missing_base_more` (« S'y ajoutent, à chiffrer une fois
+    connu le montant de base (salaire) : ») and one sentence per base line
+    (research 222: a loss of income in months of an unknown income had made
+    moral damages of CHF 13'700 - 27'400 undetermined). When there is no
+    line with a sum, the calculation is undetermined with the reason
+    `calculation.missing_base` (« la question ne donne pas le montant de base
+    (salaire) sur lequel il se calcule »), unless an earlier line gives
+    another reason; the calculation's `text` is that statement followed by
+    one sentence per line with its multiples (`calculation.multiple_line`:
+    « Indemnité pour congé abusif : 2 à 4 mois de salaire [S3] [L1]. »). Its
+    determined lines keep their figures. A
+    component with a `rate` has `base` `""`. `missing_bases` lists the bases
+    of those lines, then those the writer names without any line (it gives
+    `missing_bases` when it can give no component: the reason is then
+    `calculation.missing_base` naming them, not `calculation.incomplete`,
+    which stays for a calculation with neither). Each base no question of
+    `to_complete` or `facts.missing_facts` asks for yet (a word of four
+    letters or more of the base, by its first five letters) is asked for:
+    `calculation.base_question` (« Montant de base du calcul : salaire ? »)
+    in a new theme `calculation.base_theme` (« Chiffrage », its `stakes` the
+    lines' labels), or among the last theme's questions when there are six
+    themes, and in `facts.missing_facts`. Renderers write such a line « 2 –
+    4 mois de salaire » (`baseMultiple` in `memo-labels.json`). `[]` and no
+    `base` in older memos.
 
   When every component is determined, they are summed. Where the model's
   totals or a line's figures differ, the recomputed ones replace them, a
@@ -3701,6 +3844,8 @@ can be told from its sources alone:
 - `chooser`: who chose the decisions read, `model`, `ranking` (no more
   candidates than slots) or `fallback:<error type>` (the model failed; a
   warning says so in `verification.warnings`).
+- `forum_chooser`: the same for the forum canton's slots, empty when the
+  question names no forum or none of its decisions reaches the floor.
 - `after_reading`: the search after reading. Its `outcome`: `ran`, `off`
   (turned off), `not_needed` (every issue had a source), `time` (too close
   to the time limit), `no_queries` (the model wrote no query not run
@@ -3720,6 +3865,14 @@ can be told from its sources alone:
 - `forum_rates`: the reading of the forum's practice on a daily rate and of
   its comparable awards (see « The forum's daily rate »): `outcome`,
   `queries`, `read` (citations).
+- `statutes_from_case_law`: the statutes added from the case law read (see
+  « Statutes cited by the case law read »): `outcome` (`ran`: articles
+  qualified, `none`: none did, or `failed:<error type>`: the step failed and
+  the research went on without it), the number of `decisions` that counted,
+  and for each article that qualified, most cited first, its `article`
+  label, `cited_by` (distinct decisions), `near_kept` (of those, the
+  decisions citing it near a passage the reader kept) and `outcome`
+  (`added`, `not_found`, `not_in_force`, `unavailable` or `cap`).
 - `grounding`: the pass on the sentences without a source (see « Grounding
   the sentences without a source »): `outcome` (`ran`, `none`: nothing to
   ground, `off`, or `failed:<error type>`), the `sentences` shown to the

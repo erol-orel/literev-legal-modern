@@ -335,7 +335,9 @@ lr_research.run_research(question, ports, options, on_progress, on_snapshot)
     │              with RESEARCH_DENSE_ENABLED, SimilarCaseLawPort.similar → kNN over the courts'
     │              <source>_sections, fused by rank;
     │              co-citation: decisions the found ones cite rank higher, unfound ones looked up;
-    │              LLM chooses the decisions to read among the best 60 and the forum's best 6
+    │              a third of the reading slots for the forum's courts (FORUM_SHARE);
+    │              LLM chooses the decisions to read among the best 54 others, and in a call
+    │              of its own the forum's among its best 30
     │              (fallback: quotas)
     ├── reading    LLM per decision, quotes/pinpoints/amounts verified against the full text;
     │              citation chaining to leading decisions the read decisions cite;
@@ -343,6 +345,8 @@ lr_research.run_research(question, ports, options, on_progress, on_snapshot)
     │              writes new queries, up to RESEARCH_AFTER_READING_READS more decisions read;
     │              forum's daily rate: when no forum decision read gives the reduced rate for the
     │              duration, one forum search, up to 2 more forum decisions read (no LLM call)
+    │              statutes cited by the case law read: articles ≥2 decisions read cite near what the
+    │              reader kept, missing from the plan, resolved via StatutePort (no LLM call)
     ├── writing    LLM writes the memo citing only [L#]/[S#] it was given
     └── verifying  deterministic: drops invented citations, quotes, figures; flags deadlines
     │              (on_snapshot: checked partial results → LegalResearch.preview while running)

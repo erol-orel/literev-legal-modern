@@ -44,7 +44,7 @@ including the docket an ATF was published from) the script prints its rank
 in the fused ranking, its rank within its court level, its best rank within
 its level in any single search (``1-search``), whether the model choosing
 the reading set would see it (``pool``, ``lr_research.choosing
-.chooser_pool``), whether the quotas put it in the reading set (``read``)
+.chooser_pool`` or, for the forum's decisions, ``forum_pool``), whether the quotas put it in the reading set (``read``)
 and how many of the decisions found cite it (``cited``,
 ``lr_research.authority``); then the reading set, the leading decisions
 ranked on top of the pool read beside the picks
@@ -75,7 +75,7 @@ reads. ``--rerank`` / ``--no-rerank`` override ``RERANK_ENABLED`` for it.
 constant for the run (applied after the port is built), to measure a change
 before making it; ``lr_research.authority`` and ``lr_research.choosing``
 read the constants of ``lr_research.case_law`` through that module
-(``case_law.RANK_K``, ``case_law.FORUM_MIN``…), so one override reaches
+(``case_law.RANK_K``, ``case_law.FORUM_SHARE``…), so one override reaches
 them too, while a name a module imports into its own namespace keeps its
 value there. Nothing calls a chat model. With several plans, a last
 line totals the gold decisions read, in the chooser's pool and found, the
@@ -136,6 +136,7 @@ from lr_research.case_law import (
 )
 from lr_research.choosing import (
     chooser_pool,
+    forum_pool,
     keep_top_leading,
     low_award_pool,
     low_awards,
@@ -695,7 +696,10 @@ def score(
     rows = gold_rows(gold)
     selected = {candidate.key for candidate in result.selected}
     pooled = chooser_pool(result.ranked, plan.forum_canton)
-    pool = {candidate.key for candidate in pooled}
+    pool = {candidate.key for candidate in pooled} | {
+        candidate.key
+        for candidate in forum_pool(result.ranked, plan.forum_canton)
+    }
     read = keep_top_leading(result.selected, pooled)
     level_seen: dict[str, int] = {}
     for rank, candidate in enumerate(result.ranked, start=1):

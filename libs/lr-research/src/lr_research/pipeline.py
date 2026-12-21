@@ -29,6 +29,7 @@ from .chaining import (
     read_keys,
 )
 from .choosing import choose_decisions
+from .cited_statutes import CitedStatutes, statutes_from_case_law
 from .forum_rates import forum_rate_record, forum_rate_round
 from .grounding import Grounding, apply_grounding, ground_sentences
 from .i18n import SWISS_LANGUAGES, guess_language, t
@@ -385,6 +386,9 @@ def _run(
     def chosen_by(outcome: str) -> None:
         case_law.chooser = outcome
 
+    def forum_chosen_by(outcome: str) -> None:
+        case_law.forum_chooser = outcome
+
     case_law.selected = choose_decisions(
         ports.llm,
         question,
@@ -393,6 +397,7 @@ def _run(
         case_law.selected,
         max_decisions=max(1, options.max_decisions),
         on_outcome=chosen_by,
+        on_forum_outcome=forum_chosen_by,
     )
     if options.lawyer_reads or excluded:
         case_law.selected, case_law.lawyer = lawyer_first(
@@ -594,6 +599,28 @@ def _run(
     forum_rates, read_rates = _stage("reading", lang, read_forum_rates)
     reads += read_rates
     decisions = _number_and_order(dedupe_reads(reads))
+
+    def add_cited_statutes() -> CitedStatutes:
+        """Add the articles the decisions read rely on and the plan
+        missed (``lr_research.cited_statutes``)."""
+        try:
+            found = statutes_from_case_law(
+                plan,
+                decisions,
+                statutes.entries,
+                ports.statutes,
+                languages=languages,
+            )
+        except Exception as exc:  # the step must never fail the research
+            logger.exception("Statutes cited by the case law: skipped.")
+            return CitedStatutes(f"failed:{type(exc).__name__}")
+        if found.added:
+            statutes.entries.extend(found.added)
+            statutes.considered += len(found.added)
+            preview.statutes(statutes.entries)
+        return found
+
+    cited_statutes = _stage("reading", lang, add_cited_statutes)
     comparables = build_comparables(decisions, plan.forum_canton)
 
     issue_status = {
@@ -648,7 +675,9 @@ def _run(
     warnings = (
         list(plan.warnings) + list(statutes.warnings) + list(case_law.warnings)
     )
-    if case_law.chooser.startswith("fallback:"):
+    if case_law.chooser.startswith(
+        "fallback:"
+    ) or case_law.forum_chooser.startswith("fallback:"):
         warnings.append(t("warn.chooser_fallback", lang))
     for decision in decisions:
         warnings += decision.warnings
@@ -687,6 +716,9 @@ def _run(
             },
             after_reading=after_reading.record(),
             forum_rates=forum_rate_record(forum_rates),
+        )
+        memo["search_trace"]["statutes_from_case_law"] = (
+            cited_statutes.record()
         )
         if grounding is not None:
             memo["search_trace"]["grounding"] = grounding.record()

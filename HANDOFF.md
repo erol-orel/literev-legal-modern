@@ -1534,8 +1534,10 @@ No paid run was needed; the effect on a new G1 run is not measured yet.
     co-citation step reads the best 200 candidates and needs two citing
     decisions (`authority.AUTHORITY_POOL`, `COCITED_MIN`), decisions in another
     language than the question's take at most 0.15 of the pool, and the forum
-    gets 12 of its places (`choosing.CHOOSING_OTHER_LANGUAGE_SHARE`,
-    `CHOOSING_POOL`, `CHOOSING_FORUM`; numbers in
+    then got 12 of its places (since 21 December 2026 the forum's courts have a
+    third of the reading slots and a pool and model call of their own:
+    `case_law.FORUM_SHARE`, `choosing.CHOOSING_FORUM_POOL`)
+    (`choosing.CHOOSING_OTHER_LANGUAGE_SHARE`, `CHOOSING_POOL`; numbers in
     [docs/legal-research.md](docs/legal-research.md)). Open: the run-to-run
     spread is unchanged (standard deviation about 1.2 gold decisions of G1).
     About half the gold misses are decisions no search returns, and whether one

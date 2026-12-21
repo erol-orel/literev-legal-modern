@@ -811,6 +811,15 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "en": "the duration used matches no duration given in the question "
         "or set for this case by a cited provision",
     },
+    "calculation.missing_base_more": {
+        "fr": "S'y ajoutent, à chiffrer une fois connu le montant de base "
+        "({base}) :",
+        "de": "Hinzu kommen, zu beziffern, sobald der Grundbetrag ({base}) "
+        "bekannt ist:",
+        "it": "Vi si aggiungono, da quantificare una volta noto l'importo di "
+        "base ({base}):",
+        "en": "To be added, once the base amount ({base}) is known:",
+    },
     "calculation.incomplete": {
         "fr": "le calcul n'indique pas la durée et le taux qui le fondent",
         "de": "Die Berechnung nennt nicht die Dauer und den Ansatz, auf "
@@ -818,6 +827,69 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "it": "il calcolo non indica la durata e la tariffa su cui si fonda",
         "en": "the computation does not give the duration and the rate it "
         "rests on",
+    },
+    "calculation.missing_base": {
+        "fr": "la question ne donne pas le montant de base ({base}) sur "
+        "lequel il se calcule",
+        "de": "Die Frage nennt den Grundbetrag ({base}) nicht, auf dem er "
+        "beruht",
+        "it": "la domanda non indica l'importo di base ({base}) su cui si "
+        "calcola",
+        "en": "the question does not give the base amount ({base}) it is "
+        "computed on",
+    },
+    "calculation.no_multiple": {
+        "fr": "le multiple retenu ne correspond à aucun multiple alloué par "
+        "une décision citée ni à une durée de la question ou d'une "
+        "disposition citée",
+        "de": "Das angenommene Vielfache entspricht keinem von einem "
+        "zitierten Entscheid zugesprochenen Vielfachen und keiner Dauer aus "
+        "der Frage oder einer zitierten Bestimmung",
+        "it": "il multiplo adottato non corrisponde ad alcun multiplo "
+        "accordato da una decisione citata né a una durata della domanda o "
+        "di una disposizione citata",
+        "en": "the multiple used matches no multiple a cited decision "
+        "awarded, nor a duration of the question or of a cited provision",
+    },
+    "calculation.multiple_line": {
+        "fr": "{label} : {quantity} {unit} de {base}{markers}.",
+        "de": "{label}: {quantity} {unit} {base}{markers}.",
+        "it": "{label}: {quantity} {unit} di {base}{markers}.",
+        "en": "{label}: {quantity} {unit} of {base}{markers}.",
+    },
+    "calculation.multiple_range": {
+        "fr": "{low} à {high}",
+        "de": "{low} bis {high}",
+        "it": "da {low} a {high}",
+        "en": "{low} to {high}",
+    },
+    "calculation.multiple_ceiling": {
+        "fr": "au plus {high}",
+        "de": "höchstens {high}",
+        "it": "al massimo {high}",
+        "en": "at most {high}",
+    },
+    "calculation.base_theme": {
+        "fr": "Chiffrage",
+        "de": "Bezifferung",
+        "it": "Quantificazione",
+        "en": "Quantum",
+    },
+    "calculation.base_question": {
+        "fr": "Montant de base du calcul : {base} ?",
+        "de": "Grundbetrag der Berechnung: {base}?",
+        "it": "Importo di base del calcolo: {base}?",
+        "en": "Base amount of the calculation: {base}?",
+    },
+    "warn.calculation_multiple_capped": {
+        "fr": "Le multiple de {base} est ramené à {cap} {unit}, le maximum "
+        "qu'écrit la disposition citée.",
+        "de": "Das Vielfache ({base}) wird auf {cap} {unit} gesenkt, das "
+        "Höchstmass der zitierten Bestimmung.",
+        "it": "Il multiplo di {base} è ridotto a {cap} {unit}, il massimo "
+        "previsto dalla disposizione citata.",
+        "en": "The multiple of {base} is lowered to {cap} {unit}, the "
+        "maximum the cited provision writes.",
     },
     "figure.undetermined": {
         "fr": "(montant non déterminé)",
@@ -1470,6 +1542,16 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "de": "Zitiert zur Frage «{question}».",
         "it": "Citata per la questione «{question}».",
         "en": 'Cited on the question "{question}".',
+    },
+    "statute.cited_by_case_law": {
+        "fr": "Disposition citée par {count} décisions lues ({decisions}) ; "
+        "ajoutée d'après la jurisprudence.",
+        "de": "Von {count} gelesenen Entscheiden zitierte Bestimmung "
+        "({decisions}); aus der Rechtsprechung ergänzt.",
+        "it": "Disposizione citata da {count} decisioni lette "
+        "({decisions}); aggiunta in base alla giurisprudenza.",
+        "en": "Provision cited by {count} decisions read ({decisions}); "
+        "added from the case law.",
     },
     "statute.found_by_search": {
         "fr": "Disposition trouvée par recherche pour la question {issue} ; "

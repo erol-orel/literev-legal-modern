@@ -490,6 +490,7 @@
       },
       "daysUnit": "jours",
       "monthsUnit": "mois",
+      "baseMultiple": "{quantity} de {base}",
       "amountUnits": {
         "per_day": "par jour",
         "per_month": "par mois",
@@ -886,6 +887,7 @@
       },
       "daysUnit": "Tage",
       "monthsUnit": "Monate",
+      "baseMultiple": "{quantity} {base}",
       "amountUnits": {
         "per_day": "pro Tag",
         "per_month": "pro Monat",
@@ -1282,6 +1284,7 @@
       },
       "daysUnit": "giorni",
       "monthsUnit": "mesi",
+      "baseMultiple": "{quantity} di {base}",
       "amountUnits": {
         "per_day": "al giorno",
         "per_month": "al mese",
@@ -1678,6 +1681,7 @@
       },
       "daysUnit": "days",
       "monthsUnit": "months",
+      "baseMultiple": "{quantity} of {base}",
       "amountUnits": {
         "per_day": "per day",
         "per_month": "per month",

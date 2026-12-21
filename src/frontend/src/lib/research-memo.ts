@@ -1874,7 +1874,8 @@ export function componentFormula(
   component: Pick<
     CalculationComponent,
     "quantity" | "quantity_high" | "unit" | "rate" | "low_rate"
-  >,
+  > &
+    Partial<Pick<CalculationComponent, "base">>,
   labels: MemoLabels,
 ): string {
   const unit = component.unit === "month" ? labels.monthsUnit : labels.daysUnit;
@@ -1886,7 +1887,12 @@ export function componentFormula(
     ),
   ];
   const quantity = quantities.length ? `${quantities.join(" – ")} ${unit}` : "";
-  const { rate, low_rate: lowRate } = component;
+  const { rate, low_rate: lowRate, base } = component;
+  // « 2 – 4 mois de salaire »: a line counted in a base the question does
+  // not give has no rate.
+  if (!rate && base) {
+    return quantity ? fill(labels.baseMultiple, { quantity, base }) : "";
+  }
   const rateText = !rate
     ? ""
     : lowRate && lowRate.amount !== rate.amount

@@ -606,10 +606,13 @@ def test_each_forum_search_gets_its_best_decision_read() -> None:
         issue_ids=["I1", "I2"],
         forum="GE",
     )
-    # Each forum search's first decision, scored by its best hit.
+    # A third of twelve slots: each forum search's first decision, scored by
+    # its best hit, then each one's second.
     assert [c.hit.record_key for c in chosen if c.hit.canton == "GE"] == [
         "G0",
+        "G1",
         "G3",
+        "G4",
     ]
 
 

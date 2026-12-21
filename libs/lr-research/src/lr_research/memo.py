@@ -408,6 +408,7 @@ def search_trace(
         "statutes_cut": list(statutes_cut),
         "search_outcomes": list(case_law.outcomes),
         "chooser": case_law.chooser,
+        "forum_chooser": case_law.forum_chooser,
         "llm_calls": dict(llm_calls or {}),
         "reader_amounts": reader_amounts(decisions),
         "candidates": candidate_records(case_law, plan.forum_canton),
