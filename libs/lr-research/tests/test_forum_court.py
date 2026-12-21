@@ -44,6 +44,14 @@ FIRST_INSTANCE = _geneva(
     "Tribunal des prud'hommes ; il connaît des litiges découlant du contrat "
     "de travail.",
 )
+# Another court's competence (tenancy): it shares only « contrat » and the
+# court words with the employment query.
+TENANCY = _geneva(
+    "89",
+    "Compétence",
+    "Le Tribunal des baux et loyers connaît : a. des litiges relatifs au "
+    "contrat de bail à loyer et au contrat de bail à ferme non agricole.",
+)
 # Geneva law on the area, not on a court's competence.
 COSTS = _geneva(
     "22",
@@ -93,7 +101,7 @@ def _plan(forum: str) -> Plan:
 def _court_entries(plan: Plan) -> list[str]:
     result = resolve_statutes(
         plan,
-        FakeStatutes([APPEALS, FIRST_INSTANCE, COSTS, FEDERAL]),
+        FakeStatutes([APPEALS, FIRST_INSTANCE, TENANCY, COSTS, FEDERAL]),
         languages=["fr"],
         on_step=lambda done, total: None,
     )
@@ -111,6 +119,8 @@ def test_the_forum_s_court_for_the_claim_is_found() -> None:
     assert "LOJ 110 ['I2']" in entries
     assert "LOJ 124 ['I2']" in entries
     assert not any(entry.startswith("LOJ 22 ") for entry in entries)
+    # Another court's competence is not the claim's court.
+    assert not any(entry.startswith("LOJ 89 ") for entry in entries)
 
 
 def test_without_a_forum_no_canton_s_law_is_searched() -> None:

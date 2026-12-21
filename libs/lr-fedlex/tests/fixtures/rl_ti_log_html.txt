@@ -1,0 +1,237 @@
+<head>
+    <title>
+    	    	CAN - Raccolta delle leggi vigenti del Cantone Ticino
+	    </title>
+	<link rel="shortcut icon" href="/CAN/RLeggi/public/images/favicon.ico" />
+	<meta http-equiv="Content-Type" content="text/html;charset=utf-8" />
+	<meta name="author" content="CANC - ASG" />
+    <meta name="description" content="Modulo principale" />
+    <!--  <meta http-equiv="X-UA-Compatible" content="IE=8"> -->
+
+    <!-- carica i css di blueprint e il css principale -->
+   	<link rel="stylesheet" type="text/css" media="all" href="/CAN/RLeggi/public/css/css.css" /><link rel="stylesheet" type="text/css" media="all" href="/CAN/RLeggi/public/css/struttura.css" />
+	<!--[if lte IE 7]>
+	<link rel="stylesheet" type="text/css" media="all" href="/CAN/RLeggi/public/css/ie.css">
+	<![endif]-->
+
+	<!--[if IE 8]>
+   	<link rel="stylesheet" type="text/css" media="all" href="/CAN/RLeggi/public/css/ie8.css" />
+	<![endif]-->
+
+	<!--[if IE 7]>
+	<link rel="stylesheet" type="text/css" media="all" href="/CAN/RLeggi/public/css/ie7.css" />
+	<![endif]-->
+
+	<!--[if IE 6]>
+   	<script src="../../scripts/IE7/ie7-standard-p.js" type="text/javascript"></script>
+	<link rel="stylesheet" type="text/css" media="all" href="/CAN/RLeggi/public/css/ie6.css" />
+	<![endif]-->
+
+	<!--[if lte IE 8]>
+		<script language="javascript" type="text/javascript" src="/CAN/RLeggi/public/scripts/flot/excanvas.min.js"></script>
+	<![endif]-->
+
+	<!--[if gte IE 9]>
+		<link rel="stylesheet" type="text/css" media="all" href="/CAN/RLeggi/public/css/ie9.css">
+	<![endif]-->
+
+<style>
+	body {font-family: arial;}
+	ul { list-style-type: none; }
+	</style>
+
+	<script type="text/javascript" >
+		var baseurl = '/CAN/RLeggi/public/';
+		var controller = 'raccolta-leggi';
+	</script>
+    <!-- carica  le librerie jquery e javascript -->
+	<script type="text/javascript" src="/CAN/RLeggi/public/scripts/jquery.js"></script><script type="text/javascript" src="/CAN/RLeggi/public/scripts/jquery-ui.js"></script><script type="text/javascript" src="/CAN/RLeggi/public/scripts/js960.js"></script><script type="text/javascript" src="/CAN/RLeggi/public/scripts/jquery.blockUI.js"></script><script type="text/javascript" src="/CAN/RLeggi/public/scripts/jquery.scrollIntoView.js"></script><script type="text/javascript" src="/CAN/RLeggi/public/scripts/splitter.js"></script>
+</head>
+
+	<body onload="javascript:eliminaMeta();" id="contenutoLeggePiatta">
+
+	<h2 style="margin-left:25px;">177.100</h2>
+
+		﻿<html>
+	<head>
+		<meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
+		<meta http-equiv="Content-Style-Type" content="text/css" />
+		<meta name="generator" content="Aspose.Words for Java 16.4.0.0" />
+		<title>Legge sull'organizzazione giudiziaria del 10 maggio 2006 (LOG)</title>
+	</head>
+	<body>
+		<div>
+			<p style="margin-top:0pt; margin-left:36pt; margin-bottom:0pt; text-align:center; font-size:12pt">
+				<span style="font-family:Arial; font-weight:bold">Legge</span>
+			</p>
+<p style="margin-top:0pt; margin-left:36pt; margin-bottom:0pt; text-align:center; font-size:12pt">
+				<span style="font-family:Arial; font-weight:bold">sull’organizzazione giudiziaria</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 36pt; text-align:center; font-size:12pt">
+				<span style="font-family:Arial; font-weight:bold">(LOG)</span><a name="_ftnref1"></a><a href="#_ftn1" style="text-decoration:none"><span style="font-family:Arial; font-size:8pt; vertical-align:super; color:#000000">[1]</span></a>
+			</p>
+<p style="margin-top:0pt; margin-left:36pt; margin-bottom:0pt; text-align:center; font-size:10pt">
+				<span style="font-family:Arial">del 10 maggio 2006 (stato 21 agosto 2026)</span>
+			</p>
+<p style="margin-top:0pt; margin-left:36pt; margin-bottom:0pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial">&#xa0;</span>
+			</p>
+<p style="margin-top:0pt; margin-left:36pt; margin-bottom:0pt; text-align:center; font-size:10pt">
+				<span style="font-family:Arial; text-transform:uppercase">IL GRAN CONSIGLIO</span>
+			</p>
+<p style="margin-top:0pt; margin-left:36pt; margin-bottom:0pt; text-align:center; font-size:10pt">
+				<span style="font-family:Arial; text-transform:uppercase">DELLA REPUBBLICA E CANTONE TICINO</span>
+			</p>
+<p style="margin-top:0pt; margin-left:36pt; margin-bottom:0pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial">&#xa0;</span>
+			</p>
+<p style="margin-top:0pt; margin-left:56.7pt; margin-bottom:0pt; text-indent:-20.7pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial">visto il messaggio 5 luglio 2005 n. 5675 del Consiglio di Stato;</span>
+			</p>
+<p style="margin-top:0pt; margin-left:56.7pt; margin-bottom:0pt; text-indent:-20.7pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial">visto il messaggio 23 novembre 2005 n. 5732 del Consiglio di Stato;</span>
+			</p>
+<p style="margin-top:0pt; margin-left:56.7pt; margin-bottom:0pt; text-indent:-20.7pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial">visto il rapporto 29 marzo 2006 no. 5675 R Parz. 1 / 5732 R della Commissione della legislazione;</span>
+			</p>
+<p style="margin-top:0pt; margin-left:56.7pt; margin-bottom:0pt; text-indent:-20.7pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial">richiamati gli art. 73 e segg. della Costituzione cantonale,</span>
+			</p>
+<p style="margin-top:12pt; margin-left:36pt; margin-bottom:12pt; text-align:center; font-size:10pt">
+				<span style="font-family:Arial; font-weight:bold; letter-spacing:1.5pt">decreta:</span>
+			</p>
+<p style="margin-top:0pt; margin-left:36pt; margin-bottom:0pt; text-align:center; font-size:10pt">
+				<span style="font-family:Arial; text-transform:uppercase">TITOLO I</span>
+			</p>
+<p style="margin-top:0pt; margin-left:36pt; margin-bottom:0pt; text-align:center; font-size:10pt">
+				<span style="font-family:Arial; font-weight:bold">Disposizioni generali</span>
+			</p>
+<p style="margin-top:0pt; margin-left:36pt; margin-bottom:0pt; text-align:center; font-size:10pt">
+				<span style="font-family:Arial">Capitolo I</span>
+			</p>
+<p style="margin-top:0pt; margin-left:36pt; margin-bottom:0pt; text-align:center; font-size:10pt">
+				<span style="font-family:Arial; font-weight:bold">Campo d’applicazione</span>
+			</p>
+<p style="margin-top:0pt; margin-left:36pt; margin-bottom:0pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial">&#xa0;</span>
+			</p>
+<p style="margin-top:0pt; margin-left:9.35pt; margin-bottom:0pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial; font-weight:bold">Principio</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 36pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial; font-weight:bold">Art. 1</span><span style="width:23.49pt; display:inline-block; -aw-tabstop-align:left; -aw-tabstop-pos:85.05pt"></span><span style="font-family:Arial; font-size:8pt; vertical-align:2pt">1</span><span style="font-family:Arial">La presente legge disciplina l’organizzazione e il funzionamento delle autorità giudiziarie.</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 36pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial; font-size:8pt; vertical-align:2pt">2</span><span style="font-family:Arial">Essa si applica alle Giudicature di pace, alle Preture, alla Pretura penale, al Tribunale di appello, al Ministero pubblico, all’Ufficio del giudice dei provvedimenti coercitivi, alla Magistratura dei minorenni, al Tribunale dei minorenni, al Tribunale di espropriazione e al Consiglio della magistratura, riservate le disposizioni speciali.</span><a name="_ftnref2"></a><a href="#_ftn2" style="text-decoration:none"><span style="font-family:Arial; font-size:6.67pt; vertical-align:super; color:#000000">[2]</span></a>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 36pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial; font-size:8pt; vertical-align:2pt">3</span><span style="font-family:Arial">La legge si applica agli assessori-giurati di primo grado e agli assessori-giurati di appello.</span><a name="_ftnref3"></a><a href="#_ftn3" style="text-decoration:none"><span style="font-family:Arial; font-size:6.67pt; vertical-align:super; color:#000000">[3]</span></a>
+			</p>
+<p style="margin-top:0pt; margin-left:36pt; margin-bottom:0pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial">&#xa0;</span>
+			</p>
+<p style="margin-top:0pt; margin-left:36pt; margin-bottom:0pt; text-align:center; font-size:10pt">
+				<span style="font-family:Arial">Capitolo II</span>
+			</p>
+<p style="margin-top:0pt; margin-left:36pt; margin-bottom:0pt; text-align:center; font-size:10pt">
+				<span style="font-family:Arial; font-weight:bold">Elezioni</span>
+			</p>
+<p style="margin-top:0pt; margin-left:36pt; margin-bottom:0pt; text-align:center; font-size:10pt">
+				<span style="font-family:Arial">Sezione 1</span>
+			</p>
+<p style="margin-top:0pt; margin-left:36pt; margin-bottom:0pt; text-align:center; font-size:10pt">
+				<span style="font-family:Arial; font-weight:bold">Magistrati</span>
+			</p>
+<p style="margin-top:0pt; margin-left:36pt; margin-bottom:0pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial">&#xa0;</span>
+			</p>
+<p style="margin-top:0pt; margin-left:9.35pt; margin-bottom:0pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial; font-weight:bold">Autorità competente</span>
+			</p>
+<p style="margin-top:0pt; margin-left:36pt; margin-bottom:0pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial; font-weight:bold">Art. 9-16</span><span style="width:9.04pt; display:inline-block; -aw-tabstop-align:left; -aw-tabstop-pos:85.05pt"></span><span style="font-family:Arial">…</span><a name="_ftnref13"></a><a href="#_ftn13" style="text-decoration:none"><span style="font-family:Arial; font-size:6.67pt; vertical-align:super; color:#000000">[13]</span></a>
+			</p>
+<p style="margin-top:0pt; margin-left:36pt; margin-bottom:0pt; text-align:center; font-size:10pt">
+				<span style="font-family:Arial; text-transform:uppercase">TITOLO II</span>
+			</p>
+<p style="margin-top:0pt; margin-left:36pt; margin-bottom:0pt; text-align:center; font-size:10pt">
+				<span style="font-family:Arial; font-weight:bold">Autorità giudiziarie</span>
+			</p>
+<p style="margin-top:0pt; margin-left:36pt; margin-bottom:0pt; text-align:center; font-size:10pt">
+				<span style="font-family:Arial">Capitolo IV</span>
+			</p>
+<p style="margin-top:0pt; margin-left:36pt; margin-bottom:0pt; text-align:center; font-size:10pt">
+				<span style="font-family:Arial; font-weight:bold">Tribunale di appello</span>
+			</p>
+<p style="margin-top:0pt; margin-left:36pt; margin-bottom:0pt; text-align:center; font-size:10pt">
+				<span style="font-family:Arial">Sezione 2</span>
+			</p>
+<p style="margin-top:0pt; margin-left:36pt; margin-bottom:0pt; text-align:center; font-size:10pt">
+				<span style="font-family:Arial; font-weight:bold">Sezione di diritto civile</span>
+			</p>
+<p style="margin-top:0pt; margin-left:9.35pt; margin-bottom:0pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial; font-weight:bold">Composizione e competenze</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 36pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial; font-weight:bold">Art. 48</span><a name="_ftnref48"></a><a href="#_ftn48" style="text-decoration:none"><span style="font-family:Arial; font-size:6.67pt; vertical-align:super; color:#000000">[48]</span></a><span style="width:1.25pt; display:inline-block; -aw-tabstop-align:left; -aw-tabstop-pos:85.05pt"></span><span style="font-family:Arial">La Sezione di diritto civile del Tribunale di appello è composta di 12 giudici e comprende:</span><a name="_ftnref49"></a><a href="#_ftn49" style="text-decoration:none"><span style="font-family:Arial; font-size:6.67pt; vertical-align:super; color:#000000">[49]</span></a>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 56.7pt; text-indent:-20.7pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial">a)</span><span style="width:11.81pt; text-indent:0pt; display:inline-block; -aw-tabstop-align:left; -aw-tabstop-pos:56.7pt"></span><span style="font-family:Arial">la </span><span style="font-family:Arial; font-weight:bold">Prima Camera civile</span><span style="font-family:Arial">, di tre membri, che giudica:</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 36pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial; font-style:italic">in seconda istanza:</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 56.7pt; text-indent:-20.7pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial">1.</span><span style="width:12.36pt; text-indent:0pt; display:inline-block; -aw-tabstop-align:left; -aw-tabstop-pos:56.7pt"></span><span style="font-family:Arial">gli appelli contro le decisioni dei pretori e dei pretori aggiunti, concernenti il diritto delle persone, il diritto di famiglia, il diritto successorio, i diritti reali;</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 56.7pt; text-indent:-20.7pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial">2.</span><span style="width:12.36pt; text-indent:0pt; display:inline-block; -aw-tabstop-align:left; -aw-tabstop-pos:56.7pt"></span><span style="font-family:Arial">i reclami contro le decisioni sulle domande di ricusa nelle materie del punto n. 1;</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 56.7pt; text-indent:-20.7pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial">3.</span><span style="width:12.36pt; text-indent:0pt; display:inline-block; -aw-tabstop-align:left; -aw-tabstop-pos:56.7pt"></span><span style="font-family:Arial">i ricorsi contro le decisioni di autorità amministrative in materia di stato delle persone, di fondazioni e di diritto di famiglia, ad esclusione di quelli attribuiti alla Camera di protezione;</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 56.7pt; text-indent:-20.7pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial">4.</span><span style="width:12.36pt; text-indent:0pt; display:inline-block; -aw-tabstop-align:left; -aw-tabstop-pos:56.7pt"></span><span style="font-family:Arial">…;</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 56.7pt; text-indent:-20.7pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial">5.</span><span style="width:12.36pt; text-indent:0pt; display:inline-block; -aw-tabstop-align:left; -aw-tabstop-pos:56.7pt"></span><span style="font-family:Arial">i ricorsi contro le decisioni dell’autorità di vigilanza in materia di registro fondiario;</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 56.7pt; text-indent:-20.7pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial">6.</span><span style="width:12.36pt; text-indent:0pt; display:inline-block; -aw-tabstop-align:left; -aw-tabstop-pos:56.7pt"></span><span style="font-family:Arial">…;</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 56.7pt; text-indent:-20.7pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial">7.</span><span style="width:12.36pt; text-indent:0pt; display:inline-block; -aw-tabstop-align:left; -aw-tabstop-pos:56.7pt"></span><span style="font-family:Arial">i ricorsi contro i lodi arbitrali ai sensi dell’articolo 390 CPC e le domande di revisione dei lodi arbitrali ai sensi dell’articolo 396 e seguenti CPC nelle materie del punto n. 1;</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 56.7pt; text-indent:-20.7pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial">8.</span><span style="width:12.36pt; text-indent:0pt; display:inline-block; -aw-tabstop-align:left; -aw-tabstop-pos:56.7pt"></span><span style="font-family:Arial">i reclami per ritardata giustizia (art. 319 lett. c CPC) e contro le decisioni del giudice dell’esecuzione (art. 309 lett. a CPC) nelle materie del punto n. 1;</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 56.7pt; text-indent:-20.7pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial">8a)</span><span style="width:6.25pt; text-indent:0pt; display:inline-block; -aw-tabstop-align:left; -aw-tabstop-pos:56.7pt"></span><span style="font-family:Arial">i reclami contro le decisioni in materia di spese (art. 110 CPC) nelle materie del punto n. 1.</span><a name="_ftnref50"></a><a href="#_ftn50" style="text-decoration:none"><span style="font-family:Arial; font-size:6.67pt; vertical-align:super; color:#000000">[50]</span></a>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 56.7pt; text-indent:-20.7pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial; font-style:italic">e, nella composizione di un giudice unico, decide:</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 56.7pt; text-indent:-20.7pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial">9.</span><span style="width:12.36pt; text-indent:0pt; display:inline-block; -aw-tabstop-align:left; -aw-tabstop-pos:56.7pt"></span><span style="font-family:Arial">la prestazione dell’anticipo (art. 101 cpv. 1 CPC), la prestazione dell’anticipo per l’assunzione delle prove (art. 102 cpv. 1 CPC), il conferimento dell’effetto sospensivo ai reclami (art. 325 cpv. 2 CPC), l’autorizzazione dell’esecuzione anticipata di una decisione (art. 315 cpv. 2 CPC) e il conferimento dell’effetto sospensivo in materia di provvedimenti cautelari (art. 315 cpv. 5 CPC);</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 56.7pt; text-indent:-20.7pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial">10.</span><span style="width:6.8pt; text-indent:0pt; display:inline-block; -aw-tabstop-align:left; -aw-tabstop-pos:56.7pt"></span><span style="font-family:Arial">le questioni processuali, con riferimento a litigi nelle materie del punto n. 1, previste dall’articolo 356 capoverso 2 CPC, in particolare dagli articoli 362, 369 capoverso 3, 370 capoverso 2, 374 capoverso 1 e 375 capoverso 2 CPC;</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 56.7pt; text-indent:-20.7pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial; font-style:italic">e inoltre quale istanza unica cantonale:</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 56.7pt; text-indent:-20.7pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial">11.</span><span style="width:6.8pt; text-indent:0pt; display:inline-block; -aw-tabstop-align:left; -aw-tabstop-pos:56.7pt"></span><span style="font-family:Arial">…;</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 56.7pt; text-indent:-20.7pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial">12.</span><span style="width:6.8pt; text-indent:0pt; display:inline-block; -aw-tabstop-align:left; -aw-tabstop-pos:56.7pt"></span><span style="font-family:Arial">riceve la notificazione del deposito del lodo ai sensi dell’articolo 386 CPC nelle materie del punto n. 1;</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 56.7pt; text-indent:-20.7pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial">13.</span><span style="width:6.8pt; text-indent:0pt; display:inline-block; -aw-tabstop-align:left; -aw-tabstop-pos:56.7pt"></span><span style="font-family:Arial">decide nei casi previsti dalla LDIP in materia di arbitrato internazionale;</span><a name="_ftnref51"></a><a href="#_ftn51" style="text-decoration:none"><span style="font-family:Arial; font-size:6.67pt; vertical-align:super; color:#000000">[51]</span></a>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 56.7pt; text-indent:-20.7pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial">b)</span><span style="width:11.81pt; text-indent:0pt; display:inline-block; -aw-tabstop-align:left; -aw-tabstop-pos:56.7pt"></span><span style="font-family:Arial">la </span><span style="font-family:Arial; font-weight:bold">Seconda Camera civile</span><span style="font-family:Arial">, di tre membri, che giudica:</span>
+			</p>
+<div style="clear:both"><hr /></div>
+</div></body></html>
+</body></html>

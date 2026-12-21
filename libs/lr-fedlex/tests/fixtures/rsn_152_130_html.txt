@@ -1,0 +1,458 @@
+<html>
+
+<head>
+<meta http-equiv=Content-Type content="text/html; charset=windows-1252">
+<meta name=Generator content="Microsoft Word 15 (filtered)">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>152.130 : Loi sur la procédure administrative (LPA), du 18 mars 2025</title>
+
+
+<script language='javascript' src='../../../scripts/LVMP.js'></script>
+</head>
+
+<body lang=FR-CH link=blue vlink=purple style='word-wrap:break-word'>
+
+<div class=WordSection1>
+
+<div style='border:none;border-bottom:solid windowtext 1.0pt;padding:0cm 0cm 1.0pt 0cm'>
+
+<p class=MsoNormal align=right style='text-align:right;punctuation-wrap:hanging;
+text-autospace:ideograph-numeric ideograph-other;border:none;padding:0cm'><span
+style='font-size:14.0pt'>152.130 </span></p>
+
+</div>
+
+<p class=MsoNormal align=left style='text-align:left'><span style='font-size:
+3.0pt'> </span></p>
+
+<p class=MsoNormal align=left style='text-align:left'><span style='font-size:
+3.0pt'>&nbsp;</span></p>
+
+<table class=MsoNormalTable border=0 cellspacing=0 cellpadding=0 width=652
+ style='border-collapse:collapse'>
+ <tr style='page-break-inside:avoid'>
+  <td width=117 valign=top style='width:87.85pt;padding:0cm 5.65pt 0cm 5.65pt'>
+  <p class=xDateAdoption>18 </p>
+  <p class=xDateAdoption>mars </p>
+  <p class=MsoNormal align=left style='text-align:left'>2025 </p>
+  <p class=MsoNormal align=left style='text-align:left'>&nbsp;</p>
+  </td>
+  <td width=535 valign=top style='width:401.2pt;padding:0cm 5.65pt 0cm 5.65pt'>
+  <p class=xNom>Loi<br>
+  sur la procédure administrative (LPA) </p>
+  <p class=MsoNormal align=left style='text-align:left'><a href="#_ftn1"
+  name="_ftnref1" title=""><span class=MsoFootnoteReference><span
+  style='font-size:9.0pt'>(*)</span></span></a></p>
+  <p class=MsoNormal align=left style='text-align:left'><b><span
+  style='font-size:13.0pt'>&nbsp;</span></b></p>
+  </td>
+ </tr>
+ <tr style='page-break-inside:avoid'>
+  <td width=652 colspan=2 valign=top style='width:489.05pt;padding:0cm 5.65pt 0cm 5.65pt'>
+  <p class=xEdition>État au<br>
+  1<sup>er</sup> janvier 2026</p>
+  </td>
+ </tr>
+</table>
+
+<p class=xItalique>Le Grand Conseil de la République et Canton de Neuchâtel, </p>
+
+<p class=xVu>vu le rapport du Conseil d'État, du 2 décembre 2024, </p>
+
+<p class=xItalique style='margin-bottom:18.0pt'>décrète : </p>
+
+<p class=xLigneBlanche> </p>
+
+<p class=xTitre style='page-break-after:auto'><a name="LVMPTIT_1">tITRE premier
+</a></p>
+
+<p class=xNomChapitre style='page-break-after:auto'><a name="LVMPCHN_1">Champ
+d’application et terminologie </a></p>
+
+<p class=xMarginale style='page-break-after:auto'><a name="LVMPMRG_1">Champ
+d’application </a></p>
+
+<p class=xNormal><a name="LVMPART_1"><b>Article premier</b></a>   <sup>1</sup>La
+présente loi règle la procédure applicable devant les autorités administratives
+et judiciaire lorsqu’elles sont amenées à rendre des décisions. </p>
+
+<p class=xNormal><sup>2</sup>Les dispositions spéciales sont réservées.  </p>
+
+<p class=xLigneBlanche> </p>
+
+<p class=xMarginale style='page-break-after:auto'><a name="LVMPMRG_2">Autorités
+administratives </a></p>
+
+<p class=xNormal><a name="LVMPART_2"><b>Art. 2</b></a>   Sont réputées
+autorités administratives : </p>
+
+<p class=xRetrait1a><i>a)</i>  le Conseil d’État, les départements, la
+chancellerie et les unités administratives qui leur sont subordonnées ; </p>
+
+<p class=xRetrait1a><i>b)</i>  la commission administrative des autorités
+judiciaires et son secrétariat général ; </p>
+
+<p class=xRetrait1a><i>c)</i>  les autorités communales et les institutions qui
+en dépendent ; </p>
+
+<p class=xRetrait1a><i>d)</i>  les corporations et les établissements de droit
+public ; </p>
+
+<p class=xRetrait1a><i>e)</i>  les personnes et organismes investis du pouvoir
+de rendre des décisions fondées sur le droit public. </p>
+
+<p class=xLigneBlanche> </p>
+
+<p class=xMarginale style='page-break-after:auto'><a name="LVMPMRG_3">Autorité
+judiciaire </a></p>
+
+<p class=xTitre style='page-break-after:auto'><a name="LVMPTIT_2">TITRE II </a></p>
+
+<p class=xNomChapitre style='page-break-after:auto'><a name="LVMPCHN_2">Règles
+générales de procédure </a></p>
+
+<p class=xLigneBlanche> </p>
+
+<p class=xChapitre style='page-break-after:auto'><a name="LVMPCHA_4">CHAPITRE 4
+</a></p>
+
+<p class=xNomChapitre style='page-break-after:auto'><a name="LVMPCHN_6">Forme
+des actes, tenue des dossiers, protection des données, notification et
+communication </a></p>
+
+<p class=xSection style='page-break-after:auto'>Section 1 : Forme des actes, tenue
+des dossiers et protection des données </p>
+
+<p class=xMarginale style='page-break-after:auto'><a name="LVMPMRG_16">Langue
+de la procédure </a></p>
+
+<p class=xNormal><a name="LVMPART_18"><b>Art. 19</b></a>   <sup>1</sup>La
+procédure se déroule en français. </p>
+
+<p class=xNormal><sup>2</sup>Si nécessaire, l’autorité peut faire appel à une
+traductrice ou un traducteur, ou encore à un-e interprète. </p>
+
+<p class=xNormal><sup>3</sup>Les frais de traduction et d’interprétation
+peuvent être mis à charge des parties. </p>
+
+<p class=xLigneBlanche> </p>
+
+<p class=xMarginale style='page-break-after:auto'><a name="LVMPMRG_17">Forme
+des actes </a></p>
+
+<p class=xSection style='page-break-after:auto'>Section 2 : Communication orale
+</p>
+
+<p class=xNormal><a name="LVMPART_24"><b>Art. 25</b></a>   <sup>1</sup>En cas d’urgence,
+la décision peut être communiquée oralement. Elle doit alors être confirmée par
+écrit dans les cinq jours. </p>
+
+<p class=xNormal><sup>2</sup>Si les conditions de l’article 31 sont réunies, la
+confirmation écrite doit être publiée dans la prochaine édition de la Feuille
+officielle. </p>
+
+<p class=xNormal><sup>3</sup>Le délai pour utiliser une voie de droit ne
+commence à courir qu’à partir de la notification de la confirmation écrite. </p>
+
+<p class=xLigneBlanche> </p>
+
+<p class=xSection style='page-break-after:auto'>Section 3 : Communication
+électronique </p>
+
+<p class=xMarginale style='page-break-after:auto'><a name="LVMPMRG_22">Communication
+électronique obligatoire. </a></p>
+
+<p class=xMarginaleRetrait style='page-break-after:auto'><a name="LVMPMRGRET_3">1.  autorités
+en charge de la procédure </a></p>
+
+<p class=MsoNormal style='margin-bottom:6.0pt'><a name="LVMPART_25"><b>Art. 26</b></a>  
+Utilisent la plateforme de communication électronique centralisée, au sens de
+la loi fédérale sur les plateformes de communication électronique dans le
+domaine judiciaire (LPCJ), du 20 décembre 2024<a href="#_ftn3" name="_ftnref3"
+title=""><span class=MsoFootnoteReference><span style='font-size:7.0pt'><span
+class=MsoFootnoteReference><span style='font-size:7.0pt;font-family:"Arial",sans-serif'>[2]</span></span></span></span></a>,
+pour échanger des documents avec les personnes désignées à l’article 27 : </p>
+
+<p class=xRetrait1a><i>a)</i>  l’autorité judiciaire ; </p>
+
+<p class=xRetrait1a><i>b)</i>  le Conseil d’État, les départements et la
+chancellerie, lorsqu’ils sont saisis de procédures contentieuses ; </p>
+
+<p class=xRetrait1a><i>c)  </i>les autorités administratives au sens de
+l’article 2, lettre <i>e,</i> lorsqu’elles sont présidées par un-e magistrat-e
+de l’ordre judiciaire. </p>
+
+<p class=xLigneBlanche> </p>
+
+<p class=xMarginaleRetrait style='page-break-after:auto'><a name="LVMPMRGRET_4">2.  participant-e-s
+à la procédure et autorités appelées à collaborer </a></p>
+
+<p class=xNormal><a name="LVMPART_26"><b>Art. 27</b></a>   <sup>1</sup>Sont
+tenues d’utiliser la plateforme de communication électronique centralisée au
+sens de la LPCJ pour échanger des documents avec les autorités désignées à
+l’article 26 : </p>
+
+<p class=xRetrait1s><i>a)</i>  les autorités ; </p>
+
+<p class=xRetrait1a><i>b)</i>  les personnes qui représentent les parties à
+titre professionnel. </p>
+
+<p class=xNormal><sup>2</sup>Si elles déposent des documents sous forme papier,
+l’autorité en charge de la procédure leur fixe un délai approprié pour les
+transmettre électroniquement et les avertit qu’à défaut, ils seront réputés ne
+pas avoir été déposés. </p>
+
+<p class=xNormal><sup>3</sup>D'autres solutions peuvent être utilisées pour la
+transmission des pièces entre autorités, pour autant qu’elles permettent de
+protéger le document de toute modification et de toute prise de connaissance
+par des personnes non autorisées. </p>
+
+<p class=xLigneBlanche> </p>
+
+<p class=xMarginale style='page-break-after:auto'><a name="LVMPMRG_23">Communication
+électronique facultative </a></p>
+
+<p class=xNormal><a name="LVMPART_27"><b>Art. 28</b></a>   <sup>1</sup>Les
+autorités administratives qui ne sont pas visées à l’article 26, peuvent avec
+le consentement de la partie ou de son mandataire, utiliser un moyen adéquat de
+communication électronique, comme : </p>
+
+<p class=xRetrait1a><i>a)</i>  une plateforme qui permet : </p>
+
+<p class=xRetrait2a>-    l’identification de la partie ou de son représentant ;
+</p>
+
+<p class=xRetrait2a>-    l’enregistrement précis du moment de la transmission
+et le moment de la notification, et ; </p>
+
+<p class=xRetrait2a>-    la protection du document de toute modification ou
+prise de connaissance par des personnes non autorisées ; </p>
+
+<p class=xRetrait1a><i>b)</i>  ou une messagerie sécurisée reconnue comme telle
+par le service cantonal en charge de l’informatique, moyennant l’apposition sur
+les actes des parties et les décisions qui le requièrent, d’une signature
+électronique qualifiée au sens de la législation fédérale. </p>
+
+<p class=xNormal><sup>2</sup>Elles peuvent se transmettre entre elles des
+pièces électroniquement, pour autant que le moyen utilisé permette de protéger
+le document de toute modification et de toute prise de connaissance par des
+personnes non autorisées.  </p>
+
+<p class=xNormal><sup>3</sup>Quiconque peut demander à communiquer avec les
+autorités désignées à l’article 26 au moyen de la plateforme de communication
+électronique centralisée. </p>
+
+<p class=xLigneBlanche> </p>
+
+<p class=xMarginale style='page-break-after:auto'><a name="LVMPMRG_24">Exceptions
+</a></p>
+
+<p class=xNormal><a name="LVMPART_28"><b>Art. 29</b></a>   <sup>1</sup>Les
+documents qui ne se prêtent pas techniquement à la numérisation sont déposés sous
+forme papier. </p>
+
+<p class=xNormal><sup>2</sup>Les autorités et les parties peuvent demander que
+les documents leur soient également adressés sous forme papier : </p>
+
+<p class=xRetrait1a><i>a)</i>  lorsque des problèmes techniques risquent
+d’empêcher un traitement en temps utile ; </p>
+
+<p class=xRetrait1a><i>b)</i>  lorsque cela est nécessaire soit pour vérifier
+leur authenticité, soit pour permettre une utilisation ultérieure. </p>
+
+<p class=xLigneBlanche> </p>
+
+<p class=xTitre style='page-break-after:auto'><a name="LVMPTIT_3">TITRE III </a></p>
+
+<p class=xNomChapitre style='page-break-after:auto'><a name="LVMPCHN_17">Procédures
+spéciales de première instance </a></p>
+
+<p class=xChapitre style='page-break-after:auto'><a name="LVMPCHA_15">CHAPITRE
+PREMIER </a></p>
+
+<p class=xNomChapitre style='page-break-after:auto'><a name="LVMPCHN_18">Action
+de droit administratif </a></p>
+
+<p class=xLigneBlanche> </p>
+
+<p class=xMarginale style='page-break-after:auto'><a name="LVMPMRG_76">Juge
+unique </a></p>
+
+<p class=xNormal><a name="LVMPART_89"><b>Art. 90</b></a>   <sup>1</sup>La
+présidence d’une autorité collégiale, ou le membre du collège chargé de
+l’instruction, statue comme juge unique dans les cas d’irrecevabilité ou de
+classement d’une procédure devenue sans objet ou achevée par un retrait ou une
+transaction judiciaire.  </p>
+
+<p class=xNormal><sup>2</sup>Elle peut traiter les requêtes d’assistance
+judiciaire et prendre les décisions incidentes concernant les questions
+procédurales ainsi que les mesures provisionnelles.  </p>
+
+<p class=xNormal><sup>3</sup>Ces décisions sont sommairement motivées. </p>
+
+<p class=xLigneBlanche> </p>
+
+<div>
+
+<table cellspacing=0 cellpadding=0 hspace=0 vspace=0 width=102 height=19
+ align=left>
+ <tr>
+  <td valign=top align=left height=19 style='padding-top:0cm;padding-right:
+  0cm;padding-bottom:0cm;padding-left:0cm'>
+  <p class=MsoNormal style='line-height:10.0pt'><span style='font-size:9.0pt'>Demande
+  reconventionnelle </span></p>
+  </td>
+ </tr>
+</table>
+
+</div>
+
+<p class=xNormal><a name="LVMPART_90"><b>Art. 91</b></a>   <sup>1</sup>La
+partie défenderesse peut opposer des prétentions reconventionnelles. </p>
+
+<p class=MsoNormal style='margin-bottom:6.0pt'><sup>2</sup>Les dispositions du Code
+de procédure civile suisse (CPC), du 19 décembre 2008<a href="#_ftn10"
+name="_ftnref10" title=""><span class=MsoFootnoteReference><span
+style='font-size:7.0pt'><span class=MsoFootnoteReference><span
+style='font-size:7.0pt;font-family:"Arial",sans-serif'>[9]</span></span></span></span></a>,
+concernant la demande reconventionnelle s’appliquent par analogie.  </p>
+
+<p class=MsoNormal><b> </b></p>
+
+<p class=xMarginale style='page-break-after:auto'><a name="LVMPMRG_77">Valeur
+litigieuse </a></p>
+
+<p class=MsoNormal style='margin-bottom:6.0pt'><a name="LVMPART_91"><b>Art. 92</b></a>  
+La valeur litigieuse se détermine selon les règles du Code de procédure civile
+suisse (CPC), du 19 décembre 2008.  </p>
+
+<p class=xLigneBlanche> </p>
+
+<p class=xTitre style='page-break-after:auto'><a name="LVMPTIT_7">TITRE VII </a></p>
+
+<p class=xNomChapitre style='page-break-after:auto'><a name="LVMPCHN_26">Dispositions
+finales </a></p>
+
+<p class=xChapitre style='page-break-after:auto'><a name="LVMPCHA_22">chapitre
+3 </a></p>
+
+<p class=xNomChapitre style='page-break-after:auto'><a name="LVMPCHN_29">Référendum
+et entrée en vigueur </a></p>
+
+<p class=xMarginale style='page-break-after:auto'><a name="LVMPMRG_113">Référendum
+</a></p>
+
+<p class=xNormal><a name="LVMPART_134"><b>Art. 135</b></a>   La présente loi
+est soumise au référendum facultatif. </p>
+
+<p class=xLigneBlanche> </p>
+
+<p class=xMarginale style='page-break-after:auto'><a name="LVMPMRG_114">Entrée
+en vigueur </a></p>
+
+<p class=xNormal><a name="LVMPART_135"><b>Art. 136</b></a>   <sup>1</sup>Le
+Conseil d’État fixe la date d’entrée en vigueur de la présente loi. </p>
+
+<p class=xNormal><sup>2</sup>Il pourvoit, s’il y a lieu, à sa promulgation et à
+son exécution. </p>
+
+<p class=xNormal> </p>
+
+<p class=xNormal>Loi promulguée par le Conseil d’État le 14 mai 2025. </p>
+
+<p class=xNormal>L’entrée en vigueur est fixée avec effet au 1<sup>er</sup>
+janvier 2026. </p>
+
+<p class=MsoNormal style='margin-left:163.05pt'><i> </i></p>
+
+<p class=MsoNormal style='margin-left:163.05pt'><i>&nbsp;</i></p>
+
+<p class=MsoNormal style='margin-left:163.05pt'><i> </i></p>
+
+<p class=MsoNormal style='margin-bottom:12.0pt'><b><span style='font-size:14.0pt'>&nbsp;</span></b></p>
+
+<p class=xNormal align=right style='text-align:right'><b>Annexe </b></p>
+
+<p class=xNormal align=right style='text-align:right'><b>(art. 129, al. 1) </b></p>
+
+<p class=xLigneBlanche> </p>
+
+<p class=xNormal><b>Modification du droit en vigueur </b></p>
+
+<p class=xLigneBlanche><b> </b></p>
+
+<p class=xRetrait1a><b>1.<span style='font:7.0pt "Times New Roman"'>&nbsp;&nbsp;
+</span></b><b>La loi sur la responsabilité des collectivités publiques et de
+leurs agents (loi sur la responsabilité) (LResp), du 29 septembre 2020 (RSN
+150.10), est modifiée comme suit :  </b></p>
+
+<p class=MsoNormal> </p>
+
+<p class=xCitationItalique>Art. 24 (nouvelle teneur) </p>
+
+<p class=xCitation><sup>1</sup>Les articles 65, 66, 68 et 71 LPA sont
+applicables. </p>
+
+<p class=xCitation><sup>2</sup>Les frais sont fixés en application des
+dispositions de la loi fixant le tarif des frais, des émoluments de
+chancellerie et des dépens en matière civile, pénale et administrative
+(LTFrais), du 6 novembre 2019, <span style='color:black'>applicables à la
+procédure civile. </span></p>
+
+<p class=xCitation><sup>3</sup>La partie requérante qui obtient entièrement ou
+partiellement gain de cause a droit à des dépens au sens de l’article 72 LPA. </p>
+
+<p class=xLigneBlanche> </p>
+
+<p class=xCitationItalique>Art. 35 (nouvelle teneur) </p>
+
+<p class=xCitation><sup>1</sup>Les articles 65, 66, 68 et 71 LPA sont
+applicables.  </p>
+
+<p class=xCitation><sup>2</sup>La partie qui obtient entièrement ou
+partiellement gain de cause a droit à des dépens au sens de l’article 72 LPA. </p>
+
+<p class=xLigneBlanche> </p>
+
+<p class=xNormal>&nbsp;</p>
+
+</div>
+
+<div><br clear=all>
+
+<hr align=left size=1 width="33%">
+
+<div id=ftn1>
+
+<p class=MsoFootnoteText><a href="#_ftnref1" name="_ftn1" title=""><span
+class=MsoFootnoteReference>(*)</span></a> <span lang=IT-CH>FO 2025 No 13</span></p>
+
+<p class=MsoFootnoteText><span lang=IT-CH>&nbsp;</span></p>
+
+</div>
+
+<div id=ftn2>
+
+<p class=MsoFootnoteText><a href="#_ftnref2" name="_ftn2" title=""><span
+class=MsoFootnoteReference><span class=MsoFootnoteReference><span
+style='font-size:9.0pt;font-family:"Arial",sans-serif'>[1]</span></span></span></a><span
+lang=IT-CH>     RSN 150.30</span></p>
+
+</div>
+
+<div id=ftn3>
+
+<p class=MsoFootnoteText><a href="#_ftnref3" name="_ftn3" title=""><span
+class=MsoFootnoteReference><span class=MsoFootnoteReference><span
+style='font-size:9.0pt;font-family:"Arial",sans-serif'>[2]</span></span></span></a><span
+lang=IT-CH>     RS 172.023</span></p>
+
+</div>
+
+</div>
+
+</div>
+
+</body>
+
+</html>

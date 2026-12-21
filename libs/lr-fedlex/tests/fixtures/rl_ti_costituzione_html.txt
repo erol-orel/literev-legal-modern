@@ -1,0 +1,454 @@
+<head>
+    <title>
+    	    	CAN - Raccolta delle leggi vigenti del Cantone Ticino
+	    </title>
+	<link rel="shortcut icon" href="/CAN/RLeggi/public/images/favicon.ico" />
+	<meta http-equiv="Content-Type" content="text/html;charset=utf-8" />
+	<meta name="author" content="CANC - ASG" />
+    <meta name="description" content="Modulo principale" />
+    <!--  <meta http-equiv="X-UA-Compatible" content="IE=8"> -->
+
+    <!-- carica i css di blueprint e il css principale -->
+   	<link rel="stylesheet" type="text/css" media="all" href="/CAN/RLeggi/public/css/css.css" /><link rel="stylesheet" type="text/css" media="all" href="/CAN/RLeggi/public/css/struttura.css" />
+	<!--[if lte IE 7]>
+	<link rel="stylesheet" type="text/css" media="all" href="/CAN/RLeggi/public/css/ie.css">
+	<![endif]-->
+
+	<!--[if IE 8]>
+   	<link rel="stylesheet" type="text/css" media="all" href="/CAN/RLeggi/public/css/ie8.css" />
+	<![endif]-->
+
+	<!--[if IE 7]>
+	<link rel="stylesheet" type="text/css" media="all" href="/CAN/RLeggi/public/css/ie7.css" />
+	<![endif]-->
+
+	<!--[if IE 6]>
+   	<script src="../../scripts/IE7/ie7-standard-p.js" type="text/javascript"></script>
+	<link rel="stylesheet" type="text/css" media="all" href="/CAN/RLeggi/public/css/ie6.css" />
+	<![endif]-->
+
+	<!--[if lte IE 8]>
+		<script language="javascript" type="text/javascript" src="/CAN/RLeggi/public/scripts/flot/excanvas.min.js"></script>
+	<![endif]-->
+
+	<!--[if gte IE 9]>
+		<link rel="stylesheet" type="text/css" media="all" href="/CAN/RLeggi/public/css/ie9.css">
+	<![endif]-->
+
+<style>
+	body {font-family: arial;}
+	ul { list-style-type: none; }
+	</style>
+
+	<script type="text/javascript" >
+		var baseurl = '/CAN/RLeggi/public/';
+		var controller = 'raccolta-leggi';
+	</script>
+    <!-- carica  le librerie jquery e javascript -->
+	<script type="text/javascript" src="/CAN/RLeggi/public/scripts/jquery.js"></script><script type="text/javascript" src="/CAN/RLeggi/public/scripts/jquery-ui.js"></script><script type="text/javascript" src="/CAN/RLeggi/public/scripts/js960.js"></script><script type="text/javascript" src="/CAN/RLeggi/public/scripts/jquery.blockUI.js"></script><script type="text/javascript" src="/CAN/RLeggi/public/scripts/jquery.scrollIntoView.js"></script><script type="text/javascript" src="/CAN/RLeggi/public/scripts/splitter.js"></script>
+</head>
+
+	<body onload="javascript:eliminaMeta();" id="contenutoLeggePiatta">
+
+	<h2 style="margin-left:25px;">101.000</h2>
+
+		﻿<html>
+	<head>
+		<meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
+		<meta http-equiv="Content-Style-Type" content="text/css" />
+		<meta name="generator" content="Aspose.Words for Java 16.4.0.0" />
+		<title>Costituzione della Repubblica e Cantone Ticino del 14 dicembre 1997</title>
+	</head>
+	<body>
+		<div>
+			<p style="margin-top:0pt; margin-left:36pt; margin-bottom:0pt; text-align:center; font-size:12pt">
+				<span style="font-family:Arial; font-weight:bold">Costituzione</span>
+			</p>
+<p style="margin-top:0pt; margin-left:36pt; margin-bottom:0pt; text-align:center; font-size:12pt">
+				<span style="font-family:Arial; font-weight:bold">della Repubblica e Cantone Ticino</span>
+			</p>
+<p style="margin-top:0pt; margin-left:36pt; margin-bottom:0pt; text-align:center; font-size:10pt">
+				<span style="font-family:Arial">del 14 dicembre 1997 (stato 1° ottobre 2026)</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 36pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial">&#xa0;</span>
+			</p>
+<p style="margin-top:0pt; margin-left:36pt; margin-bottom:0pt; text-align:center; font-size:10pt">
+				<span style="font-family:Arial; text-transform:uppercase">PREAMBOLO</span>
+			</p>
+<p style="margin-top:0pt; margin-left:36pt; margin-bottom:0pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial">&#xa0;</span>
+			</p>
+<p style="margin-top:0pt; margin-left:36pt; margin-bottom:0pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial">Il popolo ticinese</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 56.7pt; text-indent:-20.7pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial; font-size:8pt">-</span><span style="width:18.04pt; text-indent:0pt; display:inline-block; -aw-tabstop-align:left; -aw-tabstop-pos:56.7pt"></span><span style="font-family:Arial">allo scopo di garantire la convivenza pacifica nel rispetto della dignità umana, delle libertà fondamentali e della giustizia sociale;</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 56.7pt; text-indent:-20.7pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial; font-size:8pt">-</span><span style="width:18.04pt; text-indent:0pt; display:inline-block; -aw-tabstop-align:left; -aw-tabstop-pos:56.7pt"></span><span style="font-family:Arial">convinto che questi ideali si realizzano in una comunità democratica di cittadini che ricercano il bene comune;</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 56.7pt; text-indent:-20.7pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial; font-size:8pt">-</span><span style="width:18.04pt; text-indent:0pt; display:inline-block; -aw-tabstop-align:left; -aw-tabstop-pos:56.7pt"></span><span style="font-family:Arial">fedele al compito storico di interpretare la cultura italiana nella Confederazione elvetica;</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 56.7pt; text-indent:-20.7pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial; font-size:8pt">-</span><span style="width:18.04pt; text-indent:0pt; display:inline-block; -aw-tabstop-align:left; -aw-tabstop-pos:56.7pt"></span><span style="font-family:Arial">cosciente che la responsabilità nei confronti delle generazioni future comporta un’attività umana sostenibile nei confronti della natura ed un uso della conoscenza umana rispettoso dell’uomo e dell’universo;</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 56.7pt; text-indent:-20.7pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial">si dà la seguente COSTITUZIONE</span>
+			</p>
+<p style="margin-top:0pt; margin-left:36pt; margin-bottom:0pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial">&#xa0;</span>
+			</p>
+<p style="margin-top:0pt; margin-left:36pt; margin-bottom:0pt; text-align:center; font-size:10pt">
+				<span style="font-family:Arial; text-transform:uppercase">TITOLO I</span>
+			</p>
+<p style="margin-top:0pt; margin-left:36pt; margin-bottom:0pt; text-align:center; font-size:10pt">
+				<span style="font-family:Arial; font-weight:bold">Natura e scopo del Cantone</span>
+			</p>
+<p style="margin-top:0pt; margin-left:36pt; margin-bottom:0pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial">&#xa0;</span>
+			</p>
+<p style="margin-top:0pt; margin-left:9.35pt; margin-bottom:0pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial; font-weight:bold">Cantone Ticino</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 36pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial; font-weight:bold">Art. 1</span><span style="width:23.49pt; display:inline-block; -aw-tabstop-align:left; -aw-tabstop-pos:85.05pt"></span><span style="font-family:Arial; font-size:8pt; vertical-align:2pt">1</span><span style="font-family:Arial">Il Cantone Ticino è una repubblica democratica di cultura e lingua italiane.</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 36pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial; font-size:8pt; vertical-align:2pt">2</span><span style="font-family:Arial">Il Cantone è membro della Confederazione svizzera e la sua sovranità è limitata soltanto dalla Costituzione federale.</span>
+			</p>
+<p style="margin-top:0pt; margin-left:36pt; margin-bottom:0pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial">&#xa0;</span>
+			</p>
+<p style="margin-top:0pt; margin-left:9.35pt; margin-bottom:0pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial; font-weight:bold">Sovranità</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 36pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial; font-weight:bold">Art. 2</span><span style="width:23.49pt; display:inline-block; -aw-tabstop-align:left; -aw-tabstop-pos:85.05pt"></span><span style="font-family:Arial; font-size:8pt; vertical-align:2pt">1</span><span style="font-family:Arial">La sovranità del Cantone risiede nell’universalità dei cittadini ed è esercitata nei modi stabiliti dalla Costituzione.</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 36pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial; font-size:8pt; vertical-align:2pt">2</span><span style="font-family:Arial">Il voto del Cantone è dato dal popolo con la maggioranza dei voti validi.</span>
+			</p>
+<p style="margin-top:0pt; margin-left:36pt; margin-bottom:0pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial">&#xa0;</span>
+			</p>
+<p style="margin-top:0pt; margin-left:9.35pt; margin-bottom:0pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial; font-weight:bold">Stemma</span>
+			</p>
+<p style="margin-top:0pt; margin-left:36pt; margin-bottom:0pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial; font-weight:bold">Art. 3</span><span style="width:23.49pt; display:inline-block; -aw-tabstop-align:left; -aw-tabstop-pos:85.05pt"></span><span style="font-family:Arial">Lo stemma del Cantone è il seguente:</span>
+			</p>
+<p style="margin-top:0pt; margin-left:36pt; margin-bottom:0pt; text-align:justify; font-size:10pt">
+				<img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEQAAABRCAYAAABrCACaAAAACXBIWXMAAA7DAAAOwwHHb6hkAAADYUlEQVR4nO3ZX0hTURzA8ZmVBiXhQyQE0VMv+VLin2g62xRbNrXIhA37s9qDhqQGoSIG/insj+RmZPVUXHUTzXJuKgPR0KWiNofVHIKZSjllf7pb21ROu7cGsz/W1Dnd/X3hPA7O+ezec+/h0vQxbKQ/Gu/Vkc4oQTtYdV4du9kSRCPSR7KQ/gjDqyMt6iai0TGvjgBmLYAACIAACIAACIAACIAACIAACIAACIAACIAACIAACIAACIAACIAACIAACIAACIAACIAACIAACIAACIAACIAACIAACIAACIBsDpCoOABxjEBm3Q8QQ8xJK4BgKChBYiNBjOzUGQDB0L4zL76QICaeQAUgGAq7Ih8mQfDrhVIAwVBKQZeUBLFUVlcACIZuPBqqIEHssrZLAIIhrG2cT4LYJiYOAQiG3n/CQ0kQhNAWQ3zKLJVB9iY1zBEONGd4YbGYyiC80p56mms2RQeXyiD1HePcJSCOyyXIQD9hoSLIznixxXG/BNF+DS+6VUNFkAtlSuw3DKL5kZFjVATpHZmh/xGEvEr4V3upBELPbO/7KwaRVdl3ikogcuUUZ1kQx+bq91WQ3U0FkNgsRTex3mVBiOwaTbg+/PiiL4P4x9QsvtXMhv8Tw5nlrrDKl0GuVQ4+/G+Mn7fOLuNp3pgvghzkNo/pHOtzC4TI/k4bqY+Ks/kSSCCzzj6gnYt0G8OZtbEl05dAnjRrM1eM4cxyv0roCyC5oiHRqjGIiGMxXlTm0dOwp0HSS3vES473a4Cy1VxYItmMILzinnpi/muG4YLi/61cWL2ZQLIe9FcT815zDNesksYcfQRrYSODbIutXahq0OR6FMK1+SE1w5B4bnIjguw/2zT5Wq1jrBuGM2Q0BluK7zzTh8VuCBC/aAzxy988NxpR8LpjuDY/qGKauAK1N0EO82XqLtVnplchXCM2Llu7gmdKvfhhPUFCz7doxIqPPI9vnCuNeNZblUoOnlsgc2fjdQeE2DCT8ztl8v4pzpq+W3g6pDOH2JteZeA5BXJDNNu8GpCgBAmelNclfyzVZujM5hBvr23VOf7J7fbR0Qh7kzTDck8kwnPyW008wbAxMW3awEo2XU64bdrDaTAdSH05TXyFT8rrbM0WDlQ9dQCoRmcjHL8PWK+5fgfo0cc43uvpCwAAAABJRU5ErkJggg==" width="68" height="81" alt="" style="-aw-left-pos:0pt; -aw-rel-hpos:column; -aw-rel-vpos:paragraph; -aw-top-pos:0pt; -aw-wrap-type:inline" />
+			</p>
+<p style="margin-top:0pt; margin-left:36pt; margin-bottom:0pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial">“Partito di rosso e di azzurro”</span>
+			</p>
+<p style="margin-top:0pt; margin-left:36pt; margin-bottom:0pt; text-align:center; font-size:10pt">
+				<span style="font-family:Arial; text-transform:uppercase">TITOLO IV</span>
+			</p>
+<p style="margin-top:0pt; margin-left:36pt; margin-bottom:0pt; text-align:center; font-size:10pt">
+				<span style="font-family:Arial; font-weight:bold">Organismi sociali</span>
+			</p>
+<p style="margin-top:0pt; margin-left:36pt; margin-bottom:0pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial">&#xa0;</span>
+			</p>
+<p style="margin-top:0pt; margin-left:9.35pt; margin-bottom:0pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial; font-weight:bold">Compiti pubblici</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 36pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial; font-weight:bold">Art. 15</span><a name="_ftnref10"></a><a href="#_ftn10" style="text-decoration:none"><span style="font-family:Arial; font-size:6.67pt; vertical-align:super; color:#000000">[10]</span></a><span style="width:1.25pt; display:inline-block; -aw-tabstop-align:left; -aw-tabstop-pos:85.05pt"></span><span style="font-family:Arial; font-size:8pt; vertical-align:2pt">1</span><span style="font-family:Arial">I compiti pubblici sono assolti dal Cantone, dai Comuni e da altre corporazioni e istituzioni di diritto pubblico nei modi stabiliti dalla Costituzione e dalle leggi.</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 36pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial; font-size:8pt; vertical-align:2pt">2</span><span style="font-family:Arial">Il Cantone promuove la collaborazione e la solidarietà fra i Comuni e favorisce uno sviluppo equilibrato fra le varie regioni.</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 36pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial; font-size:8pt; vertical-align:2pt">3</span><span style="font-family:Arial">Nell’assolvimento dei compiti pubblici, Cantone e Comuni forniscono solidalmente il loro contributo affinché alla popolazione sia garantita la giusta dotazione di servizi pubblici, in particolare in materia di strutture scolastiche e di prestazioni sociosanitarie.</span>
+			</p>
+<p style="margin-top:0pt; margin-left:36pt; margin-bottom:0pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial">&#xa0;</span>
+			</p>
+<p style="margin-top:0pt; margin-left:9.35pt; margin-bottom:0pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial; font-weight:bold">Comune</span>
+			</p>
+<p style="margin-top:0pt; margin-left:9.35pt; margin-bottom:0pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial; font-weight:bold">1. garanzia</span>
+			</p>
+<p style="margin-top:0pt; margin-left:9.35pt; margin-bottom:0pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial; font-weight:bold">1.1 autonomia</span>
+			</p>
+<p style="margin-top:0pt; margin-left:9.35pt; margin-bottom:0pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial; font-weight:bold">1.2 autonomia residua</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 36pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial; font-weight:bold">Art. 16</span><span style="width:17.93pt; display:inline-block; -aw-tabstop-align:left; -aw-tabstop-pos:85.05pt"></span><span style="font-family:Arial; font-size:8pt; vertical-align:2pt">1</span><span style="font-family:Arial">Il Comune è un ente di diritto pubblico. La sua esistenza è garantita.</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 36pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial; font-size:8pt; vertical-align:2pt">2</span><span style="font-family:Arial">Esso è autonomo nei limiti della Costituzione e delle leggi.</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 36pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial; font-size:8pt; vertical-align:2pt">3</span><span style="font-family:Arial">A livello locale svolge i compiti pubblici generali che la legge non attribuisce né alla Confederazione né al Cantone.</span>
+			</p>
+<p style="margin-top:0pt; margin-left:36pt; margin-bottom:0pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial">&#xa0;</span>
+			</p>
+<p style="margin-top:0pt; margin-left:9.35pt; margin-bottom:0pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial; font-weight:bold">2. organizzazione</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 36pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial; font-weight:bold">Art. 17</span><span style="width:17.93pt; display:inline-block; -aw-tabstop-align:left; -aw-tabstop-pos:85.05pt"></span><span style="font-family:Arial; font-size:8pt; vertical-align:2pt">1</span><span style="font-family:Arial">Il Comune ha quali organi l’Assemblea comunale e il Municipio; può istituire il Consiglio comunale secondo le norme previste dalla legge.</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 36pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial; font-size:8pt; vertical-align:2pt">2</span><span style="font-family:Arial">L’Assemblea comunale è costituita dagli aventi diritto di voto in materia comunale.</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 36pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial; font-size:8pt; vertical-align:2pt">3</span><span style="font-family:Arial">Il Municipio è l’organo che amministra e rappresenta il Comune.</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 36pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial; font-size:8pt; vertical-align:2pt">4</span><span style="font-family:Arial">Il diritto di iniziativa e di referendum è garantito dove esiste il Consiglio comunale.</span>
+			</p>
+<p style="margin-top:0pt; margin-left:36pt; margin-bottom:0pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial">&#xa0;</span>
+			</p>
+<p style="margin-top:0pt; margin-left:9.35pt; margin-bottom:0pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial; font-weight:bold">3. elezione</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 36pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial; font-weight:bold">Art. 18</span><span style="width:17.93pt; display:inline-block; -aw-tabstop-align:left; -aw-tabstop-pos:85.05pt"></span><span style="font-family:Arial; font-size:8pt; vertical-align:2pt">1</span><span style="font-family:Arial">I membri del Municipio e del Consiglio comunale sono eletti con voto proporzionale per un periodo quadriennale.</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 36pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial; font-size:8pt; vertical-align:2pt">2</span><span style="font-family:Arial">Il Municipio si compone di almeno tre membri compreso il Sindaco che lo presiede.</span>
+			</p>
+<p style="margin-top:0pt; margin-left:36pt; margin-bottom:0pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial">&#xa0;</span>
+			</p>
+<p style="margin-top:0pt; margin-left:9.35pt; margin-bottom:0pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial; font-weight:bold">Collaborazione intercomunale e consorzio di Comuni</span>
+			</p>
+<p style="margin-top:0pt; margin-left:36pt; margin-bottom:0pt; text-align:center; font-size:10pt">
+				<span style="font-family:Arial; text-transform:uppercase">TITOLO V</span>
+			</p>
+<p style="margin-top:0pt; margin-left:36pt; margin-bottom:0pt; text-align:center; font-size:10pt">
+				<span style="font-family:Arial; font-weight:bold">Diritti e doveri politici</span>
+			</p>
+<p style="margin-top:0pt; margin-left:36pt; margin-bottom:0pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial">&#xa0;</span>
+			</p>
+<p style="margin-top:0pt; margin-left:9.35pt; margin-bottom:0pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial; font-weight:bold">Diritti politici</span>
+			</p>
+<p style="margin-top:0pt; margin-left:9.35pt; margin-bottom:0pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial; font-weight:bold">1. organizzazione ed esercizio</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 36pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial; font-weight:bold">Art. 27</span><span style="width:17.93pt; display:inline-block; -aw-tabstop-align:left; -aw-tabstop-pos:85.05pt"></span><span style="font-family:Arial; font-size:8pt; vertical-align:2pt">1</span><span style="font-family:Arial">Ogni svizzero domiciliato nel Cantone acquista i diritti politici a diciotto anni compiuti, in conformità della Costituzione e delle relative leggi.</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 36pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial; font-size:8pt; vertical-align:2pt">2</span><span style="font-family:Arial">È escluso dai diritti politici l’interdetto per infermità o debolezza mentali e incapace di discernimento.</span>
+			</p>
+<p style="margin-top:0pt; margin-left:36pt; margin-bottom:0pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial">&#xa0;</span>
+			</p>
+<p style="margin-top:0pt; margin-left:9.35pt; margin-bottom:0pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial; font-weight:bold">2. diritto di voto</span>
+			</p>
+<p style="margin-top:0pt; margin-left:9.35pt; margin-bottom:0pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial; font-weight:bold">Informazione e agevolazione del voto</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 36pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial; font-weight:bold">Art. 34</span><span style="width:17.93pt; display:inline-block; -aw-tabstop-align:left; -aw-tabstop-pos:85.05pt"></span><span style="font-family:Arial; font-size:8pt; vertical-align:2pt">1</span><span style="font-family:Arial">Le autorità provvedono ad informare i cittadini sugli oggetti in votazione.</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 36pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial; font-size:8pt; vertical-align:2pt">2</span><span style="font-family:Arial">L’esercizio del diritto di voto deve essere agevolato.</span>
+			</p>
+<p style="margin-top:0pt; margin-left:36pt; margin-bottom:0pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial">&#xa0;</span>
+			</p>
+<p style="margin-top:0pt; margin-left:36pt; margin-bottom:0pt; text-align:center; font-size:10pt">
+				<span style="font-family:Arial; text-transform:uppercase">TITOLO V</span><span style="font-family:Arial; font-size:8pt; vertical-align:2pt">bis</span><a name="_ftnref16"></a><a href="#_ftn16" style="text-decoration:none"><span style="font-family:Arial; font-size:6.67pt; text-transform:uppercase; vertical-align:super; color:#000000">[16]</span></a>
+			</p>
+<p style="margin-top:0pt; margin-left:36pt; margin-bottom:0pt; text-align:center; font-size:10pt">
+				<span style="font-family:Arial; font-weight:bold">Regime finanziario</span>
+			</p>
+<p style="margin-top:0pt; margin-left:36pt; margin-bottom:0pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial">&#xa0;</span>
+			</p>
+<p style="margin-top:0pt; margin-left:9.35pt; margin-bottom:0pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial; font-weight:bold">Principi generali</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 36pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial; font-weight:bold">Art. 34</span><span style="font-family:Arial; font-size:8pt; font-weight:bold; vertical-align:2pt">bis</span><a name="_ftnref17"></a><a href="#_ftn17" style="text-decoration:none"><span style="font-family:Arial; font-size:6.67pt; vertical-align:super; color:#000000">[17]</span></a><span style="font-family:Arial; font-size:8pt; font-weight:bold; vertical-align:2pt"> </span><span style="font-family:Arial; font-size:8pt; vertical-align:2pt">1</span><span style="font-family:Arial">La gestione finanziaria dello Stato è retta dai principi della legalità, della parsimonia e dell’economicità; le finanze devono essere equilibrate a medio termine, tenuto conto dell’evoluzione economica.</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 36pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial; font-size:8pt; vertical-align:2pt">2</span><span style="font-family:Arial">Prima di assumere un nuovo compito, il Cantone ne esamina la sopportabilità finanziaria e le modalità di finanziamento.</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 36pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial; font-size:8pt; vertical-align:2pt">3</span><span style="font-family:Arial">Ogni compito deve essere valutato periodicamente al fine di verificare se è ancora necessario e utile e se il carico finanziario che comporta è sopportabile.</span>
+			</p>
+<p style="margin-top:0pt; margin-left:36pt; margin-bottom:0pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial">&#xa0;</span>
+			</p>
+<p style="margin-top:0pt; margin-left:9.35pt; margin-bottom:0pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial; font-weight:bold">Freno ai disavanzi: principi e misure di riequilibrio finanziario</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 36pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial; font-weight:bold">Art. 34</span><span style="font-family:Arial; font-size:8pt; font-weight:bold; vertical-align:2pt">ter</span><a name="_ftnref18"></a><a href="#_ftn18" style="text-decoration:none"><span style="font-family:Arial; font-size:6.67pt; vertical-align:super; color:#000000">[18]</span></a><span style="width:12.17pt; display:inline-block"></span><span style="font-family:Arial; font-size:8pt; vertical-align:2pt">1</span><span style="font-family:Arial">Di principio, il preventivo e il consuntivo di gestione corrente devono essere presentati in equilibrio.</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 36pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial; font-size:8pt; vertical-align:2pt">2</span><span style="font-family:Arial">Tenuto conto della situazione economica e di eventuali bisogni finanziari eccezionali, possono essere preventivati dei disavanzi entro i limiti definiti dalla legge.</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 36pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial; font-size:8pt; vertical-align:2pt">3</span><span style="font-family:Arial">I limiti definiti dalla legge vanno rispettati attraverso misure di contenimento della spesa, di aumento dei ricavi o di adeguamento del coefficiente d’imposta cantonale.</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 36pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial; font-size:8pt; vertical-align:2pt">4</span><span style="font-family:Arial">Eventuali disavanzi del conto di gestione corrente a consuntivo sono compensati con avanzi precedentemente realizzati; se ciò non è possibile devono essere recuperati nei termini indicati dalla legge.</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 36pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial; font-size:8pt; vertical-align:2pt">5</span><span style="font-family:Arial">Il Cantone adotta tempestivamente le misure necessarie a garantire il rispetto del principio dell’equilibrio finanziario.</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 36pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial; font-size:8pt; vertical-align:2pt">6</span><span style="font-family:Arial">Per decidere l’aumento del coefficiente d’imposta cantonale è necessaria la maggioranza qualificata di almeno 2/3 dei votanti in Gran Consiglio.</span>
+			</p>
+<p style="margin-top:0pt; margin-left:36pt; margin-bottom:0pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial">&#xa0;</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 36pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial; font-weight:bold">art. 34</span><span style="font-family:Arial; font-size:8pt; font-weight:bold; vertical-align:2pt">quater</span><a name="_ftnref19"></a><a href="#_ftn19" style="text-decoration:none"><span style="font-family:Arial; font-size:6.67pt; vertical-align:super; color:#000000">[19]</span></a><span style="width:35.01pt; display:inline-block"></span><span style="font-family:Arial">La revisione generale ricorrente dei valori di stima immobiliare non può comportare nel complesso un aumento automatico del gettito dei tributi pubblici, né una riduzione automatica delle prestazioni, degli aiuti e dei sussidi erogati nell’ambito del perseguimento degli obiettivi sociali.</span>
+			</p>
+<p style="margin-top:0pt; margin-left:36pt; margin-bottom:0pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial">&#xa0;</span>
+			</p>
+<p style="margin-top:0pt; margin-left:36pt; margin-bottom:0pt; text-align:center; font-size:10pt">
+				<span style="font-family:Arial; text-transform:uppercase">TITOLO VI</span>
+			</p>
+<p style="margin-top:0pt; margin-left:36pt; margin-bottom:0pt; text-align:center; font-size:10pt">
+				<span style="font-family:Arial; font-weight:bold">Elezioni, iniziativa popolare, referendum e revoca</span><a name="_ftnref20"></a><a href="#_ftn20" style="text-decoration:none"><span style="font-family:Arial; font-size:6.67pt; font-weight:bold; vertical-align:super; color:#000000">[20]</span></a>
+			</p>
+<p style="margin-top:0pt; margin-left:36pt; margin-bottom:0pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial">&#xa0;</span>
+			</p>
+<p style="margin-top:0pt; margin-left:9.35pt; margin-bottom:0pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial; font-weight:bold">Elezioni popolari</span>
+			</p>
+<p style="margin-top:0pt; margin-left:36pt; margin-bottom:0pt; text-align:center; font-size:10pt">
+				<span style="font-family:Arial; text-transform:uppercase">TITOLO VIII</span>
+			</p>
+<p style="margin-top:0pt; margin-left:36pt; margin-bottom:0pt; text-align:center; font-size:10pt">
+				<span style="font-family:Arial; font-weight:bold">Autorità</span>
+			</p>
+<p style="margin-top:0pt; margin-left:36pt; margin-bottom:0pt; text-align:center; font-size:10pt">
+				<span style="font-family:Arial; font-weight:bold">A. Norme comuni</span>
+			</p>
+<p style="margin-top:0pt; margin-left:36pt; margin-bottom:0pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial">&#xa0;</span>
+			</p>
+<p style="margin-top:0pt; margin-left:9.35pt; margin-bottom:0pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial; font-weight:bold">Separazione dei poteri</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 36pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial; font-weight:bold">Art. 51</span><span style="width:17.93pt; display:inline-block; -aw-tabstop-align:left; -aw-tabstop-pos:85.05pt"></span><span style="font-family:Arial">L’autorità in quanto non riservata al popolo è esercitata dai tre poteri, tra loro distinti e separati, il Legislativo, l’Esecutivo, il Giudiziario.</span>
+			</p>
+<p style="margin-top:0pt; margin-left:36pt; margin-bottom:0pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial">&#xa0;</span>
+			</p>
+<p style="margin-top:0pt; margin-left:36pt; margin-bottom:0pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial">&#xa0;</span>
+			</p>
+<p style="margin-top:0pt; margin-left:9.35pt; margin-bottom:0pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial; font-weight:bold">Elezioni</span>
+			</p>
+<p style="margin-top:0pt; margin-left:36pt; margin-bottom:0pt; text-align:center; font-size:10pt">
+				<span style="font-family:Arial; font-weight:bold">C. Potere esecutivo</span>
+			</p>
+<p style="margin-top:0pt; margin-left:36pt; margin-bottom:0pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial">&#xa0;</span>
+			</p>
+<p style="margin-top:0pt; margin-left:9.35pt; margin-bottom:0pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial; font-weight:bold">Consiglio di Stato</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 36pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial; font-weight:bold">Art. 65</span><span style="width:17.93pt; display:inline-block; -aw-tabstop-align:left; -aw-tabstop-pos:85.05pt"></span><span style="font-family:Arial; font-size:8pt; vertical-align:2pt">1</span><span style="font-family:Arial">Il Consiglio di Stato di cinque membri è l’autorità governativa ed esecutiva del Cantone.</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 36pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial; font-size:8pt; vertical-align:2pt">2</span><span style="font-family:Arial">Esso dirige collegialmente gli affari cantonali in base alle competenze previste dalla Costituzione e dalle leggi.</span>
+			</p>
+<p style="margin-top:0pt; margin-left:36pt; margin-bottom:0pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial">&#xa0;</span>
+			</p>
+<p style="margin-top:0pt; margin-left:9.35pt; margin-bottom:0pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial; font-weight:bold">Elezione</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 36pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial; font-weight:bold">Art. 66</span><span style="width:17.93pt; display:inline-block; -aw-tabstop-align:left; -aw-tabstop-pos:85.05pt"></span><span style="font-family:Arial; font-size:8pt; vertical-align:2pt">1</span><span style="font-family:Arial">Il Consiglio di Stato è eletto in un unico circondario con il sistema proporzionale.</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 36pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial; font-size:8pt; vertical-align:2pt">2</span><span style="font-family:Arial">La ripartizione dei seggi fra i gruppi si effettua in base al quoziente risultante dalla divisione della somma dei voti validi ottenuti dai singoli gruppi per il numero dei seggi da assegnare aumentato di uno.</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 36pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial; font-size:8pt; vertical-align:2pt">3</span><span style="font-family:Arial">Ad ogni gruppo sono assegnati tanti seggi quante volte il quoziente è contenuto nel totale dei suoi voti.</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 36pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial; font-size:8pt; vertical-align:2pt">4</span><span style="font-family:Arial">I seggi restanti sono ripartiti dividendo il numero dei voti ottenuti da ogni gruppo per quello dei seggi già assegnatigli aumentato di uno, ritenuto:</span>
+			</p>
+<p style="margin-top:0pt; margin-left:56.7pt; margin-bottom:0pt; text-indent:-20.7pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial">a)</span><span style="width:11.81pt; text-indent:0pt; display:inline-block; -aw-tabstop-align:left; -aw-tabstop-pos:56.7pt"></span><span style="font-family:Arial">che al gruppo che ottiene il maggior quoziente è assegnato un ulteriore seggio;</span>
+			</p>
+<p style="margin-top:0pt; margin-left:56.7pt; margin-bottom:0pt; text-indent:-20.7pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial">b)</span><span style="width:11.81pt; text-indent:0pt; display:inline-block; -aw-tabstop-align:left; -aw-tabstop-pos:56.7pt"></span><span style="font-family:Arial">che l’operazione va ripetuta fino alla ripartizione di tutti i seggi.</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 36pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial; font-size:8pt; vertical-align:2pt">5</span><span style="font-family:Arial">La legge regola le modalità dell’elezione nel caso di una vacanza durante il periodo amministrativo, in particolare se un gruppo non propone il subentrante quando la lista dei candidati è esaurita.</span>
+			</p>
+<p style="margin-top:0pt; margin-left:36pt; margin-bottom:0pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial">&#xa0;</span>
+			</p>
+<p style="margin-top:0pt; margin-left:36pt; margin-bottom:0pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial; font-weight:bold">Art. 67</span><span style="width:17.93pt; display:inline-block; -aw-tabstop-align:left; -aw-tabstop-pos:85.05pt"></span><span style="font-family:Arial">…</span><a name="_ftnref39"></a><a href="#_ftn39" style="text-decoration:none"><span style="font-family:Arial; font-size:6.67pt; vertical-align:super; color:#000000">[39]</span></a>
+			</p>
+<p style="margin-top:0pt; margin-left:36pt; margin-bottom:0pt; text-align:center; font-size:10pt">
+				<span style="font-family:Arial; text-transform:uppercase">TITOLO X</span>
+			</p>
+<p style="margin-top:0pt; margin-left:36pt; margin-bottom:0pt; text-align:center; font-size:10pt">
+				<span style="font-family:Arial; font-weight:bold">Norme transitorie e finali</span>
+			</p>
+<p style="margin-top:0pt; margin-left:9.35pt; margin-bottom:0pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial; font-weight:bold">Disposizione transitoria dell’art. 9a</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 36pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial; font-weight:bold">Art. 96</span><a name="_ftnref50"></a><a href="#_ftn50" style="text-decoration:none"><span style="font-family:Arial; font-size:6.67pt; vertical-align:super; color:#000000">[50]</span></a><span style="width:1.25pt; display:inline-block; -aw-tabstop-align:left; -aw-tabstop-pos:85.05pt"></span><span style="font-family:Arial">L’art. 9a entra in vigore contemporaneamente alla nuova legge di applicazione.</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 36pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial">&#xa0;</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 36pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial">&#xa0;</span>
+			</p>
+<p style="margin:0pt 9.35pt 0pt 36pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial">Approvata con votazione popolare cantonale del 14.12.1997: voti favorevoli 40'455, voti contrari 10'984.</span>
+			</p>
+<p style="margin-top:0pt; margin-left:36pt; margin-bottom:0pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial">&#xa0;</span>
+			</p>
+<p style="margin-top:0pt; margin-left:36pt; margin-bottom:0pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial">&#xa0;</span>
+			</p>
+<p style="margin-top:0pt; margin-left:36pt; margin-bottom:0pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial">Entrata in vigore: 1° gennaio 1998.</span>
+			</p>
+<p style="margin-top:0pt; margin-left:36pt; margin-bottom:0pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial">&#xa0;</span>
+			</p>
+<p style="margin-top:0pt; margin-left:36pt; margin-bottom:0pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial">&#xa0;</span>
+			</p>
+<p style="margin-top:0pt; margin-left:36pt; margin-bottom:0pt; text-align:justify; font-size:10pt">
+				<span style="font-family:Arial">Pubblicata nel BU </span><span style="font-family:Arial; font-weight:bold">1997</span><span style="font-family:Arial">, 575.</span>
+			</p>
+<div style="clear:both"><hr /></div><div id="_ftn17" style="-aw-footnote-isauto:1">
+			<p style="margin-top:0pt; margin-left:7.1pt; margin-bottom:0pt; text-align:justify; font-size:10pt">
+				<a href="#_ftnref17" style="text-decoration:none"><span style="font-family:Arial; font-size:6.67pt; vertical-align:super; color:#000000">[17]</span></a><span style="font-family:Arial">  Introduzione degli art. 34</span><span style="font-family:Arial; font-size:8pt; vertical-align:2pt">bis</span><span style="font-family:Arial"> e 34</span><span style="font-family:Arial; font-size:8pt; vertical-align:2pt">ter</span><span style="font-family:Arial"> approvati con votazione popolare del 18.5.2014: voti favorevoli 59'292, voti contrari 48'373, in vigore dal 1.7.2014 - BU 2014, 309.</span>
+			</p>
+		</div>
+</div></body></html>
+</body></html>

@@ -1726,11 +1726,20 @@ No paid run was needed; the effect on a new G1 run is not measured yet.
     `CANTONAL_INDEX` (`cantonal_articles`, `sr` « BE 161.1 », every language of
     the act). The store reads « LOJM/BE » / « BE 161.1 », searches the forum
     canton's law, and the research reads a bare unresolved abbreviation as the
-    forum's act first. Open: the first import (about three hours) and its weekly
-    cron (`docs/statutes.md`); VD (JSON API + AKN XHTML) and NE (Word HTML) need
-    their own parsers; ZH, SZ, JU and TI are PDF only (LexFind lists them).
-    Cantonal articles have no « Décisions qui appliquent cet article » and are
-    not linked in decision texts.
+    forum's act first. First import 21 December 2026: 9,747 acts, 280,098
+    articles; about 1,300 LexWork acts are PDF only or have an empty structured
+    text (skipped).
+88. **The other cantons beyond LexWork (21 December 2026).** One reader per
+    platform behind `lr_fedlex.CantonalSource` (`lr_fedlex.cantonal`,
+    `cantonal_sources`): Vaud (BLV JSON + Akoma Ntoso XHTML), Neuchâtel (RSN
+    Word HTML), Ticino (RL Word HTML), Zurich (LS JSON + PDF) and Jura (RSJU
+    PDF), read by `manage.py import_cantonal_statutes` (was `import_lexwork`;
+    weekly cron `cron-cantonal.log`). Schwyz is not read: `sz.ch`'s robots.txt
+    refuses AI agents. Open: LexWork's PDF-only acts; cantonal articles have no
+    « Décisions qui appliquent cet article » and are not linked in decision
+    texts. The forum's competent-court articles must now name the query's area
+    (`statutes._covers_area`): the tenancy court's competence no longer comes
+    for an employment claim.
 
 ## Frontend contract (still applies)
 

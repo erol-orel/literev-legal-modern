@@ -3,7 +3,7 @@
 :class:`ElasticsearchStatuteStore` reads the federal index
 (``fedlex_articles``), :class:`GenevaStatuteStore` the Geneva one
 (``rsge_articles``, :mod:`lr_fedlex.geneva`), :class:`CantonalStatuteStore`
-the other cantons' (``cantonal_articles``, :mod:`lr_fedlex.lexwork`), and
+the other cantons' (``cantonal_articles``, :mod:`lr_fedlex.cantonal`), and
 :class:`CombinedStatuteStore` all three: a Geneva designation (rsGE number,
 or an abbreviation with a Geneva marker) is read from the Geneva index, one
 of another canton (``BE 161.1``, ``GSOG/BE``) from the cantonal index,
@@ -21,6 +21,13 @@ from typing import Any, Mapping, Sequence
 from lr_contracts import StatuteArticle
 
 from .articles import normalize_article
+from .cantonal import (
+    CANTONAL_INDEX_NAME,
+    CANTONAL_SOURCES,
+    cantonal_designation,
+    cantonal_sr,
+    split_cantonal_sr,
+)
 from .catalogue import LANGUAGES, _written_key, default_catalogue
 from .geneva import (
     CANTON,
@@ -32,13 +39,6 @@ from .geneva import (
     split_canton,
 )
 from .index import INDEX_NAME, article_doc_id, statute_from_source
-from .lexwork import (
-    CANTONAL_INDEX_NAME,
-    LEXWORK_HOSTS,
-    cantonal_designation,
-    cantonal_sr,
-    split_cantonal_sr,
-)
 
 __all__ = [
     "ACT_KIND_WEIGHTS",
@@ -435,8 +435,8 @@ def _cantonal(article: StatuteArticle | None) -> StatuteArticle | None:
 
 class CantonalStatuteStore(ElasticsearchStatuteStore):
     """Statute lookup and BM25 search over the cantonal index
-    ``cantonal_articles``: the acts of the cantons publishing on LexWork
-    (:data:`lr_fedlex.LEXWORK_HOSTS`).
+    ``cantonal_articles``: the acts of the cantons other than Geneva
+    (:data:`lr_fedlex.CANTONAL_SOURCES`).
 
     ``get`` takes an act with its canton: its systematic number
     (``BE 161.1``, ``161.1/BE``) or its abbreviation in any of its languages
@@ -451,7 +451,7 @@ class CantonalStatuteStore(ElasticsearchStatuteStore):
     @staticmethod
     def handles(canton: str) -> bool:
         """Whether the index may hold the law of ``canton``."""
-        return (canton or "").strip().upper() in LEXWORK_HOSTS
+        return (canton or "").strip().upper() in CANTONAL_SOURCES
 
     def get(
         self, act: str, article: str, *, lang: str

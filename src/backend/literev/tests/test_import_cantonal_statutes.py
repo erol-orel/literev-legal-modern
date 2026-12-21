@@ -1,6 +1,7 @@
-"""``manage.py import_lexwork`` with patched HTTP and a fake Elasticsearch.
+"""``manage.py import_cantonal_statutes`` with patched HTTP and a fake
+Elasticsearch.
 
-The command runs the real ``lr_fedlex.LexWorkClient`` over a fake
+The command runs the real ``lr_fedlex.cantonal_sources`` over a fake
 ``requests`` session serving answers saved from LexWork (trimmed, the
 fixtures of ``libs/lr-fedlex/tests``: Bern's listing and its act 161.1 in
 German and French), and writes to the fake cluster of
@@ -24,19 +25,19 @@ from django.core.management import call_command
 from django.core.management.base import CommandError
 
 from literev.libs import statutes as statutes_lib
-from literev.management.commands.import_lexwork import (
+from literev.management.commands.import_cantonal_statutes import (
     resolve_cantons,
     resolve_removed,
 )
 from literev.tests.test_import_silgeneve import FakeElasticsearch, FakeIndex
 from lr_fedlex import (
-    LEXWORK_HOSTS,
+    CANTONAL_SOURCES,
     MAPPING_VERSION,
-    LexWorkClient,
+    cantonal_sources,
     index_mapping,
 )
 
-COMMAND = "literev.management.commands.import_lexwork"
+COMMAND = "literev.management.commands.import_cantonal_statutes"
 ALIAS = "cantonal_articles"
 FIXTURES = (
     Path(__file__).resolve().parents[4] / "libs/lr-fedlex/tests/fixtures"
@@ -133,8 +134,8 @@ def _run(
     out, err = StringIO(), StringIO()
     with (
         mock.patch(
-            f"{COMMAND}.LexWorkClient",
-            lambda delay: LexWorkClient(
+            f"{COMMAND}.cantonal_sources",
+            lambda delay: cantonal_sources(
                 session=answers,  # type: ignore[arg-type]
                 delay=delay,
                 backoff=0,
@@ -144,15 +145,15 @@ def _run(
         mock.patch(f"{COMMAND}.elasticsearch_client", return_value=es),
         mock.patch.object(statutes_lib, "bulk", fake_bulk),
     ):
-        call_command("import_lexwork", *args, stdout=out, stderr=err)
+        call_command("import_cantonal_statutes", *args, stdout=out, stderr=err)
     return out.getvalue(), err.getvalue(), answers
 
 
 def test_cantons_and_removed_acts_are_resolved() -> None:
-    assert resolve_cantons([]) == sorted(LEXWORK_HOSTS)
-    assert resolve_cantons(["be", "FR", "BE"]) == ["BE", "FR"]
-    with pytest.raises(CommandError, match="GE, ZH"):
-        resolve_cantons(["GE", "ZH"])
+    assert resolve_cantons([]) == sorted(CANTONAL_SOURCES)
+    assert resolve_cantons(["be", "VD", "BE"]) == ["BE", "VD"]
+    with pytest.raises(CommandError, match="GE, XX"):
+        resolve_cantons(["GE", "XX"])
     assert resolve_removed(["be 161.1"]) == ["BE 161.1"]
     with pytest.raises(CommandError, match=r"161\.1"):
         resolve_removed(["161.1"])
@@ -162,14 +163,14 @@ def test_dry_run_parses_without_touching_elasticsearch() -> None:
     out, _, answers = _run(
         None, "--cantons", "BE", "--acts", "161.1", "--dry-run"
     )
-    assert "BE: 5 acts in force, 4 with a structured text, 1 asked" in out
+    assert "BE: 5 acts in force, 4 with a text, 1 asked" in out
     assert "BE 161.1 GSOG: 12 articles (de, fr), version 2026-05-01" in out
     assert "1 repealed" in out
     assert "Dry run: nothing written." in out
     assert answers.requests == [INDEX_URL, f"{BE}161.1/show_as_json"]
     # A User-Agent naming the application, nobody's address.
     (agent,) = answers.user_agents
-    assert agent.startswith("literev-lexwork/") and "@" not in agent
+    assert agent.startswith("literev-statutes/") and "@" not in agent
 
 
 def test_a_canton_s_acts_in_force_are_imported_and_repealed_ones_removed(
@@ -201,7 +202,7 @@ def test_the_first_import_creates_the_index_and_serves_it() -> None:
     assert index.startswith(f"{ALIAS}-")
     assert {doc["sr"] for doc in _documents(es).values()} == {"BE 161.1"}
     assert "Imported 1 acts, 12 articles" in out
-    assert "1 acts published as PDF only" in out
+    assert "1 acts without a text (PDF only on LexWork)" in out
 
 
 def test_an_unread_listing_fails_the_canton_and_removes_nothing() -> None:

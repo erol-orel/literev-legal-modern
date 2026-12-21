@@ -1,0 +1,177 @@
+[
+  {
+    "id": "6afd5f49-026a-450e-8228-507193ddadb4",
+    "code": "1",
+    "idParent": null,
+    "libelle": "ÉTAT - PEUPLE - AUTORITÉS",
+    "typeElement": "VOLUME",
+    "children": [],
+    "dateMiseEnVigueur": null,
+    "atelierId": null
+  },
+  {
+    "id": "c3f1289d-6db4-4a50-903b-04eb095d20b7",
+    "code": "2",
+    "idParent": null,
+    "libelle": "DROIT PRIVÉ - PROCÉDURE CIVILE - EXÉCUTION",
+    "typeElement": "VOLUME",
+    "children": [
+      {
+        "id": "20b90986-e3a9-4e64-abf9-574495c88985",
+        "code": "21",
+        "idParent": "c3f1289d-6db4-4a50-903b-04eb095d20b7",
+        "libelle": "DROIT CIVIL",
+        "typeElement": "CHAPITRE",
+        "children": [
+          {
+            "id": "6cb2f65a-65b5-4784-9b37-945e31edf1b2",
+            "code": "211",
+            "idParent": "20b90986-e3a9-4e64-abf9-574495c88985",
+            "libelle": "Dispositions complémentaires et d'exécution du Code civil",
+            "typeElement": "SECTION",
+            "children": [
+              {
+                "id": "a4ce79d9-3c15-4623-95d7-a1ec12ee0740",
+                "code": "211.000",
+                "idParent": "6cb2f65a-65b5-4784-9b37-945e31edf1b2",
+                "libelle": "Dispositions compl. et d'exéc. CC en gén.",
+                "typeElement": "SOUS_SECTION",
+                "children": [
+                  {
+                    "id": null,
+                    "code": "211.01.4",
+                    "idParent": "211.000",
+                    "libelle": "RÈGLEMENT du 22.06.2010 sur les médiateurs civils agréés (RMCA; BLV 211.01.4)",
+                    "typeElement": "ACTE",
+                    "children": [],
+                    "dateMiseEnVigueur": "01.01.2011",
+                    "atelierId": "890e27d0-9a1c-4282-ae21-e245383c8480"
+                  },
+                  {
+                    "id": null,
+                    "code": "211.02",
+                    "idParent": "211.000",
+                    "libelle": "CODE du 12.01.2010 de droit privé judiciaire vaudois (CDPJ; BLV 211.02)",
+                    "typeElement": "ACTE",
+                    "children": [],
+                    "dateMiseEnVigueur": "01.01.2011",
+                    "atelierId": "ad4e8c23-b444-4fb7-82a3-3149dc38ed0e"
+                  }
+                ],
+                "dateMiseEnVigueur": null,
+                "atelierId": null
+              },
+              {
+                "id": "f7a378d0-763f-4075-ac65-e232a821763d",
+                "code": "211.500",
+                "idParent": "6cb2f65a-65b5-4784-9b37-945e31edf1b2",
+                "libelle": "Acquisition d'immeubles par des personnes à l'Étranger",
+                "typeElement": "SOUS_SECTION",
+                "children": [
+                  {
+                    "id": null,
+                    "code": "211.51",
+                    "idParent": "211.500",
+                    "libelle": "LOI du 19.11.1986 d'application de la loi fédérale du 16 décembre 1983 sur l'acquisition d'immeubles par des personnes à l'étranger (LVLFAIE; BLV 211.51)",
+                    "typeElement": "ACTE",
+                    "children": [],
+                    "dateMiseEnVigueur": "01.07.1987",
+                    "atelierId": "bca2e81e-4d59-44c9-bbff-452be83ced15"
+                  },
+                  {
+                    "id": null,
+                    "code": "211.51.1.2",
+                    "idParent": "211.500",
+                    "libelle": "ARRÊTÉ du 01.06.2011 concernant l'acquisition d'immeubles par des personnes à l'étranger sur le territoire de la Commune de Vevey (BLV 211.51.1.2)",
+                    "typeElement": "ACTE",
+                    "children": [],
+                    "dateMiseEnVigueur": "01.06.2011",
+                    "atelierId": "09f101d9-8946-4bc8-8c54-2755de15420e"
+                  }
+                ],
+                "dateMiseEnVigueur": null,
+                "atelierId": null
+              }
+            ],
+            "dateMiseEnVigueur": null,
+            "atelierId": null
+          }
+        ],
+        "dateMiseEnVigueur": null,
+        "atelierId": null
+      }
+    ],
+    "dateMiseEnVigueur": null,
+    "atelierId": null
+  },
+  {
+    "id": "cb7219ea-739a-4e62-a322-f87e088983f6",
+    "code": "3",
+    "idParent": null,
+    "libelle": "DROIT PÉNAL - PROCÉDURE PÉNALE - EXÉCUTION",
+    "typeElement": "VOLUME",
+    "children": [],
+    "dateMiseEnVigueur": null,
+    "atelierId": null
+  },
+  {
+    "id": "4f51864b-a32c-4326-b34f-fe3babd2d8a7",
+    "code": "4",
+    "idParent": null,
+    "libelle": "ECOLE - SCIENCE - CULTURE",
+    "typeElement": "VOLUME",
+    "children": [],
+    "dateMiseEnVigueur": null,
+    "atelierId": null
+  },
+  {
+    "id": "fe9caba9-4103-4ce5-bf7f-c7bc5ab02311",
+    "code": "5",
+    "idParent": null,
+    "libelle": "DÉFENSE GENERALE - PROTECTION DE LA POPULATION",
+    "typeElement": "VOLUME",
+    "children": [],
+    "dateMiseEnVigueur": null,
+    "atelierId": null
+  },
+  {
+    "id": "cd0bc03c-c65f-4445-8b99-4cb6ebf61f08",
+    "code": "6",
+    "idParent": null,
+    "libelle": "FINANCES",
+    "typeElement": "VOLUME",
+    "children": [],
+    "dateMiseEnVigueur": null,
+    "atelierId": null
+  },
+  {
+    "id": "2600f504-4463-404c-9f68-ad3233ad7e82",
+    "code": "7",
+    "idParent": null,
+    "libelle": "TRAVAUX PUBLICS - ÉNERGIE - TRANSPORTS - COMMUNICATIONS",
+    "typeElement": "VOLUME",
+    "children": [],
+    "dateMiseEnVigueur": null,
+    "atelierId": null
+  },
+  {
+    "id": "45696e61-58c7-42bb-94ad-af8083547d39",
+    "code": "8",
+    "idParent": null,
+    "libelle": "SANTÉ - TRAVAIL - SÉCURITÉ SOCIALE",
+    "typeElement": "VOLUME",
+    "children": [],
+    "dateMiseEnVigueur": null,
+    "atelierId": null
+  },
+  {
+    "id": "1b3e4046-f889-45f4-8b43-6fd482c052f3",
+    "code": "9",
+    "idParent": null,
+    "libelle": "ÉCONOMIE - COOPÉRATION TECHNIQUE",
+    "typeElement": "VOLUME",
+    "children": [],
+    "dateMiseEnVigueur": null,
+    "atelierId": null
+  }
+]

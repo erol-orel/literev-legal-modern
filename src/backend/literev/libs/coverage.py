@@ -10,7 +10,7 @@ a catalogue date, and the cantonal one (``settings.CANTONAL_INDEX``) canton
 by canton. The sources are cached for an hour. Counting a statute
 index reads every act version (several seconds), so it is cached for a day
 and computed again by ``import_fedlex``, ``import_silgeneve`` and
-``import_lexwork`` when an import ends (:func:`refresh_statute_coverage`,
+``import_cantonal_statutes`` when an import ends (:func:`refresh_statute_coverage`,
 :func:`refresh_geneva_statute_coverage`,
 :func:`refresh_cantonal_statute_coverage`).
 
@@ -222,7 +222,7 @@ def cantonal_statute_coverage(
 
 def refresh_cantonal_statute_coverage(client: Any | None = None) -> None:
     """:func:`refresh_statute_coverage` for the cantonal statute index
-    (``import_lexwork``)."""
+    (``import_cantonal_statutes``)."""
     _compute_cantonal(client, refresh=True)
 
 

@@ -46,6 +46,27 @@ _COMPETENCE_RE = re.compile(
     r"|\bdelais?\s+de\s+recours\b|\bbeschwerdefrist\w*|\brekursfrist\w*"
     r"|\btermine\s+di\s+ricorso\b|\btime\s+limit\s+for\s+appeal"
 )
+# The words every court-competence query shares (the court, its competence,
+# the remedy), on folded text: what is left of a query names the area of
+# law (« prud'hommes », « contrat de travail », « assurances sociales »).
+_COURT_WORDS = frozenset(
+    """
+    competence competent competente competents juridiction juridictions
+    tribunal tribunaux chambre chambres connait connaissent litiges litige
+    recours contre decisions decision autorite autorites instance premiere
+    appel appels juge juges cour cours dans pour leurs leur
+    zustandigkeit zustandig zustandige gericht gerichte gerichts beurteilt
+    beurteilen streitigkeiten streitigkeit beschwerde beschwerden gegen
+    verfugungen verfugung kammer berufung obergericht bezirksgericht instanz
+    competenza competente tribunale tribunali giudica giudicano ricorso
+    ricorsi contro decisioni decisione camera prima istanza pretura pretore
+    controversie appelli
+    court courts hears hear appeal appeals against decisions jurisdiction
+    """.split()
+)
+#: Share of a forum-court query's area words an article must contain.
+FORUM_COURT_AREA_SHARE = 1 / 3
+_WORD_RE = re.compile(r"[a-z]{4,}")
 
 
 @dataclass(slots=True)
@@ -441,6 +462,7 @@ def _forum_court_articles(
                     key in keys
                     or not article.canton
                     or not _COMPETENCE_RE.search(fold(opening))
+                    or not _covers_area(article, query)
                 ):
                     continue
                 if key not in entries:
@@ -454,6 +476,33 @@ def _forum_court_articles(
                     )
                 keys.append(key)
     return keys
+
+
+def _covers_area(article: StatuteArticle, query: str) -> bool:
+    """Whether ``article`` names the area of law of a forum-court query.
+
+    A competence article of the canton matches « compétence tribunal …
+    litiges » whatever court it is about: the tenancy court's for a claim
+    under an employment contract. The query's words other than the court
+    vocabulary (:data:`_COURT_WORDS`) name the area; at least
+    :data:`FORUM_COURT_AREA_SHARE` of them (by their first five letters)
+    must be in the article's heading or text: the appeals chamber's article
+    naming « prud'hommes » stays, the tenancy court's naming only
+    « contrat » goes. A query of court words only
+    keeps every article.
+    """
+    area = {
+        word[:5]
+        for word in _WORD_RE.findall(fold(query))
+        if word not in _COURT_WORDS
+    }
+    if not area:
+        return True
+    present = {
+        word[:5]
+        for word in _WORD_RE.findall(fold(f"{article.heading} {article.text}"))
+    }
+    return len(area & present) >= FORUM_COURT_AREA_SHARE * len(area)
 
 
 def _issue_turns(

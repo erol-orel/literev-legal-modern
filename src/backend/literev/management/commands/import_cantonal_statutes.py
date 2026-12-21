@@ -1,17 +1,18 @@
-"""Import the acts of the cantons publishing on LexWork into the cantonal
-statute index.
+"""Import the acts in force of the cantons other than Geneva into the
+cantonal statute index.
 
-Nineteen cantons publish their systematic collection on LexWork
-(``lr_fedlex.LEXWORK_HOSTS``: Aargau, Bern, Fribourg, Valais, ...). For each
-canton — all of them, or those given with ``--cantons`` — the list of the
-acts in force is read, then each act with a structured text is downloaded
-(every language the canton publishes it in), split into articles and
-written as one document per article and language to the cantonal statute
-index (``settings.CANTONAL_INDEX``, an alias, ``cantonal_articles`` by
+The cantons publish their systematic collections on several platforms
+(``lr_fedlex.CANTONAL_SOURCES``): LexWork (19 cantons: Aargau, Bern,
+Fribourg, Valais, ...), the BLV of Vaud, the RSN of Neuchâtel, the RL of
+Ticino, the LS of Zurich and the RSJU of Jura (PDF). For each canton — all
+of them, or those given with ``--cantons`` — the list of the acts in force
+is read, then each act with a text is downloaded (every language the canton
+publishes it in), split into articles and written as one document per
+article and language to the cantonal statute index (``settings.CANTONAL_INDEX``, an alias, ``cantonal_articles`` by
 default, with the mapping of the federal index; ``sr`` is the canton and
 the act's number, ``BE 161.1``). Requests are made one at a time,
 ``--delay`` seconds apart (1 by default), with a User-Agent that names the
-application only. An act published as a PDF only is skipped and counted.
+application only. An act LexWork publishes as a PDF only is skipped and counted.
 
 Documents have stable ids (``BE 161.1:fr:10a``): a run updates articles in
 place and deletes those no longer in the act, unless the act is older than
@@ -29,11 +30,11 @@ Examples
 --------
 Preview two Bern acts without writing::
 
-    python manage.py import_lexwork --cantons BE --acts "161.1,155.21" --dry-run
+    python manage.py import_cantonal_statutes --cantons BE --acts "161.1,155.21" --dry-run
 
 Update every canton (weekly)::
 
-    python manage.py import_lexwork
+    python manage.py import_cantonal_statutes
 """
 
 from __future__ import annotations
@@ -58,12 +59,14 @@ from literev.libs.statutes import (
     prune_acts,
 )
 from lr_fedlex import (
-    LEXWORK_HOSTS,
+    CANTONAL_SOURCES,
     MAPPING_VERSION,
-    LexWorkClient,
-    LexWorkError,
-    LexWorkNoArticle,
-    LexWorkParseError,
+    CantonalListing,
+    CantonalNoArticle,
+    CantonalParseError,
+    CantonalSource,
+    CantonalSourceError,
+    cantonal_sources,
     cantonal_sr,
     import_cantonal_act,
     indexed_versions,
@@ -80,21 +83,21 @@ def _split(value: str | None) -> list[str]:
 
 
 def resolve_cantons(names: list[str]) -> list[str]:
-    """The LexWork cantons ``names`` names (all of them when empty).
+    """The cantons ``names`` names (all of them when empty).
 
     Raises
     ------
     CommandError
-        When a name is not the code of a LexWork canton.
+        When a name is not the code of a canton of the cantonal index.
     """
     if not names:
-        return sorted(LEXWORK_HOSTS)
+        return sorted(CANTONAL_SOURCES)
     cantons = [name.upper() for name in names]
-    unknown = [code for code in cantons if code not in LEXWORK_HOSTS]
+    unknown = [code for code in cantons if code not in CANTONAL_SOURCES]
     if unknown:
         raise CommandError(
-            f"not a canton publishing on LexWork: {', '.join(unknown)} "
-            f"(one of {', '.join(sorted(LEXWORK_HOSTS))})"
+            f"not a canton of the cantonal index: {', '.join(unknown)} "
+            f"(one of {', '.join(sorted(CANTONAL_SOURCES))})"
         )
     return list(dict.fromkeys(cantons))
 
@@ -142,7 +145,7 @@ class _Tally:
 
 class Command(BaseCommand):
     help = (
-        "Import the acts of the cantons publishing on LexWork into the "
+        "Import the acts in force of the cantons other than Geneva into the "
         "cantonal statute index."
     )
 
@@ -151,8 +154,8 @@ class Command(BaseCommand):
             "--cantons",
             default="",
             help=(
-                "Comma-separated canton codes, e.g. 'BE,FR,VS'. Default: "
-                "every canton publishing on LexWork."
+                "Comma-separated canton codes, e.g. 'BE,VD,ZH'. Default: "
+                "every canton of the cantonal index."
             ),
         )
         parser.add_argument(
@@ -210,11 +213,13 @@ class Command(BaseCommand):
         held: dict[str, set[str]] = {}
         if not options["dry_run"]:
             held = self._target(alias, options, target)
-        client = LexWorkClient(delay=options["delay"])
+        sources = cantonal_sources(delay=options["delay"])
         tally = _Tally()
         try:
             for canton in cantons:
-                self._canton(client, canton, acts, held, target, tally)
+                self._canton(
+                    sources[canton], canton, acts, held, target, tally
+                )
         except BaseException:
             self._abandon(alias, target)
             raise
@@ -285,13 +290,13 @@ class Command(BaseCommand):
             raise CommandError(
                 f"index '{target.index}' has mapping version {version}, the "
                 f"code expects {MAPPING_VERSION}; rebuild it with "
-                "`manage.py import_lexwork --recreate`"
+                "`manage.py import_cantonal_statutes --recreate`"
             )
         return held
 
     def _canton(
         self,
-        client: LexWorkClient,
+        source: CantonalSource,
         canton: str,
         acts: list[str],
         held: dict[str, set[str]],
@@ -300,24 +305,30 @@ class Command(BaseCommand):
     ) -> None:
         """Import the acts of one canton; delete those it no longer lists."""
         try:
-            listing = client.fetch_index(canton)
-        except (LexWorkError, LexWorkParseError) as exc:
+            listing = source.fetch_index(canton)
+        except (CantonalSourceError, CantonalParseError) as exc:
             tally.failures.append(f"{canton}: list of acts not read ({exc})")
             self.stderr.write(
                 self.style.WARNING(f"{canton}: list of acts not read: {exc}")
             )
             return
-        structured = [entry.number for entry in listing if entry.structured]
+        structured = [entry for entry in listing if entry.structured]
         tally.pdf_only += len(listing) - len(structured)
-        numbers = acts or structured
+        entries = structured
+        if acts:
+            by_number = {entry.number: entry for entry in listing}
+            entries = [
+                by_number.get(number) or CantonalListing(number, "")
+                for number in acts
+            ]
         self.stdout.write(
             f"{canton}: {len(listing)} acts in force, "
-            f"{len(structured)} with a structured text"
-            + (f", {len(numbers)} asked" if acts else "")
+            f"{len(structured)} with a text"
+            + (f", {len(entries)} asked" if acts else "")
         )
-        for position, number in enumerate(numbers, start=1):
+        for position, entry in enumerate(entries, start=1):
             self._act(
-                client, canton, number, position, len(numbers), target, tally
+                source, canton, entry, position, len(entries), target, tally
             )
         in_force = {cantonal_sr(canton, entry.number) for entry in listing}
         gone = sorted(held.get(canton, set()) - in_force)
@@ -331,20 +342,20 @@ class Command(BaseCommand):
 
     def _act(
         self,
-        client: LexWorkClient,
+        source: CantonalSource,
         canton: str,
-        number: str,
+        entry: CantonalListing,
         position: int,
         total: int,
         target: _Target,
         tally: _Tally,
     ) -> None:
         """Download, parse and write one act."""
-        sr = cantonal_sr(canton, number)
+        sr = cantonal_sr(canton, entry.number)
         prefix = f"[{position}/{total}] {sr}"
         try:
-            result = import_cantonal_act(client, canton, number)
-        except LexWorkNoArticle:
+            result = import_cantonal_act(source, canton, entry)
+        except CantonalNoArticle:
             tally.skipped.append(sr)
             self.stdout.write(f"{prefix}: no article (skipped)")
             return
@@ -354,7 +365,7 @@ class Command(BaseCommand):
             return
         articles = sum(len(documents) for _, documents in result.documents)
         line = (
-            f"{prefix} {result.act.abbreviation('de') or '-'}: {articles} "
+            f"{prefix} {result.act.abbreviation('') or '-'}: {articles} "
             f"articles ({', '.join(lang for lang, _ in result.documents)}), "
             f"version {result.version_date or '?'}"
         )
@@ -399,7 +410,7 @@ class Command(BaseCommand):
         summary = (
             f"Imported {tally.imported} acts, {tally.articles} articles "
             f"({tally.repealed} repealed articles left out); "
-            f"{tally.pdf_only} acts published as PDF only"
+            f"{tally.pdf_only} acts without a text (PDF only on LexWork)"
         )
         if tally.removed:
             summary += f"; {tally.removed} acts no longer in force removed"
