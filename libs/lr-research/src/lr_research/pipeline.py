@@ -598,8 +598,10 @@ def _run(
 
     issue_status = {
         issue.id: (
+            # Only a decision read backs an issue: one the reading stage
+            # could not read (its summary alone) leaves it « not read ».
             "retained"
-            if any(issue.id in d.issues for d in decisions)
+            if any(issue.id in d.issues for d in decisions if d.ok)
             else "not_read"
             if any(issue.id in c.issues for c in case_law.ranked)
             else "none"

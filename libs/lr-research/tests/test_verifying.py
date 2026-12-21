@@ -396,6 +396,114 @@ def test_verified_quotation_takes_the_source_wording() -> None:
     assert "un montant de 200 fr. par jour" in memo["amounts"]["summary"]
 
 
+def test_a_quotation_comes_from_the_decision_its_sentence_names() -> None:
+    # The Geneva ruling's words, attributed in prose to the ATF with no
+    # marker: they are not in the ATF, so the sentence goes.
+    words = "Faute de preuve du dommage économique, sa prétention fondée"
+    memo = _memo(
+        issues=[
+            _issue(
+                "Dans l'ATF 143 IV 339, le Tribunal fédéral a jugé que "
+                f"« {words} ». Dans l'arrêt ACPR/9001/2099, la Chambre a "
+                f"jugé que « {words} ».",
+                ["S1", "S2"],
+            )
+        ],
+        case_law=[_record(ATF), _record(GENEVA)],
+    )
+    verification = _verify(memo)
+    assert memo["issues"][0]["analysis"] == (
+        f"Dans l'arrêt ACPR/9001/2099, la Chambre a jugé que « {words} »."
+    )
+    assert any(
+        "Phrase supprimée : le passage cité" in w
+        for w in verification["warnings"]
+    )
+
+
+def test_a_quotation_naming_no_source_is_checked_against_all() -> None:
+    words = "Faute de preuve du dommage économique, sa prétention fondée"
+    memo = _memo(
+        issues=[_issue(f"La Chambre a jugé que « {words} ».", [])],
+        case_law=[_record(ATF), _record(GENEVA)],
+    )
+    _verify(memo)
+    assert words in memo["issues"][0]["analysis"]
+
+
+# Decisions not read ------------------------------------------------------------
+
+
+def _unread_index() -> SourceIndex:
+    unread = DecisionSource(
+        id="S4",
+        keys=frozenset({"atf:150:III:1"}),
+        text="",
+        haystack="atf 150 iii 1",
+        level="federal",
+        read=False,
+    )
+    return SourceIndex([ATF, GENEVA, unread], [StatuteSource("L1", ART_429)])
+
+
+def _verify_unread(memo: dict[str, Any], status: dict[str, str]) -> None:
+    verify_memo(
+        memo,
+        VerificationInput(
+            language="fr",
+            index=_unread_index(),
+            issue_status=status,
+            grounds=Grounds(
+                money=frozenset({200.0}),
+                days=frozenset(),
+                question=frozenset(),
+            ),
+            warnings=[],
+        ),
+    )
+
+
+def test_a_decision_not_read_backs_no_holding() -> None:
+    # Audit: an issue whose only decision could not be read is « not read »;
+    # what the writer drew from its summary goes, the statement is added.
+    memo = _memo(
+        issues=[
+            _issue(
+                "Le Tribunal fédéral admet le congé abusif [S4]. "
+                "L'art. 429 CPP s'applique [L1].",
+                ["S4", "L1"],
+            )
+        ],
+        case_law=[_record(ATF), {**_record(GENEVA), "id": "S4"}],
+    )
+    _verify_unread(memo, {"I1": "not_read"})
+    issue = memo["issues"][0]
+    assert "Le Tribunal fédéral admet" not in issue["analysis"]
+    assert "L'art. 429 CPP s'applique [L1]." in issue["analysis"]
+    assert issue["confidence"] == "low"
+
+
+def test_a_holding_cited_only_to_an_unread_decision_goes_elsewhere() -> None:
+    # The issue has a decision read (S1): only the sentence resting on the
+    # unread S4 goes, the one citing S1 stays.
+    memo = _memo(
+        issues=[
+            _issue(
+                "Le Tribunal fédéral admet le congé abusif [S4]. "
+                "Le Tribunal fédéral alloue 200 fr. par jour [S1].",
+                ["S1", "S4"],
+            )
+        ],
+        short_answer="Le Tribunal fédéral admet le congé abusif [S4].",
+        case_law=[_record(ATF), {**_record(GENEVA), "id": "S4"}],
+    )
+    _verify_unread(memo, {"I1": "retained"})
+    assert memo["issues"][0]["analysis"] == (
+        "Le Tribunal fédéral alloue 200 fr. par jour [S1]."
+    )
+    assert "admet le congé abusif" not in memo["short_answer"]
+
+
 # No decision ---------------------------------------------------------------------
 
 

@@ -1037,6 +1037,27 @@ def test_a_failing_read_is_recorded_and_the_run_continues(
     assert geneva["issues"] and geneva["leading"] is False
 
 
+def test_an_issue_whose_decisions_were_not_read_is_no_retained_one(
+    corpus, statutes
+) -> None:
+    # Audit: a decision the reader could not read is numbered (its record
+    # is shown) but backs no issue: the issues say none could be read.
+    def reader(system: str, user: str) -> dict[str, Any]:
+        raise TimeoutError("LLM timeout")
+
+    llm = FakeLLM(
+        planning=lambda s, u: plan_response(),
+        reading=reader,
+        writing=writing_response,
+    )
+    memo, _ = _run(llm, corpus, statutes)
+    assert memo["case_law"]
+    assert all(
+        "aucune n'a pu être analysée" in issue["analysis"]
+        for issue in memo["issues"]
+    )
+
+
 def test_invalid_reading_json_is_repaired_once(corpus, statutes) -> None:
     attempts: dict[str, int] = {}
 

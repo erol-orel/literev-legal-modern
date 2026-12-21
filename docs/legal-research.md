@@ -318,7 +318,11 @@ courts would hear the matter (`GE` for « … à Genève »), empty when the que
 does not say; an unknown canton becomes empty. When the planner names none, the
 engine takes the one canton the question names, if any; the seat of a federal
 court standing for the court (« Tribunal fédéral à Lausanne », « recourir à
-Lausanne », « Bundesstrafgericht in Bellinzona ») names no forum. Its legal
+Lausanne », « Bundesstrafgericht in Bellinzona ») names no forum. Nor does a
+canton's name used as a common word: « Zug » and « Jura » name the canton only
+after a word placing something there (« in Zug », « Kanton Zug », « canton du
+Jura »), never in « im Zug » (on the train) or « studiert Jura » (studies
+law); and « Freiburg im Breisgau » is no Fribourg. Its legal
 bases are read as federal references unless they name a Geneva act: the prompt
 asks it to write the canton after a cantonal act (`art. 12 LPers/VD`), which
 never resolves to the federal act of the same abbreviation. A Geneva act
@@ -342,9 +346,10 @@ The case-law stage builds its searches in this order:
    the fact-specific angle (« montant journalier », « domicile à
    l'étranger ») on which the forum's practice is found;
 2. per issue, its first `LEADING_QUERIES` (1) keyword query in the question's
-   language, restricted to the leading decisions (`LEADING_SOURCES`: `atf`;
-   kind `leading`, never cut by the budget, none when the research leaves
-   the ATF out): run on every court, the query of research 218 on art. 336b
+   language (for an English question, in the first query language, where the
+   planner writes its queries), restricted to the leading decisions
+   (`LEADING_SOURCES`: `atf`; kind `leading`, never cut by the budget, none
+   when the research leaves the ATF out): run on every court, the query of research 218 on art. 336b
    CO ranked ATF 149 III 304, the leading case on the objection it
    requires, below dozens of cantonal decisions, and the memo never read it;
 3. the keyword queries: each issue's first query in every language before any
@@ -2461,6 +2466,26 @@ for the same unknown decision, or one unknown marker dropped from two texts,
 is one warning and two removals (memos verified before December 2026 counted
 the distinct warnings). Renderers show both counts in the verification
 banner.
+
+**Quotations and the source they are attributed to.** A quotation in the
+memo's texts is checked against the sources its sentence cites: its markers
+and the decisions it names in prose (« Dans l'ATF 143 IV 339, le Tribunal
+fédéral a jugé que « … » »), with the statutes it names when it cites a
+decision either way. Only a sentence that cites no source, or names a statute
+alone, has its quotation checked against every retrieved source. A quotation
+attributed by name to one decision and found only in another is removed
+(`warn.quotation_removed`).
+
+**Decisions not read.** A decision the reading stage could not read (the
+model call failed, or no text was available) keeps its record and its `S#`
+id, but backs no claim: only its database summary was available, and a
+summary is no evidence. An issue whose only decisions were not read is
+`not_read`, not `retained` (the same count as the search after reading), so
+its sentences saying what the courts hold without a decision read are removed
+and the statement « aucune n'a pu être analysée » is added. In every other
+text, a sentence saying what the courts hold that cites only decisions not read
+is removed (`warn.case_law_from_memory`). The writer is told never to cite such
+a decision for what the courts hold.
 
 **Daily rates written for a decision** (`verifying.rate_mismatches`,
 `warn.rate_mismatch`). In each sentence of the writer's texts (every memo

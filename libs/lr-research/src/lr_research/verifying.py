@@ -400,6 +400,8 @@ class DecisionSource:
 
     ``text`` is the decision's own text (full text, or the excerpts read
     when the full text was unavailable) — never the database summary.
+    ``read`` is false for a decision the reading stage could not read: its
+    marker names it, but backs no claim (only its summary was available).
     """
 
     id: str
@@ -409,6 +411,7 @@ class DecisionSource:
     level: str
     days: frozenset[float] = frozenset()
     canton: str = ""
+    read: bool = True
 
     @property
     def federal(self) -> bool:
@@ -457,6 +460,14 @@ class SourceIndex:
     def known(self) -> set[str]:
         """Ids of every retrieved source."""
         return set(self.decisions) | set(self.statutes)
+
+    @property
+    def unread(self) -> frozenset[str]:
+        """Ids of the decisions the reading stage could not read: cited,
+        they back no claim."""
+        return frozenset(
+            source.id for source in self.decisions.values() if not source.read
+        )
 
     def text(self, source_id: str) -> str:
         """The text of a source (decision text or article text)."""
@@ -944,6 +955,13 @@ def check_text(
                 wrong=match.group(1),
             )
 
+    # The sources each sentence names in prose (« dans l'ATF 143 IV 339 »,
+    # « art. 49 CO »): a quotation in it must come from one of them.
+    named: dict[tuple[int, int], list[str]] = {}
+
+    def name(position: int, source_id: str) -> None:
+        named.setdefault(_span_at(spans, position), []).append(source_id)
+
     for citation in find_decision_citations(text):
         found = index.match_decision(citation)
         if found is None:
@@ -984,6 +1002,7 @@ def check_text(
                 citation=citation.label,
                 right=prefix + text[cut : citation.end],
             )
+        name(citation.start, found)
         if citation.pinpoint and not pinpoint_found(
             citation.pinpoint, index.text(found)
         ):
@@ -1003,8 +1022,11 @@ def check_text(
                 "warn.citation_removed",
                 citation=found_ref.text,
             )
-        elif len(set(matched)) == 1:
-            retarget(found_ref.end, matched[0], found_ref.text)
+        else:
+            for source_id in matched:
+                name(found_ref.start, source_id)
+            if len(set(matched)) == 1:
+                retarget(found_ref.end, matched[0], found_ref.text)
 
     for start, end, content in find_quotations(text):
         span = _span_at(spans, start)
@@ -1013,11 +1035,18 @@ def check_text(
         if own_id is not None:
             texts = [index.text(own_id)]
         else:
+            # The sources the sentence cites by marker or names in prose;
+            # every source only when it cites none. A statute named alone
+            # leaves the quotation's source unsaid (« le Tribunal fédéral
+            # juge, sur l'art. 49 CO, que « … » »).
             cited = [
                 i
                 for i in marker_ids(text[span[0] : span[1]])
                 if i in index.known
             ]
+            in_prose = named.get(span, [])
+            if cited or any(i in index.decisions for i in in_prose):
+                cited += [i for i in in_prose if i not in cited]
             texts = [index.text(i) for i in cited] or index.texts()
         ok, wording = quotation_found(content, texts)
         if not ok:
@@ -1171,6 +1200,8 @@ def remove_case_law_sentences(
     *,
     statute_backed: bool = False,
     statute_sums: frozenset[float] = frozenset(),
+    unread: frozenset[str] = frozenset(),
+    only_unread: bool = False,
 ) -> str:
     """Drop sentences that rely on courts or case law (none was found).
 
@@ -1190,15 +1221,24 @@ def remove_case_law_sentences(
     it — cited in the sentence, or in the citations of its unit
     (``statute_backed``) — and it speaks of procedure, competence or time
     limits.
+
+    The marker of a decision in ``unread`` (one the reading stage could not
+    read: only its database summary was available) backs nothing: a
+    sentence citing only such decisions is read as citing none. With
+    ``only_unread``, only the sentences citing such a decision are
+    checked.
     """
     spans = sentence_spans(text)
 
     def doomed(sentence: str) -> bool:
+        all_ids = MARKER_RE.findall(sentence)
+        if only_unread and not any(i in unread for i in all_ids):
+            return False
         holds = bool(
             _CASE_LAW_CLAIM_RE.search(sentence)
             or _ASCRIBED_RE.search(sentence)
         ) or court_holds(sentence, statute_sums)
-        ids = MARKER_RE.findall(sentence)
+        ids = [i for i in all_ids if i not in unread]
         if holds:
             return not any(i.startswith("S") for i in ids)
         if not _CASE_LAW_RE.search(sentence) or ids:
@@ -2539,11 +2579,17 @@ def _state_gaps(
                     statute_sums=statute_sums,
                 )
             )
+    # A decision not read backs no claim: its marker counts for nothing.
+    unread = data.index.unread
     for issue in memo["issues"]:
         status = data.issue_status.get(issue["id"], "none")
         cites_decision = any(
-            i.startswith("S") for i in marker_ids(issue["analysis"])
-        ) or any(i.startswith("S") and i in known for i in issue["citations"])
+            i.startswith("S") and i not in unread
+            for i in marker_ids(issue["analysis"])
+        ) or any(
+            i.startswith("S") and i in known and i not in unread
+            for i in issue["citations"]
+        )
         if status == "retained" or cites_decision:
             continue
         backed = any(i.startswith("L") for i in issue["citations"])
@@ -2552,12 +2598,14 @@ def _state_gaps(
             log,
             statute_backed=backed,
             statute_sums=statute_sums,
+            unread=unread,
         )
         issue["conclusion"] = remove_case_law_sentences(
             issue["conclusion"],
             log,
             statute_backed=backed,
             statute_sums=statute_sums,
+            unread=unread,
         )
         # Something was deleted from an issue without decisions: what
         # remains was not enough for the model's own confidence.
@@ -2569,6 +2617,20 @@ def _state_gaps(
             issue["confidence"] = "medium"
         statement = not_read if status == "not_read" else no_decision
         issue["analysis"] = ensure_statement(issue["analysis"], statement)
+    if unread:
+        # Elsewhere, what the courts hold cited only to decisions not read
+        # goes: their summary is no evidence.
+        for item in _fields(memo):
+            item.set(
+                remove_case_law_sentences(
+                    item.get(),
+                    log,
+                    statute_backed=_cites_statute(item),
+                    statute_sums=statute_sums,
+                    unread=unread,
+                    only_unread=True,
+                )
+            )
     if not memo["case_law"]:
         key = (
             "statement.no_decision_memo"
@@ -2977,6 +3039,7 @@ def decision_source(source_id: str, decision: ReadDecision) -> DecisionSource:
         level=hit.level,
         days=frozenset(day_values(decision.source_text)),
         canton=canton_of(hit),
+        read=decision.ok,
     )
 
 

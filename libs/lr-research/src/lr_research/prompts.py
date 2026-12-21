@@ -1245,7 +1245,8 @@ def _decision_block(decision: ReadDecision, detail: _Detail) -> list[str]:
     ]
     if not decision.ok:
         lines.append(
-            "Not read automatically: only the database summary is available."
+            "Not read automatically: only the database summary is available; "
+            "never cite it for what the courts hold."
         )
         summary = clip(hit.summary, detail.summary)
         if summary:
