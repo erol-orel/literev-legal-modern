@@ -3151,21 +3151,31 @@ and a memo stored before has none of them (see "Older memos" below).
     « quatre mois de salaire », « sechs Monatslöhne », « due mensilità di
     stipendio », `content_rules.base_multiples`; « un délai de trois mois »
     is none); the lower end of a range may be 0 and its upper end a maximum
-    a cited statute writes. The upper end is never above the lowest maximum
+    a cited statute writes. The upper end is never above the highest maximum
     the cited statutes write (« ne peut dépasser le montant correspondant à
     six mois de salaire »): above it, it is lowered to it
     (`warn.calculation_multiple_capped`), and a range wholly above it is
-    dropped. A line giving only its maximum runs from 0 (« au plus 6 mois de
+    dropped. Not the lowest: an article often caps a special case lower than
+    the rule (art. 336a CO: six months, two for one ground of dismissal), and
+    which case is the client's the engine cannot tell (research 222 lowered a
+    six-month line to two). A line giving only its maximum runs from 0 (« au plus 6 mois de
     salaire »). A multiple no source gives drops both ends (`quantity` and
     `quantity_high` `null`) and the reason is `calculation.no_multiple`; a
     decision the component does not cite grounds nothing. Such a line has
-    no sum (`low` and `high` `null`) and leaves the calculation undetermined
-    with the reason `calculation.missing_base` (« la question ne donne pas le
-    montant de base (salaire) sur lequel il se calcule »), unless an earlier
-    line gives another reason; the calculation's `text` is that statement
-    followed by one sentence per line with its multiples
-    (`calculation.multiple_line`: « Indemnité pour congé abusif : 2 à 4 mois
-    de salaire [S3] [L1]. »). Its determined lines keep their figures. A
+    no sum (`low` and `high` `null`). When every line with a sum is
+    determined, those are the calculation's figures (`determined` true, its
+    totals theirs) and the engine writes its `text`: their arithmetic, then
+    `calculation.missing_base_more` (« S'y ajoutent, à chiffrer une fois
+    connu le montant de base (salaire) : ») and one sentence per base line
+    (research 222: a loss of income in months of an unknown income had made
+    moral damages of CHF 13'700 - 27'400 undetermined). When there is no
+    line with a sum, the calculation is undetermined with the reason
+    `calculation.missing_base` (« la question ne donne pas le montant de base
+    (salaire) sur lequel il se calcule »), unless an earlier line gives
+    another reason; the calculation's `text` is that statement followed by
+    one sentence per line with its multiples (`calculation.multiple_line`:
+    « Indemnité pour congé abusif : 2 à 4 mois de salaire [S3] [L1]. »). Its
+    determined lines keep their figures. A
     component with a `rate` has `base` `""`. `missing_bases` lists the bases
     of those lines, then those the writer names without any line (it gives
     `missing_bases` when it can give no component: the reason is then

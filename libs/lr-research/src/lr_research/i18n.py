@@ -811,6 +811,15 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "en": "the duration used matches no duration given in the question "
         "or set for this case by a cited provision",
     },
+    "calculation.missing_base_more": {
+        "fr": "S'y ajoutent, à chiffrer une fois connu le montant de base "
+        "({base}) :",
+        "de": "Hinzu kommen, zu beziffern, sobald der Grundbetrag ({base}) "
+        "bekannt ist:",
+        "it": "Vi si aggiungono, da quantificare una volta noto l'importo di "
+        "base ({base}):",
+        "en": "To be added, once the base amount ({base}) is known:",
+    },
     "calculation.incomplete": {
         "fr": "le calcul n'indique pas la durée et le taux qui le fondent",
         "de": "Die Berechnung nennt nicht die Dauer und den Ansatz, auf "

@@ -1662,9 +1662,12 @@ def _check_multiples(
     statute sets for the client (:func:`_quantities`), or a multiple a
     cited decision awarded or states (:attr:`CalculationSources.multiples`);
     the lower end of a range may be 0, its upper end a maximum a cited
-    statute writes. An upper end above the lowest such maximum is lowered
-    to it (``warn.calculation_multiple_capped``): a line never exceeds a
-    statutory cap its own article states. A line giving only its maximum
+    statute writes. An upper end above every such maximum is lowered to the
+    highest (``warn.calculation_multiple_capped``): a line never exceeds
+    what its own article allows in any case. Not to the lowest: an article
+    often caps a special case lower than the rule (art. 336a CO: six months'
+    salary, two for one ground of dismissal, research 222), and which case
+    the client's is, the engine cannot tell. A line giving only its maximum
     runs from 0. A multiple no source gives is dropped, both ends, and the
     reason says so; otherwise the reason is the missing base.
     """
@@ -1684,8 +1687,8 @@ def _check_multiples(
         (float(quantity), float(quantity if high is None else high))
     )
     _, caps = _source_durations(unit, ids, sources)
-    if caps and high_end > min(caps) + tolerance:
-        cap = min(caps)
+    if caps and high_end > max(caps) + tolerance:
+        cap = max(caps)
         if low_end >= cap - tolerance:
             # The whole range is above the law's maximum: nothing to keep.
             component.update(quantity=None, quantity_high=None)
@@ -3147,7 +3150,15 @@ def check_calculation(
         for component, reason in zip(components, reasons)
         if not reason
     ]
-    reason = next((found for found in reasons if found), "")
+    # A line counted in a base the question does not give has no sum: when
+    # every line with a sum is determined, those are the calculation's
+    # figures, and the base lines are added to it as heads to complete
+    # (research 222: a loss of income in months of an unknown income made
+    # the moral damages of CHF 13'700 - 27'400 undetermined).
+    with_sum = [i for i, c in enumerate(components) if not c.get("base")]
+    partial = len(with_sum) < len(components) and bool(with_sum)
+    partial = partial and not any(reasons[i] for i in with_sum)
+    reason = "" if partial else next((found for found in reasons if found), "")
     bases = list(
         dict.fromkeys(
             [
@@ -3213,6 +3224,13 @@ def check_calculation(
             language,
         )
         return {round(value, 2) for pair in good for value in pair}
+    every = components
+    if partial:
+        components = [components[i] for i in with_sum]
+        calculation["components"] = components
+        stated = _stated(calculation)
+        rates_before = [rates_before[i] for i in with_sum]
+        lows_before = [lows_before[i] for i in with_sum]
     low = sum(pair[0] for pair in good)
     high = sum(pair[1] for pair in good)
     # Where the model wrote no figure, what its own quantities and rates
@@ -3288,6 +3306,21 @@ def check_calculation(
             days=first["quantity"],
             rate=first["rate"],
             low_rate=first.get("low_rate"),
+        )
+    if partial:
+        calculation["components"] = every
+        calculation["text"] = " ".join(
+            [
+                _calculation_text(
+                    {**calculation, "components": components}, language
+                ),
+                t(
+                    "calculation.missing_base_more",
+                    language,
+                    base=", ".join(bases),
+                ),
+                *_multiples_text(every, language),
+            ]
         )
     determined = {low, high}
     for pair in good:

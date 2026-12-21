@@ -215,11 +215,48 @@ def test_a_line_in_a_base_beside_a_determined_line_keeps_its_figure() -> None:
         multiples={"S1": frozenset({("month", 2.0), ("month", 4.0)})},
     )
     memo = _memo([rate_line, _line(2, 4, ["S1", "L1"])])
-    determined = check_calculation(memo, sources, _warns()[1], "fr")
+    seen, warn = _warns()
+    determined = check_calculation(memo, sources, warn, "fr")
     calculation = memo["amounts"]["calculation"]
-    assert calculation["determined"] is False
+    # Research 222: the line with a sum stays the calculation's figure, the
+    # base line is added as a head to complete.
+    assert calculation["determined"] is True
+    assert (calculation["low"], calculation["high"]) == (18000, 18000)
     assert determined == {18000.0}
-    assert calculation["components"][0]["high"] == 18000
+    assert [c["label"] for c in calculation["components"]] == [
+        "Salaire du délai de congé",
+        "Indemnité pour congé abusif",
+    ]
+    assert calculation["missing_bases"] == ["salaire"]
+    text = calculation["text"]
+    assert "18'000" in text
+    assert t("calculation.missing_base_more", "fr", base="salaire") in text
+    assert "2 à 4 mois de salaire [S1] [L1]" in text
+    assert not any(key == "warn.calculation_undetermined" for key, _ in seen)
+
+
+def test_a_special_cases_lower_maximum_does_not_cap_the_line() -> None:
+    # Research 222, art. 336a CO: six months' salary (al. 2), two for one
+    # ground of dismissal (al. 3); which case is the client's, the engine
+    # cannot tell, so the line keeps up to the rule's six.
+    special = (
+        "4 En cas de congé abusif au sens d'une autre lettre, l'indemnité "
+        "ne peut s'élever au maximum qu'au montant correspondant à deux "
+        "mois de salaire du travailleur."
+    )
+    sources = CalculationSources(
+        {"L1": [f"{CAP_FR}\n{special}"]},
+        QUESTION,
+        multiples={},
+    )
+    memo = _memo([_line(0, 6, ["L1"])])
+    seen, warn = _warns()
+    check_calculation(memo, sources, warn, "fr")
+    line = memo["amounts"]["calculation"]["components"][0]
+    assert line["quantity_high"] == 6
+    assert not any(
+        key == "warn.calculation_multiple_capped" for key, _ in seen
+    )
 
 
 def test_no_line_with_the_missing_base_named() -> None:
