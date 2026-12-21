@@ -59,7 +59,7 @@ def expire_stalled_projects() -> int:
     ``PROJECT_STALE_AFTER_S`` (their worker died: a deploy, an
     out-of-memory kill), so they show as failed and can be restarted.
 
-    One cheap query when nothing is stale. A project without a progress
+    One read, and no write, when nothing is stale. A project without a progress
     time (started before it was recorded) is left as it is. Returns the
     number of projects marked failed.
     """
@@ -68,8 +68,15 @@ def expire_stalled_projects() -> int:
     limit = timezone.now() - datetime.timedelta(
         seconds=int(settings.PROJECT_STALE_AFTER_S)
     )
+    stale = list(
+        Project.objects.filter(
+            is_running=True, is_finish=False, progress_at__lt=limit
+        ).values_list("pk", flat=True)
+    )
+    if not stale:
+        return 0
     expired = Project.objects.filter(
-        is_running=True, is_finish=False, progress_at__lt=limit
+        pk__in=stale, is_running=True, is_finish=False, progress_at__lt=limit
     ).update(is_running=False, step=FAILED_STEP, actual_task_code="")
     if expired:
         logger.warning(
