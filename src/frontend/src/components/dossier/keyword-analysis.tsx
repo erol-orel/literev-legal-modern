@@ -304,11 +304,21 @@ function PreviewNote({ preview }: { preview: SearchPreview }) {
           })}
         </Badge>
       )}
-      {total > LARGE_SELECTION && (
-        <p className="flex items-start gap-1.5 text-foreground">
-          <TriangleAlert className="mt-0.5 size-3.5 shrink-0 text-warning" />
-          {ts("largeSelectionBody", { count: total })}
+      {total > preview.max_documents ? (
+        <p className="flex items-start gap-1.5 font-medium text-destructive-text">
+          <TriangleAlert className="mt-0.5 size-3.5 shrink-0" />
+          {ts("tooManyDocuments", {
+            count: formatNumber(total),
+            max: formatNumber(preview.max_documents),
+          })}
         </p>
+      ) : (
+        total > LARGE_SELECTION && (
+          <p className="flex items-start gap-1.5 text-foreground">
+            <TriangleAlert className="mt-0.5 size-3.5 shrink-0 text-warning" />
+            {ts("largeSelectionBody", { count: total })}
+          </p>
+        )
       )}
       {preview.unsupported_language_documents > 0 && (
         <p className="text-muted-foreground">

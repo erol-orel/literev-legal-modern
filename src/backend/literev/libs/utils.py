@@ -36,9 +36,17 @@ def get_shared_projects_ids() -> list[int]:
     )
 
 
-def update_task_code(project: Project, task_code) -> None:
-    project.actual_task_code = task_code
-    project.save()
+def update_task_code(project: Project, task_code: str | None) -> None:
+    """Record the Celery task running ``project``'s pipeline step (none
+    when the step runs outside Celery).
+
+    A filtered ``UPDATE``: a project deleted while its pipeline runs is
+    never inserted again (``save()`` would).
+    """
+    project.actual_task_code = task_code or ""
+    Project.objects.filter(pk=project.pk).update(
+        actual_task_code=project.actual_task_code
+    )
 
 
 def get_number_documents(

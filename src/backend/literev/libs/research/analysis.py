@@ -13,9 +13,10 @@ The lawyer may instead analyse a Boolean keyword query of their own, over
 the sources and dates they choose (what the expert keyword search did
 before it moved into the dossier): the project then runs that query, as
 any corpus project. One analysis per research: asking again returns the
-one there is, unless it was left unfinished by a worker that died (started
-again) or the lawyer asks to replace it (deleted with its questions, then
-the new one started).
+one there is, unless its pipeline failed (started again as it was, by the
+next request or when the dossier is opened) or the lawyer asks to replace it
+(deleted with its questions, then the new one started). A keyword query
+matching more than ``PROJECT_MAX_DOCUMENTS`` decisions is refused.
 """
 
 from __future__ import annotations
@@ -25,11 +26,17 @@ import logging
 
 from typing import Any, TypedDict, cast
 
+from django.conf import settings
 from django.contrib.auth.models import User
 from django.core.cache import cache
 from django.db import transaction
 
-from literev.libs.search import SearchPayload, count_search_documents
+from literev.libs.pipeline import pipeline_fields
+from literev.libs.search import (
+    SearchPayload,
+    count_search_documents,
+    within_document_limit,
+)
 from literev.models import Document, LegalResearch, Project
 
 logger = logging.getLogger(__name__)
@@ -122,8 +129,8 @@ def analysis_state(project: Project | None) -> AnalysisState | None:
 
 
 def _stalled(project: Project) -> bool:
-    """Neither running nor finished: the pipeline never started or its
-    worker died before it ended."""
+    """Neither running nor finished: the pipeline never started, or failed
+    (``literev.tasks.fail_project_pipeline``)."""
     return not project.is_running and not project.is_finish
 
 
@@ -136,7 +143,8 @@ def _project_fields(
     Raises
     ------
     AnalysisUnavailable
-        Too few decisions found, or none matching the query.
+        Too few decisions found, or none matching the query, or more than
+        ``PROJECT_MAX_DOCUMENTS``.
     """
     today = datetime.date.today()
     if keywords is not None:
@@ -144,6 +152,12 @@ def _project_fields(
         if total == 0:
             raise AnalysisUnavailable(
                 "No documents were found for this query."
+            )
+        if not within_document_limit(total):
+            raise AnalysisUnavailable(
+                f"The query matches {total} decisions, more than the "
+                f"{settings.PROJECT_MAX_DOCUMENTS} an analysis can collect: "
+                "narrow the query, the courts or the dates."
             )
         return {
             "query": keywords["query"],
@@ -201,14 +215,24 @@ def start_analysis(
     ):
         raise AnalysisUnavailable("The research is not completed.")
     with transaction.atomic():
-        # One analysis per research, even for two clicks at once.
+        # One analysis per research, even for two clicks at once: the new
+        # project is marked running before the lock is released, so a
+        # caller waiting on it never takes it for a stalled one.
         LegalResearch.objects.select_for_update().filter(
             pk=research.pk
         ).first()
         existing = research_analysis(research)
         if existing is not None and not replace and not _stalled(existing):
             return existing
-        fields = _project_fields(research, keywords)
+        if existing is not None and not replace and keywords is None:
+            # Started again as it was: its own decisions or keyword query.
+            fields = {
+                name: value
+                for name, value in pipeline_fields(existing).items()
+                if name not in ("user", "research", "name", "creation_date")
+            }
+        else:
+            fields = _project_fields(research, keywords)
         if existing is not None:
             running_delete(existing.pk)
         project = Project.objects.create(
@@ -218,7 +242,7 @@ def start_analysis(
             creation_date=datetime.date.today(),
             **fields,
         )
-    launch_process(project)
+        launch_process(project)
     project.refresh_from_db()
     logger.info(
         "Analysis %s started for research %s (%d decisions, %s).",
@@ -236,18 +260,20 @@ THEMES_RETRY_S = 3600
 
 
 def ensure_themes(research: LegalResearch) -> None:
-    """Start the themes of a completed research that has none.
+    """Start the themes of a completed research that has none, or whose
+    analysis failed or was left unfinished.
 
     The themes start on their own when a memo is stored; a research of
-    before, or one whose start failed, gets them when it is opened, so the
-    lawyer never starts them by hand. Tried once an hour per research; a
+    before, or one whose start or pipeline failed, gets them when it is
+    opened, so the lawyer never starts them by hand. Tried once an hour per research; a
     failure is logged and the research is shown as it is.
     """
     if research.status != LegalResearch.STATUS_COMPLETED or not isinstance(
         research.result, dict
     ):
         return
-    if research_analysis(research) is not None:
+    existing = research_analysis(research)
+    if existing is not None and not _stalled(existing):
         return
     if not cache.add(f"themes-tried:{research.pk}", 1, THEMES_RETRY_S):
         return

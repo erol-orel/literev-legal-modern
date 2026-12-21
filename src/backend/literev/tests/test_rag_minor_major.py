@@ -67,18 +67,59 @@ def test_document_cache_save_and_load(tmp_cache):
     assert miss is None
 
 
-def test_safe_raw_key_and_normalization(
+def test_decisions_sharing_an_es_id_have_their_own_classification(
     builder: RAGClassificationBuilder, project: Project, db
 ):
-    doc = Document.objects.create(
+    # Four Geneva decisions of different chambers share the ES ``id`` 1882:
+    # each must be answered from its own classification.
+    civil = Document.objects.create(
         project=project,
         procedure_type="Proc",
-        raw_document_text="x",
-        raw_document_id=None,
+        raw_document_text="Décision civile.",
+        raw_document_id="1882",
+        chamber="das",
     )
-    assert builder._safe_raw_key(None, doc.id) == f"doc_{doc.id}"
-    assert builder._safe_raw_key("ABC", doc.id) == "ABC"
-    assert builder._safe_raw_key("   ", doc.id).startswith("doc_")
+    penal = Document.objects.create(
+        project=project,
+        procedure_type="Proc",
+        raw_document_text="Décision pénale.",
+        raw_document_id="1882",
+        chamber="parp",
+    )
+    builder.cache.save(
+        builder.classification_key(civil),
+        "openai",
+        {"results": [{"majeures": [], "mineures": ["civile"]}]},
+    )
+    with patch.object(
+        builder,
+        "classify_document_minor_major",
+        return_value={"results": [{"majeures": [], "mineures": ["pénale"]}]},
+    ) as classify:
+        result = builder.load_or_classify_document(penal, engine="openai")
+    classify.assert_called_once()
+    assert result["results"][0]["mineures"] == ["pénale"]
+    assert builder.classification_key(civil) != builder.classification_key(
+        penal
+    )
+
+
+def test_a_failed_classification_is_not_cached(
+    builder: RAGClassificationBuilder, sample_doc: Document
+):
+    with (
+        patch.object(builder, "_classify_by_sentences", return_value=[]),
+        patch(
+            "literev.libs.rag_pdf.classify_chunks_llm",
+            side_effect=RuntimeError("API down"),
+        ),
+        pytest.raises(RuntimeError),
+    ):
+        builder.classify_document_minor_major(sample_doc, engine="openai")
+    assert (
+        builder.cache.load(builder.classification_key(sample_doc), "openai")
+        is None
+    )
 
 
 def test_normalize_field_to_list_and_invalid(
@@ -176,13 +217,15 @@ def test_classify_by_slices_empty(
 def test_classify_by_slices_exception(
     monkeypatch, builder: RAGClassificationBuilder
 ):
-    """If internal exception occurs, logs warning and continues."""
-    with patch(
-        "literev.libs.rag_pdf.split_sentences_fr_legal",
-        side_effect=RuntimeError("fail"),
+    """A failure is raised, so that no empty classification is cached."""
+    with (
+        patch(
+            "literev.libs.rag_pdf.split_sentences_fr_legal",
+            side_effect=RuntimeError("fail"),
+        ),
+        pytest.raises(RuntimeError),
     ):
-        rows = builder._classify_by_slices("doc_err", "text...")
-        assert isinstance(rows, list)
+        builder._classify_by_slices("doc_err", "text...")
 
 
 def test_classify_document_minor_major_sentence_path(
@@ -198,9 +241,7 @@ def test_classify_document_minor_major_sentence_path(
         )
         assert aggregated["results"] == fake_result
 
-        raw_key = builder._safe_raw_key(
-            sample_doc.raw_document_id, sample_doc.id
-        )
+        raw_key = builder.classification_key(sample_doc)
         key = f"classify_doc_{raw_key}_openai"
         cached = builder.cache._document_cache().load(key)
         assert cached and cached["results"] == fake_result
@@ -228,7 +269,7 @@ def test_load_or_classify_document_cache_hit(
     builder: RAGClassificationBuilder, sample_doc: Document
 ):
     """load_or_classify_document should use cache when available."""
-    raw_key = builder._safe_raw_key(sample_doc.raw_document_id, sample_doc.id)
+    raw_key = builder.classification_key(sample_doc)
     cached = {
         "raw_document_id": raw_key,
         "results": [{"majeures": ["A"], "mineures": ["B"]}],

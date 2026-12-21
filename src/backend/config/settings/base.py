@@ -267,6 +267,10 @@ RAG_MAX_WORKERS = max(1, _env_int("RAG_MAX_WORKERS", 6))
 # A RAG run in progress for longer than this no longer blocks a new run of the
 # same project (its worker most likely died).
 RAG_ACTIVE_RUN_MAX_AGE_S = _env_int("RAG_ACTIVE_RUN_MAX_AGE_S", 6 * 3600)
+# Decisions a keyword project or analysis may collect: a query matching more
+# is refused (search preview, analysis API), and the collection stops there.
+# Each decision's text is saved and embedded in the shared Celery worker.
+PROJECT_MAX_DOCUMENTS = max(1, _env_int("PROJECT_MAX_DOCUMENTS", 10_000))
 # Retention (docs/legal-research.md, "Confidentiality"): ``manage.py
 # purge_research`` deletes research created more than RESEARCH_RETENTION_DAYS
 # days ago (unset, empty or 0 keeps them forever) and research access-log

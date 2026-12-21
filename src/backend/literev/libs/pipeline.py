@@ -1,38 +1,41 @@
 from __future__ import annotations
 
-import logging
-
-from threading import Thread
+from typing import Any
 
 from literev.libs.collectors import MetaData
 from literev.models import Document, Project
 
-thread_dict: dict[int, Thread] = {}
+# What a project's pipeline starts from: a restarted project is a new
+# project with these fields (``literev.tasks.restart_pipeline``).
+PIPELINE_FIELDS: tuple[str, ...] = (
+    "user",
+    "name",
+    "creation_date",
+    "query",
+    "natural_language_query",
+    "range_begin_date",
+    "range_end_date",
+    "total_documents",
+    "selected_indices",
+    "research",
+    "seed_decisions",
+)
 
 
-def running_restart(project_id: str) -> None:
-    try:
-        project = Project.objects.get(is_running=True, id=project_id)
-    except Project.DoesNotExist:
-        logging.warning(f"the project does no exist, id: {project_id}")
-        return
+def pipeline_fields(project: Project) -> dict[str, Any]:
+    """The fields a new run of ``project``'s pipeline is created with.
 
-    # check if the research has his own entry
-    if project.id not in thread_dict:
-        thread_dict[project.id] = Thread(
-            target=back_process, args=[project], daemon=True
-        )
-        thread_dict[project.id].start()
-        logging.info(f"Restoring project, id: {project_id}")
-        return
+    Parameters
+    ----------
+    project
+        The project to run again.
 
-    thread = thread_dict[project.id]
-    if not thread.is_alive():
-        # if the thread is not alive, recreate thread
-        thread_dict[project.id] = Thread(
-            target=back_process, args=[project], daemon=True
-        )
-        thread_dict[project.id].start()
+    Returns
+    -------
+    dict[str, Any]
+        ``Project`` field values, by :data:`PIPELINE_FIELDS`.
+    """
+    return {name: getattr(project, name) for name in PIPELINE_FIELDS}
 
 
 def convert_to_target_type(
@@ -52,9 +55,9 @@ def convert_to_target_type(
     return str(value)
 
 
-def create_document_db(project: Project, document: MetaData) -> int:
-    """Create and save a document object in the database."""
-    new_document = Document.objects.create(
+def document_row(project: Project, document: MetaData) -> Document:
+    """The unsaved ``Document`` row of a collected decision."""
+    return Document(
         project=project,
         raw_document_id=convert_to_target_type(document.doc_id),
         chamber=document.chamber,
@@ -70,14 +73,8 @@ def create_document_db(project: Project, document: MetaData) -> int:
         language=convert_to_target_type(document.language),
     )
 
-    return new_document.id
-
 
 def update_pp_document(pk: int, pp_corpus: str) -> None:
     document = Document.objects.get(pk=pk)
     document.preprocessed_document = pp_corpus
     document.save()
-
-
-def back_process(project: Project) -> None:
-    pass

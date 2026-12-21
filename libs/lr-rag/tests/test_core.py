@@ -81,3 +81,9 @@ def test_prepare_chunks_uses_en_droit_tail() -> None:
 
     assert chunks
     assert all("FAITS" not in chunk for chunk in chunks)
+
+
+def test_another_models_answer_has_another_cache_key() -> None:
+    assert compute_document_cache_key(
+        "question", 1, model="gpt-a"
+    ) != compute_document_cache_key("question", 1, model="gpt-b")

@@ -1354,7 +1354,7 @@ its creator can read or delete it.
 | DELETE | `/api/project/research/<id>/`                        | —                                                                           | `204`                                            |
 | POST   | `/api/project/research/<id>/rerun/`                  | —                                                                           | `201` new research object (status `pending`)     |
 | GET    | `/api/project/research/<id>/analysis/`               | —                                                                           | `{"analysis": analysis object or null}`          |
-| POST   | `/api/project/research/<id>/analysis/`               | optional `{"keywords": {query, selected_indices, range_begin_date, range_end_date, natural_language_query?}, "replace": bool}` | `201` (started) or `200` (the one there is) `{"analysis": analysis object}`; `400` invalid keywords; `409` when not completed, under 2 decisions or no decision matches the query. The analysis object: `project_id`, `mode` (`found` or `keywords`), `query`, `is_finish`, `is_running`, `step`, `total_documents`, `collected_documents` |
+| POST   | `/api/project/research/<id>/analysis/`               | optional `{"keywords": {query, selected_indices, range_begin_date, range_end_date, natural_language_query?}, "replace": bool}` | `201` (started) or `200` (the one there is) `{"analysis": analysis object}`; `400` invalid keywords; `409` when not completed, under 2 decisions, or no decision or more than `PROJECT_MAX_DOCUMENTS` match the query. The analysis object: `project_id`, `mode` (`found` or `keywords`), `query`, `is_finish`, `is_running`, `step`, `total_documents`, `collected_documents` |
 | GET    | `/api/project/research/<id>/feedback/`               | —                                                                           | feedback object (empty when none was given)      |
 | PUT    | `/api/project/research/<id>/feedback/`               | feedback object                                                             | `200` feedback object                            |
 | GET    | `/api/project/research/<id>/report.docx/`            | `?mode=note` (default) or `?mode=full`                                      | Word memo: the note or the full dossier          |
@@ -1379,15 +1379,18 @@ the research collects the decisions found (`search_trace.found`, else
 `candidates.ranked`, then the decisions read, each once, best first) by
 `record_key` and runs the project pipeline (preprocessing, cluster map); its
 questions are the project's RAG runs. One analysis per research: asking
-again returns it, unless it is neither running nor finished (its worker
-died), when it starts again. The analysis object, also the research
+again returns it, unless its pipeline failed (neither running nor finished,
+`step` `failed`), when it starts again as it was (its own decisions or
+keyword query). A keyword query matching more than `PROJECT_MAX_DOCUMENTS`
+decisions (10,000) answers `409`. The analysis object, also the research
 object's `analysis` (`null` until one is started): `{"project_id": int,
 "is_finish": bool, "is_running": bool, "step": str, "total_documents": int,
 "collected_documents": int}`. Starting one is logged (`analyse`). Deleting
 the research deletes its analysis. The analysis starts on its own when the
-memo is stored; reading a completed research without one (`GET <id>/`, a
-research of before or one whose start failed) starts it, at most once an
-hour per research (`analysis.ensure_themes`).
+memo is stored; reading a completed research without one, or whose
+analysis failed (`GET <id>/`, a research of before or one whose start or
+pipeline failed), starts it, at most once an hour per research
+(`analysis.ensure_themes`).
 
 `parent` makes the new research a follow-up: the engine receives the parent's
 question and memo summary as context.

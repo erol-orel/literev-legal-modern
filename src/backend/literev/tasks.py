@@ -15,6 +15,7 @@ from django.db.models.query import QuerySet
 from config.celery import app
 from literev.libs.collectors import ElasticSearchCollector
 from literev.libs.data_files import get_es_scores
+from literev.libs.pipeline import pipeline_fields
 from literev.libs.project_documents import ProjectDocuments
 from literev.libs.research.runner import execute_research
 from literev.libs.utils import (
@@ -37,7 +38,14 @@ CLUSTERING_MIN_DOCUMENTS = settings.CLUSTERING_MIN_DOCUMENTS
 
 
 def running_delete(project_id: str | int) -> None:
-    # Avoid to remove SHARED projects
+    """Delete a project, stop its pipeline and remove its files.
+
+    A queued pipeline step is revoked. A step already running cannot be
+    killed (the worker's threads pool cannot terminate a task): it notices
+    the project is gone at its next page, batch or stage and stops
+    (:func:`back_get_documents`, :func:`get_nl_rag_ans`,
+    ``back_building_themes``). A shared project is never deleted.
+    """
     if int(project_id) in get_shared_projects_ids():
         return
 
@@ -47,22 +55,18 @@ def running_delete(project_id: str | int) -> None:
         logging.debug(f"There is no project with id: {project_id}")
         return
 
-    # Using try and except in case the project is finish
-    try:
-        task_id = project.actual_task_code
-        if task_id:
-            task = AsyncResult(task_id)
-            task.revoke(terminate=True, signal="SIGKILL")
+    task_id = project.actual_task_code
+    if task_id:
+        try:
+            AsyncResult(task_id).revoke()
+        except Exception as error:  # the deletion stands without a broker
+            logger.warning(
+                "Could not revoke the task of project %s (%s).",
+                project_id,
+                type(error).__name__,
+            )
 
-    except:
-        logging.info(
-            f"There is no celery task code for project id: {project_id}"
-        )
-
-    project = Project.objects.filter(pk=project_id).first()
-
-    if project:
-        project.delete()
+    Project.objects.filter(pk=project_id).delete()
 
     plot_path = settings.PLOT_DATA / f"{project_id}_plot.html"
     div_path = settings.PLOT_DATA / f"{project_id}_div.html"
@@ -77,6 +81,9 @@ def running_delete(project_id: str | int) -> None:
     columns_name_path = (
         settings.ARTICLE_DATA / f"column_name_project_{project_id}.pkl"
     )
+    es_scores_path = (
+        settings.ARTICLE_DATA / f"es_scores_project_{project_id}.pkl"
+    )
 
     paths = [
         plot_path,
@@ -86,6 +93,7 @@ def running_delete(project_id: str | int) -> None:
         list_id_docs_path,
         tf_idf_path,
         columns_name_path,
+        es_scores_path,
     ]
 
     for path in paths:
@@ -100,9 +108,20 @@ def remove_all_finished_projects(user: User) -> None:
         running_delete(project.id)
 
 
+# The step a project whose pipeline failed shows; it is then neither running
+# nor finished, so it can be started again (« Relancer », or the dossier's
+# analysis, ``literev.libs.research.analysis``).
+FAILED_STEP = "failed"
+
+
 def launch_process(project: Project) -> bool:
     """
     Initiates the document processing workflow for a given project.
+
+    The project is marked running by a filtered ``UPDATE`` (a project
+    deleted meanwhile is never inserted again) in the caller's transaction,
+    and its pipeline is queued once that transaction commits. A failed step
+    marks the project failed (:func:`fail_project_pipeline`).
 
     Parameters
     ----------
@@ -116,22 +135,84 @@ def launch_process(project: Project) -> bool:
     """
     logger.info(f"Starting process for project {project.id}.")
 
-    with transaction.atomic():
-        if project.is_finish or project.is_running:
-            return False
-
-        # Pass the selected_indices as an argument to the first task
-        task_chain = chain(
-            back_get_documents.si(project.id),
-            get_nl_rag_ans.si(project.id),
-            back_building_themes.si(project.id),
-        )
-        task_chain.apply_async()
-        project.is_running = True
-        project.save()
+    started = Project.objects.filter(
+        pk=project.pk, is_running=False, is_finish=False
+    ).update(is_running=True)
+    if not started:
+        return False
+    project.is_running = True
+    project_id = project.pk
+    transaction.on_commit(lambda: _queue_pipeline(project_id))
 
     logger.info(f"Processing workflow initiated for project {project.id}.")
     return True
+
+
+def _queue_pipeline(project_id: int) -> None:
+    """Queue the project's pipeline: collect, answer its question, map its
+    themes; any step that fails marks the project failed."""
+    task_chain = chain(
+        back_get_documents.si(project_id),
+        get_nl_rag_ans.si(project_id),
+        back_building_themes.si(project_id),
+    ).on_error(fail_project_pipeline.si(project_id))
+    try:
+        task_chain.apply_async()
+    except Exception as error:
+        logger.error(
+            "Could not queue the pipeline of project %s (%s).",
+            project_id,
+            type(error).__name__,
+        )
+        mark_pipeline_failed(project_id)
+
+
+def mark_pipeline_failed(project_id: int) -> None:
+    """Mark an unfinished project's pipeline failed: no longer running, so
+    it can be started again."""
+    Project.objects.filter(pk=project_id, is_finish=False).update(
+        is_running=False, step=FAILED_STEP, actual_task_code=""
+    )
+
+
+@app.task
+def fail_project_pipeline(project_id: int) -> None:
+    """Error callback of a project's pipeline (:func:`launch_process`)."""
+    logger.error("The pipeline of project %s failed.", project_id)
+    mark_pipeline_failed(project_id)
+
+
+def restart_pipeline(project_id: int) -> Project | None:
+    """Start a project's pipeline again, from the start.
+
+    The project is replaced by a new one with the same search
+    (:func:`~literev.libs.pipeline.pipeline_fields`), whose pipeline is
+    started; the old one is deleted with its documents, themes and
+    questions, and its steps still running stop at their next check.
+
+    Parameters
+    ----------
+    project_id
+        The project to start again; a finished one is not.
+
+    Returns
+    -------
+    Project | None
+        The new project, ``None`` when there was nothing to restart.
+    """
+    with transaction.atomic():
+        project = (
+            Project.objects.select_for_update()
+            .filter(pk=project_id, is_finish=False)
+            .first()
+        )
+        if project is None or project.pk in get_shared_projects_ids():
+            return None
+        fresh = Project.objects.create(**pipeline_fields(project))
+        running_delete(project.pk)
+        launch_process(fresh)
+    logger.info("Project %s restarted as project %s.", project_id, fresh.pk)
+    return fresh
 
 
 def seeded_documents(
@@ -157,10 +238,42 @@ def seeded_documents(
     ]
 
 
+class CollectionFailed(Exception):
+    """Collecting a project's decisions failed for some of its sources."""
+
+
+def _project_exists(project_id: int) -> bool:
+    return Project.objects.filter(pk=project_id).exists()
+
+
+def _document_pages(
+    collector: ElasticSearchCollector,
+    project: Project,
+    index: str,
+    limit: int | None,
+) -> Iterator[list[Any]]:
+    """The decisions ``project`` collects from ``index``, page by page."""
+    if project.seed_decisions:
+        yield seeded_documents(collector, index, project.seed_decisions)
+    elif is_corpus_project(project):
+        yield from collector.iter_all_document_pages()
+    else:
+        yield from collector.iter_document_pages(
+            project.query,
+            project.range_begin_date,
+            project.range_end_date,
+            limit=limit,
+        )
+
+
 @app.task(bind=True)
 def back_get_documents(self, project_id: int) -> bool:
     """
     Fetches documents based on the project's criteria for each selected index and saves them into the database.
+
+    The decisions are saved one scroll page at a time, at most
+    ``PROJECT_MAX_DOCUMENTS`` of them (a corpus project of a whole source
+    has no limit). The collection stops when the project is deleted.
 
     Parameters
     ----------
@@ -170,46 +283,58 @@ def back_get_documents(self, project_id: int) -> bool:
     Returns
     -------
     bool
-        True if documents were successfully fetched and saved, False otherwise.
+        True if documents were successfully fetched and saved, False when
+        the project was deleted meanwhile.
+
+    Raises
+    ------
+    CollectionFailed
+        When a source could not be read: the project is marked failed
+        (the chain's error callback) instead of finishing without them.
     """
 
-    project = Project.objects.get(id=project_id)
-    project.step = "getting_documents"
-    project.save()
+    project = Project.objects.filter(id=project_id).first()
+    if project is None:
+        return False
+    Project.objects.filter(pk=project_id).update(step="getting_documents")
 
     update_task_code(project, self.request.id)
-
-    indices = project.selected_indices
-    project_query = project.query
-    start_date = project.range_begin_date
-    end_date = project.range_end_date
 
     logger.info(
         "Starting document collection for project %s (%d-character query).",
         project_id,
-        len(project_query or ""),
+        len(project.query or ""),
     )
 
     failed_indices = []
     saved = ProjectDocuments(project)
+    limit = (
+        None
+        if is_corpus_project(project)
+        else int(settings.PROJECT_MAX_DOCUMENTS)
+    )
 
-    for index in indices:
+    for index in project.selected_indices:
         logger.info(f"Processing index: {index}")
         try:
             collector = ElasticSearchCollector(index_name=index)
-
-            if project.seed_decisions:
-                documents = seeded_documents(
-                    collector, index, project.seed_decisions
+            remaining = None if limit is None else limit - saved.count
+            if remaining is not None and remaining <= 0:
+                logger.warning(
+                    "Project %s reached %d documents: %s not collected.",
+                    project_id,
+                    limit,
+                    index,
                 )
-            elif is_corpus_project(project):
-                documents = collector.collect_all_documents()
-            else:
-                documents = collector.collect_documents(
-                    project_query, start_date, end_date
-                )
-
-            saved.save(index, documents)
+                continue
+            for page in _document_pages(collector, project, index, remaining):
+                if not _project_exists(project_id):
+                    logger.info(
+                        "Project %s was deleted: collection stopped.",
+                        project_id,
+                    )
+                    return False
+                saved.save(index, page)
 
             logger.info(f"Successfully saved documents for index: {index}")
 
@@ -221,14 +346,16 @@ def back_get_documents(self, project_id: int) -> bool:
             )
             failed_indices.append(index)
 
+    if not _project_exists(project_id):
+        return False
+
     # One document per decision held by two of the indexes.
     saved.finish()
 
     if failed_indices:
-        logger.error(
+        raise CollectionFailed(
             f"Document collection failed for indices: {', '.join(failed_indices)}"
         )
-        return False
 
     logger.info(
         f"Document collection and saving completed successfully for project {project_id}"
@@ -309,59 +436,93 @@ def _section_source_for(selected_indices: list[str]) -> str | None:
     return None
 
 
+# The natural-language question of a project is answered from at most this
+# many decisions, and only the best ES-ranked candidates (this many per answer)
+# are asked: a project of thousands of decisions is never asked through.
+NL_RAG_ANSWERS = 10
+NL_RAG_CANDIDATES_PER_ANSWER = 5
+
+
 @app.task(bind=True)
 def get_nl_rag_ans(self, project_id: int) -> None:
-    logging.info("Starting NL RAG ANS")
-    project = Project.objects.get(id=project_id)
+    """Answer the project's natural-language question from its best
+    decisions (a run of « Interroger »).
 
-    if not project.natural_language_query:
+    The answer is optional: a failure marks the run failed and returns, so
+    the pipeline goes on to the themes. A project deleted meanwhile, or a
+    run the user deleted, stops it quietly.
+    """
+    logging.info("Starting NL RAG ANS")
+    project = Project.objects.filter(id=project_id).first()
+
+    if project is None or not project.natural_language_query:
         return None
 
-    project = Project.objects.get(id=project_id)
-    project.step = "question-answering"
-    project.save()
-
-    project_rag, _ = ProjectRAG.objects.get_or_create(
-        project=project,
-        query=project.natural_language_query,
-    )
+    Project.objects.filter(pk=project_id).update(step="question-answering")
+    update_task_code(project, self.request.id)
 
     # Only the primary key is needed here: ``get_top_docs_by_es`` ranks by the
     # persisted ES score keyed on ``document.id`` and we immediately reduce to
-    # ``docs_ids`` below. Loading the full rows (which carry the large
-    # ``raw_document_text`` / ``document_html_text`` / ``preprocessed_document``
-    # TextFields) for the entire corpus just to read ``.id`` was a needless
-    # multi-megabyte fetch on every natural-language query.
+    # ``docs_ids`` below.
     documents = Document.objects.filter(project=project).only("id")
     number_documents = documents.count()
+    max_doc_ans = min(NL_RAG_ANSWERS, number_documents)
 
-    upper_limit = number_documents
-
-    top_docs = get_top_docs_by_es(project, list(documents), upper_limit)
+    top_docs = get_top_docs_by_es(
+        project,
+        list(documents),
+        max_doc_ans * NL_RAG_CANDIDATES_PER_ANSWER,
+    )
     if not top_docs:
         return None
 
     docs_ids = [doc.id for doc in top_docs]
-    max_doc_ans = min(10, number_documents)
-
-    section_source = _section_source_for(project.selected_indices)
-    if section_source:
-        from literev.libs.rag_pdf import CustomRagAnswersGenerator
-
-        rag_op = CustomRagAnswersGenerator(
-            project_rag_id=project_rag.id,
-            documents_ids=docs_ids,
-            chambre_name=section_source,
+    project_rag: ProjectRAG | None = None
+    try:
+        project_rag, _ = ProjectRAG.objects.get_or_create(
+            project=project,
+            query=project.natural_language_query,
         )
-        rag_op.get_and_save_answers_from_documents(max_doc_ans=max_doc_ans)
-    else:
-        from literev.libs.rag_pdf import RagAnswersManager
+        section_source = _section_source_for(project.selected_indices)
+        if section_source:
+            from literev.libs.rag_pdf import CustomRagAnswersGenerator
 
-        rag = RagAnswersManager(
-            project_rag_id=project_rag.id,
-            documents_ids=docs_ids,
+            rag_op = CustomRagAnswersGenerator(
+                project_rag_id=project_rag.id,
+                documents_ids=docs_ids,
+                chambre_name=section_source,
+            )
+            rag_op.get_and_save_answers_from_documents(max_doc_ans=max_doc_ans)
+        else:
+            from literev.libs.rag_pdf import RagAnswersManager
+
+            rag = RagAnswersManager(
+                project_rag_id=project_rag.id,
+                documents_ids=docs_ids,
+            )
+            rag.run_pipeline(max_doc_ans=max_doc_ans)
+    except Exception as error:
+        if project_rag is None:
+            logging.error(
+                "[get_nl_rag_ans] project %s: the question was not asked "
+                "(%s).",
+                project_id,
+                type(error).__name__,
+            )
+            return None
+        if not ProjectRAG.objects.filter(pk=project_rag.pk).exists():
+            # Deleted while it ran (by the user, or with its project).
+            logging.info(
+                "[get_nl_rag_ans] project %s: stopped, the run was deleted.",
+                project_id,
+            )
+            return None
+        logging.error(
+            "[get_nl_rag_ans] project %s: the question failed (%s).",
+            project_id,
+            type(error).__name__,
         )
-        rag.run_pipeline(max_doc_ans=max_doc_ans)
+        ProjectRAG.objects.filter(pk=project_rag.pk).update(status="failed")
 
     return None
 

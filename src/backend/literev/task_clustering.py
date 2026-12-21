@@ -13,16 +13,21 @@ logger = logging.getLogger(__name__)
 @app.task(bind=True)
 def back_building_themes(self, project_id: int) -> None:
     """Map the project's collected decisions into themes, then mark the
-    project finished, the map built or not (the decisions stay usable)."""
+    project finished, the map built or not (the decisions stay usable).
+
+    A project deleted meanwhile stops the mapping at its next batch of
+    embeddings (:func:`~literev.libs.themes.build_themes`)."""
     project = Project.objects.filter(id=project_id).first()
     if project is None:
         return
-    project.step = "themes"
-    project.save(update_fields=["step"])
+    Project.objects.filter(pk=project_id).update(step="themes")
     update_task_code(project, self.request.id)
     try:
         build_themes(project)
     except Exception:
+        if not Project.objects.filter(pk=project_id).exists():
+            logger.info("Project %s was deleted: themes stopped.", project_id)
+            return
         logger.exception("Themes of project %s failed.", project_id)
     Project.objects.filter(id=project_id).update(
         step="",

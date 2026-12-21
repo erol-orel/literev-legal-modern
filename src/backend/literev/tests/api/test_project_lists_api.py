@@ -128,21 +128,41 @@ class ProjectListsApiTests(APITestCase):
             {"kind": "progress", "current": 2, "max": 10, "percentage": 20},
         )
 
-    @patch("literev.libs.project_listing.running_restart")
+    @patch("literev.tasks._queue_pipeline")
     def test_running_restart_endpoint_restarts_owned_project(
         self,
-        mocked_running_restart,
+        queue_pipeline,
     ) -> None:
+        old_id = self.running_project.id
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.client.post(
+                reverse("api-running-project-restart", args=[old_id])
+            )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        new_id = response.json()["project_id"]
+        self.assertNotEqual(new_id, old_id)
+        # The project starts again from the start: the old one and its
+        # documents are gone, the new one runs the same search.
+        self.assertFalse(Project.objects.filter(pk=old_id).exists())
+        self.assertFalse(Document.objects.filter(project_id=old_id).exists())
+        fresh = Project.objects.get(pk=new_id)
+        self.assertEqual(fresh.query, '"alpha"')
+        self.assertEqual(fresh.selected_indices, ["chambre_administrative"])
+        self.assertTrue(fresh.is_running)
+        queue_pipeline.assert_called_once_with(new_id)
+
+    def test_a_finished_project_is_not_restarted(self) -> None:
         response = self.client.post(
             reverse(
                 "api-running-project-restart",
-                args=[self.running_project.id],
+                args=[self.historical_project.id],
             )
         )
 
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-        mocked_running_restart.assert_called_once_with(
-            str(self.running_project.id)
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertTrue(
+            Project.objects.filter(pk=self.historical_project.id).exists()
         )
 
     def test_running_restart_endpoint_rejects_shared_project(self) -> None:

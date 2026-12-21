@@ -66,6 +66,13 @@ KEYWORDS: dict[str, Any] = {
 }
 
 
+def analysis_launch() -> Any:
+    """The real ``launch_process``, before a test patches it."""
+    from literev.tasks import launch_process
+
+    return launch_process
+
+
 def _launch(project: Project) -> bool:
     project.is_running = True
     project.save()
@@ -210,6 +217,82 @@ class ResearchAnalysisApiTests(APITestCase):
         assert response.status_code == status.HTTP_201_CREATED
         running_delete.assert_called_once_with(stalled.pk)
         assert response.json()["analysis"]["project_id"] != stalled.pk
+
+    def test_a_failed_keyword_analysis_is_started_again_as_it_was(
+        self,
+    ) -> None:
+        cache.clear()
+        failed = Project.objects.create(
+            user=self.user,
+            research=self.research,
+            query='"détention" AND "indemnité"',
+            natural_language_query=self.research.question,
+            selected_indices=["chambre_administrative"],
+            total_documents=40,
+            step="failed",
+        )
+        detail = reverse("api-research-detail", args=[self.research.pk])
+        with (
+            patch(LAUNCH, side_effect=_launch) as launch,
+            patch(
+                RUNNING_DELETE,
+                side_effect=lambda pk: Project.objects.filter(pk=pk).delete(),
+            ),
+        ):
+            response = self.client.get(detail)
+        launch.assert_called_once()
+        analysis = response.json()["analysis"]
+        assert analysis["project_id"] != failed.pk
+        assert analysis["mode"] == "keywords"
+        restarted = Project.objects.get(pk=analysis["project_id"])
+        assert restarted.query == failed.query
+        assert restarted.selected_indices == ["chambre_administrative"]
+        assert restarted.seed_decisions == []
+
+    @patch("literev.libs.search.get_number_documents", return_value=10_001)
+    def test_a_query_matching_too_many_decisions_is_refused(
+        self, count: MagicMock
+    ) -> None:
+        with (
+            self.settings(PROJECT_MAX_DOCUMENTS=10_000),
+            patch(LAUNCH) as launch,
+        ):
+            response = self.client.post(
+                self.url, {"keywords": KEYWORDS}, format="json"
+            )
+        assert response.status_code == status.HTTP_409_CONFLICT
+        assert "10000" in response.json()["detail"]
+        launch.assert_not_called()
+
+    def test_the_analysis_is_running_before_the_lock_is_released(
+        self,
+    ) -> None:
+        # A second caller waiting on the research lock must not take the
+        # new analysis for a stalled one (and delete it).
+        from literev.libs.research import analysis
+
+        seen: list[bool] = []
+        real_launch = analysis_launch()
+
+        def launch(project: Project) -> bool:
+            started = real_launch(project)
+            seen.append(
+                Project.objects.get(pk=project.pk).is_running
+                and not analysis._stalled(Project.objects.get(pk=project.pk))
+            )
+            return started
+
+        with (
+            patch(LAUNCH, side_effect=launch),
+            patch("literev.tasks._queue_pipeline") as queue,
+            self.captureOnCommitCallbacks(execute=True),
+        ):
+            response = self.client.post(self.url)
+        assert response.status_code == status.HTTP_201_CREATED
+        assert seen == [True]
+        queue.assert_called_once_with(
+            response.json()["analysis"]["project_id"]
+        )
 
     @patch("literev.libs.search.get_number_documents", return_value=40)
     def test_analyses_a_keyword_query_instead(self, count: MagicMock) -> None:

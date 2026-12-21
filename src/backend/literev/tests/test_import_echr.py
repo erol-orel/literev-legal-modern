@@ -30,7 +30,7 @@ from elastic_transport import (
 from elasticsearch import Elasticsearch
 
 from literev.libs.collectors import ElasticSearchCollector
-from literev.libs.pipeline import create_document_db
+from literev.libs.pipeline import document_row
 from literev.libs.search import (
     SEARCH_SOURCE_VALUES,
     SECTION_SOURCES,
@@ -1365,7 +1365,9 @@ def test_echr_documents_fit_the_project_document_model(project: Any) -> None:
         {**source, "id": source["record_key"], "es_score": 1.0}
     )
     assert metadata is not None
-    document = Document.objects.get(id=create_document_db(project, metadata))
+    row = document_row(project, metadata)
+    row.save()
+    document = Document.objects.get(id=row.pk)
     assert document.record_key == "001-231077"
     assert document.chamber == "echr"
     assert str(document.decision_date) == "2024-02-20"

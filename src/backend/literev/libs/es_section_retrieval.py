@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import logging
 
+from functools import lru_cache
 from typing import Any
 
 from django.conf import settings
@@ -36,7 +37,11 @@ SECTION_NAMES: tuple[str, ...] = (
 )
 
 
+@lru_cache(maxsize=1)
 def _es_client() -> Any:
+    """The process-wide Elasticsearch client of the section retrieval: one
+    connection pool for every decision of every run (the client is
+    thread-safe)."""
     from elasticsearch import Elasticsearch
 
     return Elasticsearch(

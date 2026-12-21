@@ -434,9 +434,9 @@ All models live in
   (Word memo export), plus `/api/project-rags-by-project/<project_id>/`
   (create/status) and `/api/project/project-documents-rag/?project_rag=<id>` for
   answer lists. A run reads only documents of its project (else 400), an
-  identical completed run is reused (200), a project runs one question at a time
-  (409 with `active_rag_id`), and deleting a run revokes its Celery task
-  (`project-rag-<id>`); see
+  identical completed run is reused (200) unless one of its model calls failed,
+  a project runs one question at a time (409 with `active_rag_id`), and deleting
+  a run revokes its Celery task (`project-rag-<id>`); see
   [libs/rag_runs.py](src/backend/literev/libs/rag_runs.py)
 - Research assistant endpoints live under `/api/project/research/` (paginated
   list with `?q=` / create, with the lawyer's answered key `facts`; `intake/`:
@@ -592,6 +592,7 @@ Select via `DJANGO_SETTINGS_MODULE`:
 | `RESEARCH_LLM_MAX_OUTPUT_TOKENS`                                              | Cap on visible output tokens per call, plus reasoning headroom (default 16384)              |
 | `CELERY_WORKER_CONCURRENCY` / `CELERY_WORKER_PREFETCH_MULTIPLIER`             | Celery slots per worker / tasks reserved per slot (defaults 4 / 1)                          |
 | `RAG_MAX_WORKERS` / `RAG_ACTIVE_RUN_MAX_AGE_S`                                | Parallel documents per RAG run / age a run stops blocking (6 / 21600)                       |
+| `PROJECT_MAX_DOCUMENTS`                                                       | Decisions a keyword project or analysis may collect; more are refused (default 10000)       |
 | `RESEARCH_MAX_DECISIONS` / `RESEARCH_MAX_WORKERS`                             | Decisions read in depth / parallel reads per research (defaults 12 / 8)                     |
 | `RESEARCH_AFTER_READING_READS`                                                | Decisions read after a search for the issues without a source (default 4; 0 turns it off)   |
 | `RESEARCH_DENSE_ENABLED`                                                      | Add the research dense leg: kNN over `<source>_sections`, fused by rank (default off)       |

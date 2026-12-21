@@ -48,7 +48,8 @@ At search time, `literev.tasks.back_get_documents` loops over
 `project.selected_indices` and runs one `ElasticSearchCollector(index_name)` per
 index (`src/backend/literev/libs/collectors.py`), mapping each ES hit into a
 per-project `Document` row (`src/backend/literev/libs/pipeline.py`
-`create_document_db`).
+`document_row`, saved one scroll page at a time by
+`libs/project_documents.ProjectDocuments`).
 
 **Date filter of project searches.** `lr_query.date_range_filter` keeps a
 decision when its `decision_date` lies in the range, or — when it has no

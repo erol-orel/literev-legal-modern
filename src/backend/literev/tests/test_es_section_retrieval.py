@@ -146,3 +146,15 @@ class TestRagSectionStatus:
             and "chambre_civile" in line
             for line in lines
         )
+
+
+def test_one_client_serves_every_decision() -> None:
+    esr._es_client.cache_clear()
+    try:
+        with patch("elasticsearch.Elasticsearch") as client_class:
+            first = esr._es_client()
+            second = esr._es_client()
+        assert first is second
+        client_class.assert_called_once()
+    finally:
+        esr._es_client.cache_clear()

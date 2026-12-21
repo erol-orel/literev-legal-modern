@@ -237,6 +237,12 @@ export const searchMessages = defineMessages({
     it: "Di queste, {count} sono in inglese e saranno escluse dall’analisi.",
     en: "{count} of these are in English and will be left out of the analysis.",
   },
+  tooManyDocuments: {
+    fr: "{count} décisions correspondent, plus que les {max} qu’une analyse peut réunir. Resserrez la requête, les tribunaux ou les dates.",
+    de: "{count} Entscheide passen, mehr als die {max}, die eine Analyse sammeln kann. Grenzen Sie die Abfrage, die Gerichte oder die Daten ein.",
+    it: "{count} decisioni corrispondono, più delle {max} che un’analisi può raccogliere. Restringa la query, i tribunali o le date.",
+    en: "{count} decisions match, more than the {max} an analysis can collect. Narrow the query, the courts or the dates.",
+  },
   largeSelectionBody: {
     fr: "{count} décisions correspondent. Les collecter et les regrouper prend du temps et donne des groupes très larges ; resserrez d’abord la requête, les tribunaux ou les dates.",
     de: "{count} Entscheide passen. Sie zu sammeln und zu gruppieren dauert lange und ergibt sehr breite Gruppen; grenzen Sie zuerst die Abfrage, die Gerichte oder die Daten ein.",

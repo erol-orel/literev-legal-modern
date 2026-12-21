@@ -22,7 +22,7 @@ import logging
 import threading
 
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from typing import TypedDict
 
@@ -92,11 +92,22 @@ def _vector_key(engine: str, document: Document) -> str:
     return f"docvec:v1:{engine}:document:{document.pk}"
 
 
+class ProjectDeleted(Exception):
+    """The project was deleted while its themes were built."""
+
+
 def decision_vectors(
     documents: Sequence[Document],
+    keep_going: Callable[[], bool] | None = None,
 ) -> npt.NDArray[np.float64] | None:
     """One embedding per decision, in order, cached per decision; ``None``
-    when the engine fails or returns a wrong count."""
+    when the engine fails or returns a wrong count.
+
+    Raises
+    ------
+    ProjectDeleted
+        When ``keep_going``, asked before each batch, answers ``False``.
+    """
     engine = str(getattr(settings, "HYBRID_EMBED_ENGINE", "openai"))
     keys = [_vector_key(engine, document) for document in documents]
     cached = cache.get_many(keys)
@@ -104,6 +115,8 @@ def decision_vectors(
     fresh: dict[str, bytes] = {}
     try:
         for start in range(0, len(missing), EMBED_BATCH):
+            if keep_going is not None and not keep_going():
+                raise ProjectDeleted
             rows = missing[start : start + EMBED_BATCH]
             texts = [
                 (documents[i].raw_document_text or " ")[:EMBED_CHARS]
@@ -120,6 +133,8 @@ def decision_vectors(
                 return None
             for i, vector in zip(rows, vectors):
                 fresh[keys[i]] = np.asarray(vector, dtype=np.float16).tobytes()
+    except ProjectDeleted:
+        raise
     except Exception:  # the map must not depend on the engine
         logger.warning("Embedding the decisions failed.", exc_info=True)
         return None
@@ -433,6 +448,11 @@ def build_themes(project: Project) -> int:
 
     The project's former themes are replaced. Decisions without text are
     left off the map.
+
+    Raises
+    ------
+    ProjectDeleted
+        When the project is deleted while its decisions are embedded.
     """
     documents = [
         document
@@ -443,7 +463,11 @@ def build_themes(project: Project) -> int:
         Cluster.objects.filter(project=project).delete()
         return 0
     texts = [document.raw_document_text or "" for document in documents]
-    vectors = decision_vectors(documents)
+
+    def exists() -> bool:
+        return Project.objects.filter(pk=project.pk).exists()
+
+    vectors = decision_vectors(documents, keep_going=exists)
     if vectors is None:
         vectors = fallback_vectors(texts)
     languages = [(document.language or "")[:2] for document in documents]
