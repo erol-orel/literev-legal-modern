@@ -93,6 +93,7 @@ groups:
             --cov=libs/${{ args.lib }}/src
             --cov-report
             term-missing
+            --cov-fail-under=35
             --no-cov-on-fail
             --ds=config.settings.test
             -vvv
@@ -127,7 +128,8 @@ groups:
           REDIS_HOST: localhost
           SUGAR_ENV: test
         run: |
-          pytest --ds=config.settings.test -vvv src/backend/literev src/backend/conftest.py
+          pytest --ds=config.settings.test -vvv -rs --cov-fail-under=35 \
+            src/backend/literev src/backend/conftest.py
 
       import-boundaries:
         help: Run import boundary tests
