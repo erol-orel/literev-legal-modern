@@ -32,6 +32,10 @@ from literev.libs.rag_runs import (
 from literev.libs.utils import get_shared_projects_ids
 from literev.models import Project, ProjectDocumentRAG, ProjectRAG, User
 
+# The longest question a project is asked: a search's natural-language query
+# (``Project.natural_language_query``) is as long.
+RAG_QUERY_MAX_LENGTH = 4096
+
 
 class ProjectRAGbyProjectIdAPIView(APIView):
     """Handle ProjectRAG by Project ID."""
@@ -86,6 +90,16 @@ class ProjectRAGbyProjectIdAPIView(APIView):
                     "error": (
                         "A question and a non-empty list of document ids "
                         "are required."
+                    )
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if len(query.strip()) > RAG_QUERY_MAX_LENGTH:
+            return Response(
+                {
+                    "error": (
+                        "The question is too long (at most "
+                        f"{RAG_QUERY_MAX_LENGTH} characters)."
                     )
                 },
                 status=status.HTTP_400_BAD_REQUEST,

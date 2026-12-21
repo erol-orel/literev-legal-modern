@@ -169,7 +169,9 @@ class ProjectRAG(models.Model):
     project = models.ForeignKey(
         "Project", on_delete=models.CASCADE, related_name="project_rags"
     )
-    query = models.CharField(max_length=500)
+    # A project's own question can be a research question (up to
+    # QUESTION_MAX_LENGTH) or a search's natural-language query (4096).
+    query = models.TextField()
     created_at = models.DateTimeField(default=timezone.now)
     status = models.CharField(
         max_length=30, choices=STATUS_CHOICES, default="in-progress"

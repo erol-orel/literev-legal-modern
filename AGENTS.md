@@ -434,9 +434,9 @@ All models live in
   (Word memo export), plus `/api/project-rags-by-project/<project_id>/`
   (create/status) and `/api/project/project-documents-rag/?project_rag=<id>` for
   answer lists. A run reads only documents of its project (else 400), an
-  identical completed run is reused (200), a project runs one question at a time
-  (409 with `active_rag_id`), and deleting a run revokes its Celery task
-  (`project-rag-<id>`); see
+  identical completed run is reused (200) unless one of its model calls failed,
+  a project runs one question at a time (409 with `active_rag_id`), and deleting
+  a run revokes its Celery task (`project-rag-<id>`); see
   [libs/rag_runs.py](src/backend/literev/libs/rag_runs.py)
 - Research assistant endpoints live under `/api/project/research/` (paginated
   list with `?q=` / create, with the lawyer's answered key `facts`; `intake/`:

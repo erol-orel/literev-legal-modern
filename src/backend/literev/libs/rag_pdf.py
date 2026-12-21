@@ -8,6 +8,7 @@ import logging
 
 from datetime import datetime
 from functools import wraps
+from hashlib import sha256
 from pathlib import Path
 from types import SimpleNamespace
 from typing import (
@@ -41,6 +42,7 @@ from literev.libs.extract_minor_major import openai_llm_call
 from literev.libs.openai_chat import chat_model_request
 from literev.libs.openai_client import openai_client
 from literev.libs.rag_classes import HactarAug, HactarGen, OpenAIChatGen
+from literev.libs.rag_runs import ANSWER_ERROR, INCOMPLETE_KEY
 from literev.libs.reranking import rerank_documents
 from literev.libs.scoring import (
     get_faithfulness_score,
@@ -118,6 +120,40 @@ DOCUMENT_CACHE = CacheFile(target_dir=CACHE_DIR / "documents")
 FAITH_CACHE = CacheFile(target_dir=CACHE_DIR / f"faith_{MODULE_NAME}")
 
 EMBEDDING_MODEL = "text-embedding-3-large"
+# The Hactar model answering a document when USE_HACTAR_LLM is on.
+HACTAR_ANSWER_MODEL = "mistral-small3.1:24b"
+# Answers that say a document holds nothing on the question.
+NOT_VALID_ANSWERS = (
+    "réponse non disponible",
+    "no content available",
+    ANSWER_ERROR.lower(),
+)
+
+
+def answer_model() -> str:
+    """The model answering a document's question: another model's cached
+    answers are not reused."""
+    if settings.USE_HACTAR_LLM:
+        return f"hactar:{HACTAR_ANSWER_MODEL}"
+    return str(settings.CHAT_MODEL)
+
+
+def answer_cache_key(query: str, document_id: int) -> str:
+    """The cache key of a document's answer: the question, the document,
+    the model."""
+    return compute_document_cache_key(query, document_id, answer_model())
+
+
+def is_valid_answer(answer: str) -> bool:
+    """Whether an answer says something (not a placeholder or an error)."""
+    lowered = (answer or "").strip().lower()
+    return bool(lowered) and not lowered.startswith(NOT_VALID_ANSWERS)
+
+
+def mark_incomplete(summary: dict[str, Any]) -> dict[str, Any]:
+    """``summary`` marked :data:`~literev.libs.rag_runs.INCOMPLETE_KEY`: a
+    model call of the run failed, so the run is never reused."""
+    return {**summary, INCOMPLETE_KEY: True}
 
 
 def ret_cache(func: Callable[[str], list[str]]) -> Callable[[str], list[str]]:
@@ -396,7 +432,7 @@ class OpenAIAnswerClient:
             )
             generation = HactarGen(
                 api_key=settings.HACTAR_API_KEY,
-                model_name="mistral-small3.1:24b",
+                model_name=HACTAR_ANSWER_MODEL,
                 system_message=system_prompt,
                 prompt_template=self.document_answering_user_prompt,
                 temperature=0.0,
@@ -449,7 +485,7 @@ class OpenAIAnswerClient:
         else:
             answer_dict.update(
                 {
-                    "answer": "Error generating response",
+                    "answer": ANSWER_ERROR,
                     "citation": "",
                     "citation_context": citation_context,
                 }
@@ -495,10 +531,12 @@ class OpenAISummaryGenerator:
             }
         except Exception as e:
             logger.error("Failed to generate summary (%s).", type(e).__name__)
-            return {
-                "summary": "Résumé non disponible",
-                "considerations": [],
-            }
+            return mark_incomplete(
+                {
+                    "summary": "Résumé non disponible",
+                    "considerations": [],
+                }
+            )
 
 
 class QuestionClassifier:
@@ -1008,6 +1046,8 @@ class RagAnswersManager:
             asyncio.set_event_loop(self.loop)
         self.query_classifier = QuestionClassifier(self.api_key)
         self.stats_generator = StatsGenerator(self.api_key)
+        # A model call failed: the run is marked incomplete, never reused.
+        self.incomplete = False
 
     def save_and_cache_rag_answer(
         self,
@@ -1038,7 +1078,11 @@ class RagAnswersManager:
         document: Document,
         answer_dict: dict[str, Any],
         reason: str = "Réponse non disponible",
+        cache: bool = True,
     ) -> None:
+        """Save a document's answer that says nothing; cached only when
+        ``cache`` (the model said so, not a failure, which is asked
+        again next time)."""
         citation = str(answer_dict.get("citation", reason) or reason)
         answer = str(answer_dict.get("answer", reason) or reason)
         citation_context = answer_dict.get("citation_context", [])
@@ -1050,6 +1094,8 @@ class RagAnswersManager:
             answer=answer,
             citation_context=citation_context,
         )
+        if not cache:
+            return
         DOCUMENT_CACHE.save(
             cache_key,
             {
@@ -1063,7 +1109,12 @@ class RagAnswersManager:
     def get_and_save_answers_from_documents(
         self, documents: list[Document], max_doc_ans: int | None = None
     ) -> None:
-        """Generate and store answers for each document in the project."""
+        """Generate and store answers for each document in the project.
+
+        A failed model call (classification or answer) gives the document
+        the :data:`ANSWER_ERROR` answer, is not cached, and marks the run
+        incomplete (never reused).
+        """
         if max_doc_ans:
             self.project_rag.num_documents = max_doc_ans
         else:
@@ -1076,10 +1127,12 @@ class RagAnswersManager:
 
         for document in documents:
             documents_asked += 1
-            cache_key = compute_document_cache_key(
-                self.project_rag.query, document.id
-            )
+            cache_key = answer_cache_key(self.project_rag.query, document.id)
             cached_result = DOCUMENT_CACHE.load(cache_key)
+            if cached_result and str(
+                cached_result.get("answer") or ""
+            ).lower().startswith(ANSWER_ERROR.lower()):
+                cached_result = None
 
             if cached_result:
                 logger.debug(
@@ -1092,16 +1145,7 @@ class RagAnswersManager:
                     answer=cached_result["answer"],
                     citation_context=cached_result.get("citation_context", []),
                 )
-                cached_answer = (cached_result["answer"] or "").lower()
-                not_valid_answers = [
-                    "réponse non disponible",
-                    "no content available",
-                    "error generating response",
-                    "no content available",
-                ]
-                if cached_answer and not any(
-                    cached_answer.startswith(bad) for bad in not_valid_answers
-                ):
+                if is_valid_answer(cached_result["answer"] or ""):
                     ans_counter += 1
                 continue
 
@@ -1122,7 +1166,18 @@ class RagAnswersManager:
                     document.id,
                     type(exc).__name__,
                 )
-                chunks = []
+                self.incomplete = True
+                self._create_and_save_empty_response(
+                    cache_key,
+                    document,
+                    {
+                        "answer": ANSWER_ERROR,
+                        "citation": "",
+                        "citation_context": [],
+                    },
+                    cache=False,
+                )
+                continue
 
             if not chunks:
                 logger.warning(
@@ -1139,20 +1194,25 @@ class RagAnswersManager:
                 )
                 continue
 
-            rag_answer_dict = self.answer_generator.get_answer(
-                self.project_rag.query, chunks
-            )
-            llm_answer = (rag_answer_dict.get("answer") or "").lower()
-            not_valid_answers = [
-                "réponse non disponible",
-                "no content available",
-                "error generating response",
-                "no content available",
-            ]
+            try:
+                rag_answer_dict = self.answer_generator.get_answer(
+                    self.project_rag.query, chunks
+                )
+            except Exception as exc:
+                logger.warning(
+                    "Answering doc %s failed (%s).",
+                    document.id,
+                    type(exc).__name__,
+                )
+                rag_answer_dict = {
+                    "answer": ANSWER_ERROR,
+                    "citation": "",
+                    "citation_context": [],
+                }
+            llm_answer = str(rag_answer_dict.get("answer") or "")
+            failed = llm_answer.lower().startswith(ANSWER_ERROR.lower())
 
-            if llm_answer and not any(
-                llm_answer.startswith(bad) for bad in not_valid_answers
-            ):
+            if is_valid_answer(llm_answer):
                 self.save_and_cache_rag_answer(
                     cache_key, document, rag_answer_dict
                 )
@@ -1163,8 +1223,10 @@ class RagAnswersManager:
                     self.project_rag.id,
                     document.id,
                 )
+                if failed:
+                    self.incomplete = True
                 self._create_and_save_empty_response(
-                    cache_key, document, rag_answer_dict
+                    cache_key, document, rag_answer_dict, cache=not failed
                 )
 
             if max_doc_ans and documents_asked > max_doc_ans:
@@ -1283,10 +1345,12 @@ class RagAnswersManager:
         if not documents_rag_w_scores.exists():
             logger.warning("No valid documents available for evaluation.")
 
-            empty_summary = {
+            empty_summary: dict[str, Any] = {
                 "summary": "Résumé non disponible",
                 "considerations": [],
             }
+            if self.incomplete:
+                empty_summary = mark_incomplete(empty_summary)
             self.project_rag.summary_answer = json.dumps(empty_summary)
             self.project_rag.status = "completed"
             self.project_rag.save(update_fields=["summary_answer", "status"])
@@ -1299,6 +1363,8 @@ class RagAnswersManager:
         summary_dict = self.summary_generator.get_summary(
             self.project_rag.query, answers, create_considerations
         )
+        if self.incomplete:
+            summary_dict = mark_incomplete(summary_dict)
 
         self.project_rag.summary_answer = json.dumps(summary_dict)
         self.project_rag.save(force_update=True)
@@ -1412,9 +1478,17 @@ class RAGClassificationBuilder:
         }
 
     @staticmethod
-    def _safe_raw_key(raw_id: Optional[str], doc_id: Optional[int]) -> str:
-        raw_id = (raw_id or "").strip()
-        return raw_id if raw_id else f"doc_{int(doc_id or 0)}"
+    def classification_key(document: Any) -> str:
+        """The cache key of a decision's classification: a digest of its
+        text and the classifying model (``CHAT_MODEL``).
+
+        Not the decision's ES ``id``: decisions of different sources
+        share one (four Geneva decisions have ``id`` 1882), and one would
+        be answered from another's classification.
+        """
+        text = str(getattr(document, "raw_document_text", "") or "")
+        digest = sha256(text.encode("utf-8")).hexdigest()
+        return f"text-{digest}-{settings.CHAT_MODEL}"
 
     @staticmethod
     def normalize_field_to_list(value: Any) -> List[str]:
@@ -1479,47 +1553,35 @@ class RAGClassificationBuilder:
         raw_key: str,
         raw_text: str,
     ) -> list[dict[str, list[str]]]:
-        """Fallback: legal-aware split → token packer → one classification."""
+        """Fallback: legal-aware split → token packer → one classification.
+
+        A failed model call raises: a classification is cached only when
+        the model gave one (an empty one included), never after an error.
+        """
         logger.debug(f"[CLASSIFY]: start raw_id={raw_key}")
 
         rows: list[dict[str, list[str]]] = []
-        try:
-            text = normalize_text(raw_text or "")
-            sents = split_sentences_fr_legal(text)
-            chunks = pack_chunks(sents, max_tokens=900, overlap_tokens=80)
+        text = normalize_text(raw_text or "")
+        sents = split_sentences_fr_legal(text)
+        chunks = pack_chunks(sents, max_tokens=900, overlap_tokens=80)
 
-            if not chunks:
-                logger.debug(
-                    f"[CLASSIFY]: raw_id={raw_key} no chunks produced"
-                )
-                return rows
+        if not chunks:
+            logger.debug(f"[CLASSIFY]: raw_id={raw_key} no chunks produced")
+            return rows
 
-            result: Classification = classify_chunks_llm(
-                chunks, openai_llm_call
-            )
-            maj_texts, min_texts = materialize_classification(
-                result, chunks, "document"
-            )
+        result: Classification = classify_chunks_llm(chunks, openai_llm_call)
+        maj_texts, min_texts = materialize_classification(
+            result, chunks, "document"
+        )
 
-            majeures = self.normalize_field_to_list(maj_texts)
-            mineures = self.normalize_field_to_list(min_texts)
+        majeures = self.normalize_field_to_list(maj_texts)
+        mineures = self.normalize_field_to_list(min_texts)
 
-            if self.is_invalid_list(majeures) and self.is_invalid_list(
-                mineures
-            ):
-                logger.debug(
-                    f"[CLASSIFY]: raw_id={raw_key} empty classification"
-                )
-                return rows
+        if self.is_invalid_list(majeures) and self.is_invalid_list(mineures):
+            logger.debug(f"[CLASSIFY]: raw_id={raw_key} empty classification")
+            return rows
 
-            rows.append({"majeures": majeures, "mineures": mineures})
-
-        except Exception as exc:
-            logger.warning(
-                "[CLASSIFY]: raw_id=%s skipped (%s).",
-                raw_key,
-                type(exc).__name__,
-            )
+        rows.append({"majeures": majeures, "mineures": mineures})
 
         logger.debug(
             f"[CLASSIFY]: done by slice raw_id={raw_key} results={len(rows)}",
@@ -1534,10 +1596,7 @@ class RAGClassificationBuilder:
         engine: str = "openai",
     ) -> Dict[str, Any]:
         """Classify a document into 'majeures' and 'mineures' using LLM."""
-        raw_key = self._safe_raw_key(
-            getattr(document, "raw_document_id", None),
-            getattr(document, "id", None),
-        )
+        raw_key = self.classification_key(document)
 
         rows = self._classify_by_sentences(
             engine=engine, raw_key=raw_key, raw_text=document.raw_document_text
@@ -1571,12 +1630,9 @@ class RAGClassificationBuilder:
         engine: str = "openai",
     ) -> Dict[str, Any]:
         """Load cached classification or run it if not cached."""
-        raw_key = self._safe_raw_key(
-            getattr(document, "raw_document_id", None),
-            getattr(document, "id", None),
-        )
+        raw_key = self.classification_key(document)
         cached = self.cache.load(raw_key, engine)
-        if cached:
+        if cached is not None:
             logger.debug(
                 f"[CLASSIFY]: using cached classification raw_id={raw_key} results={len(cached.get('results', []))}"
             )
@@ -1608,10 +1664,14 @@ def get_answer_document_worker(payload, question, embedded_question, source):
     sections from its own text (``payload["text"]``), keeping per section
     the chunks that share the most words with the question
     (:func:`lr_legal.question_section_chunks`).
+
+    Returns the document id, its section chunks, its answer, and whether
+    the retrieval or the model call failed (the run is then incomplete).
     """
     record_key = payload["record_key"]
     block_section: dict[str, Any] = {}
     answer = ""
+    failed = False
     try:
         # The caller embeds the question once for the whole batch.
         logging.info(
@@ -1649,6 +1709,7 @@ def get_answer_document_worker(payload, question, embedded_question, source):
             type(e).__name__,
             len(answer or ""),
         )
+        failed = True
 
         answer = """{
             "Examen des faits": [],
@@ -1667,7 +1728,7 @@ def get_answer_document_worker(payload, question, embedded_question, source):
         if not block_section:
             block_section = block_section_fallback
 
-    return payload["id"], block_section, answer
+    return payload["id"], block_section, answer, failed
 
 
 class CustomRagAnswersGenerator:
@@ -1957,7 +2018,9 @@ class CustomRagAnswersGenerator:
                 for pl in payloads
             )
         logging.info("DONE Getting answers from documents")
-        for doc_id, block_section, answer in results:
+        incomplete = False
+        for doc_id, block_section, answer, failed in results:
+            incomplete = incomplete or failed
             ProjectDocumentRAG.objects.create(
                 project_rag=self.project_rag,
                 document_id=doc_id,  # or document=Document.objects.get(id=doc_id)
@@ -2020,21 +2083,23 @@ class CustomRagAnswersGenerator:
             )
 
         try:
-            _ = json.loads(summary_dict_str)
-            self.project_rag.summary_answer = summary_dict_str
-            self.project_rag.save(force_update=True)
-
+            summary = json.loads(summary_dict_str)
+            if not isinstance(summary, dict):
+                raise ValueError("The summary is not a JSON object.")
         except Exception as e:
             logging.info(
                 "Error generating summary answer (%s).", type(e).__name__
             )
-            error_summary = {
+            incomplete = True
+            summary = {
                 "summary": "Error getting answer from openai",
                 "key_elements": [],
                 "law_articles": [],
             }
-            self.project_rag.summary_answer = json.dumps(error_summary)
-            self.project_rag.save(force_update=True)
+        if incomplete:
+            summary = mark_incomplete(summary)
+        self.project_rag.summary_answer = json.dumps(summary)
+        self.project_rag.save(force_update=True)
         logging.info("DONE Generating summary table")
         self.project_rag.status = "completed"
         self.project_rag.save(force_update=True)

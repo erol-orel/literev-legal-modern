@@ -189,7 +189,7 @@ def test_the_caption_is_never_given_as_the_legal_rule() -> None:
             side_effect=ExportOnlyIndex().chunks,
         ),
     ):
-        _, blocks, answer = rag_pdf.get_answer_document_worker(
+        _, blocks, answer, _failed = rag_pdf.get_answer_document_worker(
             payload, QUESTION, [0.0], "chambre_penale"
         )
 
@@ -204,7 +204,7 @@ def test_a_decision_without_text_keeps_the_empty_answer() -> None:
         "get_best_section_chunks_es",
         side_effect=ExportOnlyIndex().chunks,
     ):
-        _, blocks, answer = rag_pdf.get_answer_document_worker(
+        _, blocks, answer, _failed = rag_pdf.get_answer_document_worker(
             {"id": 1, "record_key": NEW_KEY, "text": ""},
             QUESTION,
             [0.0],

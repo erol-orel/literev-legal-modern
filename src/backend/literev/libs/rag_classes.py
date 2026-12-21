@@ -24,6 +24,10 @@ logger = logging.getLogger(__name__)
 
 HACTAR_VERIFY_SSL = settings.HACTAR_VERIFY_SSL
 REQUEST_TIMEOUT_S: int = 120
+# A chat reply is not streamed: the read timeout covers the whole generation
+# (up to 16k tokens). A gateway that accepts the connection and never answers
+# must not hold a Celery slot for good.
+CHAT_TIMEOUT_S: tuple[int, int] = (30, 600)
 STRUCTURED_OUTPUT_INSTRUCTION = (
     "Reply with a single JSON object that follows this JSON schema, and "
     "nothing else:\n{schema}"
@@ -222,6 +226,7 @@ class HactarGen(HactarConnectionHelper, GenerationBase):
                 headers=self.headers,
                 json=model_params,
                 verify=settings.HACTAR_VERIFY_SSL,
+                timeout=CHAT_TIMEOUT_S,
             )
             response.raise_for_status()
             result = response.json()
@@ -274,6 +279,7 @@ class HactarGen(HactarConnectionHelper, GenerationBase):
                 headers=self.headers,
                 json=model_params,
                 verify=settings.HACTAR_VERIFY_SSL,
+                timeout=CHAT_TIMEOUT_S,
             )
             response.raise_for_status()
             result = response.json()
@@ -292,6 +298,7 @@ class HactarGen(HactarConnectionHelper, GenerationBase):
             headers=self.headers,
             json=model_params,
             verify=settings.HACTAR_VERIFY_SSL,
+            timeout=CHAT_TIMEOUT_S,
         )
         response.raise_for_status()
         result = response.json()

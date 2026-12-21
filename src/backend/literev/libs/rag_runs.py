@@ -5,8 +5,10 @@ This module keeps these rules in one place:
 
 - a run only reads documents of its own project;
 - a completed run that asked the same question (case, spacing and trailing
-  punctuation aside) of the same documents is reused, not run again;
-- a project has at most one run in progress at a time;
+  punctuation aside) of the same documents is reused, not run again, unless
+  a model call of it failed (:data:`INCOMPLETE_KEY`): it is then asked again;
+- a project has at most one run in progress at a time; a run whose task
+  could not be queued is marked failed at once;
 - a deleted run stops: its queued Celery task is revoked and a task that
   is already running stops at its next database write (``rag_pdf`` saves
   the run with ``force_update``, so a deleted run is never re-created).
@@ -14,6 +16,7 @@ This module keeps these rules in one place:
 
 from __future__ import annotations
 
+import json
 import logging
 import re
 
@@ -38,6 +41,11 @@ from literev.models import (
 logger = logging.getLogger(__name__)
 
 FINISHED_RAG_STATUSES = ("completed", "failed")
+# The answer a document gets when its model call failed (``rag_pdf``).
+ANSWER_ERROR = "Error generating response"
+# Set in a run's ``summary_answer`` when one of its model calls failed (a
+# document's answer or the summary): the run is shown, never reused.
+INCOMPLETE_KEY = "incomplete"
 _TASK_ID_PREFIX = "project-rag-"
 _SPACES = re.compile(r"\s+")
 _TRAILING_PUNCTUATION = re.compile(r"[\s?!.…;:]+$")
@@ -205,10 +213,36 @@ def reusable_rag_run(
     for run in candidates:
         if normalize_rag_query(run.query) != wanted_query:
             continue
+        if run_is_incomplete(run):
+            continue
         answered = set(run.documents.values_list("document_id", flat=True))
         if answered == wanted_ids:
             return run
     return None
+
+
+def run_is_incomplete(run: ProjectRAG) -> bool:
+    """Whether a model call of ``run`` failed, so its answers are not all
+    there is to know.
+
+    Parameters
+    ----------
+    run : ProjectRAG
+        A finished run.
+
+    Returns
+    -------
+    bool
+        ``True`` when its summary is marked :data:`INCOMPLETE_KEY` or
+        unreadable, or a document's answer is :data:`ANSWER_ERROR`.
+    """
+    try:
+        summary = json.loads(run.summary_answer or "{}")
+    except ValueError:
+        return True
+    if isinstance(summary, dict) and summary.get(INCOMPLETE_KEY):
+        return True
+    return run.documents.filter(answer__istartswith=ANSWER_ERROR).exists()
 
 
 def fail_stale_rag_runs(project: Project) -> int:
@@ -304,11 +338,24 @@ def start_rag_run(
         run = ProjectRAG.objects.create(
             query=query.strip(), project=project, status="in-progress"
         )
-        transaction.on_commit(
-            lambda: task_rag_result_table.apply_async(
-                args=(run.id, document_ids), task_id=rag_task_id(run.id)
-            )
-        )
+
+        def queue() -> None:
+            try:
+                task_rag_result_table.apply_async(
+                    args=(run.id, document_ids), task_id=rag_task_id(run.id)
+                )
+            except Exception as error:
+                # No task will ever finish it: fail it now, or the project
+                # would refuse every question until RAG_ACTIVE_RUN_MAX_AGE_S.
+                logger.error(
+                    "Could not queue RAG run %s (%s).",
+                    run.id,
+                    type(error).__name__,
+                )
+                ProjectRAG.objects.filter(pk=run.pk).update(status="failed")
+                run.status = "failed"
+
+        transaction.on_commit(queue)
     return run
 
 

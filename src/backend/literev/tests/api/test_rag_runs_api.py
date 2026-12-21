@@ -140,6 +140,68 @@ class RagRunApiTests(APITestCase):
         self.assertEqual(ProjectRAG.objects.count(), 1)
         apply_async.assert_not_called()
 
+    def test_a_run_whose_model_calls_failed_is_asked_again(self) -> None:
+        # A failed document answer or a failed summary is not reused: an
+        # outage would otherwise answer every later identical question.
+        failed_answer = ProjectRAG.objects.create(
+            project=self.project, query="résiliation", status="completed"
+        )
+        ProjectDocumentRAG.objects.create(
+            project_rag=failed_answer,
+            document=self.documents[0],
+            answer="Error generating response",
+        )
+        failed_summary = ProjectRAG.objects.create(
+            project=self.project,
+            query="résiliation",
+            status="completed",
+            summary_answer='{"summary": "x", "incomplete": true}',
+        )
+        ProjectDocumentRAG.objects.create(
+            project_rag=failed_summary,
+            document=self.documents[0],
+            answer="Réponse",
+        )
+        with mock.patch(APPLY_ASYNC):
+            response = self._ask([self.documents[0].id], query="Résiliation")
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertNotIn(
+            response.json()["id"], (failed_answer.id, failed_summary.id)
+        )
+
+    def test_a_long_question_is_asked_and_a_too_long_one_refused(
+        self,
+    ) -> None:
+        # A research question can be 2,000 characters long.
+        long_question = "Quelle indemnité ? " * 40
+        with (
+            mock.patch(APPLY_ASYNC),
+            self.captureOnCommitCallbacks(execute=True),
+        ):
+            response = self._ask([self.documents[0].id], query=long_question)
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        run = ProjectRAG.objects.get(id=response.json()["id"])
+        self.assertEqual(run.query, long_question.strip())
+
+        run.status = "failed"
+        run.save()
+        response = self._ask([self.documents[0].id], query="x" * 4097)
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_a_run_that_cannot_be_queued_fails_at_once(self) -> None:
+        with (
+            mock.patch(APPLY_ASYNC, side_effect=ConnectionError("no broker")),
+            self.captureOnCommitCallbacks(execute=True),
+        ):
+            response = self._ask([self.documents[0].id])
+        run = ProjectRAG.objects.get(id=response.json()["id"])
+        self.assertEqual(run.status, "failed")
+        # The project is free for the next question.
+        with mock.patch(APPLY_ASYNC):
+            response = self._ask([self.documents[0].id], query="Autre ?")
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+
     def test_another_question_or_document_set_starts_a_run(self) -> None:
         done = ProjectRAG.objects.create(
             project=self.project, query="résiliation", status="completed"

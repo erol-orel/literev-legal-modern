@@ -130,8 +130,29 @@ def flatten_and_sanitize(
     return json.dumps(flatten_json_values(payload), ensure_ascii=False)
 
 
-def compute_document_cache_key(query: str, document_id: int) -> str:
-    return sha256(f"{query.strip()}::{document_id}".encode()).hexdigest()
+def compute_document_cache_key(
+    query: str, document_id: int, model: str = ""
+) -> str:
+    """The cache key of a document's answer to ``query`` by ``model``.
+
+    Parameters
+    ----------
+    query
+        The question.
+    document_id
+        The document's id.
+    model
+        The model that answers: another model's answers are not reused.
+
+    Returns
+    -------
+    str
+        A SHA-256 hex digest.
+    """
+    key = f"{query.strip()}::{document_id}"
+    if model:
+        key += f"::{model}"
+    return sha256(key.encode()).hexdigest()
 
 
 def compute_faithfulness_cache_key(
