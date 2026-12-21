@@ -106,7 +106,11 @@ def seed_decisions(memo: dict[str, Any]) -> list[SeedDecision]:
 
 
 def research_analysis(research: LegalResearch) -> Project | None:
-    """The research's analysis project, or ``None``."""
+    """The research's analysis project, or ``None``; a stalled pipeline is
+    marked failed first, so it is started again."""
+    from literev.libs.project_listing import expire_stalled_projects
+
+    expire_stalled_projects()
     return research.analyses.order_by("-id").first()
 
 

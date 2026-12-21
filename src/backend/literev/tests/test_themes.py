@@ -11,7 +11,9 @@ from unittest.mock import MagicMock, patch
 import numpy as np
 
 from django.core.cache import cache
+from django.db import connection
 from django.test import TestCase, override_settings
+from django.test.utils import CaptureQueriesContext
 
 from literev.libs import themes
 from literev.models import Cluster, ClusterElement, Document, Project
@@ -139,6 +141,31 @@ class BuildThemesTests(TestCase):
         document = Document.objects.get(record_key="k2")
         with patch(EMBED, side_effect=RuntimeError("down")):
             found = themes.neighbours(self.project, document.pk, count=3)
+        assert found is not None
+        self.assertEqual(len(found), 3)
+
+    def test_neighbours_read_no_text_and_embed_no_whole_project(
+        self,
+    ) -> None:
+        with patch(EMBED, side_effect=_fake_vectors):
+            self._build()
+        document = Document.objects.get(record_key="k2")
+        # Vectors cached: one query, no text loaded, nothing embedded.
+        with (
+            patch(EMBED) as embed,
+            CaptureQueriesContext(connection) as queries,
+        ):
+            found = themes.neighbours(self.project, document.pk, count=3)
+        assert found is not None
+        embed.assert_not_called()
+        self.assertEqual(len(queries), 1)
+        self.assertNotIn("raw_document_text", queries[0]["sql"])
+        # Cache gone: the request does not embed all 24 decisions, the map
+        # serves.
+        cache.clear()
+        with patch(EMBED) as embed:
+            found = themes.neighbours(self.project, document.pk, count=3)
+        embed.assert_not_called()
         assert found is not None
         self.assertEqual(len(found), 3)
 

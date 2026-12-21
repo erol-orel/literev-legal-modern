@@ -293,3 +293,49 @@ def test_the_themes_ask_before_each_batch_whether_the_project_exists(
     assert keep_going() is True
     Project.objects.filter(pk=project.pk).delete()
     assert keep_going() is False
+
+
+@pytest.mark.django_db
+def test_a_pipeline_without_progress_is_marked_failed_when_read() -> None:
+    import datetime
+
+    from django.utils import timezone
+
+    from literev.libs.project_listing import get_running_projects
+
+    user = User.objects.create_user("stale-owner")
+    now = timezone.now()
+
+    def running(name: str, progress_at: datetime.datetime | None) -> Project:
+        return Project.objects.create(
+            user=user,
+            name=name,
+            query="bail",
+            is_running=True,
+            step="themes",
+            progress_at=progress_at,
+        )
+
+    dead = running("dead", now - datetime.timedelta(hours=3))
+    alive = running("alive", now - datetime.timedelta(minutes=5))
+    unknown = running("unknown", None)
+    with override_settings(PROJECT_STALE_AFTER_S=2 * 3600):
+        listed = {project.name for project in get_running_projects(user)}
+    assert listed == {"dead", "alive", "unknown"}
+    dead.refresh_from_db()
+    alive.refresh_from_db()
+    unknown.refresh_from_db()
+    assert (dead.is_running, dead.step) == (False, tasks.FAILED_STEP)
+    assert (alive.is_running, alive.step) == (True, "themes")
+    assert (unknown.is_running, unknown.step) == (True, "themes")
+
+
+@pytest.mark.django_db
+def test_each_step_records_the_pipeline_progress() -> None:
+    project = Project.objects.create(name="p", query="bail")
+    assert project.progress_at is None
+    assert tasks.beat(project.pk) is True
+    project.refresh_from_db()
+    assert project.progress_at is not None
+    project.delete()
+    assert tasks.beat(project.pk) is False

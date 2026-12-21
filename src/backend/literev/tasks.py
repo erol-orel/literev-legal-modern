@@ -10,6 +10,7 @@ from celery.result import AsyncResult
 from django.conf import settings
 from django.db import transaction
 from django.db.models.query import QuerySet
+from django.utils import timezone
 
 # Local imports
 from config.celery import app
@@ -137,7 +138,7 @@ def launch_process(project: Project) -> bool:
 
     started = Project.objects.filter(
         pk=project.pk, is_running=False, is_finish=False
-    ).update(is_running=True)
+    ).update(is_running=True, progress_at=timezone.now())
     if not started:
         return False
     project.is_running = True
@@ -243,7 +244,18 @@ class CollectionFailed(Exception):
 
 
 def _project_exists(project_id: int) -> bool:
-    return Project.objects.filter(pk=project_id).exists()
+    """Whether the project is still there; records its progress."""
+    return beat(project_id)
+
+
+def beat(project_id: int) -> bool:
+    """Record that a project's pipeline made progress; ``False`` when the
+    project was deleted (the pipeline then stops)."""
+    return bool(
+        Project.objects.filter(pk=project_id).update(
+            progress_at=timezone.now()
+        )
+    )
 
 
 def _document_pages(
@@ -296,7 +308,9 @@ def back_get_documents(self, project_id: int) -> bool:
     project = Project.objects.filter(id=project_id).first()
     if project is None:
         return False
-    Project.objects.filter(pk=project_id).update(step="getting_documents")
+    Project.objects.filter(pk=project_id).update(
+        step="getting_documents", progress_at=timezone.now()
+    )
 
     update_task_code(project, self.request.id)
 
@@ -458,7 +472,9 @@ def get_nl_rag_ans(self, project_id: int) -> None:
     if project is None or not project.natural_language_query:
         return None
 
-    Project.objects.filter(pk=project_id).update(step="question-answering")
+    Project.objects.filter(pk=project_id).update(
+        step="question-answering", progress_at=timezone.now()
+    )
     update_task_code(project, self.request.id)
 
     # Only the primary key is needed here: ``get_top_docs_by_es`` ranks by the

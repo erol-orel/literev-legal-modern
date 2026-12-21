@@ -1765,8 +1765,9 @@ No paid run was needed; the effect on a new G1 run is not measured yet.
     `OPENAI_API_KEY` repository secrets, consider rotating the `elastic`
     password once committed in the notebooks. **Code:** five `libs/` functions
     are at or above complexity 25 and outside the complexity hook until they are
-    split; a project whose worker died stays running until « Relancer » (no
-    last-progress timestamp); 5 Neuchâtel acts are not RSN act pages.
+    split; 5 Neuchâtel acts are not RSN act pages. Done since: a project whose
+    worker died is marked failed after `PROJECT_STALE_AFTER_S` without progress;
+    the neighbours of a decision load no text and embed no whole project.
 
 ## Frontend contract (still applies)
 

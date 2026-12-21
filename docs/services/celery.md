@@ -80,6 +80,11 @@ running for good:
   be started again: « Relancer » (`tasks.restart_pipeline`) or, for a
   research's analysis, the next analysis request or the opening of the
   dossier (`analysis.ensure_themes`).
+- a pipeline whose worker died (a deploy, an out-of-memory kill) calls no
+  callback: each step, collected page and embedding batch records
+  `Project.progress_at`, and a running project without progress for
+  `PROJECT_STALE_AFTER_S` (2 hours by default) is marked failed the next time
+  projects are read (`project_listing.expire_stalled_projects`).
 - `back_get_documents` raises `CollectionFailed` when a source could not be
   read, instead of finishing a project without its decisions.
 - `get_nl_rag_ans` is optional: a failure marks its run `failed` and the
