@@ -11,8 +11,8 @@ when no catalogue file was built (see docs/statutes.md).
 It refuses to write fewer than ``--min-acts`` acts, anything after a
 failed query, or a list that looks partial against the file it replaces
 (``--force`` writes it anyway and prints why), and prints a summary (acts
-per kind, abbreviations, the abbreviations several acts share) and the
-file's SHA-256.
+per kind, abbreviations, the abbreviations that resolve to none of their
+acts) and the file's SHA-256.
 
 Usage::
 

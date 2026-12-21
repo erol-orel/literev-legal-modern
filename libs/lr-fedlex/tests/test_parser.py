@@ -232,6 +232,18 @@ _SYNTHETIC = """<?xml version="1.0" encoding="UTF-8"?>
 </body></act></akomaNtoso>"""
 
 
+def test_a_document_without_body_has_no_articles() -> None:
+    # A <doc> keeps its articles in <mainBody>; a document with neither
+    # container (a preface only) has none, which is not a parse error.
+    doc = _SYNTHETIC.replace("<act>", "<doc>").replace("</act>", "</doc>")
+    doc = doc.replace("<body>", "<mainBody>").replace("</body>", "</mainBody>")
+    assert [a.article for a in parse_act(doc).articles] == ["22", "31"]
+    start, end = _SYNTHETIC.index("<body>"), _SYNTHETIC.index("</body>")
+    empty = parse_act(_SYNTHETIC[:start] + _SYNTHETIC[end + len("</body>") :])
+    assert empty.articles == ()
+    assert empty.sr == "832.20" and empty.lang == "de"
+
+
 def test_placeholders_labels_and_repealed_paragraph_groups() -> None:
     act = parse_act(_SYNTHETIC)
     articles = _by_article(act)

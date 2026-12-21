@@ -120,6 +120,10 @@ def tokenize_expression(query: str) -> list[Token]:
     Each token represents a word or symbol in the query,
     including subjects, connectors or parentheses.
     Consecutive double quotes are normalized to 1 double quote.
+    An apostrophe (``'`` or ``\u2019``) inside a word is kept, so that the
+    index's elision applies to French elided words (``l'employeur`` matches
+    ``employeur``); at the start or the end of a word (``'bail'``) it is
+    dropped.
 
     Parameters
     ----------
@@ -146,12 +150,22 @@ def tokenize_expression(query: str) -> list[Token]:
 
     PARENTHESIS = ["(", ")"]
     DOUBLE_QUOTES = '"'
-    SINGLE_QUOTES = "'"
+    APOSTROPHES = "'\u2019"
 
-    tokens = []
+    tokens: list[Token] = []
     current_item = ""
     in_quotes = False
     subject = ""
+
+    def end_word() -> None:
+        word = current_item.strip(APOSTROPHES)
+        if word:
+            tokens.append(
+                Token(
+                    word,
+                    kind=TOKEN_MAP.get(word.upper(), TokenKind.SUBJECT),
+                )
+            )
 
     for char in query:
         if in_quotes:
@@ -172,46 +186,23 @@ def tokenize_expression(query: str) -> list[Token]:
         elif char in PARENTHESIS:
             # parenthesis can be "glued" to another chars
             # so we just add it as a token
-            if current_item:
-                tokens.append(
-                    Token(
-                        current_item,
-                        kind=TOKEN_MAP.get(
-                            current_item.upper(), TokenKind.SUBJECT
-                        ),
-                    )
-                )
-                current_item = ""
+            end_word()
+            current_item = ""
             tokens.append(
                 Token(
                     char,
                     kind=TOKEN_MAP.get(char.upper(), TokenKind.SUBJECT),
                 )
             )
-        elif char == SINGLE_QUOTES:
-            continue
         elif char.isspace():
             # whitespace are ignored but represents the end of a token
-            if current_item:
-                tokens.append(
-                    Token(
-                        current_item,
-                        kind=TOKEN_MAP.get(
-                            current_item.upper(), TokenKind.SUBJECT
-                        ),
-                    )
-                )
-                current_item = ""
+            end_word()
+            current_item = ""
         else:
             current_item += char
 
     if current_item:
-        tokens.append(
-            Token(
-                current_item,
-                kind=TOKEN_MAP.get(current_item.upper(), TokenKind.SUBJECT),
-            )
-        )
+        end_word()
     elif subject:
         tokens.append(
             Token(

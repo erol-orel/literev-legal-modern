@@ -16,7 +16,12 @@ Federal Court docket `<chamber>_<seq>/<year>` for the rest.
 `lr_legal.extract_citations` recognises both (see
 [`case_citations.py`](../libs/lr-legal/src/lr_legal/case_citations.py)); it is
 pure and unit-tested, and deliberately conservative — a wrong citation edge is
-worse than a missing one.
+worse than a missing one. `lr_legal.find_citation_spans` (the decision viewer's
+links, « Cited by », the treatment classifier) also finds the leading decisions
+listed after another one without their own prefix, after `;`, `,` or `et` /
+`und` / `e`: `ATF 145 III 72 consid. 2.1 et 143 III 10`, `BGE 145 III 72 E. 2.1
+und 143 III 10`. A number joined to a pinpoint stays part of it
+(`consid. 2 et 3`) unless a part and a page follow it.
 
 `build_citation_graph` runs that over the corpus:
 

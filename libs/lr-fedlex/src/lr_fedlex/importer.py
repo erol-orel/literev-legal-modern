@@ -8,7 +8,7 @@ from dataclasses import dataclass, replace
 from typing import Any, Callable, Mapping, Sequence
 
 from .catalogue import ActCatalogue, FedlexAct, default_catalogue
-from .client import FedlexClient, FedlexError, PublishedFormats
+from .client import FedlexClient, FedlexError, PublishedFormats, eli_order
 from .htmlcheck import repair_articles
 from .index import act_entry, article_doc_id, article_document
 from .parser import FedlexParseError, parse_act
@@ -35,8 +35,9 @@ class ActImport:
     ``unchanged`` is set, without documents, when the index already holds
     the current version (see ``indexed`` in :func:`import_act`).
     ``unpublished`` says why, when Fedlex publishes no Akoma Ntoso version
-    of the act in that language (a fact, not a failure: there is nothing to
-    import); ``version_date`` is then the act's latest version on Fedlex.
+    of the act in that language, or one without any article (a fact, not a
+    failure: there is nothing to import); ``version_date`` is then the act's
+    latest version on Fedlex.
     """
 
     act: FedlexAct
@@ -202,6 +203,18 @@ def _without_akn(
     )
 
 
+def _other_act(fedlex_eli: str, catalogue_eli: str) -> bool:
+    """Whether Fedlex consolidates another act under the SR number than the
+    catalogue lists, one the catalogue should have chosen: not enacted after
+    it (a total revision since the catalogue was built is, see
+    :func:`lr_fedlex.eli_order`)."""
+    return (
+        bool(fedlex_eli)
+        and fedlex_eli != catalogue_eli
+        and eli_order(fedlex_eli) <= eli_order(catalogue_eli)
+    )
+
+
 def import_act(
     client: FedlexClient,
     act: FedlexAct,
@@ -226,7 +239,17 @@ def import_act(
     a version of the act in force and no ``xml`` file in that language;
     otherwise (the query failed, no version of the act, or an ``xml`` file
     after all) it is an :attr:`ActImport.error`. A Fedlex outage is
-    therefore never taken for an act that is not published.
+    therefore never taken for an act that is not published. A language whose
+    Akoma Ntoso file holds no article (no ``<body>``) comes back
+    :attr:`ActImport.unpublished` too.
+
+    When Fedlex's current version belongs to another act than the
+    catalogue entry's (another ELI), the language is an
+    :attr:`ActImport.error` (the catalogue chose the wrong act of the SR
+    number: its title and abbreviations would label another act's text),
+    unless that act was enacted after the catalogue's (a total revision
+    since the catalogue was built): it is then imported, with a warning, and
+    its links use Fedlex's ELI.
 
     ``indexed`` maps a language to the ``(version_date, valid_until)`` the
     index holds for the act: a language whose current version has the same
@@ -277,6 +300,22 @@ def import_act(
                 )
             )
             continue
+        if _other_act(manifestation.eli, act.eli):
+            results.append(
+                ActImport(
+                    act=act,
+                    lang=lang,
+                    version_date=manifestation.version_date,
+                    url=manifestation.url,
+                    error=(
+                        f"Fedlex's act under SR {act.sr} is "
+                        f"{manifestation.eli}, the catalogue lists "
+                        f"{act.eli}: rebuild the catalogue "
+                        "(build_fedlex_catalogue)"
+                    ),
+                )
+            )
+            continue
         warnings: list[str] = []
         ready()
         try:
@@ -298,7 +337,22 @@ def import_act(
         elif parsed.lang and parsed.lang != lang:
             error = f"file is in {parsed.lang}, expected {lang}"
         elif not parsed.articles:
-            error = "no article found in the file"
+            # Nothing to index in this version (a regulation published as
+            # its approval only): recorded like a version without Akoma
+            # Ntoso, so --stale asks again only for a newer version.
+            results.append(
+                ActImport(
+                    act=act,
+                    lang=lang,
+                    version_date=latest,
+                    url=manifestation.url,
+                    unpublished=(
+                        "no article in the Akoma Ntoso file of version "
+                        f"{manifestation.version_date}"
+                    ),
+                )
+            )
+            continue
         if error:
             results.append(
                 ActImport(
@@ -314,7 +368,8 @@ def import_act(
         if manifestation.eli and manifestation.eli != act.eli:
             warnings.append(
                 f"Fedlex ELI {manifestation.eli} differs from the catalogue "
-                f"({act.eli}); links use the Fedlex one"
+                f"({act.eli}): an act enacted since the catalogue was built "
+                "(rebuild it); links use the Fedlex one"
             )
             linked = replace(act, eli=manifestation.eli)
         if manifestation.version_date < latest:

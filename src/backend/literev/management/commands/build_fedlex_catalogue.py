@@ -16,8 +16,8 @@ looks partial (``lr_fedlex.catalogue_problems``): an SR prefix returned no
 row, a curated act is missing, or the acts dropped by more than 10% against
 the file it replaces, in total or under one first digit of the SR number.
 ``--force`` writes such a list anyway and prints the problems it overrode.
-A summary (acts per kind, abbreviations, the abbreviations several acts
-share) and the file's SHA-256 are printed.
+A summary (acts per kind, abbreviations, the abbreviations that resolve to
+none of their acts) and the file's SHA-256 are printed.
 
 Examples
 --------

@@ -178,3 +178,40 @@ def test_search_phrase() -> None:
 )
 def test_docket_phrase(reference: str, expected: str | None) -> None:
     assert docket_phrase(reference) == expected
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        (
+            "ATF 145 III 72 consid. 2.1 et 143 III 10 consid. 3",
+            ["ATF_145_III_72", "ATF_143_III_10"],
+        ),
+        (
+            "BGE 145 III 72 E. 2.1 und 143 III 10 E. 3",
+            ["ATF_145_III_72", "ATF_143_III_10"],
+        ),
+        (
+            "DTF 140 III 86 consid. 2 e 139 III 120",
+            ["ATF_140_III_86", "ATF_139_III_120"],
+        ),
+        ("ATF 145 III 72 et 143 III 10", ["ATF_145_III_72", "ATF_143_III_10"]),
+        # A pinpoint joined by "et" stays a pinpoint.
+        (
+            "ATF 145 III 72 consid. 2 et 3; 143 III 10",
+            [
+                "ATF_145_III_72",
+                "ATF_143_III_10",
+            ],
+        ),
+        ("ATF 145 III 72 consid. 2 et 3 p. 75", ["ATF_145_III_72"]),
+    ],
+)
+def test_leading_decisions_joined_by_and(
+    text: str, expected: list[str]
+) -> None:
+    spans = find_citation_spans(text)
+    assert [span.citation.key for span in spans] == expected
+    assert text[spans[-1].start : spans[-1].end].endswith(
+        expected[-1].split("_", 2)[2].replace("_", " ")
+    )

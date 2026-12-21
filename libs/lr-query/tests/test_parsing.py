@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import datetime
 
+import pytest
+
 from lr_query.parsing import (
     date_range_filter,
     process_search_query_elasticsearch,
@@ -64,3 +66,31 @@ def test_date_range_filter_keeps_undated_decisions() -> None:
     assert not _matches(
         clause, {"decision_date": "2010-01-05", "decision_year": 2015}
     )
+
+
+@pytest.mark.parametrize(
+    ("query", "subjects"),
+    [
+        ("responsabilité AND l'employeur", ["responsabilité", "l'employeur"]),
+        ("licenciement AND d'autrui", ["licenciement", "d'autrui"]),
+        ("qu'il AND l\u2019employeur", ["qu'il", "l\u2019employeur"]),
+        # An apostrophe at a word boundary is no part of the word.
+        ("'bail' OR (loyer')", ["bail", "loyer"]),
+        ("' AND bail", ["bail"]),
+    ],
+)
+def test_apostrophes_inside_words_are_kept(
+    query: str, subjects: list[str]
+) -> None:
+    tokens = tokenize_expression(query)
+    assert [t.value for t in tokens if t.is_subject()] == subjects
+
+
+def test_an_elided_word_reaches_elasticsearch_whole() -> None:
+    query = process_search_query_elasticsearch(
+        "l'employeur AND abusif",
+        datetime.date(2000, 1, 1),
+        datetime.date(2026, 1, 1),
+    )
+    assert "l'employeur" in str(query)
+    assert "lemployeur" not in str(query)

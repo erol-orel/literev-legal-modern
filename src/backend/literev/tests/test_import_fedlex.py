@@ -1106,11 +1106,12 @@ def test_stale_imports_a_version_newer_than_the_indexed_one() -> None:
 
 
 def test_an_act_with_another_eli_on_fedlex_is_not_downloaded_again() -> None:
-    # The catalogue's ELI differs from the act Fedlex serves: the documents
-    # keep the catalogue entry's fingerprint, so the next run holds them.
+    # Fedlex serves an act enacted after the catalogue's (a total revision
+    # since the catalogue was built): the documents keep the catalogue
+    # entry's fingerprint, so the next run holds them.
     cpp = find_act("CPP")
     assert cpp is not None
-    moved = dataclasses.replace(cpp, eli="eli/cc/2010/999")
+    moved = dataclasses.replace(cpp, eli="eli/cc/2009/1")
     es = FakeElasticsearch()
     es.add_index("fedlex_articles-1", [])
     with mock.patch(f"{COMMAND}.resolve_acts", return_value=[moved]):
@@ -1122,6 +1123,25 @@ def test_an_act_with_another_eli_on_fedlex_is_not_downloaded_again() -> None:
         "0 act versions imported, 1 up to date, 0 not published, 0 failed."
         in out
     )
+
+
+def test_an_act_older_than_the_catalogue_entry_fails() -> None:
+    # Fedlex serves an act enacted before the catalogue's: the catalogue
+    # chose another act of the SR number; nothing is downloaded or written.
+    cpp = find_act("CPP")
+    assert cpp is not None
+    later = dataclasses.replace(cpp, eli="eli/cc/2010/999")
+    es = FakeElasticsearch()
+    es.add_index("fedlex_articles-1", [])
+    session = _session("fr")
+    with (
+        mock.patch(f"{COMMAND}.resolve_acts", return_value=[later]),
+        pytest.raises(CommandError) as raised,
+    ):
+        _run(session, es, "--languages", "fr")
+    assert "rebuild the catalogue" in str(raised.value)
+    assert session.downloads == []
+    assert not es.documents()
 
 
 def test_a_failed_act_does_not_stop_the_run() -> None:

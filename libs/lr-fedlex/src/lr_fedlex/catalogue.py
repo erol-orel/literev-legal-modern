@@ -693,9 +693,20 @@ def normalize_act_key(name: str) -> str:
 
 
 def _written_key(name: str) -> str:
-    """Lookup key of a generated abbreviation: dot- and space-insensitive,
-    case kept (``LPAc``, the Water Protection Act, is not ``LPAC``)."""
+    """Lookup key of a generated abbreviation: dot-, space- and
+    hyphen-insensitive, case kept (``LPAc``, the Water Protection Act, is not
+    ``LPAC``)."""
     return _KEY_STRIP_RE.sub("", name)
+
+
+_EXACT_GAP_RE = re.compile(r"[\s\-]+")
+
+
+def _exact_key(name: str) -> str:
+    """Key of a generated abbreviation as written: case kept, dots dropped,
+    a hyphen or a space kept as one separator (``OASA``, the ordinance on
+    foreigners' admission, is not ``OAS-A``, a departmental ordinance)."""
+    return _EXACT_GAP_RE.sub("-", name.replace(".", "")).strip("-")
 
 
 def act_record(act: FedlexAct) -> dict[str, Any]:
@@ -814,9 +825,12 @@ class ActCatalogue:
         (a citation of "art. 5 CO" means the Code of Obligations). A
         generated abbreviation resolves only as written (case kept: the
         Water Protection Act's ``LPAc`` does not resolve a cantonal
-        ``LPAC``), when no other generated act uses it in any case and it is
-        not withheld (:data:`WITHHELD_ABBREVIATIONS`, :data:`NOT_ACTS`,
-        canton codes, a single character or digits only).
+        ``LPAC``) and when it is not withheld (:data:`WITHHELD_ABBREVIATIONS`,
+        :data:`NOT_ACTS`, canton codes, a single character or digits only):
+        first in its exact form, when no other generated act writes it the
+        same way (``OASA`` and ``OAS-A``, ``KLV`` and ``KlV`` are four
+        acts), then without its hyphens, when no other generated act writes
+        it so (``OASA`` finds an act written only ``OAS-A``).
 
     Raises
     ------
@@ -867,19 +881,31 @@ class ActCatalogue:
         self.generated: tuple[FedlexAct, ...] = tuple(kept)
         self.acts: tuple[FedlexAct, ...] = (*self.curated, *self.generated)
         claims: dict[str, set[str]] = collections.defaultdict(set)
+        exact_claims: dict[str, set[str]] = collections.defaultdict(set)
+        written_claims: dict[str, set[str]] = collections.defaultdict(set)
         for act in kept:
             for abbreviation in act.all_abbreviations:
                 claims[normalize_act_key(abbreviation)].add(act.sr)
+                exact_claims[_exact_key(abbreviation)].add(act.sr)
+                written_claims[_written_key(abbreviation)].add(act.sr)
         resolvable: dict[str, None] = {}
+        by_exact: dict[str, FedlexAct] = {}
         by_written: dict[str, FedlexAct] = {}
         for act in kept:
             for abbreviation in act.all_abbreviations:
-                key = normalize_act_key(abbreviation)
-                if len(claims[key]) == 1 and not _withheld(key):
-                    by_written[_written_key(abbreviation)] = act
+                if _withheld(normalize_act_key(abbreviation)):
+                    continue
+                exact = _exact_key(abbreviation)
+                written = _written_key(abbreviation)
+                if len(exact_claims[exact]) == 1:
+                    by_exact[exact] = act
+                    resolvable.setdefault(abbreviation, None)
+                if len(written_claims[written]) == 1:
+                    by_written[written] = act
                     resolvable.setdefault(abbreviation, None)
         self._by_sr = by_sr
         self._by_key = by_key
+        self._by_exact = by_exact
         self._by_written = by_written
         self._ambiguous = frozenset(
             key
@@ -919,14 +945,21 @@ class ActCatalogue:
         curated = self._by_key.get(normalize_act_key(text))
         if curated is not None:
             return curated
-        return self._by_written.get(_written_key(text))
+        return self._by_exact.get(_exact_key(text)) or self._by_written.get(
+            _written_key(text)
+        )
 
     def ambiguous(self, name: str | None) -> bool:
         """Whether ``name`` is an abbreviation the catalogue refuses to
-        resolve: used by several generated acts, or withheld."""
+        resolve: withheld, or used by several generated acts (in any case,
+        with or without hyphens) without naming one of them as written."""
         if not name or not str(name).strip():
             return False
-        return normalize_act_key(str(name)) in self._ambiguous
+        text = str(name).strip()
+        key = normalize_act_key(text)
+        if key in self._by_key or self.find(text) is not None:
+            return False
+        return key in self._ambiguous
 
 
 @dataclass(frozen=True)

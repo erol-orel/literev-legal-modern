@@ -260,7 +260,8 @@ def test_rows_give_one_act_per_sr_number() -> None:
             _row(),
             # The same SR number with an older applicable version loses.
             _row(act=older, current="2025-01-01", title="Loi ancienne"),
-            # The same date: the smaller URI wins, whatever the row order.
+            # The same date: the act enacted last wins, whatever the row
+            # order (eli/cc/2000/10 after eli/cc/2000/2).
             _row(act=other, sr="999.2", title="Loi B"),
             _row(
                 act="https://fedlex.data.admin.ch/eli/cc/2000/10",
@@ -279,6 +280,44 @@ def test_rows_give_one_act_per_sr_number() -> None:
     ]
     assert acts[0].title("fr") == "Loi fédérale sur les essais"
     assert acts[0].abbreviation("fr") == "LEss"
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+def test_the_act_enacted_last_wins_an_sr_number(reverse: bool) -> None:
+    # SR 700: Fedlex lists a 1972 urgent decree and the Spatial Planning Act
+    # of 1979 in force with the same latest version; the import reads the
+    # 1979 act, so must the catalogue (the smaller URI used to win).
+    rows = [
+        _row(
+            act="https://fedlex.data.admin.ch/eli/cc/1972/644_652_576",
+            sr="700",
+            title="Arrêté fédéral du 17 mars 1972 instituant des mesures "
+            "urgentes en matière d'aménagement du territoire",
+        ),
+        _row(
+            act="https://fedlex.data.admin.ch/eli/cc/1979/1573_1573_1573",
+            sr="700",
+            title="Loi fédérale du 22 juin 1979 sur l'aménagement du "
+            "territoire (Loi sur l'aménagement du territoire, LAT)",
+        ),
+        # A volume of the old compilation is older than any year.
+        _row(
+            act="https://fedlex.data.admin.ch/eli/cc/1950/1_1_1",
+            sr="999.3",
+            title="Loi C",
+        ),
+        _row(
+            act="https://fedlex.data.admin.ch/eli/cc/24/233_245_233",
+            sr="999.3",
+            title="Loi D",
+        ),
+    ]
+    acts = acts_from_rows(rows[::-1] if reverse else rows)
+    assert [(act.sr, act.eli) for act in acts] == [
+        ("700", "eli/cc/1979/1573_1573_1573"),
+        ("999.3", "eli/cc/1950/1_1_1"),
+    ]
+    assert acts[0].abbreviation("fr") == "LAT"
 
 
 @pytest.mark.parametrize(

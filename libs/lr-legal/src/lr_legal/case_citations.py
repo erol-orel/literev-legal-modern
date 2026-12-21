@@ -64,22 +64,28 @@ _TF_RE = re.compile(
 
 # A leading decision cited after another one without its own collection
 # prefix: "ATF 146 IV 231 consid. 2.3.1; 143 IV 339 consid. 3.1",
-# "BGE 142 IV 237 S. 242; 117 IV 124 E. 4e". The pinpoint of the previous
-# citation (considérant, Erwägung, page) is skipped first.
+# "BGE 142 IV 237 S. 242; 117 IV 124 E. 4e", "ATF 145 III 72 consid. 2.1
+# et 143 III 10". The pinpoint of the previous citation (considérant,
+# Erwägung, page) is skipped first.
 # Pinpoints chain ("consid. 1 p. 206", "E. 3.1 S. 344 f."), so all of them
-# are skipped before the next item.
+# are skipped before the next item. A second number joined by "et", "und",
+# "e" or a dash belongs to the pinpoint ("consid. 2 et 3"), unless a part
+# and a page follow it: "consid. 2.1 et 143 III 10" lists another decision.
+_ATF_PART = r"(?:I[ab]?|II|III|IV|V)"
 _PINPOINT_RE = re.compile(
     r"\s*,?\s*(?:consid(?:érants?)?\.?|cons\.|c\.|E\.|Erw\.|S\.|p\.|pp\.|"
     r"pag\.)\s*\d+(?:\.\d+)*[a-z]?(?:/[a-z]{1,3})?"
-    r"(?:\s*(?:et|und|e|-|\u2013)\s*\d+(?:\.\d+)*[a-z]?)?"
+    r"(?:\s*(?:et|und|e|-|\u2013)\s*"
+    rf"(?!\d{{1,3}}\s+{_ATF_PART}\s+\d)\d+(?:\.\d+)*[a-z]?)?"
     r"(?:\s+(?:ss?|ff?)\.?(?!\w))?"
 )
-# A later item has a volume of two or three digits: "; 2 III 5" after a
-# pinpoint is a list of provisions or numbers, not a leading decision.
+# A later item follows a ";", a "," or "et" / "und" / "e", and has a volume
+# of two or three digits: "; 2 III 5" after a pinpoint is a list of
+# provisions or numbers, not a leading decision.
 _ATF_NEXT_RE = re.compile(
-    r"\s*[;,]\s*(?:(?:ATF|BGE|DTF)\s+)?"
+    r"(?:\s*[;,]|\s+(?:et|und|e)(?!\w))\s*(?:(?:ATF|BGE|DTF)\s+)?"
     r"(?P<volume>[1-9]\d{1,2})\s+"
-    r"(?P<part>I[ab]?|II|III|IV|V)\s+"
+    rf"(?P<part>{_ATF_PART})\s+"
     r"(?P<page>\d{1,4})\b"
 )
 

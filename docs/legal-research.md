@@ -186,8 +186,8 @@ ordinances, departmental and office ordinances), plus the two curated treaties
 `StatutePort.search` ranks equal matches core acts first, then acts, ordinances
 and departmental ordinances (a rescore by `act_kind`), so a much better match in
 an ordinance still comes first. `StatutePort.get` returns `None` for an
-abbreviation that several acts share or that is withheld because the corpus
-uses it for a cantonal act (`LPA`); the SR number always works.
+abbreviation that several acts write the same way or that is withheld because
+the corpus uses it for a cantonal act (`LPA`); the SR number always works.
 
 `url` pins the consolidated version (`…/eli/cc/2010/267/20250401/fr#art_429`) so
 the link always shows the text that was indexed. Fedlex publishes new

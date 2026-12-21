@@ -149,7 +149,13 @@ Scope, decided on what the corpus cites:
   A total revision keeps the SR number: the old act leaves on its repeal date,
   the day the new act's first version applies. When Fedlex lists both on a date
   (no repeal date on the old one), the act whose applicable version is the
-  latest is kept (`acts_from_rows`).
+  latest is kept, and on the same date the act enacted last
+  (`acts_from_rows`, `lr_fedlex.eli_order`: `eli/cc/1979/1573_1573_1573`, the
+  Spatial Planning Act, before the urgent decree `eli/cc/1972/644_652_576`
+  Fedlex also lists under SR 700), the act the import reads
+  (`select_current` breaks the same tie the same way). Choosing the smaller URI
+  instead kept the older act for 37 SR numbers (LAT/RPG, LRS/ZWG, …): their
+  articles were indexed under the old act's title, without abbreviations.
 
 One line per act, sorted by SR number, so a regenerated file diffs act by act:
 
@@ -206,9 +212,14 @@ and the loading rules on files (`test_catalogue_file.py`).
 Curated abbreviations match in any case (`cst`, `Cst.`). A generated
 abbreviation resolves only when:
 
-- exactly one act in force uses it (`LCD`, `UWG`, `LCart`, `KG`, `OLT 1`,
-  `LAMal`); one shared by several acts keeps `sr=None`, and
-  `ActCatalogue.ambiguous()` says so;
+- exactly one act in force writes it that way (`LCD`, `UWG`, `LCart`, `KG`,
+  `OLT 1`, `LAMal`), case, hyphens and spaces kept (dots dropped): `OASA` (SR
+  142.201) and `OAS-A` (SR 814.812.34), `KLV` (SR 832.112.31) and `KlV` (SR
+  814.310.1) are four acts. A form written by one act only without its hyphens
+  resolves too (`ABCD` for an act written only `AB-CD`). One that several acts
+  write the same way keeps `sr=None`, as does a form that is none of the
+  written ones but that several acts share once case and hyphens are dropped
+  (`oasa`, `klv`); `ActCatalogue.ambiguous()` says so;
 - it is not withheld (`lr_fedlex.WITHHELD_ABBREVIATIONS`): abbreviations the
   corpus uses for a cantonal act without naming the canton (`LPA`, the Animal
   Protection Act's French abbreviation, is mostly the Geneva administrative
@@ -245,7 +256,8 @@ abbreviation resolves only when:
 Curated abbreviations resolve in every text. Cantonal forms (`LCD/GE`,
 `LCD-GE`, `LCD cant.`) never resolve, as for the curated acts. Withheld and
 ambiguous abbreviations still name the act through its SR number (`RS 455`). `build_fedlex_catalogue` prints the abbreviations
-several acts share after each run. The grammar is compiled once
+that resolve to none of their acts (written the same way by several acts, or
+withheld) after each run. The grammar is compiled once
 per catalogue: with 4,000 generated acts it compiles in about 0.2 s and extracts
 references from 18 MB of decisions as fast as with the curated acts alone.
 
@@ -281,7 +293,7 @@ atomically (a temporary file in the same directory, then `os.replace`): a
 process reading it sees the old catalogue or the new one, never a part.
 
 It prints the rows per query, the acts per kind, the abbreviations per language,
-the abbreviations several acts share and the SHA-256 of the file. Then run `import_fedlex` (the first time with `--recreate`,
+the abbreviations that resolve to none of their acts and the SHA-256 of the file. Then run `import_fedlex` (the first time with `--recreate`,
 see [Import](#import)). Rebuild the catalogue when acts come into force or are
 repealed (monthly, see [Keeping the index current](#keeping-the-index-current));
 a full `import_fedlex` run then imports the new acts, rewrites the acts whose
@@ -310,6 +322,15 @@ machine without the app (by default into the packaged
   names carry a revision suffix (`...-fr-xml-4.xml`), so they are always taken
   from SPARQL. `isExemplifiedByPrivate` points to the intranet and is ignored.
   The result maps each language to its `xml` and `html` file.
+
+When two acts in force under the SR number have a version of the same date, the
+act enacted last is kept (`lr_fedlex.eli_order`), as in the catalogue. When the
+act found is not the catalogue entry's (another ELI), the language fails
+(`Fedlex's act under SR … is …, the catalogue lists …: rebuild the catalogue`)
+and nothing is downloaded: the entry's title and abbreviations would label
+another act's articles. Only an act enacted after the entry's, a total revision
+since the catalogue was built, is imported, with a warning, its links using
+Fedlex's ELI.
 
 If the latest version is not yet published in a language, that language falls
 back to its most recent version and the import prints a warning; the
@@ -347,7 +368,12 @@ error that counts as a failure:
 
 So a Fedlex outage, a truncated or empty answer is never taken for an act that
 is not published: that needs a successful answer that names the act and its
-other files. A curated act must be published: one that is not fails like an
+other files. An Akoma Ntoso file without any article (usually one with no
+`<body>`, nor the `<mainBody>` of another document type: about 140 act and
+language pairs, the staff regulations of FINMA, Swissmedic, PUBLICA, … and a
+few ordinances published as their preface only) is not published either (`no
+article in the Akoma Ntoso file of version …`), rather than a failure repeated
+every night. A curated act must be published: one that is not fails like an
 error (`curated act(s) failed`).
 
 The catalogue does not record which acts have an Akoma Ntoso version. The
@@ -369,6 +395,9 @@ where the files differ: the Italian LDIP has 242 articles instead of 244 (arts.
 the French LBA has 62 instead of 63 (art. 43 is only "…" with a footnote in
 French, "Betrifft nur den französischen Text" in German).
 
+- The articles are read from the act's `<body>`, or the `<mainBody>` of a
+  document of another Akoma Ntoso type; a file with neither has no articles
+  (see [Acts not published](#acts-not-published-in-akoma-ntoso)).
 - `<article eId="art_429">`: `num`, optional `heading`, `paragraph` children. A
   paragraph has a `num` (absent when the article has a single paragraph) and a
   `content` with `<p>` or a `<blockList>` (`listIntroduction` + `item`s labelled
