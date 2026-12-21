@@ -2,6 +2,12 @@ Release Notes
 ---
 
 
+## [1.18.0](https://github.com/erol-orel/literev-legal-modern/compare/1.17.7...1.18.0) (2026-12-21)
+
+### Features
+
+* **research:** forum practice share, statutes cited by the case law, amounts in units of a missing base ([#214](https://github.com/erol-orel/literev-legal-modern/issues/214)) ([a2d31bf](https://github.com/erol-orel/literev-legal-modern/commit/a2d31bf18606285c6824fabce94fedca24dc780e))
+
 ## [1.17.7](https://github.com/erol-orel/literev-legal-modern/compare/1.17.6...1.17.7) (2026-12-21)
 
 ### Bug Fixes
