@@ -1073,6 +1073,22 @@ def test_stale_imports_only_what_is_due() -> None:
     )
 
 
+def test_stale_imports_an_act_whose_catalogue_entry_changed() -> None:
+    # Same version, but a new catalogue renamed the act (its title or
+    # abbreviations): the documents must carry the new entry.
+    es = FakeElasticsearch()
+    es.add_index("fedlex_articles-1", _settled(entry="0123456789abcdef"))
+    session = _session("fr")
+    out, _, _ = _run(
+        session, es, "--acts", "CPP", "--languages", "fr", "--stale"
+    )
+    assert session.downloads == [FILE_URL]
+    assert (
+        "1 act versions imported, 0 up to date, 0 not published, 0 failed."
+        in out
+    )
+
+
 def test_stale_imports_a_version_newer_than_the_indexed_one() -> None:
     es = FakeElasticsearch()
     # Indexed before Fedlex gave the version an end date: never expires.

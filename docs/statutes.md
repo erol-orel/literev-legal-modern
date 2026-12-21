@@ -763,8 +763,10 @@ A run is incremental and resumable:
   asking for `--max-pruned N` once checked; the command fails) instead of
   emptying the index. A whole-catalogue run refuses to start when the catalogue
   file is missing or unusable;
-- `--stale` imports only the acts and languages that are missing, incomplete or
-  whose indexed version has expired, plus the acts Fedlex has a newer version of
+- `--stale` imports only the acts and languages that are missing, incomplete,
+  built from another catalogue entry (a new catalogue changed their title,
+  abbreviations or ELI: `act_entry`) or whose indexed version has expired, plus
+  the acts Fedlex has a newer version of
   than the indexed one: an act without an end date gets its next version only
   once it applies, so one cheap query per first digit of the SR number
   (`lr_fedlex.latest_versions`, the latest applicable version date of every act
