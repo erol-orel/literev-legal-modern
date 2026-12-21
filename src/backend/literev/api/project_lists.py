@@ -37,7 +37,8 @@ class RunningProjectsAPIView(APIView):
 
 
 class RunningProjectRestartAPIView(APIView):
-    """Restart an owned running project."""
+    """Start an owned unfinished project again: a new project with the same
+    search replaces it (its id is in the answer)."""
 
     permission_classes = [IsAuthenticated]
 
@@ -52,13 +53,17 @@ class RunningProjectRestartAPIView(APIView):
                 "You do not have permission to restart this project."
             )
 
-        if not restart_project(user, project_id):
+        restarted = restart_project(user, project_id)
+        if restarted is None:
             raise PermissionDenied(
                 "You do not have permission to restart this project."
             )
 
         return Response(
-            {"detail": "Project restart requested."},
+            {
+                "detail": "Project restart requested.",
+                "project_id": restarted.pk,
+            },
             status=status.HTTP_200_OK,
         )
 

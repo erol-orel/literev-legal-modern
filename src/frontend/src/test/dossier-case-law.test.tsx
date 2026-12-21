@@ -290,6 +290,7 @@ describe("the steps « Décisions » and « Thèmes »", () => {
               total_documents: 42,
               unsupported_language_documents: 0,
               clustering_min_documents: 20,
+              max_documents: 10000,
               can_cluster: true,
               can_continue: true,
             },
@@ -353,6 +354,53 @@ describe("the steps « Décisions » and « Thèmes »", () => {
     expect(body.replace).toBe(false);
     expect(body.keywords.query).toBe('"détention" AND "indemnité"');
     expect(body.keywords.selected_indices.length).toBeGreaterThan(0);
+  });
+
+  it("refuses a keyword query matching more than an analysis collects", async () => {
+    const user = userEvent.setup();
+    mockFetch(
+      backend((url) => {
+        if (url === "/api/project/search/preview/") {
+          return {
+            body: {
+              project_name: "x",
+              selected_indices: ["chambre_penale"],
+              natural_language_query: "",
+              query: "contrat",
+              range_begin_date: "2000-01-01",
+              range_end_date: "2026-12-16",
+              total_documents: 12000,
+              unsupported_language_documents: 0,
+              clustering_min_documents: 20,
+              max_documents: 10000,
+              can_cluster: true,
+              can_continue: false,
+            },
+          };
+        }
+        return undefined;
+      }),
+    );
+    __setAppContextForTests({
+      user: { isAuthenticated: true, email: "avocate@example.ch" },
+      search: { sources: SOURCES },
+    });
+    renderApp("/dossiers/12/?tab=themes");
+
+    await user.click(
+      await screen.findByRole("button", { name: /Par mots-clés/ }),
+    );
+    await user.type(
+      screen.getByRole("textbox", { name: "Requête booléenne" }),
+      "contrat",
+    );
+    await user.click(screen.getByRole("button", { name: /Compter/ }));
+    expect(
+      await screen.findByText(/plus que les .* qu’une analyse peut réunir/),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Analyser ces décisions" }),
+    ).not.toBeInTheDocument();
   });
 
   it("says the themes are being prepared while their analysis runs", async () => {

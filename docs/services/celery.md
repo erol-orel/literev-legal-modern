@@ -64,16 +64,40 @@ Tasks are defined in `src/backend/literev/tasks.py` and decorated with
 
 ### Pipeline tasks
 
-Project creation starts one chain (`tasks.py`): `back_get_documents` →
-`get_nl_rag_ans` → `back_building_themes`; a project update runs
-`back_get_update_documents` → `back_building_themes`. A research whose memo is
-stored starts the corpus analysis of the decisions it found on its own
-(`runner.start_themes`), which runs the same chain.
+Project creation starts one chain (`tasks.launch_process`):
+`back_get_documents` → `get_nl_rag_ans` → `back_building_themes`; a project
+update runs `back_get_update_documents` → `back_building_themes`. A research
+whose memo is stored starts the corpus analysis of the decisions it found on
+its own (`runner.start_themes`), which runs the same chain.
 
-| Task                   | Triggered by     | What it does                                                                                                                                                                                                                                                              |
-| ---------------------- | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `back_get_documents`   | Project creation | ES collection into `Document` rows                                                                                                                                                                                                                                        |
-| `back_building_themes` | Pipeline chain   | Themes by meaning (`libs/themes.build_themes`): embeds each decision (cached), centres each language, PaCMAP + HDBSCAN, stores `Cluster` and `ClusterElement` rows, then one LLM call per theme, in parallel, for its title and summary (a failed call leaves them empty) |
+`launch_process` marks the project running with a filtered `UPDATE` in the
+caller's transaction and queues the chain once it commits (a broker that
+refuses it marks the project failed). The chain ends finished or failed, never
+running for good:
+
+- `fail_project_pipeline`, the chain's error callback, marks a project whose
+  step raised failed (`is_running` false, `step` `failed`). Such a project can
+  be started again: « Relancer » (`tasks.restart_pipeline`) or, for a
+  research's analysis, the next analysis request or the opening of the
+  dossier (`analysis.ensure_themes`).
+- `back_get_documents` raises `CollectionFailed` when a source could not be
+  read, instead of finishing a project without its decisions.
+- `get_nl_rag_ans` is optional: a failure marks its run `failed` and the
+  themes still run. It asks the question of the project's best decisions by
+  Elasticsearch score only (5 candidates per answer, 10 answers).
+- The worker's threads pool cannot kill a running task, so a deleted project
+  is noticed by its steps: `back_get_documents` checks before saving each
+  page, `build_themes` before each batch of embeddings, and both stop; no step
+  saves the whole row (`save()` would insert a deleted project again).
+  `running_delete` revokes a queued step and removes the project's files,
+  its Elasticsearch scores included.
+
+| Task                    | Triggered by     | What it does                                                                                                                                                                                                                                                              |
+| ----------------------- | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `back_get_documents`    | Project creation | ES collection into `Document` rows, one scroll page at a time, at most `PROJECT_MAX_DOCUMENTS`                                                                                                                                                                            |
+| `get_nl_rag_ans`        | Pipeline chain   | Asks the project's natural-language question of its best decisions (a RAG run); a failure fails the run, not the pipeline                                                                                                                                                 |
+| `fail_project_pipeline` | Chain error      | Marks the project failed, so it can be started again                                                                                                                                                                                                                      |
+| `back_building_themes`  | Pipeline chain   | Themes by meaning (`libs/themes.build_themes`): embeds each decision (cached), centres each language, PaCMAP + HDBSCAN, stores `Cluster` and `ClusterElement` rows, then one LLM call per theme, in parallel, for its title and summary (a failed call leaves them empty) |
 
 ### RAG tasks
 

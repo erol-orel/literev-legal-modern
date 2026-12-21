@@ -297,6 +297,7 @@ the environment sets it. Do not set `LANGSMITH_TRACING` /
 | `CELERY_WORKER_PREFETCH_MULTIPLIER`                                                 | `1`     | tasks each slot reserves; keep 1 for long jobs                                 |
 | `RAG_MAX_WORKERS`                                                                   | `6`     | documents answered (and scored) in parallel inside one project RAG run         |
 | `RAG_ACTIVE_RUN_MAX_AGE_S`                                                          | `21600` | a RAG run in progress longer than this no longer blocks a new run (HTTP 409)   |
+| `PROJECT_MAX_DOCUMENTS`                                                             | `10000` | decisions a keyword analysis may collect; a query matching more is refused     |
 | `OMP_NUM_THREADS`, `OPENBLAS_NUM_THREADS`, `MKL_NUM_THREADS`, `NUMEXPR_NUM_THREADS` | `1`     | native thread pools of the Celery worker (compose file and `config/celery.py`) |
 | `TOKENIZERS_PARALLELISM`                                                            | `false` | Hugging Face tokenizers thread pool in the Celery worker                       |
 

@@ -129,8 +129,10 @@ coverage page shows them), from one `msearch` cached
 an hour in the default cache (Redis, shared by every process); the `msearch` times out after 1 s and a failure is remembered for a
 minute, with `null` values; the source picker loads it lazily so no page render
 waits on it), the running/historical workflow exposes dedicated DRF endpoints
-under `/api/project/running/`, `/api/project/historical/`, and
-`/api/project/projects/<id>/`, the project overview/refinement workflow exposes
+under `/api/project/running/` (`running/<id>/restart/` starts an owned
+unfinished project again from the start: a new project with the same search
+replaces it, its id in the answer's `project_id`, `tasks.restart_pipeline`),
+`/api/project/historical/`, and `/api/project/projects/<id>/`, the project overview/refinement workflow exposes
 dedicated DRF endpoints under `/api/project/projects/<id>/overview/`,
 `/filters/preview/`, `/refinements/`, `/clusters/<cluster_id>/summary/`,
 `/ask-top-docs/` and `/neighbours/<document_id>/` (the eight decisions of the
@@ -156,19 +158,27 @@ group matches, all criteria within one; the excluded criteria are removed).
 RAG runs follow these rules, kept in `libs/rag_runs.py`:
 
 - `POST /api/project-rags-by-project/<project_id>/` takes `query` and
-  `documents_ids`. It answers 400 unless the question is non-empty and every id
-  is a document of that project (duplicates are dropped), so a run never reads
-  another project's documents.
+  `documents_ids`. It answers 400 unless the question is non-empty and at most
+  4,096 characters long and every id is a document of that project
+  (duplicates are dropped), so a run never reads another project's documents.
 - A completed run that asked the same question (case, spacing and trailing
   punctuation ignored) of the same documents is returned with 200 instead of
-  running again.
+  running again, unless one of its model calls failed: a document answered
+  `Error generating response`, or a summary marked `"incomplete": true`
+  (`rag_runs.run_is_incomplete`). A failed call is never cached
+  (`rag_pdf`): the next run asks the model again. A document's cached answer
+  is keyed on the question, the document and the answering model
+  (`CHAT_MODEL`, or the Hactar model), its cached classification on a digest
+  of its text and `CHAT_MODEL` (never on the ES `id`, which decisions of two
+  sources can share).
 - A project runs one question at a time: while a run is neither `completed` nor
   `failed`, a new question answers 409 with `active_rag_id` and the page opens
   that run. A run still in progress `RAG_ACTIVE_RUN_MAX_AGE_S` (6 hours) after
   it was created is taken to have lost its worker and is marked `failed` on the
   next status read or question.
 - The run's Celery task is queued under the id `project-rag-<id>` once the row
-  is committed. Deleting a run
+  is committed; when the broker refuses it, the run is marked `failed` at
+  once, so it does not block the project's next question. Deleting a run
   (`DELETE /api/project/rag/<project_id>/<rag_id>/`) revokes that task, so a
   queued run never starts; a running one stops at its next database write (the
   pipeline saves the run with `force_update`, so a deleted run is never
@@ -196,6 +206,14 @@ cannot run) and duplicates dropped, a concept left without a term dropped, the
 result checked by the parser. A reply that yields no usable query answers `502`
 with the reason; an unreachable model answers `502` too. The user can still edit
 the query before searching.
+
+A project collects at most `PROJECT_MAX_DOCUMENTS` decisions (10,000; a staff
+corpus project of a whole source has no limit): the search preview answers
+`can_continue: false` with `max_documents` above it, the analysis API refuses
+the query (409), and `tasks.back_get_documents` stops collecting there. The
+decisions are read one scroll page at a time
+(`ElasticSearchCollector.iter_document_pages`) and each page is saved in one
+insert before the next is read.
 
 A project keeps one document per decision. The collection tasks
 (`tasks.back_get_documents` and `tasks.back_get_update_documents`) save each
@@ -313,7 +331,7 @@ Django by:
 | DELETE | `/api/project/research/<id>/`                                       | `204`; a running job stops at its next progress update                                                                                                                             |
 | POST   | `/api/project/research/<id>/rerun/`                                 | `201` with a new research (same question, options, parent and facts; a body `read` / `exclude` sets the lawyer's selection); `409` while the original is active; `429` like creation                                                             |
 | GET    | `/api/project/research/<id>/analysis/`                              | `{"analysis": …}`: the research's corpus analysis (`libs/research/analysis.py`, ADR 0008), `null` until one is started                                                               |
-| POST   | `/api/project/research/<id>/analysis/`                              | starts it (`201`) or returns the one there is (`200`): a project linked to the research collects the decisions found by `record_key`, or with `keywords` (the keyword search payload, ADR 0009) runs that Boolean query, then the project pipeline; `replace: true` deletes the analysis there is first; `409` when the research is not completed, found under 2 decisions or the query matches none |
+| POST   | `/api/project/research/<id>/analysis/`                              | starts it (`201`) or returns the one there is (`200`): a project linked to the research collects the decisions found by `record_key`, or with `keywords` (the keyword search payload, ADR 0009) runs that Boolean query, then the project pipeline; `replace: true` deletes the analysis there is first; `409` when the research is not completed, found under 2 decisions, or the query matches none or more than `PROJECT_MAX_DOCUMENTS` |
 | GET    | `/api/project/research/<id>/feedback/`                              | the user's feedback object (empty when none); `409` until the research is completed                                                                                                |
 | PUT    | `/api/project/research/<id>/feedback/`                              | replaces the feedback; `400` for an unknown rating, a comment over 2,000 characters or ids not in the memo's case law                                                              |
 | GET    | `/api/project/research/<id>/report.docx/?mode=`                     | the memo as a Word file: `?mode=note` (the default, the note) or `?mode=full` (the full dossier, file name ending `-dossier-complet`); `400` for another mode, `409` until the research is completed |

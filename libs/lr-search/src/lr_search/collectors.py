@@ -3,7 +3,7 @@ from __future__ import annotations
 import datetime
 import logging
 
-from typing import Any
+from typing import Any, Iterator
 
 from elasticsearch import Elasticsearch
 
@@ -45,27 +45,85 @@ class ElasticSearchCollector:
         date_begin: datetime.date,
         date_end: datetime.date,
     ) -> list[MetaData]:
+        return [
+            document
+            for page in self.iter_document_pages(search, date_begin, date_end)
+            for document in page
+        ]
+
+    def iter_document_pages(
+        self,
+        search: str,
+        date_begin: datetime.date,
+        date_end: datetime.date,
+        limit: int | None = None,
+    ) -> Iterator[list[MetaData]]:
+        """The decisions matching ``search`` between the dates, one scroll
+        page at a time, so a caller saves each page before the next is
+        read instead of holding every decision's text at once.
+
+        Parameters
+        ----------
+        search
+            The Boolean query.
+        date_begin, date_end
+            The decision date range.
+        limit
+            Stop once this many hits are read (``None``: all of them).
+
+        Yields
+        ------
+        list[MetaData]
+            The decisions of one page; a hit without text is skipped.
+        """
         es_query: dict[str, Any] = process_search_query_elasticsearch(
             search_query=search,
             start_date=date_begin,
             end_date=date_end,
         )
-        documents = self.get_all_documents_from_es_response(es_query)
-        result: list[MetaData] = []
-        for doc in documents:
-            metadata = self.extract_document_metadata(doc)
-            if metadata:
-                result.append(metadata)
-            else:
-                logging.warning(
-                    "Document without document_text skipped: %s", doc
-                )
-        return result
+        yield from self._metadata_pages(es_query, limit)
+
+    def iter_all_document_pages(
+        self, limit: int | None = None
+    ) -> Iterator[list[MetaData]]:
+        """Every decision of the index, one scroll page at a time (see
+        :meth:`iter_document_pages`)."""
+        yield from self._metadata_pages({"query": {"match_all": {}}}, limit)
+
+    def _metadata_pages(
+        self, es_query: dict[str, Any], limit: int | None
+    ) -> Iterator[list[MetaData]]:
+        for hits in self.iter_hit_pages(es_query, limit):
+            page: list[MetaData] = []
+            for doc in hits:
+                metadata = self.extract_document_metadata(doc)
+                if metadata:
+                    page.append(metadata)
+                else:
+                    logging.warning(
+                        "Document without document_text skipped: %s",
+                        doc.get("id"),
+                    )
+            yield page
 
     def get_all_documents_from_es_response(
         self,
         es_query: dict[str, Any],
     ) -> list[dict[str, Any]]:
+        return [
+            document
+            for page in self.iter_hit_pages(es_query)
+            for document in page
+        ]
+
+    def iter_hit_pages(
+        self,
+        es_query: dict[str, Any],
+        limit: int | None = None,
+    ) -> Iterator[list[dict[str, Any]]]:
+        """The ``_source`` of the hits of ``es_query``, one scroll page at a
+        time, at most ``limit`` hits in all (``None``: every hit). The
+        scroll is cleared when the pages end or the caller stops reading."""
         keepalive = "15m"
         page_size = int(es_query.get("size", self.connection_config.page_size))
         query = es_query.get("query", {"match_all": {}})
@@ -95,13 +153,15 @@ class ElasticSearchCollector:
             "_source": source_fields,
             "track_scores": True,
         }
-        results: list[dict[str, Any]] = []
+        remaining = limit
         num_slices = (
             self.connection_config.slices
             if self.connection_config.slices > 1
             else 1
         )
         for slice_id in range(num_slices):
+            if remaining is not None and remaining <= 0:
+                return
             body = dict(base_body)
             if num_slices > 1:
                 body["slice"] = {"id": slice_id, "max": num_slices}
@@ -112,10 +172,16 @@ class ElasticSearchCollector:
                 request_timeout=600,
             )
             scroll_id = response.get("_scroll_id")
-            hits = response.get("hits", {}).get("hits", [])
-            results.extend(self._process_documents_from_es_response_page(hits))
             try:
+                hits = response.get("hits", {}).get("hits", [])
                 while hits:
+                    page = self._process_documents_from_es_response_page(hits)
+                    if remaining is not None:
+                        page = page[:remaining]
+                        remaining -= len(page)
+                    yield page
+                    if remaining is not None and remaining <= 0:
+                        return
                     response = self.es.scroll(
                         scroll_id=scroll_id,
                         scroll=keepalive,
@@ -123,16 +189,12 @@ class ElasticSearchCollector:
                     )
                     scroll_id = response.get("_scroll_id", scroll_id)
                     hits = response.get("hits", {}).get("hits", [])
-                    results.extend(
-                        self._process_documents_from_es_response_page(hits)
-                    )
             finally:
                 if scroll_id:
                     try:
                         self.es.clear_scroll(scroll_id=scroll_id)
                     except Exception:
                         pass
-        return results
 
     def _process_documents_from_es_response_page(
         self,
@@ -216,12 +278,10 @@ class ElasticSearchCollector:
         return int(response["count"])
 
     def collect_all_documents(self) -> list[MetaData]:
-        es_query: dict[str, Any] = {"query": {"match_all": {}}}
-        documents = self.get_all_documents_from_es_response(es_query)
         return [
-            metadata
-            for doc in documents
-            if (metadata := self.extract_document_metadata(doc))
+            document
+            for page in self.iter_all_document_pages()
+            for document in page
         ]
 
     def count_all_documents(self) -> int:

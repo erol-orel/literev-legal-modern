@@ -60,6 +60,7 @@ class SearchPreview(TypedDict):
     total_documents: int
     unsupported_language_documents: int
     clustering_min_documents: int
+    max_documents: int
     can_cluster: bool
     can_continue: bool
 
@@ -467,7 +468,25 @@ def build_search_preview(
         "total_documents": total_documents,
         "unsupported_language_documents": unsupported_language_documents,
         "clustering_min_documents": clustering_min_documents,
+        "max_documents": settings.PROJECT_MAX_DOCUMENTS,
         "can_cluster": total_documents - unsupported_language_documents
         >= clustering_min_documents,
-        "can_continue": total_documents > 0,
+        "can_continue": within_document_limit(total_documents),
     }
+
+
+def within_document_limit(total_documents: int) -> bool:
+    """Whether a search matching ``total_documents`` decisions may be
+    analysed: at least one, at most ``PROJECT_MAX_DOCUMENTS``.
+
+    Parameters
+    ----------
+    total_documents
+        The decisions the search matches.
+
+    Returns
+    -------
+    bool
+        ``True`` when the project may collect them.
+    """
+    return 0 < total_documents <= settings.PROJECT_MAX_DOCUMENTS

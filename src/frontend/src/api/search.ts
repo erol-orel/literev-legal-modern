@@ -19,9 +19,12 @@ export interface SearchPreview extends SearchPayload {
   total_documents: number;
   /** Matches in a language the pipeline discards (ECHR English texts). */
   unsupported_language_documents: number;
+  /** Whether the search may be analysed: 1 to `max_documents` matches. */
   can_continue: boolean;
   can_cluster: boolean;
   clustering_min_documents: number;
+  /** Most decisions an analysis may collect (`PROJECT_MAX_DOCUMENTS`). */
+  max_documents: number;
 }
 
 export interface SourceStatus {

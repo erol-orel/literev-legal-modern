@@ -403,3 +403,33 @@ def test_source_status_adds_freshness_to_the_options() -> None:
     }
     assert statuses["zh_og"]["available"] is False
     assert statuses["zh_og"]["documents"] is None
+
+
+def test_a_search_matching_more_than_a_project_collects_cannot_continue(
+    settings,
+) -> None:
+    import datetime
+
+    settings.PROJECT_MAX_DOCUMENTS = 10
+    payload: Any = {
+        "project_name": "x",
+        "selected_indices": ["chambre_civile"],
+        "natural_language_query": "",
+        "query": "bail",
+        "range_begin_date": datetime.date(2020, 1, 1),
+        "range_end_date": datetime.date(2020, 12, 31),
+    }
+    with (
+        mock.patch.object(search, "search_client", return_value=object()),
+        mock.patch.object(search, "get_number_unsupported_language_documents"),
+    ):
+        with mock.patch.object(
+            search, "get_number_documents", return_value=11
+        ):
+            preview = search.build_search_preview(payload, 20)
+        assert preview["can_continue"] is False
+        assert preview["max_documents"] == 10
+        with mock.patch.object(
+            search, "get_number_documents", return_value=10
+        ):
+            assert search.build_search_preview(payload, 20)["can_continue"]

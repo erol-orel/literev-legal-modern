@@ -21,10 +21,11 @@ import logging
 import joblib
 
 from django.conf import settings
+from django.db import transaction
 
 from literev.libs.collectors import MetaData
 from literev.libs.geneva_update import document_series
-from literev.libs.pipeline import create_document_db
+from literev.libs.pipeline import document_row
 from literev.libs.sources import source_info
 from literev.models import Document, Project
 from lr_legal import DecisionRecord, duplicate_groups, identity_keys
@@ -94,20 +95,49 @@ class ProjectDocuments:
         self._records: list[DecisionRecord] = []
 
     def save(self, source: str, documents: list[MetaData]) -> None:
-        """Save the documents collected from the index ``source``."""
-        for document in documents:
-            try:
-                document_id = create_document_db(self.project, document)
-            except Exception as error:
-                logger.error(
-                    "Failed to save document ID: %s - %s",
-                    document.doc_id,
-                    error,
-                )
-                continue
-            self.scores[document_id] = document.es_score
-            self._ids.append(document_id)
+        """Save the documents collected from the index ``source``.
+
+        One insert for the page; when it fails, each document is saved on
+        its own and the ones that fail are skipped.
+        """
+        if not documents:
+            return
+        rows = [document_row(self.project, document) for document in documents]
+        try:
+            with transaction.atomic():
+                created = Document.objects.bulk_create(rows)
+            saved = list(zip(created, documents))
+        except Exception as error:
+            logger.warning(
+                "Project %s: saving %d documents at once failed (%s); "
+                "saving them one by one.",
+                self.project.id,
+                len(rows),
+                type(error).__name__,
+            )
+            saved = []
+            for document in documents:
+                try:
+                    with transaction.atomic():
+                        row = document_row(self.project, document)
+                        row.save()
+                except Exception as error:
+                    logger.error(
+                        "Failed to save document ID: %s (%s)",
+                        document.doc_id,
+                        type(error).__name__,
+                    )
+                    continue
+                saved.append((row, document))
+        for row, document in saved:
+            self.scores[row.pk] = document.es_score
+            self._ids.append(row.pk)
             self._records.append(decision_record(source, document))
+
+    @property
+    def count(self) -> int:
+        """How many documents are saved."""
+        return len(self._ids)
 
     def finish(self) -> int:
         """Delete the poorer copies of each decision, write the scores.
@@ -133,6 +163,9 @@ class ProjectDocuments:
                 self.project.id,
                 len(removed),
             )
+        if not Project.objects.filter(pk=self.project.pk).exists():
+            # Deleted while its documents were collected: no score file.
+            return len(removed)
         joblib.dump(
             self.scores,
             settings.ARTICLE_DATA / f"es_scores_project_{self.project.id}.pkl",

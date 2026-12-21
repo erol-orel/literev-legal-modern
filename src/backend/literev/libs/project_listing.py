@@ -10,7 +10,6 @@ from literev.libs.historical_functions import (
     filter_and_sort_projects,
     sort_all_projects,
 )
-from literev.libs.pipeline import running_restart
 from literev.libs.utils import get_shared_projects_ids
 from literev.models import ClusterElement, Document, Project, User
 
@@ -221,8 +220,16 @@ def delete_project(user: User, project_id: int) -> bool:
     return True
 
 
-def restart_project(user: User, project_id: int) -> bool:
-    """Restart an owned running project and return whether it was allowed."""
+def restart_project(user: User, project_id: int) -> Project | None:
+    """Start an owned unfinished project again, from the start.
+
+    Returns
+    -------
+    Project | None
+        The project that replaces it
+        (:func:`literev.tasks.restart_pipeline`), ``None`` when it may not
+        be restarted.
+    """
     project = get_accessible_project(user, project_id)
     if (
         not project
@@ -230,10 +237,11 @@ def restart_project(user: User, project_id: int) -> bool:
         or project.user != user
         or project.is_finish
     ):
-        return False
+        return None
 
-    running_restart(str(project.id))
-    return True
+    from literev.tasks import restart_pipeline
+
+    return restart_pipeline(project.id)
 
 
 def delete_all_finished_projects_for_user(user: User) -> int:

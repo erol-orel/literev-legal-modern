@@ -592,6 +592,7 @@ Select via `DJANGO_SETTINGS_MODULE`:
 | `RESEARCH_LLM_MAX_OUTPUT_TOKENS`                                              | Cap on visible output tokens per call, plus reasoning headroom (default 16384)              |
 | `CELERY_WORKER_CONCURRENCY` / `CELERY_WORKER_PREFETCH_MULTIPLIER`             | Celery slots per worker / tasks reserved per slot (defaults 4 / 1)                          |
 | `RAG_MAX_WORKERS` / `RAG_ACTIVE_RUN_MAX_AGE_S`                                | Parallel documents per RAG run / age a run stops blocking (6 / 21600)                       |
+| `PROJECT_MAX_DOCUMENTS`                                                       | Decisions a keyword project or analysis may collect; more are refused (default 10000)       |
 | `RESEARCH_MAX_DECISIONS` / `RESEARCH_MAX_WORKERS`                             | Decisions read in depth / parallel reads per research (defaults 12 / 8)                     |
 | `RESEARCH_AFTER_READING_READS`                                                | Decisions read after a search for the issues without a source (default 4; 0 turns it off)   |
 | `RESEARCH_DENSE_ENABLED`                                                      | Add the research dense leg: kNN over `<source>_sections`, fused by rank (default off)       |

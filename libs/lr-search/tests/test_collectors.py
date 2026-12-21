@@ -99,3 +99,65 @@ def test_collect_by_record_keys_with_no_key_queries_nothing() -> None:
     )
     assert collector.collect_by_record_keys([]) == []
     assert client.bodies == []
+
+
+class PagedClient:
+    """Three scroll pages of two hits each."""
+
+    def __init__(self) -> None:
+        self.pages = [
+            [self._hit(f"doc-{page}-{row}") for row in range(2)]
+            for page in range(3)
+        ]
+        self.scrolls = 0
+        self.cleared: list[str] = []
+
+    @staticmethod
+    def _hit(doc_id: str) -> dict:
+        return {
+            "_id": doc_id,
+            "_score": 1.0,
+            "_source": {"document_text": "Texte", "collector_name": "civil"},
+        }
+
+    def search(self, **_kwargs):
+        return {"_scroll_id": "s", "hits": {"hits": self.pages[0]}}
+
+    def scroll(self, **_kwargs):
+        self.scrolls += 1
+        hits = (
+            self.pages[self.scrolls] if self.scrolls < len(self.pages) else []
+        )
+        return {"_scroll_id": "s", "hits": {"hits": hits}}
+
+    def clear_scroll(self, scroll_id: str, **_kwargs):
+        self.cleared.append(scroll_id)
+
+
+def _paged_collector(client: PagedClient) -> ElasticSearchCollector:
+    return ElasticSearchCollector(
+        index_name="legal",
+        connection_config=ElasticsearchConnectionConfig(
+            host_url="http://example.test"
+        ),
+        client=client,
+    )
+
+
+def test_the_decisions_are_read_one_page_at_a_time() -> None:
+    client = PagedClient()
+    pages = _paged_collector(client).iter_all_document_pages()
+    first = next(pages)
+    assert [document.doc_id for document in first] == ["doc-0-0", "doc-0-1"]
+    # The next page is not read before the caller asks for it.
+    assert client.scrolls == 0
+    assert sum(len(page) for page in pages) == 4
+    assert client.cleared == ["s"]
+
+
+def test_the_collection_stops_at_the_limit_and_clears_the_scroll() -> None:
+    client = PagedClient()
+    pages = list(_paged_collector(client).iter_all_document_pages(limit=3))
+    assert [len(page) for page in pages] == [2, 1]
+    assert client.scrolls == 1
+    assert client.cleared == ["s"]
