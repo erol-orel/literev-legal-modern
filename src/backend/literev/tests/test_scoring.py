@@ -38,6 +38,13 @@ DATA_PATH = Path(__file__).parent / "sample_test"
 
 DATA_DOC = Path(__file__).parent / "data"
 
+# Tests that call OpenAI run only when asked (AGENTS.md: no test calls an LLM
+# by default), with a real key beside the flag.
+LIVE_LLM = skipUnless(
+    os.getenv("LITEREV_LIVE_LLM_TESTS") == "1" and os.getenv("OPENAI_API_KEY"),
+    "Live OpenAI test; set LITEREV_LIVE_LLM_TESTS=1 and OPENAI_API_KEY.",
+)
+
 
 def skip_on(exception, reason="Default"):
     def decorator_function(func):
@@ -232,10 +239,7 @@ class ScoringFaithfulnessRAGAnwersTest(TransactionTestCase):
             answer=rag_answers[5],
         )
 
-    @skipUnless(
-        os.getenv("OPENAI_API_KEY"),
-        "Live OpenAI integration test; set OPENAI_API_KEY to run.",
-    )
+    @LIVE_LLM
     @skip_on(openai.RateLimitError, reason="API returns quota exceeded")
     def test_assign_faithfulness_scores(self):
         expected_score_0 = 1.00
@@ -259,6 +263,7 @@ class ScoringFaithfulnessRAGAnwersTest(TransactionTestCase):
         self.assertEqual(expected_score_0, first_rag_doc.confidence_score)
         self.assertEqual(expected_score_1, last_rag_doc.confidence_score)
 
+    @LIVE_LLM
     @skip_on(openai.RateLimitError, reason="API returns quota exceeded")
     async def test_get_faithfulness_score(self):
         query = "Where and when was Einstein born?"
