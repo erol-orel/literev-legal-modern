@@ -2,6 +2,14 @@ Release Notes
 ---
 
 
+## [1.17.3](https://github.com/erol-orel/literev-legal-modern/compare/1.17.2...1.17.3) (2026-12-21)
+
+### Bug Fixes
+
+* **frontend:** session expiry, failed polls, project steps and keyboard theme map ([#207](https://github.com/erol-orel/literev-legal-modern/issues/207)) ([b702f5d](https://github.com/erol-orel/literev-legal-modern/commit/b702f5dd9cc7a5a3d5ac0c5d20b275e263af79eb))
+* **projects:** pipelines that always end, bounded collection, safe rag caches ([#208](https://github.com/erol-orel/literev-legal-modern/issues/208)) ([37c92b8](https://github.com/erol-orel/literev-legal-modern/commit/37c92b86d3d669f99363115c58bb99a39e0e6301))
+* **statutes:** pick the act enacted last per sr and resolve abbreviations as written ([#206](https://github.com/erol-orel/literev-legal-modern/issues/206)) ([8182d38](https://github.com/erol-orel/literev-legal-modern/commit/8182d3881ba01dc0060ee87d3011e1ac6dd9e1e9))
+
 ## [1.17.2](https://github.com/erol-orel/literev-legal-modern/compare/1.17.1...1.17.2) (2026-12-21)
 
 ### Bug Fixes
