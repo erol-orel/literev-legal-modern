@@ -2,6 +2,12 @@ Release Notes
 ---
 
 
+## [1.17.5](https://github.com/erol-orel/literev-legal-modern/compare/1.17.4...1.17.5) (2026-12-21)
+
+### Bug Fixes
+
+* **config:** one-year hsts, csp, blocking lint, ci without real credentials ([#210](https://github.com/erol-orel/literev-legal-modern/issues/210)) ([b87e448](https://github.com/erol-orel/literev-legal-modern/commit/b87e448f92f93e3c7d58323f95b7930d82eb748e)), references [#209](https://github.com/erol-orel/literev-legal-modern/issues/209) [#207](https://github.com/erol-orel/literev-legal-modern/issues/207)
+
 ## [1.17.4](https://github.com/erol-orel/literev-legal-modern/compare/1.17.3...1.17.4) (2026-12-21)
 
 ### Bug Fixes
