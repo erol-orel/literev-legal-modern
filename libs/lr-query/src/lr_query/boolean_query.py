@@ -26,7 +26,7 @@ from .concepts import (
 logger = logging.getLogger(__name__)
 
 # Seconds the model call may take by default: the conversion runs in a web
-# request, which must answer before its server kills it.
+# request, which must answer while the browser still waits.
 DEFAULT_TIMEOUT_S = 90.0
 
 

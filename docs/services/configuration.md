@@ -308,9 +308,10 @@ The React shell runs no inline script (the theme is picked by
 `static/theme-init.js`), so the policy allows same-origin scripts only; styles
 keep `'unsafe-inline'` (the UI libraries and the decision texts set inline
 styles). A web request's model calls get `WEB_REQUEST_LLM_BUDGET_S` (90 s,
-`literev/libs/openai_chat.py`) together, with no retry, under gunicorn's 120 s
-timeout: the theme summary and the natural-language → boolean conversion answer
-« service unavailable » instead of a killed worker when a provider hangs.
+`literev/libs/openai_chat.py`) together, with no retry: gunicorn's threaded
+workers do not end a long request, so without it a hung provider would hold a
+thread for the SDK's 600 s and its retries. The theme summary and the
+natural-language → boolean conversion answer « service unavailable » instead.
 
 ### Performance and Clustering
 
