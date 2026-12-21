@@ -23,6 +23,10 @@ class Project(models.Model):
     step_number = models.IntegerField(default=0)
     is_finish = models.BooleanField(default=False)
     is_running = models.BooleanField(default=False)
+    # When a running pipeline last made progress (each step, collected page
+    # and embedding batch): a project silent for PROJECT_STALE_AFTER_S is
+    # marked failed (``literev.libs.project_listing.expire_stalled_projects``).
+    progress_at = models.DateTimeField(null=True, blank=True)
     best_dbcv = models.FloatField(default=0.0)
     actual_task_code = models.CharField(max_length=256, default="", blank=True)
     # The research whose decisions found this project analyses (the dossier's

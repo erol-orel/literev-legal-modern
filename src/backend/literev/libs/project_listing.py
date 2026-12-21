@@ -1,9 +1,14 @@
 from __future__ import annotations
 
+import datetime
+import logging
+
 from typing import TypedDict, cast
 
+from django.conf import settings
 from django.db.models import Q, QuerySet
 from django.urls import reverse
+from django.utils import timezone
 
 from literev.libs.dossier_sharing import owner_ids, shared_by
 from literev.libs.historical_functions import (
@@ -46,10 +51,39 @@ class ProjectListItem(TypedDict):
 
 ALLOWED_SORT_TYPES = {"more_documents_first", "less_documents_first"}
 
+logger = logging.getLogger(__name__)
+
+
+def expire_stalled_projects() -> int:
+    """Mark failed the running pipelines without progress for
+    ``PROJECT_STALE_AFTER_S`` (their worker died: a deploy, an
+    out-of-memory kill), so they show as failed and can be restarted.
+
+    One cheap query when nothing is stale. A project without a progress
+    time (started before it was recorded) is left as it is. Returns the
+    number of projects marked failed.
+    """
+    from literev.tasks import FAILED_STEP
+
+    limit = timezone.now() - datetime.timedelta(
+        seconds=int(settings.PROJECT_STALE_AFTER_S)
+    )
+    expired = Project.objects.filter(
+        is_running=True, is_finish=False, progress_at__lt=limit
+    ).update(is_running=False, step=FAILED_STEP, actual_task_code="")
+    if expired:
+        logger.warning(
+            "Marked %d stalled project pipeline(s) failed.", expired
+        )
+    return expired
+
 
 def get_accessible_projects(user: User) -> QuerySet[Project]:
     """Return projects visible to the current user: theirs, the ones of the
-    users sharing their dossiers with them, and the shared corpus projects."""
+    users sharing their dossiers with them, and the shared corpus projects.
+    Stalled pipelines are marked failed first (:func:`expire_stalled_projects`).
+    """
+    expire_stalled_projects()
     shared_ids = get_shared_projects_ids()
     return Project.objects.filter(
         Q(user_id__in=owner_ids(user)) | Q(id__in=shared_ids)

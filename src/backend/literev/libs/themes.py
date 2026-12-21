@@ -34,6 +34,7 @@ import numpy.typing as npt
 from django.conf import settings
 from django.core.cache import cache
 from django.db import connection, transaction
+from django.utils import timezone
 from sklearn.decomposition import TruncatedSVD
 from sklearn.feature_extraction.text import TfidfVectorizer
 from spacy.lang.de.stop_words import STOP_WORDS as DE_STOP_WORDS
@@ -99,9 +100,13 @@ class ProjectDeleted(Exception):
 def decision_vectors(
     documents: Sequence[Document],
     keep_going: Callable[[], bool] | None = None,
+    max_missing: int | None = None,
 ) -> npt.NDArray[np.float64] | None:
     """One embedding per decision, in order, cached per decision; ``None``
-    when the engine fails or returns a wrong count.
+    when the engine fails or returns a wrong count, or when more than
+    ``max_missing`` decisions are not cached (a web request then does not
+    embed a whole project). A decision's text is read only when its vector
+    is not cached, so callers can defer the text fields.
 
     Raises
     ------
@@ -112,6 +117,8 @@ def decision_vectors(
     keys = [_vector_key(engine, document) for document in documents]
     cached = cache.get_many(keys)
     missing = [i for i, key in enumerate(keys) if key not in cached]
+    if max_missing is not None and len(missing) > max_missing:
+        return None
     fresh: dict[str, bytes] = {}
     try:
         for start in range(0, len(missing), EMBED_BATCH):
@@ -279,6 +286,18 @@ def theme_map(project: Project) -> list[MapPoint]:
 
 
 NEIGHBOURS = 8
+# A request for neighbours embeds at most this many decisions whose vector
+# is no longer cached; beyond, the map's coordinates serve.
+NEIGHBOURS_EMBED_MAX = 20
+# The decision texts a request for neighbours does not load.
+_TEXT_FIELDS = (
+    "document__raw_document_text",
+    "document__document_html_text",
+    "document__prepared_for_ngrams",
+    "document__preprocessed_document",
+    "document__descriptors",
+    "document__standards",
+)
 
 
 class Neighbour(TypedDict):
@@ -301,11 +320,14 @@ def neighbours(
     Closeness is the cosine of the decisions' embeddings (cached per
     decision by ``build_themes``), each language's mean taken out as for the
     themes, so a German decision can be the neighbour of a French one. When
-    the engine fails, the map's coordinates serve instead.
+    the engine fails, or more than :data:`NEIGHBOURS_EMBED_MAX` decisions
+    are no longer cached, the map's coordinates serve instead. The texts are
+    not loaded, except those of the decisions embedded again.
     """
     elements = list(
         ClusterElement.objects.filter(cluster__project=project)
         .select_related("document")
+        .defer(*_TEXT_FIELDS)
         .order_by("document_id")
     )
     row = next(
@@ -315,7 +337,7 @@ def neighbours(
     if row is None:
         return None
     documents = [element.document for element in elements]
-    vectors = decision_vectors(documents)
+    vectors = decision_vectors(documents, max_missing=NEIGHBOURS_EMBED_MAX)
     if vectors is not None:
         languages = [(document.language or "")[:2] for document in documents]
         centred = centre_languages(vectors, languages)
@@ -465,7 +487,12 @@ def build_themes(project: Project) -> int:
     texts = [document.raw_document_text or "" for document in documents]
 
     def exists() -> bool:
-        return Project.objects.filter(pk=project.pk).exists()
+        # Still there; the update records the pipeline's progress.
+        return bool(
+            Project.objects.filter(pk=project.pk).update(
+                progress_at=timezone.now()
+            )
+        )
 
     vectors = decision_vectors(documents, keep_going=exists)
     if vectors is None:

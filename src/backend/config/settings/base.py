@@ -271,6 +271,9 @@ RAG_ACTIVE_RUN_MAX_AGE_S = _env_int("RAG_ACTIVE_RUN_MAX_AGE_S", 6 * 3600)
 # is refused (search preview, analysis API), and the collection stops there.
 # Each decision's text is saved and embedded in the shared Celery worker.
 PROJECT_MAX_DOCUMENTS = max(1, _env_int("PROJECT_MAX_DOCUMENTS", 10_000))
+# A running project pipeline without progress for this long (its worker
+# died) is marked failed when projects are read, so it can be restarted.
+PROJECT_STALE_AFTER_S = max(600, _env_int("PROJECT_STALE_AFTER_S", 2 * 3600))
 # Retention (docs/legal-research.md, "Confidentiality"): ``manage.py
 # purge_research`` deletes research created more than RESEARCH_RETENTION_DAYS
 # days ago (unset, empty or 0 keeps them forever) and research access-log
