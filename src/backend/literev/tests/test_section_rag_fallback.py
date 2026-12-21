@@ -32,7 +32,9 @@ GENEVA = json.loads(
         / "geneva_records.json"
     ).read_text()
 )
-NEW_KEY = "GE_CJ_011_P-19546-2024_2025-10-07"
+NEW_KEY = (
+    "GE_CJ_011_P-19546-2024_2025-10-07"  # gitleaks:allow (a decision key)
+)
 NEW_TEXT = GENEVA[NEW_KEY]["attachment"]["content"]
 EXPORT_KEY = "3300001"
 EXPORT_CHUNK = "La Chambre retient que la suspension était justifiée."

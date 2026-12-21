@@ -498,7 +498,7 @@ describe("AccountPage", () => {
         body: {
           status: 404,
           meta: {
-            secret: "XR4N7CND3YHBRONRHGGDOHFEMSGOCE2A",
+            secret: "XR4N7CND3YHBRONRHGGDOHFEMSGOCE2A", // gitleaks:allow (a test TOTP seed)
             totp_url:
               "otpauth://totp/avocate%40example.ch?secret=XR4N7CND3YHBRONRHGGDOHFEMSGOCE2A&issuer=LiteRev%20Legal",
           },

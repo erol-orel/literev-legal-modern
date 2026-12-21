@@ -38,7 +38,7 @@ from lr_fedlex.cantonal import (
 
 FIXTURES = Path(__file__).parent / "fixtures"
 BASE = "https://prestations.vd.ch/pub/blv-publication/"
-CDPJ_KEY = "ad4e8c23-b444-4fb7-82a3-3149dc38ed0e"
+CDPJ_KEY = "ad4e8c23-b444-4fb7-82a3-3149dc38ed0e"  # gitleaks:allow (an act identifier)
 CDPJ_HTML_ID = "c3e2bc39-6210-498d-a11d-6757ac8a5f91"
 
 

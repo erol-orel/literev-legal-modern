@@ -5,17 +5,22 @@
 useDefault = true
 
 [allowlist]
-description = "Non-secret placeholders, templates and test fixtures"
+# No directory is skipped as a whole (docs and tests are scanned too): a
+# false positive is allowed by a regex below or by a `gitleaks:allow` comment
+# on its line.
+description = "Non-secret placeholders and templates"
 paths = [
   '''\.env\.tpl$''',
   '''\.gitleaks\.toml$''',
-  '''(^|/)tests?/''',
-  '''(^|/)docs/''',
   # Vendored / minified third-party assets (high-entropy false positives).
   '''\.min\.js$''',
   '''(^|/)src/backend/static/''',
 ]
+# The regexes below are tested against the whole match, not only the secret.
+regexTarget = "match"
 regexes = [
+  # Decision identifiers (`record_key`) look like keys to the generic rule.
+  '''record_key\\?"?\s*[:=]\s*\\?"''',
   # Django's own convention: keys prefixed `django-insecure-` are explicitly
   # non-production and are only ever used for local/CI runs.
   '''django-insecure-[^\s"']+''',

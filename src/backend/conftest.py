@@ -7,13 +7,12 @@ import logging
 import time
 
 from pathlib import Path
-from typing import Any, Generator, List, Tuple, cast
+from typing import List, Tuple, cast
 
 import joblib
 import pytest
 import redis
 
-from celery.contrib.testing.worker import start_worker
 from django.contrib.auth.models import User
 from redis.exceptions import (
     AuthenticationError,
@@ -23,7 +22,6 @@ from redis.exceptions import (
 )
 from rest_framework.test import APIClient
 
-from config.celery import app as celery_app
 from config.celery import get_redis_client
 from literev.models import Document, Project
 
@@ -156,28 +154,12 @@ def authenticated_api_client(api_client: APIClient, user: User) -> APIClient:
     return api_client
 
 
-@pytest.fixture(scope="session")
-def celery_worker_parameters() -> dict[str, Any]:
-    """Parameters for the Celery worker."""
-    return {
-        "loglevel": "debug",  # Set log level
-        "concurrency": 4,  # Number of concurrent workers
-        "perform_ping_check": False,
-        "pool": "prefork",
-    }
-
-
 @pytest.fixture(autouse=True, scope="session")
-def setup(
-    celery_worker_parameters: dict[str, Any],
-) -> Generator[None, None, None]:
-    """Set up the services needed by the tests."""
-    try:
-        logging.info("Clean Redis queues")
-        redis_flush()
+def setup() -> None:
+    """Start the session with an empty Redis database.
 
-        logging.info("Start the Celery worker")
-        with start_worker(celery_app, **celery_worker_parameters):
-            yield  # yield no value to match Generator[None, None, None]
-    finally:
-        pass
+    Celery tasks need no worker: the test settings run them eagerly, in the
+    test process (``CELERY_TASK_ALWAYS_EAGER``, in-memory broker).
+    """
+    logging.info("Clean Redis")
+    redis_flush()
