@@ -13,8 +13,9 @@ fi
 echo "[II] activate literev"
 source activate literev
 
-# created by docker build
-/tmp/scripts/install-deps.sh
+# The dependencies are installed when the image is built (Dockerfile:
+# install-deps.sh with the build's ENV); a start installs nothing, so the
+# image is the same on every start and needs no network.
 
 set +ex
 

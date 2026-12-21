@@ -8,6 +8,7 @@ from django.urls import reverse
 from rest_framework import status
 from rest_framework.test import APITestCase
 
+from literev.libs.openai_chat import WEB_REQUEST_LLM_BUDGET_S
 from literev.libs.research.case_law import CaseLawUnavailable
 from literev.models import (
     Cluster,
@@ -344,6 +345,13 @@ class ProjectOverviewApiTests(APITestCase):
         self.assertEqual(cluster["summary_text"], "Generated project summary")
         self.assertEqual(cluster["topic_label"], "Droit au logement")
         self.assertEqual(cluster["keywords"], TEN_KEYWORDS)
+        # The model calls run in the request: bounded under gunicorn's
+        # worker timeout.
+        self.assertEqual(
+            mocked_nlp_topic_description.call_args.kwargs["timeout_s"],
+            WEB_REQUEST_LLM_BUDGET_S,
+        )
+        self.assertLess(WEB_REQUEST_LLM_BUDGET_S, 120)
 
     @patch("literev.libs.nlp.nlp_topic_description")
     def test_a_stored_summary_is_returned_without_a_model_call(

@@ -274,6 +274,26 @@ class NLPTest(TestCase):
             query_payload["options"]["num_predict"], nlp.MAX_TOKENS_RESPONSE
         )
 
+    @override_settings(
+        DEBUG=False,
+        HACTAR_API_KEY="hactar-test",
+        RESEARCH_LLM_TIMEOUT_S=600,
+        USE_HACTAR_LLM=True,
+    )
+    def test_a_bounded_description_shares_its_timeout(self) -> None:
+        """Asked in a web request, both calls together stay in the budget."""
+        with (
+            patch.object(nlp.requests, "post") as post,
+            patch.object(nlp, "_augmenter", return_value=FakeAugmenter()),
+        ):
+            post.return_value.json.return_value = {
+                "message": {"content": '{"label": "Bail", "summary": "R."}'}
+            }
+            nlp_topic_description(self.cluster, timeout_s=90.0)
+
+        timeouts = [call.kwargs["timeout"] for call in post.call_args_list]
+        self.assertEqual(timeouts, [45.0, 45.0])
+
     def test_hactar_call_fails_soft(self) -> None:
         with patch.object(nlp.requests, "post") as post:
             post.side_effect = nlp.requests.exceptions.ConnectionError("down")
@@ -335,3 +355,22 @@ def test_chatgpt_sends_a_reasoning_model_what_it_accepts() -> None:
     assert kwargs["max_completion_tokens"] == nlp.MAX_TOKENS_RESPONSE
     assert "temperature" not in kwargs
     assert "max_tokens" not in kwargs
+
+
+@override_settings(CHAT_MODEL="gpt-4.1-mini")
+def test_chatgpt_with_a_timeout_is_bounded_and_not_retried() -> None:
+    """A web request's call waits at most its timeout, with no retry; other
+    calls keep the client's defaults."""
+    client = MagicMock()
+    bounded = client.with_options.return_value
+    bounded.chat.completions.create.return_value.choices = [
+        MagicMock(message=MagicMock(content="bail"))
+    ]
+
+    with patch.object(nlp, "openai_client", new=client):
+        assert nlp.call_chatgpt("Write a query.", timeout_s=30.0) == "bail"
+        nlp.call_chatgpt("Write a query.")
+
+    client.with_options.assert_called_once_with(timeout=30.0, max_retries=0)
+    bounded.chat.completions.create.assert_called_once()
+    client.chat.completions.create.assert_called_once()

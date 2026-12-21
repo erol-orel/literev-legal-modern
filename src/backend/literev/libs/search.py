@@ -9,7 +9,10 @@ from django.conf import settings
 from django.core.cache import cache
 
 from literev.libs.collectors import search_client
-from literev.libs.openai_chat import chat_request_options
+from literev.libs.openai_chat import (
+    WEB_REQUEST_LLM_BUDGET_S,
+    chat_request_options,
+)
 from literev.libs.parsing import process_search_query
 from literev.libs.sources import SOURCES, sources_languages
 from literev.libs.utils import (
@@ -330,6 +333,7 @@ def convert_natural_language_query(
                 "temperature": 0,
                 "max_tokens": BOOLEAN_QUERY_MAX_TOKENS,
             },
+            timeout_s=WEB_REQUEST_LLM_BUDGET_S,
         )
     model = str(settings.CHAT_MODEL)
     return convert_nl_to_boolean(
@@ -341,6 +345,7 @@ def convert_natural_language_query(
         request_options=chat_request_options(
             model, max_tokens=BOOLEAN_QUERY_MAX_TOKENS, temperature=0
         ),
+        timeout_s=WEB_REQUEST_LLM_BUDGET_S,
     )
 
 

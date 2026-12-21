@@ -603,12 +603,15 @@ def generate_cluster_summary(
 def _describe_cluster(cluster: Cluster) -> None:
     """Write the cluster's summary and label (one model call)."""
     from literev.libs.nlp import nlp_topic_description
+    from literev.libs.openai_chat import WEB_REQUEST_LLM_BUDGET_S
 
     unavailable = (
         "It seems the service is still not available. Please, try again later."
     )
     try:
-        description = nlp_topic_description(cluster)
+        description = nlp_topic_description(
+            cluster, timeout_s=WEB_REQUEST_LLM_BUDGET_S
+        )
     except Exception as exc:
         logger.exception("Could not describe cluster %s", cluster.pk)
         raise RuntimeError(unavailable) from exc

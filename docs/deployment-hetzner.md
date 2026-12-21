@@ -140,7 +140,7 @@ Huge corpus? Add a date-range `"query"` to copy a subset for a first look.
 
 ```bash
 makim django.migrate
-makim django.createsuperuser --email you@example.com
+makim django.create-superuser --email you@example.com --username admin
 makim reactjs.install && makim reactjs.build && makim django.collectstatic
 sugar compose-ext restart -- -d
 ```
@@ -187,40 +187,47 @@ search / cluster / RAG across everything. For a public URL later, use the repo's
 
 ## Phase 10 — Redeploying after a merge ☁️ [VM]
 
-Once the instance is up, shipping the latest `main` is a one-liner. From the
-repo root, inside the activated env (`micromamba activate literev-legal`):
+The app runs from its Docker images: the code and the frontend build are copied
+into the `literev` image when it is built (see
+[containers](services/containers.md)), so a redeploy rebuilds the images;
+restarting a container keeps the old code. `scripts/deploy_now.sh` does it, from
+the repo checkout on the VM, with the VM's own compose override (domain, memory
+caps, reverse proxy; kept outside the repo):
 
 ```bash
-git fetch origin main && git merge --ff-only origin/main   # or just: ./scripts/deploy_now.sh
-./scripts/deploy_now.sh
+COMPOSE_OVERRIDE=~/deploy/compose.vm.yaml DOCKER="sudo -n docker" \
+  ./scripts/deploy_now.sh
 ```
 
-`scripts/deploy_now.sh` is idempotent: it fast-forwards to `origin/main`,
-refreshes Python deps (`install-dev.sh` — picks up new packages such as
-`python-docx`), applies migrations, reinstalls + rebuilds the frontend (picks up
-new packages such as `dompurify`) and collects static assets, restarts the app
-+ Celery, then polls `/status/` until healthy. Flags: `--skip-deps` and
-`--skip-build` for fast, code-only restarts; `BRANCH=<name>` to deploy a branch.
-
-A server that runs the app from the images (`sugar compose build`, then
-restart) needs no Node: the image builds the frontend of the commit it is built
-from (see [containers](services/containers.md)), so rebuild the `literev` and
-`literev-celery` images after every merge that touches `src/frontend/`.
+In order, it fast-forwards to `origin/main` (`BRANCH=<name>` for another
+branch), dumps every Postgres database into `DUMP_DIR` (default `~/backups`;
+`--skip-dump` skips it), tags the running app and Celery images
+`rollback-<previous sha>`, builds both images with `ENV=prod` (whatever `.env`
+says: the image then carries no development tools), recreates the two
+containers (`up -d --no-deps`), applies the migrations in the new image, waits
+until `/status/` answers, and keeps the `KEEP_ROLLBACKS` (default 3) newest
+rollback images. `COMPOSE_PROJECT` (default `literev-legal`) names the compose
+project.
 
 ### What each merged change needs on redeploy
 
-| Change | What the redeploy must do | Covered by `deploy_now.sh`? |
-| --- | --- | --- |
-| Frontend (UI, sanitize, code-split) | `reactjs.install` + `reactjs.build` + `collectstatic` | ✅ |
-| New backend dependency (e.g. `python-docx`) | `install-dev.sh` | ✅ |
-| New/changed Django model | `django.migrate` | ✅ (no new migrations in the current batch) |
-| New settings flag (e.g. `RERANK_ENABLED`, `HYBRID_EMBED_ENGINE`) | edit `.env`, then restart | ⚠️ set the flag in `.env` first |
+| Change                                                           | What the redeploy must do                   | Covered by `deploy_now.sh`? |
+| ---------------------------------------------------------------- | ------------------------------------------- | --------------------------- |
+| Frontend or backend code                                         | rebuild the images, recreate the containers | ✅                          |
+| New dependency (Python or npm)                                   | rebuild the images                          | ✅                          |
+| New/changed Django model                                         | `migrate` in the new image                  | ✅                          |
+| New settings flag (e.g. `RERANK_ENABLED`, `HYBRID_EMBED_ENGINE`) | set it in `.env` or the override first      | ⚠️ set the flag first       |
+
+Rollback: `sudo -n docker tag literev-legal-literev:rollback-<sha>
+literev-legal-literev:latest` (same for `literev-legal-literev-celery`), then
+`up -d --no-deps literev literev-celery` with the same compose files. Migrations
+are not reversed: restore the dump when one must be undone.
 
 ### Verification checklist 🖥️ [LAPTOP]
 
 Tunnel in (`ssh -L 8000:localhost:8000 deploy@<IP>`) and confirm:
 
-- [ ] `curl -fsS http://localhost:8000/status/` → `OK` (the script already waits on this).
+- [ ] `/status/` answers `OK` (the script already waits on this).
 - [ ] Landing page loads; **network tab** shows per-route JS chunks
       (`ask-page.*.js`, `selection-page.*.js`, …) loading on navigation — the
       code-split is live.
@@ -233,9 +240,6 @@ Tunnel in (`ssh -L 8000:localhost:8000 deploy@<IP>`) and confirm:
 - [ ] (If reranking is enabled) `RERANK_ENABLED=true` in `.env` and the
       reranker container is reachable — a natural-language search reorders
       sensibly. See [reranking.md](reranking.md).
-
-Rollback: `git checkout <previous-sha> && ./scripts/deploy_now.sh` (add
-`--skip-deps` if dependencies did not change).
 
 ---
 

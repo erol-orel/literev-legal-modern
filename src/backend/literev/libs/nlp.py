@@ -197,6 +197,7 @@ def call_model(
     api_key: str,
     max_tokens: int = MAX_TOKENS_RESPONSE,
     json_reply: bool = False,
+    timeout_s: float | None = None,
 ) -> str:
     """
     Call the Hactar LLM through its Ollama chat endpoint.
@@ -219,6 +220,8 @@ def call_model(
     json_reply : bool, optional
         Ask Ollama for a JSON reply (``format: "json"``); the prompt must
         describe the object.
+    timeout_s : float or None, optional
+        Seconds to wait for the reply; ``None``: ``RESEARCH_LLM_TIMEOUT_S``.
 
     Returns
     -------
@@ -254,7 +257,7 @@ def call_model(
             headers=headers,
             json=data,
             verify=HACTAR_VERIFY_SSL,
-            timeout=settings.RESEARCH_LLM_TIMEOUT_S,
+            timeout=timeout_s or settings.RESEARCH_LLM_TIMEOUT_S,
         )
         response.raise_for_status()
         result = response.json()
@@ -279,6 +282,7 @@ def call_chatgpt(
     prompt: str,
     max_tokens: int = MAX_TOKENS_RESPONSE,
     json_reply: bool = False,
+    timeout_s: float | None = None,
 ) -> str:
     """
     Call ``CHAT_MODEL`` via the OpenAI Python package.
@@ -297,6 +301,9 @@ def call_chatgpt(
     json_reply : bool, optional
         Ask for a JSON object (OpenAI JSON mode); the prompt must mention
         JSON.
+    timeout_s : float or None, optional
+        Seconds to wait for the reply, with no retry (a web request's call);
+        ``None``: the client's defaults.
 
     Returns
     -------
@@ -317,7 +324,12 @@ def call_chatgpt(
 
     try:
         logger.info("Sending request to OpenAI ChatGPT API")
-        response = openai_client.chat.completions.create(**request)
+        client = (
+            openai_client.with_options(timeout=timeout_s, max_retries=0)
+            if timeout_s
+            else openai_client
+        )
+        response = client.chat.completions.create(**request)
     except openai.RateLimitError as e:
         if settings.DEBUG:
             logger.debug("RateLimitError in dev mode (%s).", type(e).__name__)
@@ -338,6 +350,7 @@ def call_llm(
     prompt: str,
     max_tokens: int = MAX_TOKENS_RESPONSE,
     json_reply: bool = False,
+    timeout_s: float | None = None,
 ) -> str:
     """Send ``prompt`` to the configured backend (Hactar or OpenAI).
 
@@ -349,6 +362,9 @@ def call_llm(
         Cap on the reply length, in tokens.
     json_reply : bool, optional
         Ask for a JSON reply (OpenAI JSON mode, Ollama ``format: "json"``).
+    timeout_s : float or None, optional
+        Seconds to wait for the reply, for a call made in a web request
+        (see ``WEB_REQUEST_LLM_BUDGET_S``); ``None``: the backend's default.
 
     Returns
     -------
@@ -357,9 +373,18 @@ def call_llm(
     """
     if settings.USE_HACTAR_LLM:
         return call_model(
-            prompt, settings.HACTAR_API_KEY, max_tokens, json_reply=json_reply
+            prompt,
+            settings.HACTAR_API_KEY,
+            max_tokens,
+            json_reply=json_reply,
+            timeout_s=timeout_s,
         )
-    return call_chatgpt(prompt, max_tokens=max_tokens, json_reply=json_reply)
+    return call_chatgpt(
+        prompt,
+        max_tokens=max_tokens,
+        json_reply=json_reply,
+        timeout_s=timeout_s,
+    )
 
 
 def project_courts(project: Project) -> list[str]:
@@ -446,7 +471,10 @@ def _augmenter() -> AugmentedBase:
 
 
 def build_cluster_prompt(
-    cluster: Cluster, language: str = "", other_themes: Sequence[str] = ()
+    cluster: Cluster,
+    language: str = "",
+    other_themes: Sequence[str] = (),
+    timeout_s: float | None = None,
 ) -> str:
     """
     Build the prompt that asks for a cluster's label and summary.
@@ -465,6 +493,8 @@ def build_cluster_prompt(
     other_themes : Sequence[str]
         The keywords of the project's other clusters, so the label tells
         this one apart from them.
+    timeout_s : float or None
+        Seconds to wait for the query call (see :func:`call_llm`).
 
     Returns
     -------
@@ -491,7 +521,9 @@ def build_cluster_prompt(
     # A query written from the keywords picks the passages; the keywords
     # themselves serve when the call fails.
     rag_query = (
-        call_llm(build_query_prompt(keywords, language, courts)).strip()
+        call_llm(
+            build_query_prompt(keywords, language, courts), timeout_s=timeout_s
+        ).strip()
         or keywords
     )
     logger.info(
@@ -543,7 +575,10 @@ def build_cluster_prompt(
 
 
 def nlp_topic_description(
-    cluster: Cluster, language: str = "", other_themes: Sequence[str] = ()
+    cluster: Cluster,
+    language: str = "",
+    other_themes: Sequence[str] = (),
+    timeout_s: float | None = None,
 ) -> ClusterDescription:
     """
     Describe a cluster with a short label and a summary, in one LLM call.
@@ -558,6 +593,10 @@ def nlp_topic_description(
     other_themes : Sequence[str]
         The keywords of the project's other clusters (see
         ``build_cluster_prompt``).
+    timeout_s : float or None
+        Seconds both LLM calls (the retrieval query, the description) may
+        take together, for a description asked in a web request; ``None``:
+        the backend's default for each.
 
     Returns
     -------
@@ -584,8 +623,14 @@ def nlp_topic_description(
             )
         )
 
-    prompt = build_cluster_prompt(cluster, language, other_themes)
+    call_timeout_s = timeout_s / 2 if timeout_s else None
+    prompt = build_cluster_prompt(
+        cluster, language, other_themes, timeout_s=call_timeout_s
+    )
     reply = call_llm(
-        prompt, max_tokens=DESCRIPTION_MAX_TOKENS, json_reply=True
+        prompt,
+        max_tokens=DESCRIPTION_MAX_TOKENS,
+        json_reply=True,
+        timeout_s=call_timeout_s,
     )
     return parse_description_reply(reply)

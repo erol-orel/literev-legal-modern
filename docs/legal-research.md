@@ -3915,11 +3915,11 @@ removed, nor `verification.warnings` and `unsupported_statements`: page
 the caps. The PDF is the Word file of the same
 mode converted by LibreOffice (`soffice --headless --convert-to pdf`, a
 fresh profile per conversion, 60 seconds at most). The conversion runs in
-the request, in a gunicorn sync worker: one at a time per app container
-(`report_pdf.MAX_CONVERSIONS`, an exclusive lock on a slot file, released
-even when the worker dies), a second one answered `503` with `Retry-After`
-at once, so a double click never holds every worker while progress polling
-waits (keep `GUNICORN_WORKERS` above it). The image installs
+the request, in one thread of a gunicorn worker (`gthread`): one at a time
+per app container (`report_pdf.MAX_CONVERSIONS`, an exclusive lock on a slot
+file, released even when the worker dies), a second one answered `503` with
+`Retry-After` at once, so a double click never holds the server while
+progress polling waits. The image installs
 `libreoffice-writer-nogui` and the Carlito, Caladea and DejaVu fonts
 (`containers/literev/Dockerfile`). In both modes and both formats each
 decision's citation links to its page in the app,
