@@ -556,6 +556,9 @@ def _calculation(raw: Any) -> dict[str, Any] | None:
             "unit": _one_of(item.get("unit"), _QUANTITY_UNITS, "day"),
             "rate": _rate(item.get("rate")),
             "low_rate": _rate(item.get("low_rate")),
+            # The base a line is counted in when the question does not give
+            # it (« 2 - 4 mois de salaire »): no rate, no figure.
+            "base": text_of(item.get("base")),
             "low": figure(item.get("low")),
             "high": figure(item.get("high")),
             "citations": _strings(item.get("citations")),
@@ -576,6 +579,7 @@ def _calculation(raw: Any) -> dict[str, Any] | None:
         "citations": _strings(raw.get("citations")),
         "determined": determined,
         "reason": text_of(raw.get("reason")),
+        "missing_bases": _strings(raw.get("missing_bases")),
         # The figure is the unreduced rate (« CHF 27'400 avant réduction »).
         "ceiling": determined and raw.get("ceiling") is True,
     }
@@ -2539,7 +2543,9 @@ def covered_by_step(
 def component_formula(
     component: dict[str, Any], labels: dict[str, Any], language: str
 ) -> str:
-    """``137 jours x CHF 100 - 200 par jour``: quantity times rate."""
+    """``137 jours x CHF 100 - 200 par jour``: quantity times rate; ``2 - 4
+    mois de salaire`` for a line counted in a base the question does not
+    give (no rate)."""
     unit = labels["monthsUnit" if component["unit"] == "month" else "daysUnit"]
     quantities = list(
         dict.fromkeys(
@@ -2550,6 +2556,16 @@ def component_formula(
     )
     quantity = f"{_EN_DASH.join(quantities)} {unit}" if quantities else ""
     rate, low_rate = component["rate"], component["low_rate"]
+    if rate is None and component.get("base"):
+        return (
+            fill(
+                labels["baseMultiple"],
+                quantity=quantity,
+                base=component["base"],
+            )
+            if quantity
+            else ""
+        )
     if rate is None:
         rate_text = ""
     elif low_rate is not None and low_rate["amount"] != rate["amount"]:

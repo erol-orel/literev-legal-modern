@@ -775,6 +775,40 @@ class TestCalculation:
         rows = _between(_document(memo), "Chiffrage", "Analyse")
         assert "| CHF 13'700" not in rows
 
+    def test_a_head_in_a_missing_base_is_written_in_its_units(self) -> None:
+        # No salary in the question: « 2 - 4 mois de salaire », no figure.
+        memo = _v2()
+        memo["amounts"]["calculation"].update(
+            determined=False,
+            low=None,
+            high=None,
+            text="Montant non déterminé : la question ne donne pas le "
+            "montant de base (salaire) sur lequel il se calcule.",
+            reason="la question ne donne pas le montant de base (salaire) "
+            "sur lequel il se calcule",
+            missing_bases=["salaire"],
+            components=[
+                {
+                    "label": "Indemnité pour congé abusif",
+                    "basis": "art. 336a CO",
+                    "quantity": 2,
+                    "quantity_high": 4,
+                    "unit": "month",
+                    "base": "salaire",
+                    "rate": None,
+                    "low_rate": None,
+                    "low": None,
+                    "high": None,
+                    "citations": ["S1"],
+                }
+            ],
+        )
+        rows = _between(_document(memo), "Chiffrage", "Analyse")
+        assert (
+            f"Indemnité pour congé abusif | art. 336a CO | 2 {DASH} 4 mois "
+            "de salaire |"
+        ) in rows
+
     def test_without_a_reason_the_line_is_bare(self) -> None:
         memo = _v2()
         memo["amounts"]["calculation"].update(

@@ -96,6 +96,8 @@ def _figure(value: object) -> int | float | None:
 
 
 MAX_COMPONENTS = 4
+# Characters of the name of a base a line is counted in (« salaire »).
+MAX_BASE_CHARS = 80
 
 
 def _rate(value: object, unit: str) -> dict[str, Any] | None:
@@ -123,7 +125,10 @@ def _component(entry: dict[str, Any]) -> dict[str, Any] | None:
     )
     quantity = _figure(entry.get("quantity", entry.get("days")))
     rate = _rate(entry.get("rate"), unit)
-    if quantity is None and rate is None:
+    # The base a line is counted in when the question does not give it
+    # (« salaire »: « 2 à 4 mois de salaire »); a line with a rate has none.
+    base = "" if rate else as_text(entry.get("base"), MAX_BASE_CHARS)
+    if quantity is None and rate is None and not base:
         return None
     return {
         "label": as_text(entry.get("label"), 200),
@@ -131,6 +136,7 @@ def _component(entry: dict[str, Any]) -> dict[str, Any] | None:
         "quantity": quantity,
         "quantity_high": _figure(entry.get("quantity_high")),
         "unit": unit,
+        "base": base,
         "rate": rate,
         "low_rate": _rate(entry.get("low_rate"), unit),
         "low": _figure(entry.get("low")),
@@ -143,7 +149,9 @@ def _calculation(value: object) -> dict[str, Any] | None:
     """The client's figure as the model proposes it, one component per head
     (days times daily rate, months times monthly salary…); the verifying stage
     checks and recomputes it and sets ``determined`` and ``reason``. A
-    single component given at the top level (``days``, ``rate``) is read
+    component counted in a base the question does not give names it
+    (``base``) and has no rate; ``missing_bases`` lists those bases when the
+    model could give no component. A single component given at the top level (``days``, ``rate``) is read
     as one component."""
     if not isinstance(value, dict):
         return None
@@ -166,8 +174,12 @@ def _calculation(value: object) -> dict[str, Any] | None:
         "currency": as_text(value.get("currency"), 10).upper() or "CHF",
         "interest": as_text(value.get("interest"), 1000),
         "citations": citation_ids(value.get("citations")),
+        # The bases the figure needs that the question does not give.
+        "missing_bases": as_text_list(
+            value.get("missing_bases"), MAX_COMPONENTS, MAX_BASE_CHARS
+        ),
     }
-    if not (calculation["text"] or components):
+    if not (calculation["text"] or components or calculation["missing_bases"]):
         return None
     return calculation
 

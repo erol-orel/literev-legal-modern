@@ -57,6 +57,7 @@ from .content_rules import (
     NEGATION_RE,
     CalculationSources,
     DailyRate,
+    base_multiples,
     check_calculation,
     complete_triggers,
     date_day_spans,
@@ -2892,15 +2893,21 @@ def calculation_sources(
     a figure citing it. A base daily rate a decision states it starts from
     (:func:`~lr_research.content_rules.is_base_rate`) grounds a rate citing
     it too, and gives the decision's base rate when its own award is its
-    claimant's case. The facts the writer states never ground."""
+    claimant's case. The multiples of a base a decision awarded (the months
+    of wages of its awards) or its verified quote and points state
+    (:func:`~lr_research.content_rules.base_multiples`) ground a line
+    counted in a base the question does not give. The facts the writer
+    states never ground."""
     texts: dict[str, list[str]] = {}
     amounts: dict[str, frozenset[float]] = {}
     daily: list[DailyRate] = []
     bases: list[DailyRate] = []
     reducing: list[str] = []
+    multiples: dict[str, frozenset[tuple[str, float]]] = {}
     for decision in memo["case_law"]:
         own = [decision["quote"]] if decision.get("quote_verified") else []
         own += [point["quote"] for point in decision.get("points", [])]
+        stated = {pair for text in own for pair in base_multiples(text)}
         for text in own:
             if EURO_RE.search(text):
                 continue
@@ -2933,7 +2940,9 @@ def calculation_sources(
             )
             if amount.get("months"):
                 own.append(f"{amount['months']} months")
+                stated.add(("month", float(amount["months"])))
         texts[decision["id"]] = own
+        multiples[decision["id"]] = frozenset(stated)
         amounts[decision["id"]] = frozenset(found)
     for source_id, source in index.statutes.items():
         texts[source_id] = [source.article.text]
@@ -2948,6 +2957,7 @@ def calculation_sources(
         daily_rates=tuple(daily),
         length_reduction=tuple(reducing),
         base_rates=tuple(bases),
+        multiples=multiples,
     )
 
 

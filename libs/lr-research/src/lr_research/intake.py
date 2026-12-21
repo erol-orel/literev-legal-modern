@@ -24,6 +24,7 @@ from lr_contracts.research import LLMPort
 
 from .i18n import guess_language
 from .llm import SchemaError, as_text, call_json
+from .text import fold
 
 # Questions the lawyer is asked at most, and at least when the model has
 # any: fewer than three is no intake, more than five is a form.
@@ -49,6 +50,11 @@ research must answer, never a fact the question already states.
 citing any statute or decision.
 - "why": what the answer decides, in a few words (« le droit à \
 l'indemnité », « le montant du tort moral », « le délai pour agir »).
+- When the question asks for an amount (compensation, damages, an \
+indemnity, wages or rent owed, a reduction), ask for every fact the \
+calculation needs that the question does not give: the base amount it is \
+computed on (the salary, the rent, the income, the value), the durations, \
+dates and rates it multiplies. Without them no figure can be given.
 
 Answer with a JSON object only:
 {"questions": [{"question": "", "why": ""}]}
@@ -63,6 +69,32 @@ FACTS_HEADING = {
 }
 
 _SPACE_RE = re.compile(r"\s+")
+
+# A question asking for an amount, on folded text (« quelles indemnités »,
+# « combien », « Genugtuung », « wie viel », « risarcimento », « how
+# much »).
+_AMOUNT_QUESTION_RE = re.compile(
+    r"\bindemni\w*|\bdommages?\b|\btort moral\b|\bmontants?\b|\bcombien\b"
+    r"|\breparation\b|\bchiffr\w*|\bentschadigung\w*|\bgenugtuung\w*"
+    r"|\bschadenersatz\w*|\bbetrag\w*|\bbetrage\b|\bwie ?viel\w*"
+    r"|\babfindung\w*|\bbeziffer\w*|\bindennit\w*|\brisarciment\w*"
+    r"|\bimporti?\b|\bquanto\b|\bammontare\b|\bcompensation\b|\bdamages\b"
+    r"|\bhow much\b|\bamounts?\b"
+)
+
+# What the model is told when the question asks for an amount.
+AMOUNT_NOTE = (
+    "THE QUESTION ASKS FOR AN AMOUNT: among the questions, ask for the base "
+    "amount the calculation needs (the salary, the rent, the income, the "
+    "value) and the durations or dates it multiplies, unless the question "
+    "gives them."
+)
+
+
+def asks_for_amount(question: str) -> bool:
+    """Whether ``question`` asks for an amount (an indemnity, damages, a
+    sum owed), in French, German, Italian or English."""
+    return bool(_AMOUNT_QUESTION_RE.search(fold(question)))
 
 
 def _validate(raw: dict[str, Any]) -> list[dict[str, str]]:
@@ -108,17 +140,22 @@ def key_questions(question: str, llm: LLMPort) -> list[dict[str, str]]:
     -------
     list[dict[str, str]]
         Three to five ``{"question", "why"}``, the most decisive first, in
-        the question's language.
+        the question's language. When the question asks for an amount
+        (:func:`asks_for_amount`), the model is told to ask for the base
+        amount, durations and dates the calculation needs.
 
     Raises
     ------
     ValueError
         When the model's reply is still unusable after the repair retry.
     """
+    user = f"LAWYER'S QUESTION\n{question.strip()}"
+    if asks_for_amount(question):
+        user = f"{user}\n\n{AMOUNT_NOTE}"
     return call_json(
         llm,
         system=KEY_QUESTIONS_SYSTEM,
-        user=f"LAWYER'S QUESTION\n{question.strip()}",
+        user=user,
         validate=_validate,
         max_tokens=KEY_QUESTIONS_MAX_TOKENS,
     )
