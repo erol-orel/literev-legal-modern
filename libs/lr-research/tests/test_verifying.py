@@ -765,6 +765,20 @@ META = [
     "défense d'office et privée.",
     "Il faut ventiler notes, paiements, défense d\N{RIGHT SINGLE QUOTATION MARK}office et prestations de "
     "tiers.",
+    # What the file does not give (research 220, 222, 225, 227).
+    "Les dates de décision et de notification manquent : aucun délai ne "
+    "peut être déclaré ouvert ou expiré.",
+    "Les dates de fin et de notification ne sont pas fournies : l\N{RIGHT SINGLE QUOTATION MARK}état de "
+    "ces délais est inconnu.",
+    "Les dates fournies ne permettent pas de calculer l\N{RIGHT SINGLE QUOTATION MARK}échéance ni de "
+    "dire si ces délais sont ouverts.",
+    "L\N{RIGHT SINGLE QUOTATION MARK}année manquant, il est impossible de dire si ce délai est encore "
+    "ouvert.",
+    "Les années et les clauses du bail manquent pour trancher l\N{RIGHT SINGLE QUOTATION MARK}échéance.",
+    "Ein entsprechender Entscheid und sein Zustellungsdatum sind nicht "
+    "mitgeteilt; der Fristablauf ist unbekannt.",
+    "The dates of the decision are not given: whether the time limit is "
+    "open cannot be determined.",
 ]
 # What stays listed: a rule, a figure, a reference, a court, or a clause
 # stating the law beside a fact still unknown.
@@ -785,6 +799,11 @@ STILL_CLAIMS = [
     "Ces bases et périodes ne doivent pas être additionnées automatiquement.",
     "Mitigation: la cliente a droit à une indemnité pour la détention.",
     "Il faut ventiler les notes ; l'avocat d'office est rémunéré par l'État.",
+    # Lacking a quality is a rule; so is a time limit beside the data.
+    "Les faits manquent de gravité pour fonder un tort moral.",
+    "Les dates manquent ; le délai de recours est de dix jours.",
+    "Le délai d'opposition court dès la réception du congé, même si les "
+    "pièces manquent.",
 ]
 
 

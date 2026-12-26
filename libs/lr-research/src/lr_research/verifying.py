@@ -1522,6 +1522,51 @@ _UNKNOWN_RE = re.compile(
     r"|clarified|confirmed)\b",
     re.IGNORECASE,
 )
+# What the file does not give, and what it therefore leaves open (« Les
+# dates de fin et de notification ne sont pas fournies », « L'année
+# manquant, il est impossible de dire si ce délai est encore ouvert »,
+# research 220, 222 and 225): the data of the matter, not a rule, said by
+# a clause whose subject they are. « Les faits manquent de gravité » is a
+# rule (lacking a quality), and so is « Le délai court dès la réception,
+# même si les pièces manquent ».
+_FILE_DATA = (
+    r"(?:dates?|ann[ée]es?|informations?|indications?|pi[èe]ces?"
+    r"|donn[ée]es?|d[ée]tails?|clauses?|documents?|[ée]l[ée]ments?"
+    r"|\w*(?:angaben|daten|datum|unterlagen)|informationen|dokumente"
+    r"|dat[ae]|informazioni|indicazioni|documenti|elementi"
+    r"|data|details|documents|information|facts)"
+)
+_MISSING_DATA_RE = re.compile(
+    rf"^\W*(?:\S+\s+){{0,5}}?{_FILE_DATA}\b[^.;:]{{0,60}}?(?:\bmanqu\w*"
+    r"(?!\s+(?:de|d['\N{RIGHT SINGLE QUOTATION MARK}]))"
+    r"|\bfont\s+d[ée]faut\b"
+    r"|\bne\s+(?:sont|est)\s+pas\s+(?:encore\s+)?(?:fourni|communiqu"
+    r"|indiqu|donn|mentionn|pr[ée]cis|connu)\w*"
+    r"|\bne\s+permett?\w*\s+pas\s+de\s+(?:calculer|dire|d[ée]terminer"
+    r"|savoir|trancher|[ée]tablir|fixer)\b"
+    r"|\bfehl\w*|\b(?:sind|ist)\s+(?:noch\s+)?nicht\s+(?:mitgeteilt"
+    r"|angegeben|bekannt)\w*"
+    r"|\bmanca\w*|\bnon\s+(?:sono|è)\s+(?:ancora\s+)?(?:indicat|fornit"
+    r"|comunicat)\w*"
+    r"|\b(?:are|is)\s+(?:not\s+(?:yet\s+)?(?:given|provided|stated)|missing)"
+    r"\b)"
+    r"|^\W*(?:l['\N{RIGHT SINGLE QUOTATION MARK}]\s*|la\s+)?(?:ann[ée]e|date)\s+manquant\b",
+    re.IGNORECASE,
+)
+# Whether a time limit is open, said unknown for want of those data
+# (« aucun délai ne peut être déclaré ouvert ou expiré », « impossible de
+# dire si ce délai est encore ouvert »).
+_OPEN_UNKNOWN_RE = re.compile(
+    r"\bimpossible\s+de\s+(?:dire|savoir|d[ée]terminer|calculer|trancher)\b"
+    r"|\bne\s+peu(?:t|vent)\s+(?:pas\s+)?(?:encore\s+)?[êe]tre\s+"
+    r"(?:d[ée]clar|dit|tenu|consid[ée]r)\w*\s+(?:ouvert|expir|[ée]chu)\w*"
+    r"|\bl[äa]ss\w*\s+sich\s+(?:\S+\s+){0,6}?nicht\s+(?:abschlie(?:ss|ß)end\s+)?"
+    r"(?:bestimmen|berechnen|feststellen|sagen)\b"
+    r"|\bimpossibile\s+(?:dire|stabilire|determinare|calcolare)\b"
+    r"|\b(?:cannot|can\s+not)\s+(?:be\s+)?(?:say|tell|determined|computed"
+    r"|calculated)\b",
+    re.IGNORECASE,
+)
 # What the memo itself does not do (« Ces bases et postes ne sont pas
 # additionnés ici », research 68).
 _NOT_HERE_RE = re.compile(
@@ -1719,6 +1764,8 @@ def _clause_needs_no_source(clause: str) -> bool:
     if (
         _CROSS_REFERENCE_RE.search(clause)
         or _UNKNOWN_RE.search(clause)
+        or _MISSING_DATA_RE.search(clause)
+        or _OPEN_UNKNOWN_RE.search(clause)
         or _NOT_HERE_RE.search(clause)
         or _NEEDS_REVIEW_RE.search(clause)
         or _TO_CHECK_RE.search(clause)
@@ -1858,7 +1905,9 @@ def unsupported_statements(
     amount's included) are ignored. So are, holding no figure, reference or
     case law, a pointer to another part of the memo (« Les délais sont
     détaillés ci-dessous »), a fact still unknown (« La part excessive n'est
-    pas encore connue »; not « n'est pas précisé par la loi »), what the
+    pas encore connue »; not « n'est pas précisé par la loi »), data the
+    file does not give and what it leaves open (« Les dates de notification
+    manquent : aucun délai ne peut être déclaré ouvert »), what the
     memo does not do (« Ces bases ne sont pas additionnées ici »), a point
     left to its own examination, a check still to make (« La voie doit
     être contrôlée sur la décision reçue », not what an authority examines
