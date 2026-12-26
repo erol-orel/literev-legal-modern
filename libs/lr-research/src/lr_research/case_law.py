@@ -972,6 +972,7 @@ def apply_regime_changes(
         if decided and former(candidate, decided):
             candidate.score *= FORMER_LAW_FACTOR
             candidate.forum_score *= FORMER_LAW_FACTOR
+            candidate.forum_own *= FORMER_LAW_FACTOR
             candidate.authority *= FORMER_LAW_FACTOR
     return sorted(candidates, key=lambda c: (-final_score(c), c.order))
 
@@ -1198,6 +1199,7 @@ def merge_hits(
         candidate.forum_score = max(
             candidate.contributions + forum_found.get(key, [])
         )
+        candidate.forum_own = max(forum_found.get(key, [0.0]))
         tagged = (candidate.hit.language or "").lower()
         if (
             preferred

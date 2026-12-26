@@ -173,7 +173,8 @@ class Candidate:
     the question's. ``forum_score`` is its best contribution in any
     search, the ones scoped to the forum canton's courts included: it only
     decides the forum's reserved reading slots, never the decision's rank
-    among all decisions. ``twin`` is the Federal Court judgment an ATF was
+    among all decisions; ``forum_own`` is its best contribution in the
+    searches of the forum's courts alone. ``twin`` is the Federal Court judgment an ATF was
     published from (one of its ``aliases``) when a search returned it too,
     with its own search passages in ``twin_passages``: the ATF is ranked and
     cited, and the reader also reads the judgment, which holds the facts,
@@ -198,6 +199,7 @@ class Candidate:
     best_rank: int = 1_000
     language_factor: float = 1.0
     forum_score: float = 0.0
+    forum_own: float = 0.0
     twin: CaseLawHit | None = None
     twin_passages: list[str] = field(default_factory=list)
     cited_by: int = 0
