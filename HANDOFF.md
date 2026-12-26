@@ -1016,7 +1016,14 @@ No paid run was needed; the effect on a new G1 run is not measured yet.
     acceptable for client facts (it gets the issues, facts and question; with
     `USE_HACTAR_LLM` the leg stays off unless `HYBRID_EMBED_ENGINE` is
     `hactar`). Premises the keyword queries miss (item 43) are what it should
-    catch.
+    catch. Measured on 26 December 2026 (12 stored plans replayed on the server,
+    `--dense` against none): 11 gold decisions read of 41 against 10, pooled 28
+    against 29 on the same plans, but each plan took 50 to 120 s of searching
+    instead of 17 s and two plans had kNN searches time out on the production
+    cluster (void). On the burn-out question (research 220) it found none of the
+    recent Geneva decisions on comparable facts; a keyword query of the client's
+    facts without the article found most of them (see the situation query,
+    docs/legal-research.md). Kept off.
 46. **Generated statute catalogue**: the server builds it
     (`manage.py build_fedlex_catalogue`, deploy step 3); the packaged
     `catalogue_acts.json` stays an empty placeholder for tests and development

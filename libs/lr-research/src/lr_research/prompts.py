@@ -158,7 +158,7 @@ issue unchanged is not a regime change for them.
 5. Searches. For each issue write two to four keyword queries in each of \
 these languages: {languages}, using the words of the statute in that \
 language and the words judges use for the point at issue. Start each query \
-with the article and the act abbreviation in that language whenever the \
+but the second with the article and the act abbreviation in that language whenever the \
 issue has a statutory basis ("429 CPP", "429 StPO", "337c OR", "271 CO"), \
 then three to six terms of art, for example fr "429 CPP tort moral détention \
 injustifiée montant journalier", de "429 StPO Genugtuung ungerechtfertigte \
@@ -171,9 +171,15 @@ compensation rate). Never use on its own a word that occurs in every \
 decision of the field ("détention provisoire", "Kündigung", "contratto"): \
 combine it with the article and the specific terms. No full sentences, no \
 boolean operators, no quotation marks, no names of private parties. Vary the \
-angle: one query on the principle, one on how amounts or consequences are \
-computed, one on the specific facts of the matter, one on the courts' \
-practice (rates, interest, tariffs, time limits). When an issue turns on a \
+angle: the first query on the principle; the second on the client's own \
+situation, without any article: the facts that set the matter apart, in the \
+words judges use to tell them (the illness, the event, the timing, the \
+conduct, the trade), for example fr "chute escalier mouillé magasin \
+cliente âgée fracture", de "Hundebiss Spaziergang Kind Gesichtsnarbe", it \
+"cameriere infortunio cucina scivolata turno notturno" — the decisions on \
+comparable facts rarely share the claim's abstract terms; then one on how \
+amounts or consequences are computed, one on the courts' practice (rates, \
+interest, tariffs, time limits). When an issue turns on a \
 point the courts decide apart from the claim's own article (whether the \
 client's activity or income is lawful, whether a contract is valid or void, \
 how a loss is proved without accounts), make one of the queries that point \
