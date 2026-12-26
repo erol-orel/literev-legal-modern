@@ -2658,7 +2658,14 @@ inconnue »; « n'est pas déterminé » or « précisé » only when the file o
 sources lack it, « à ce stade », « dans la question », « par la cliente »,
 never what the law, the case law or a fault settles: « Le taux journalier
 n'est pas précisé par la loi » and « La responsabilité de l'État n'est pas
-déterminée par la faute de ses agents » stay listed), what the memo
+déterminée par la faute de ses agents » stay listed), data the file does not
+give, said by a clause whose subject they are, and what it therefore leaves
+open (« Les dates de fin et de notification ne sont pas fournies : l'état de
+ces délais est inconnu », « L'année manquant, il est impossible de dire si
+ce délai est encore ouvert », « … Zustellungsdatum sind nicht mitgeteilt »;
+not « Les faits manquent de gravité », lacking a quality, nor « Le délai
+court dès la réception, même si les pièces manquent »: on twelve stored
+memos this left out 7 of 24 listed sentences, all of this kind), what the memo
 does not do (« Ces bases et postes ne sont pas additionnés ici »), a point
 left to its own examination (« Les conséquences concrètes exigent un examen
 séparé »), a check to make (« La voie et l'autorité exactes doivent être
