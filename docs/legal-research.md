@@ -342,9 +342,15 @@ The case-law stage builds its searches in this order:
 
 1. per issue, its first `FORUM_QUERIES` (2) keyword queries in a language of
    the forum's courts, restricted to the forum canton's cantonal courts
-   (`CaseLawSearchPort.search(..., cantons=["GE"])`): the second one is often
-   the fact-specific angle (« montant journalier », « domicile à
-   l'étranger ») on which the forum's practice is found;
+   (`CaseLawSearchPort.search(..., cantons=["GE"])`). The planner writes
+   the second as the client's own situation, without any article, in the
+   words judges use to tell such facts (the illness, the event, the timing,
+   the conduct): the decisions on comparable facts rarely share the claim's
+   abstract terms. On the burn-out question of research 220, « 336 CO congé
+   abusif maladie personnalité protection employeur » brought up Geneva
+   decisions of 2004 to 2015 (3 of its first 20 after 2015), a query of the
+   facts (burn-out, dismissal after the protection period, harassment) 14 of
+   20 after 2015, most on comparable facts;
 2. per issue, its first `LEADING_QUERIES` (1) keyword query in the question's
    language (for an English question, in the first query language, where the
    planner writes its queries), restricted to the leading decisions
