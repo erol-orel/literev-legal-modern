@@ -2,6 +2,12 @@ Release Notes
 ---
 
 
+## [1.20.1](https://github.com/erol-orel/literev-legal-modern/compare/1.20.0...1.20.1) (2026-12-26)
+
+### Bug Fixes
+
+* **research:** data the file does not give is no unsupported statement ([#218](https://github.com/erol-orel/literev-legal-modern/issues/218)) ([c1e8127](https://github.com/erol-orel/literev-legal-modern/commit/c1e81273c01f2e73c104d308ed5e21ae72b14756))
+
 ## [1.20.0](https://github.com/erol-orel/literev-legal-modern/compare/1.19.0...1.20.0) (2026-12-26)
 
 ### Features
