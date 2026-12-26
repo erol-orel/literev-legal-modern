@@ -2,6 +2,12 @@ Release Notes
 ---
 
 
+## [1.21.0](https://github.com/erol-orel/literev-legal-modern/compare/1.20.1...1.21.0) (2026-12-26)
+
+### Features
+
+* **research:** ten more forum candidates, the best of the forum's own searches ([#219](https://github.com/erol-orel/literev-legal-modern/issues/219)) ([5172f27](https://github.com/erol-orel/literev-legal-modern/commit/5172f27914f643a1055da52e429dc6dd66c681e8))
+
 ## [1.20.1](https://github.com/erol-orel/literev-legal-modern/compare/1.20.0...1.20.1) (2026-12-26)
 
 ### Bug Fixes
