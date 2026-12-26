@@ -2,6 +2,12 @@ Release Notes
 ---
 
 
+## [1.20.0](https://github.com/erol-orel/literev-legal-modern/compare/1.19.0...1.20.0) (2026-12-26)
+
+### Features
+
+* **research:** a query of the client's facts, without article, per issue ([#217](https://github.com/erol-orel/literev-legal-modern/issues/217)) ([b14d11d](https://github.com/erol-orel/literev-legal-modern/commit/b14d11d3f222fcceca6265e4da552f063f9a9ed5))
+
 ## [1.19.0](https://github.com/erol-orel/literev-legal-modern/compare/1.18.0...1.19.0) (2026-12-21)
 
 ### Features
