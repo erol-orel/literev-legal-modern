@@ -98,6 +98,10 @@ CHOOSING_POOL = 54
 # Decisions of the forum canton's courts the model chooses the forum's
 # reading slots from, best forum_score first.
 CHOOSING_FORUM_POOL = 30
+# Then that many more: the best of the forum's own searches (forum_own),
+# which rank the comparable cases where searches of every court bring up the
+# forum's older decisions (docs/legal-research.md, replay of nine plans).
+CHOOSING_FORUM_OWN = 10
 # Share of CHOOSING_POOL the decisions in another language than the
 # question's (leading ones excepted) take at most, unless nothing else is
 # left. The language pools differ in size: every Italian query returns the
@@ -249,10 +253,17 @@ def chooser_pool(
 
 def forum_pool(ranked: list[Candidate], forum: str) -> list[Candidate]:
     """The forum's decisions the model chooses the forum's slots from: the
-    best ``CHOOSING_FORUM_POOL`` by ``forum_score``."""
-    return case_law.forum_decisions(ranked, forum, skip=set())[
-        : max(0, CHOOSING_FORUM_POOL)
-    ]
+    best ``CHOOSING_FORUM_POOL`` by ``forum_score``, then up to
+    ``CHOOSING_FORUM_OWN`` more, the best by ``forum_own`` (what the
+    searches of the forum's courts alone gave them)."""
+    local = case_law.forum_decisions(ranked, forum, skip=set())
+    pool = local[: max(0, CHOOSING_FORUM_POOL)]
+    shown = {candidate.key for candidate in pool}
+    own = sorted(
+        (c for c in local if c.key not in shown and c.forum_own > 0),
+        key=lambda candidate: -candidate.forum_own,
+    )
+    return pool + own[: max(0, CHOOSING_FORUM_OWN)]
 
 
 def is_forum(candidate: Candidate, forum: str) -> bool:

@@ -214,6 +214,21 @@ def test_the_forum_decisions_have_a_pool_of_their_own(
     assert forum_pool(ranked, "") == []
 
 
+def test_the_forum_pool_adds_the_best_of_the_forum_searches(
+    monkeypatch: Any,
+) -> None:
+    # A decision the forum's own searches rank first, below the cut by
+    # forum_score (found high by searches of every court only).
+    first, second, own = _local(1, 0.9), _local(2, 0.8), _local(3, 0.5)
+    own.forum_own = 1.0
+    first.forum_own = 0.4
+    ranked = [first, second, own, *RANKED]
+    monkeypatch.setattr(choosing, "CHOOSING_FORUM_POOL", 1)
+    assert forum_pool(ranked, "GE") == [first, own]
+    monkeypatch.setattr(choosing, "CHOOSING_FORUM_OWN", 0)
+    assert forum_pool(ranked, "GE") == [first]
+
+
 def test_other_languages_take_a_share_of_the_pool(monkeypatch: Any) -> None:
     # G1: the few Italian decisions every Italian query returns took 17 of
     # the first 60 places of a French question.

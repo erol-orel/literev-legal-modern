@@ -509,3 +509,30 @@ def test_an_added_authority_under_the_former_law_is_demoted() -> None:
     assert leading.authority == pytest.approx(
         authority.AUTHORITY_BONUS * FORMER_LAW_FACTOR
     )
+
+
+def test_forum_own_is_what_the_forum_searches_alone_gave() -> None:
+    keyword = Search("fr", "q1", None, ("I1",), False)
+    forum = Search(
+        "fr", "q3", None, ("I1",), False, kind="forum", cantons=("GE",)
+    )
+    local = [
+        _hit(
+            f"GE_CAPH_{n}",
+            f"CAPH/{n}/2021",
+            source="chambre_civile",
+            level="cantonal",
+            canton="GE",
+        )
+        for n in range(2)
+    ]
+    ranked = merge_hits(
+        [keyword, forum], [[local[0]], [local[1], local[0]]], language="fr"
+    )
+    first = next(c for c in ranked if c.hit.record_key == "GE_CAPH_0")
+    second = next(c for c in ranked if c.hit.record_key == "GE_CAPH_1")
+    # First of a search of every court: the best forum_score, but the
+    # forum's own search ranked it second.
+    assert first.forum_score == 1.0
+    assert first.forum_own < 1.0
+    assert second.forum_own == second.forum_score == 1.0

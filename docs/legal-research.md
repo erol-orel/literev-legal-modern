@@ -730,8 +730,18 @@ leading decisions on the issue, never in their place (G2, candidate F: BGE
 per issue and the adverse ones. A short pick is completed from the quota
 selection above. The forum's slots are chosen by a call of their own, run
 beside that one (`CHOOSING_FORUM_SYSTEM`): the model is shown the forum's best
-`CHOOSING_FORUM_POOL` (30) decisions by `forum_score`, in the same form, and
-picks the ones showing the practice the forum's judge will follow (the same
+`CHOOSING_FORUM_POOL` (30) decisions by `forum_score`, then up to
+`CHOOSING_FORUM_OWN` (10) more, the best by `forum_own` (what the searches of
+the forum's courts alone gave them: a decision ranked first among the cantonal
+decisions of a search of every court has the best `forum_score`, and those are
+often older decisions found by abstract terms; the forum's own searches, its
+fact query among them, rank the comparable cases). Replayed on nine stored
+plans, the ten more slots kept every forum gold decision in the pool and added
+a comparable Geneva decision of 2016 on burn-out (research 220), the recent
+decisions of that pool going from 5 to 9 of the forum's (Vaud's, G3: 8 to
+13); weighting the searches of every court lower in `forum_score` instead
+(0.5, 0.25, 0) lost three of G1's Geneva awards from the pool. The model is
+shown them in the same form and picks the ones showing the practice the forum's judge will follow (the same
 issue in a comparable situation, the amounts awarded or refused for facts like
 the client's, as many issues as the candidates allow, a claim refused or
 reduced, the more recent of two decisions of equal use); a short pick is
