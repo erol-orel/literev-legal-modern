@@ -161,6 +161,12 @@ export const researchMessages = defineMessages({
     it: "Rimuovi le domande",
     en: "Remove the questions",
   },
+  keyQuestionsStale: {
+    fr: "Votre question a changé depuis : vérifiez que ces réponses la concernent encore.",
+    de: "Ihre Frage hat sich inzwischen geändert: Prüfen Sie, ob diese Antworten noch dazu passen.",
+    it: "Nel frattempo la sua domanda è cambiata: verifichi che queste risposte la riguardino ancora.",
+    en: "Your question has changed since: check that these answers still apply to it.",
+  },
   keyQuestionsFailed: {
     fr: "Les questions clés n’ont pas pu être préparées. Lancez la recherche depuis votre question, ou réessayez dans un instant.",
     de: "Die Schlüsselfragen konnten nicht vorbereitet werden. Starten Sie die Recherche mit Ihrer Frage oder versuchen Sie es gleich nochmals.",

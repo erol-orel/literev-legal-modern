@@ -269,6 +269,49 @@ describe("the steps « Décisions » and « Thèmes »", () => {
     );
   });
 
+  it("does not start an edited query on the count of the one before", async () => {
+    const user = userEvent.setup();
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((done) => {
+      release = done;
+    });
+    __setAppContextForTests({
+      user: { isAuthenticated: true, email: "avocate@example.ch" },
+      search: { sources: SOURCES },
+    });
+    const handler = backend();
+    mockFetch(async (url, init) => {
+      if (url !== "/api/project/search/preview/") return handler(url, init);
+      await gate;
+      return {
+        body: {
+          total_documents: 42,
+          can_continue: true,
+          can_cluster: true,
+          clustering_min_documents: 20,
+          max_documents: 10000,
+          unsupported_language_documents: 0,
+        },
+      };
+    });
+    renderApp("/dossiers/12/?tab=themes");
+    await user.click(
+      await screen.findByRole("button", { name: /mots-clés/i }),
+    );
+    const box = screen.getByLabelText("Requête booléenne");
+    await user.type(box, "bail");
+    const count = screen.getByRole("button", { name: "Compter les décisions" });
+    await user.click(count);
+    await user.type(box, " AND loyer");
+    release();
+    await waitFor(() => expect(count).toBeEnabled());
+    expect(screen.queryByText(/^42 décisions/)).toBeNull();
+    // Back to the query counted: its count holds.
+    await user.clear(box);
+    await user.type(box, "bail");
+    expect((await screen.findAllByText(/^42 décisions/)).length).toBeGreaterThan(0);
+  });
+
   it("analyses a keyword query: draft, count, then start", async () => {
     const user = userEvent.setup();
     const fetchMock = mockFetch(

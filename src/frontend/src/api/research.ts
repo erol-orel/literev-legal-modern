@@ -21,7 +21,8 @@ import {
 import { useAppContext } from "@/hooks/use-app-context";
 import { api } from "@/lib/api-client";
 import type { ApiUrls } from "@/lib/context";
-import { isSessionError, isTransientError } from "@/lib/errors";
+import { storeDraft } from "@/lib/composer-draft";
+import { isSessionError, retryDelay, retryTransient } from "@/lib/errors";
 import { redirectToLogin } from "@/lib/session";
 import { normalizeQuestion } from "@/lib/question";
 import { routes } from "@/lib/routes";
@@ -1634,9 +1635,22 @@ export async function createResearch(
   if (facts.length) body.facts = facts;
   // After logging in again, come back to the composer with the question.
   const next = routes.newDossier(question);
-  return normalizeResearch(
-    await withSession(api.post<unknown>(apiUrls.researchBase, body), next),
-  );
+  try {
+    return normalizeResearch(
+      await withSession(api.post<unknown>(apiUrls.researchBase, body), next),
+    );
+  } catch (error) {
+    if (isSessionError(error)) {
+      storeDraft({
+        question,
+        facts,
+        sources: body.sources ?? [],
+        languages: body.languages ?? [],
+        parent: body.parent ?? null,
+      });
+    }
+    throw error;
+  }
 }
 
 /**

@@ -67,6 +67,7 @@ import { useT } from "@/i18n/use-t";
 import { MemoFeedbackProvider } from "@/hooks/use-memo-feedback";
 import { useScrollReset } from "@/hooks/use-scroll-reset";
 import { ApiError } from "@/lib/api-client";
+import { editDraftState } from "@/lib/composer-draft";
 import { errorMessage, isSessionError } from "@/lib/errors";
 import { memoLabels } from "@/lib/research-labels";
 import { headerFacts } from "@/lib/research-memo";
@@ -337,7 +338,10 @@ function FailedState({ research }: { research: Research }) {
             {t("retry")}
           </Button>
           <Button asChild variant="outline" size="sm">
-            <Link to={routes.newDossier(research.question)}>
+            <Link
+              to={routes.newDossier(research.question)}
+              state={editDraftState(research)}
+            >
               <Pencil aria-hidden /> {t("editQuestion")}
             </Link>
           </Button>
@@ -695,7 +699,10 @@ function QuestionStep({ research }: { research: Research }) {
       </div>
       <div className="flex flex-wrap gap-2 print:hidden">
         <Button asChild variant="outline" size="sm">
-          <Link to={routes.newDossier(research.question)}>
+          <Link
+              to={routes.newDossier(research.question)}
+              state={editDraftState(research)}
+            >
             <Pencil aria-hidden /> {t("editQuestion")}
           </Link>
         </Button>
