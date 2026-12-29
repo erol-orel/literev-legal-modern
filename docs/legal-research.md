@@ -2707,7 +2707,13 @@ ces délais est inconnu », « L'année manquant, il est impossible de dire si
 ce délai est encore ouvert », « … Zustellungsdatum sind nicht mitgeteilt »;
 not « Les faits manquent de gravité », lacking a quality, nor « Le délai
 court dès la réception, même si les pièces manquent »: on twelve stored
-memos this left out 7 of 24 listed sentences, all of this kind), what the memo
+memos this left out 7 of 24 listed sentences, all of this kind). What
+follows from the lack is judged on its own (« …, de sorte que le montant ne
+peut être chiffré » is left out, « …, weshalb die Kündigung nichtig ist »
+listed), so is the main clause after a condition (« Lorsque le dommage ne
+peut être chiffré, le juge le fixe en équité » is listed), and a clause that
+states a legal effect (« nul », « exclu », « nichtig », « void »…) is always
+listed. Also left out: what the memo
 does not do (« Ces bases et postes ne sont pas additionnés ici »), a point
 left to its own examination (« Les conséquences concrètes exigent un examen
 séparé »), a check to make (« La voie et l'autorité exactes doivent être

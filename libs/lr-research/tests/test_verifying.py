@@ -1692,3 +1692,167 @@ def test_the_writer_s_conciliation_step_gets_art_62_cpc() -> None:
     assert len(memo["procedure"]) == 1
     assert "requête de conciliation" in memo["procedure"][0]["details"]
     assert "[L3]" in memo["procedure"][0]["details"]
+
+
+def _figures(text: str, language: str = "fr", **more: Any) -> dict[str, Any]:
+    memo = _memo(short_answer=text, case_law=[_record(ATF)])
+    verify_memo(
+        memo,
+        VerificationInput(
+            language=language,
+            index=_index(),
+            issue_status={},
+            grounds=Grounds(
+                money=frozenset({200.0}),
+                days=frozenset({137.0}),
+                question=frozenset({14.0}),
+                **more,
+            ),
+            warnings=[],
+        ),
+    )
+    return memo
+
+
+@pytest.mark.parametrize(
+    ("language", "text", "flagged"),
+    [
+        # Art. 396 CPP [L3]: ten days.
+        ("de", "Innert der 30-tägigen Beschwerdefrist handeln [L3].", True),
+        ("de", "Innert der 10-tägigen Beschwerdefrist handeln [L3].", False),
+        ("de", "Beschwerde innert vierzehn Tagen erheben [L3].", True),
+        ("en", "The 30-day time limit applies here too [L3].", True),
+        ("en", "The appeal is filed within fourteen days [L3].", True),
+        ("en", "The appeal is filed within ten days [L3].", False),
+        ("it", "Il reclamo va presentato entro undici giorni [L3].", True),
+        (
+            "fr",
+            "Recours dans les 10 jours, puis dans les 90 jours [L3].",
+            True,
+        ),
+        # Another duration of the sentence is the question's.
+        (
+            "fr",
+            "Après 14 ans de séjour, le délai est de dix jours [L3].",
+            False,
+        ),
+        (
+            "de",
+            "Innert 10 Tagen seit der Eröffnung vom 3. März 2025 ist "
+            "Beschwerde zu erheben [L3].",
+            False,
+        ),
+        # A duration told is no time limit.
+        (
+            "fr",
+            "Dans les affaires comparables, 137 jours ont été indemnisés "
+            "[S1].",
+            False,
+        ),
+        (
+            "en",
+            "Detention within the meaning of the case law lasted 137 days "
+            "[S1].",
+            False,
+        ),
+    ],
+)
+def test_every_time_limit_is_the_statutes(
+    language: str, text: str, flagged: bool
+) -> None:
+    report = _figures(text, language)["verification"]
+    assert bool(report["warnings"]) is flagged, report["warnings"]
+
+
+def test_a_sum_is_grounded_in_its_own_currency() -> None:
+    def warned(text: str, **more: Any) -> bool:
+        return bool(_figures(text, **more)["verification"]["warnings"])
+
+    assert warned("La cliente peut réclamer USD 90'000 [S1].")
+    assert warned("La cliente peut réclamer EUR 200 [S1].")
+    assert not warned("La cliente peut réclamer CHF 200 [S1].")
+    euros = frozenset({("EUR", 200.0)})
+    assert not warned("La cliente peut réclamer EUR 200 [S1].", foreign=euros)
+
+
+def test_a_removed_sentence_goes_alone_and_whole() -> None:
+    assert (
+        _figures(
+            "Die Entschädigung vom 15. Mai 2024 ist nach BGE 999 IV 1 "
+            "geschuldet.",
+            "de",
+        )["short_answer"]
+        == ""
+    )
+    kept = "Le montant journalier alloué est de 200 fr."
+    memo = _figures(f"{kept} Selon l'ATF 999 IV 1, il est doublé.")
+    assert memo["short_answer"] == kept
+
+
+@pytest.mark.parametrize(
+    "name", ["A-1234/2019", "E-1234/2018", "6B 9999/2020", "6B_9999/2020"]
+)
+def test_an_unretrieved_docket_is_removed_in_every_shape(name: str) -> None:
+    memo = _figures(f"Selon l'arrêt {name}, la réparation est due [S1].")
+    assert memo["short_answer"] == ""
+
+
+def test_a_pinpoint_after_the_date_is_checked_and_the_date_kept() -> None:
+    memo = _figures("L'ATF 143 IV 339 du 8 juin 2017 consid. 99.9 l'admet.")
+    assert memo["short_answer"] == "L'ATF 143 IV 339 du 8 juin 2017 l'admet."
+    (cited,) = find_decision_citations(
+        "Urteil 2C_1/2020 vom 3. März 2021 E. 2.1 und 2.3"
+    )
+    assert cited.pinpoint == "E. 2.1 und 2.3"
+
+
+@pytest.mark.parametrize(
+    ("text", "listed"),
+    [
+        ("Si la date manque, le congé est nul de plein droit.", True),
+        (
+            "Les éléments constitutifs font défaut et la procédure doit être "
+            "classée.",
+            True,
+        ),
+        (
+            "Lorsque le dommage ne peut être chiffré, le juge le fixe en "
+            "équité.",
+            True,
+        ),
+        (
+            "Il est impossible de déterminer le dommage, de sorte que "
+            "l'indemnité est exclue.",
+            True,
+        ),
+        ("Das Datum fehlt, weshalb die Kündigung nichtig ist.", True),
+        ("Fehlt das Datum, haftet der Arbeitgeber trotzdem voll.", True),
+        ("If the document is missing, the termination is void.", True),
+        ("Se manca la data, la disdetta è nulla e senza effetto.", True),
+        # The file's own gaps, as real memos write them.
+        (
+            "L'année manquant, il est impossible de dire si ce délai est "
+            "encore ouvert.",
+            False,
+        ),
+        (
+            "Les dates et le stade de la procédure ne permettent pas de "
+            "déterminer si les délais sont encore ouverts.",
+            False,
+        ),
+        (
+            "Le salaire n'est pas connu, de sorte que le montant ne peut "
+            "être chiffré.",
+            False,
+        ),
+        (
+            "Eine Zustellung und damit der Fristablauf sind nicht bekannt.",
+            False,
+        ),
+    ],
+)
+def test_a_rule_on_missing_data_is_an_assertion(
+    text: str, listed: bool
+) -> None:
+    report = _figures(text)["verification"]
+    assert bool(report["unsupported_statements"]) is listed

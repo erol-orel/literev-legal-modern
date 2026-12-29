@@ -1535,9 +1535,11 @@ _UNKNOWN_RE = re.compile(
 # même si les pièces manquent ».
 _FILE_DATA = (
     r"(?:dates?|ann[ée]es?|informations?|indications?|pi[èe]ces?"
-    r"|donn[ée]es?|d[ée]tails?|clauses?|documents?|[ée]l[ée]ments?"
+    r"|donn[ée]es?|d[ée]tails?|clauses?|documents?"
+    r"|[ée]l[ée]ments?\s+(?:de\s+(?:fait|preuve)|du\s+dossier)"
     r"|\w*(?:angaben|daten|datum|unterlagen)|informationen|dokumente"
-    r"|dat[ae]|informazioni|indicazioni|documenti|elementi"
+    r"|dat[ae]|informazioni|indicazioni|documenti"
+    r"|elementi\s+(?:di\s+(?:fatto|prova)|del\s+fascicolo)"
     r"|data|details|documents|information|facts)"
 )
 _MISSING_DATA_RE = re.compile(
@@ -1757,6 +1759,60 @@ def _is_label(clause: str, titles: frozenset[str]) -> bool:
     )
 
 
+# What follows from a missing datum (« …, de sorte que l'indemnité est
+# exclue », « …, weshalb die Kündigung nichtig ist »): an assertion of its
+# own.
+_CONSEQUENCE_RE = re.compile(
+    r",?\s*\b(?:de\s+(?:telle\s+)?sorte\s+qu|si\s+bien\s+qu|ce\s+qui"
+    r"|c['\N{RIGHT SINGLE QUOTATION MARK}]est\s+pourquoi|par\s+cons[ée]quent"
+    r"|weshalb|weswegen|sodass|so\s+dass|deshalb|folglich"
+    r"|sicch[ée]|cosicch[ée]|di\s+modo\s+che|pertanto|per\s+cui"
+    r"|so\s+that|therefore|hence|which\s+means)"
+    r"(?:e\b|['\N{RIGHT SINGLE QUOTATION MARK}]|\b)",
+    re.IGNORECASE,
+)
+# A condition before the main clause (« Si la date manque, … », « Fehlt das
+# Datum, … », "If the document is missing, …"): a rule, the main clause
+# tells what it provides.
+_CONDITIONAL_RE = re.compile(
+    r"^\W*(?:(?:si|lorsque|quand|d[èe]s\s+lors\s+que|en\s+cas|wenn|falls"
+    r"|sofern|soweit|fehl(?:t|en)|se|qualora|quando|ove|in\s+caso|if|when"
+    r"|where|unless)\b|(?:s|lorsqu)['\N{RIGHT SINGLE QUOTATION MARK}])"
+    r"[^,]*,\s*",
+    re.IGNORECASE,
+)
+# What the law makes of a case: no fact still unknown.
+_LEGAL_EFFECT_RE = re.compile(
+    r"\b(?:nul(?:le)?s?|nullit[ée]|exclue?s?|class[ée]e?s?|rejet\w*"
+    r"|d[ée]bout\w*|d[ée]chu\w*|d[ée]ch[ée]ance|perd(?:ent)?|prescrite?s?"
+    r"|p[ée]rim[ée]e?s?|irrecevables?|caducs?|caduques?"
+    r"|nichtig\w*|ausgeschlossen|abgewiesen|abweisung|abzuweisen|verwirkt"
+    r"|verj[äa]hrt|entf[äa]llt|erlischt|ung[üu]ltig"
+    r"|null[oaie]|esclus[oaie]|respint[oaie]|decad\w+|prescritt[oaie]"
+    r"|inammissibil\w*|perde|perdono"
+    r"|void|barred|dismissed|forfeit\w*|invalid|inadmissible)\b",
+    re.IGNORECASE,
+)
+
+
+def _still_unknown(clause: str) -> bool:
+    """Whether ``clause`` only says that data of the matter lack, or what
+    stays unknown for want of them: every part of it, what it draws from
+    the lack included (:data:`_CONSEQUENCE_RE`), and neither a rule on a
+    condition (:data:`_CONDITIONAL_RE`) nor a legal effect
+    (:data:`_LEGAL_EFFECT_RE`)."""
+    if _LEGAL_EFFECT_RE.search(clause):
+        return False
+    return all(
+        any(
+            pattern.search(main)
+            for pattern in (_UNKNOWN_RE, _MISSING_DATA_RE, _OPEN_UNKNOWN_RE)
+        )
+        for part in _CONSEQUENCE_RE.split(clause)
+        if (main := _CONDITIONAL_RE.sub("", part)).strip()
+    )
+
+
 def _clause_needs_no_source(clause: str) -> bool:
     """Whether ``clause`` asserts no rule: advice, a sentence about the
     sources, a pointer to another part of the memo, a fact still unknown, a
@@ -1767,9 +1823,7 @@ def _clause_needs_no_source(clause: str) -> bool:
         return False
     if (
         _CROSS_REFERENCE_RE.search(clause)
-        or _UNKNOWN_RE.search(clause)
-        or _MISSING_DATA_RE.search(clause)
-        or _OPEN_UNKNOWN_RE.search(clause)
+        or _still_unknown(clause)
         or _NOT_HERE_RE.search(clause)
         or _NEEDS_REVIEW_RE.search(clause)
         or _TO_CHECK_RE.search(clause)
