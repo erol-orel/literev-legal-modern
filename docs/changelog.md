@@ -2,6 +2,12 @@ Release Notes
 ---
 
 
+## [1.23.0](https://github.com/erol-orel/literev-legal-modern/compare/1.22.0...1.23.0) (2026-12-29)
+
+### Features
+
+* **research:** whole decisions, checked pinpoints, counted reliability, account deletion ([#221](https://github.com/erol-orel/literev-legal-modern/issues/221)) ([ca2a984](https://github.com/erol-orel/literev-legal-modern/commit/ca2a984e9e19b322e5e634743d2d0e3016ecd575))
+
 ## [1.22.0](https://github.com/erol-orel/literev-legal-modern/compare/1.21.0...1.22.0) (2026-12-29)
 
 ### Features
