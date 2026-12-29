@@ -2,8 +2,10 @@ import {
   CornerDownLeft,
   CornerDownRight,
   FileText,
+  Gavel,
   Languages,
   Moon,
+  Scale,
   Search,
   ShieldCheck,
   Sparkles,
@@ -20,7 +22,13 @@ import {
 } from "react";
 import { useNavigate } from "react-router";
 
-import { useResearchList, type ResearchSummary } from "@/api/research";
+import { useDecisionLookup } from "@/api/decisions";
+import {
+  DECISION_LINK_STATE,
+  decisionPath,
+  useResearchList,
+  type ResearchSummary,
+} from "@/api/research";
 import { MAIN_NAV } from "@/components/layout/nav-items";
 import { ResearchStatusBadge } from "@/components/research/research-status-badge";
 import { Spinner } from "@/components/ui/spinner";
@@ -34,10 +42,11 @@ import {
 } from "@/i18n/locale";
 import { paletteMessages } from "@/i18n/messages/palette";
 import { useLocale, useT, type Translator } from "@/i18n/use-t";
+import { decisionCitation, statuteReference } from "@/lib/legal-reference";
 import { QUESTION_MAX_LENGTH } from "@/lib/question";
 import { formatRelativeTime } from "@/lib/relative-time";
 import { routes } from "@/lib/routes";
-import { cn } from "@/lib/utils";
+import { cn, formatDate } from "@/lib/utils";
 
 /** Recent research rows shown at most. */
 const RESEARCH_LIMIT = 6;
@@ -45,9 +54,13 @@ const RESEARCH_LIMIT = 6;
 /** Typing pauses this long before the server is asked to filter research. */
 const SEARCH_DEBOUNCE_MS = 250;
 
-type GroupKey = "pages" | "ask" | "research" | "actions";
+/** Decisions named by a typed citation shown at most. */
+const DECISION_LIMIT = 5;
+
+type GroupKey = "open" | "pages" | "ask" | "research" | "actions";
 
 const GROUP_LABELS = {
+  open: "paletteGroupOpen",
   pages: "paletteGroupPages",
   ask: "paletteGroupAsk",
   research: "paletteGroupResearch",
@@ -57,12 +70,19 @@ const GROUP_LABELS = {
 type PaletteTranslate = Translator<typeof paletteMessages>;
 
 /**
- * Commands that match what is typed come first, then "Ask" (the typed text as
+ * The decision or article a typed citation names comes before all. Then
+ * commands that match what is typed come first, then "Ask" (the typed text as
  * a new question, or as a keyword search), then recent research. Text that
  * reads like a question puts "Ask" first.
  */
-const GROUP_ORDER: GroupKey[] = ["pages", "actions", "ask", "research"];
-const QUESTION_ORDER: GroupKey[] = ["ask", "research", "pages", "actions"];
+const GROUP_ORDER: GroupKey[] = ["open", "pages", "actions", "ask", "research"];
+const QUESTION_ORDER: GroupKey[] = [
+  "open",
+  "ask",
+  "research",
+  "pages",
+  "actions",
+];
 
 /** Four words or more, or a question mark: a question, not a page name. */
 function looksLikeQuestion(text: string): boolean {
@@ -140,6 +160,13 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
   const [active, setActive] = useState(0);
   const trimmed = query.trim();
   const research = useResearchList(useDebounced(trimmed, SEARCH_DEBOUNCE_MS));
+
+  // A citation is looked up once typing pauses; a statute article is not: its
+  // page says when the act or the article is unknown.
+  const citation = decisionCitation(trimmed);
+  const settled = useDebounced(citation, SEARCH_DEBOUNCE_MS);
+  const lookup = useDecisionLookup(settled);
+  const statute = statuteReference(trimmed);
 
   const go = (to: string) => {
     onClose();
@@ -226,6 +253,43 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
     ),
   ];
 
+  // Never the decisions of the citation typed before.
+  const found = citation !== null && citation === settled ? lookup.data : null;
+  const open: Command[] = (found ?? []).slice(0, DECISION_LIMIT).map((match) => ({
+    id: `decision-${match.source}-${match.record_key}`,
+    group: "open",
+    label: t("paletteOpenDecision", {
+      citation: match.citation || match.record_key,
+      details: [
+        match.court,
+        match.decision_date ? formatDate(match.decision_date) : "",
+      ]
+        .filter(Boolean)
+        .join(", "),
+    }),
+    hint: match.title,
+    icon: Gavel,
+    run: () => {
+      onClose();
+      navigate(decisionPath(match.source, match.record_key), {
+        state: DECISION_LINK_STATE,
+      });
+    },
+  }));
+  if (statute) {
+    open.push({
+      id: "statute",
+      group: "open",
+      label: t("paletteOpenStatute", {
+        article: statute.article,
+        act: statute.act,
+      }),
+      hint: t("paletteOpenStatuteHint"),
+      icon: Scale,
+      run: () => go(routes.statute(statute.act, statute.article)),
+    });
+  }
+
   const ask: Command[] = trimmed
     ? [
         {
@@ -250,6 +314,7 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
   const filter = (commands: Command[]) =>
     trimmed ? commands.filter((command) => matches(command, trimmed)) : commands;
   const byGroup: Record<GroupKey, Command[]> = {
+    open,
     pages: filter(pages),
     ask,
     research: recent,
@@ -313,7 +378,7 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
           spellCheck={false}
           className="h-14 min-w-0 flex-1 bg-transparent text-[0.95rem] text-foreground outline-hidden placeholder:text-muted-foreground focus-visible:ring-0 focus-visible:ring-offset-0"
         />
-        {research.isFetching && <Spinner className="size-4" />}
+        {(research.isFetching || lookup.isFetching) && <Spinner className="size-4" />}
       </div>
 
       <div

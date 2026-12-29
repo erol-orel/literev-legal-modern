@@ -461,6 +461,49 @@ export function useDecisionHistory(
   });
 }
 
+/** A decision a citation names. */
+export interface DecisionMatch {
+  source: string;
+  record_key: string;
+  citation: string;
+  court: string;
+  decision_date: string | null;
+  title: string;
+}
+
+/** The decisions `citation` names, best first (none: an empty list). */
+export async function lookupDecisions(
+  apiUrls: ApiUrls,
+  citation: string,
+): Promise<DecisionMatch[]> {
+  const body = await api.get<{ results?: unknown }>(
+    `${apiUrls.decisionsBase}lookup/?${new URLSearchParams({ q: citation }).toString()}`,
+  );
+  const text = (value: unknown) => (typeof value === "string" ? value : "");
+  return (Array.isArray(body?.results) ? body.results : [])
+    .filter((row) => row && typeof row === "object")
+    .map((row: Record<string, unknown>) => ({
+      source: text(row.source),
+      record_key: text(row.record_key),
+      citation: text(row.citation),
+      court: text(row.court),
+      decision_date: text(row.decision_date) || null,
+      title: text(row.title),
+    }))
+    .filter((row) => row.source && row.record_key);
+}
+
+/** The decisions a typed citation names; nothing is asked while it is null. */
+export function useDecisionLookup(citation: string | null) {
+  const { api: apiUrls } = useAppContext();
+  return useQuery({
+    queryKey: ["decision-lookup", citation] as const,
+    queryFn: () => lookupDecisions(apiUrls, citation ?? ""),
+    enabled: citation !== null,
+    staleTime: CITED_BY_STALE_MS,
+  });
+}
+
 /**
  * One page of the decisions citing a decision (the previous page shows
  * while the next loads). Fetched only while the « Cited by » tab is open:
