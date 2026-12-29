@@ -2910,6 +2910,9 @@ and a memo stored before has none of them (see "Older memos" below).
   document, date or sum; the engine takes the scenarios' rating for the case
   when they all agree. Until December 2026 13 memos out of 13 said
   « uncertain ».
+  The planner takes the ordinary reading of the facts as an assumption
+  instead of a scenario (research on the dismissal of a bank's employee
+  opened a public-law branch that diluted the answer).
 - `assessment.confidence`: how far the research answers the question
   (`high`, `medium`, `low`) and why, as opposed to `chances`, which rates the
   client's case. The engine counts it from the sources

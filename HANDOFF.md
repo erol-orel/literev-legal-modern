@@ -1811,6 +1811,20 @@ No paid run was needed; the effect on a new G1 run is not measured yet.
     the server in English; one run per question, so gold differences within two
     decisions are noise (item 44).
 
+92. **After the audit (29 December 2026).** Decisions are read whole, bounded by
+    the model's context only. Pinpoints measured on 8 memos: 844 claims checked
+    mechanically, 150 read (seed 20261229): 94 % right in the memo, 97 % in the
+    reader's texts, none invented; the wrong ones named a neighbouring
+    considérant, and the engine now computes the considérant of each quote and
+    sum (`lr_research.pinpoints`). Reliability is counted from the sources,
+    chances are rated per scenario. Account messages and e-mails are in the
+    interface's language, a two-factor code is accepted 30 seconds early or
+    late; password reset and the whole two-factor flow were driven in a browser.
+    German and Italian texts proofread by a model against the statutes' terms,
+    not by a native lawyer. Where gold decisions are lost (13 runs, 74 gold
+    decisions): 49 read (48 cited), 13 found but not chosen, 12 not in the first
+    300 found: the next gains are in the search and the choice, not the writing.
+
 ## Frontend contract (still applies)
 
 `src/frontend/` is a Vite + React + TypeScript SPA that Django serves through
