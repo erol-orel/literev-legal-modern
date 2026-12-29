@@ -58,7 +58,7 @@ unknown too. Before, every search silently dropped undated decisions (all of
 Appenzell Ausserrhoden's, hundreds of Basel-Stadt and Graubünden ones); now they
 are found, at the cost of undated decisions showing up in date-bounded searches.
 This applies to every source, the Geneva chambers included. The project's
-**Decision Year** refinement agrees (`select_functions.get_documents_by_year_range`):
+**Decision Year** refinement agrees (`select_functions.documents_matching`):
 a document without `decision_date` matches every year range, and excluding a
 range does not drop it. `Document` stores no `decision_year`, so a year-only
 decision counts as undated there, whatever the range.

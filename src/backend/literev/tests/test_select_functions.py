@@ -1,10 +1,15 @@
 import json
 
-from django.test import TransactionTestCase, override_settings
+from django.test import (
+    SimpleTestCase,
+    TransactionTestCase,
+    override_settings,
+)
 
 from literev.libs.select_functions import (
     get_filtered_document,
     get_filters,
+    validate_filters,
 )
 from literev.models import (
     Cluster,
@@ -209,6 +214,89 @@ class RefinementFilterTests(TransactionTestCase):
         result_docs = get_filtered_document(self.project, filters)
         expected_docs = [self.doc2.id]
         self.assertEqual(result_docs, expected_docs)
+
+    def test_a_criterion_nothing_meets_keeps_nothing(self):
+        filters = {
+            "filter-union-0": {"Topic": ["administratif"], "Result": ["ADMIS"]}
+        }
+        self.assertEqual(get_filtered_document(self.project, filters), [])
+
+    def test_a_keyword_is_searched_in_the_text_of_the_decisions(self):
+        Document.objects.filter(pk=self.doc2.pk).update(
+            raw_document_text="Le bailleur a donné le Congé (art. 271)."
+        )
+        for keyword in ("congé", "(art. 271)"):
+            filters = {"filter-union-0": {"Keyword": [keyword]}}
+            self.assertEqual(
+                get_filtered_document(self.project, filters), [self.doc2.id]
+            )
+
+    def test_values_are_texts_not_patterns(self):
+        Document.objects.filter(pk=self.doc3.pk).update(
+            descriptors="FARDEAU DE LA PREUVE(EN GÉNÉRAL)",
+            standards="CO.271(a);CO.257",
+        )
+        for criterion, value in (
+            ("descriptors", "FARDEAU DE LA PREUVE(EN GÉNÉRAL)"),
+            ("Norm", "CO.271(a)"),
+            ("Norm", "CO.271(a"),
+        ):
+            filters = {"filter-union-0": {criterion: [value]}}
+            self.assertEqual(
+                get_filtered_document(self.project, filters), [self.doc3.id]
+            )
+
+    def test_a_finished_project_without_themes_keeps_its_decisions(self):
+        Project.objects.filter(pk=self.project.pk).update(is_finish=True)
+        self.project.refresh_from_db()
+        ClusterElement.objects.filter(document=self.doc4).delete()
+        # On the map: the decision a former clustering left off is out.
+        self.assertEqual(len(get_filtered_document(self.project, {})), 3)
+
+        Cluster.objects.all().delete()
+        self.assertEqual(len(get_filtered_document(self.project, {})), 4)
+        filters = {"filter-union-0": {"Result": ["REJETE"]}}
+        self.assertEqual(
+            get_filtered_document(self.project, filters), [self.doc2.id]
+        )
+
+
+class ValidateFiltersTests(SimpleTestCase):
+    def test_years_are_read_as_typed(self):
+        for typed, years in (
+            (" 2020 ", "2020"),
+            ("2019 - 2021", "2019-2021"),
+            ("2019\u20132021", "2019-2021"),
+        ):
+            self.assertEqual(
+                validate_filters({"filter-union-0": {"year_range": [typed]}}),
+                {"filter-union-0": {"year_range": [years]}},
+            )
+
+    def test_what_is_not_a_filter_is_refused(self):
+        for raw in (
+            [],
+            {"other": {}},
+            {"filter-union-0": ["bail"]},
+            {"filter-union-0": {"Norm": "CO"}},
+            {"filter-union-0": {"Unknown": ["CO"]}},
+            {"filter-union-0": {"year_range": ["mai 2020"]}},
+            {"filter-union-0": {"year_range": ["2019-2020-2021"]}},
+            {"filter-union-0": {"year_range": ["2022-2017"]}},
+        ):
+            with self.subTest(raw=raw), self.assertRaises(ValueError):
+                validate_filters(raw)
+
+    def test_empty_values_and_groups_are_dropped(self):
+        self.assertEqual(
+            validate_filters(
+                {
+                    "filter-union-0": {"Norm": [" ", "CO.1\x00"], "Topic": []},
+                    "filter-union-1": {},
+                }
+            ),
+            {"filter-union-0": {"Norm": ["CO.1"]}},
+        )
 
 
 @override_settings(CLUSTERING_MIN_DOCUMENTS=CLUSTERING_MIN_DOCUMENTS_TEST)

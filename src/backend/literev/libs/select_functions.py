@@ -3,15 +3,17 @@ from __future__ import annotations
 import datetime
 import json
 import logging
+import re
 
-from typing import Any, Iterable
+from typing import Any
 
 import pandas as pd
 
 from django.conf import settings
-from django.db.models import Q
+from django.db.models import Q, QuerySet
 from django.http import HttpResponse
 
+from literev.libs.text_cleaning import clean_text
 from literev.models import (
     ClusterElement,
     Document,
@@ -23,6 +25,24 @@ from literev.models import (
 
 UNCLASSIFIED_PAPERS_TOPIC = "unclassified papers"
 CLUSTERING_MIN_DOCUMENTS = settings.CLUSTERING_MIN_DOCUMENTS
+
+ProjectFilters = dict[str, dict[str, list[str]]]
+
+# The groups of a refinement's criteria.
+UNION = "filter-union"
+EXCLUDE = "filter-exclude"
+# The criteria, and the field of a decision each one reads.
+CRITERIA: dict[str, str] = {
+    "Topic": "clusterelement__cluster__topic",
+    "Norm": "standards",
+    "descriptors": "descriptors",
+    "Keyword": "raw_document_text",
+    "chamber": "chamber",
+    "No_decis": "decision_type",
+    "Result": "result",
+    "year_range": "decision_date",
+}
+_YEARS = re.compile(r"([12][0-9]{3})(?:\s*[-\u2013\u2014]\s*([12][0-9]{3}))?")
 
 
 def create_final_file(project: Project, user: User) -> str:
@@ -169,359 +189,198 @@ def get_filters(post_data: dict[str, str]) -> dict[str, dict[str, Any]]:
     return filters
 
 
-def get_filtered_document(
-    project: Project, filters: dict[str, Any]
-) -> list[int]:
-    """
-    Retrieve a list of filtered document IDs based on the given filters.
+def validate_filters(raw: Any) -> ProjectFilters:
+    """Check a refinement's criteria and return them cleaned.
 
-    This method filters judiciary documents by several criteria such as
-    Topic, Norm, Keyword, No_decis, Result, and year range, and applies
-    both inclusion and exclusion filters. It returns the document IDs that
-    match the filters.
+    Parameters
+    ----------
+    raw : Any
+        The criteria as sent: ``filter-union-<n>`` groups and
+        ``filter-exclude``, each mapping a criterion (:data:`CRITERIA`) to
+        its values.
+
+    Returns
+    -------
+    ProjectFilters
+        The same, without empty values, criteria or groups; years are
+        written ``2020`` or ``2017-2022``.
+
+    Raises
+    ------
+    ValueError
+        When the criteria have another shape, or a year is not one.
+    """
+    if not isinstance(raw, dict):
+        raise ValueError("Filters must be a JSON object.")
+    filters: ProjectFilters = {}
+    for key, criteria in raw.items():
+        if not str(key).startswith((UNION, EXCLUDE)) or not isinstance(
+            criteria, dict
+        ):
+            raise ValueError("Unknown group of filters.")
+        group: dict[str, list[str]] = {}
+        for name, values in criteria.items():
+            if (
+                name not in CRITERIA
+                or not isinstance(values, list)
+                or not all(isinstance(value, str) for value in values)
+            ):
+                raise ValueError("Unknown filter, or not a list of texts.")
+            cleaned = [clean_text(value).strip() for value in values]
+            kept = [value for value in cleaned if value]
+            if name == "year_range":
+                kept = [_normalize_years(value) for value in kept]
+            if kept:
+                group[name] = kept
+        if group:
+            filters[key] = group
+    return filters
+
+
+def _normalize_years(value: str) -> str:
+    """``2020`` or ``2017-2022`` from a year or a range as typed."""
+    match = _YEARS.fullmatch(value)
+    if match is None:
+        raise ValueError(
+            "Enter a year as YYYY or a range as YYYY-YYYY "
+            "(e.g., 2020 or 2017-2022)."
+        )
+    first, last = match.group(1), match.group(2)
+    if last is None:
+        return first
+    if last < first:
+        raise ValueError("The first year of a range must not be the later.")
+    return f"{first}-{last}"
+
+
+def filterable_documents(project: Project) -> QuerySet[Document]:
+    """The decisions a refinement chooses from.
+
+    Those on the map once the project has one (a former clustering left the
+    decisions it could not read off it), else all of them: a project whose
+    themes failed keeps its decisions.
 
     Parameters
     ----------
     project : Project
-        The project instance used for filtering documents.
-    filters : dict
-        A dictionary containing filter types and their corresponding values.
-        Example format:
-        {"filter-union": {"Topic": ["topic1", "topic2"], ...},
-        "filter-exclude": {"Norm": ["norm1", "norm2"], ...}}
+        The project.
+
+    Returns
+    -------
+    QuerySet[Document]
+        Its decisions.
+    """
+    documents = Document.objects.filter(project=project)
+    mapped = ClusterElement.objects.filter(cluster__project=project)
+    if project.is_finish and mapped.exists():
+        return documents.filter(pk__in=mapped.values("document_id"))
+    return documents
+
+
+def get_filtered_document(
+    project: Project, filters: ProjectFilters
+) -> list[int]:
+    """The decisions a refinement's criteria keep.
+
+    Parameters
+    ----------
+    project : Project
+        The project.
+    filters : ProjectFilters
+        The criteria (:func:`validate_filters`). A decision is kept when it
+        meets every criterion of one ``filter-union`` group (any decision is,
+        without such a group) and none of the ``filter-exclude`` ones; one
+        value of a criterion is enough to meet it.
 
     Returns
     -------
     list[int]
-        A list of document IDs that match the applied filters.
+        The ids of the decisions kept.
     """
-    union_documents = apply_filters(project, filters, "filter-union")
-    excluded_documents = apply_filters(project, filters, "filter-exclude")
-
-    if not union_documents and not any(
-        "filter-union" in key for key in filters
-    ):
-        documents = Document.objects.filter(project=project)
-
-        if (
-            documents.count() < settings.CLUSTERING_MIN_DOCUMENTS
-            or not project.is_finish
-        ):
-            union_documents = set(documents.values_list("pk", flat=True))
-
-        else:
-            union_documents = set(
-                ClusterElement.objects.filter(
-                    cluster__project=project
-                ).values_list("document__pk", flat=True)
-            )
-
-    filtered_documents = union_documents - excluded_documents
-    logging.info(f"Filtered documents: {len(filtered_documents)}")
-    return list(filtered_documents)
-
-
-def apply_filters(
-    project: Project, filters: dict[str, Any], filter_type: str
-) -> set[int]:
-    """
-    Apply filters to retrieve document IDs based on filter type (union or exclude).
-
-    For "filter-union" filters, combine results using AND (intersection logic).
-    For "filter-exclude" filters, combine results using OR (union logic).
-
-    Parameters
-    ----------
-    project : Project
-        The project instance used for filtering documents.
-    filters : dict
-        The filter data.
-    filter_type : str
-        The type of filter to apply ("filter-union" or "filter-exclude").
-
-    Returns
-    -------
-    set[int]
-        A set of document IDs that match the applied filters.
-    """
-
-    def _combine_filter_results(
-        filter_dict: dict[str, list[str]],
-    ) -> list[set[int]]:
-        """Run all individual filter functions and collect results."""
-        return [
-            get_documents_by_topic(project, filter_dict.get("Topic", [])),
-            get_documents_by_norm(project, filter_dict.get("Norm", [])),
-            get_documents_by_descriptor(
-                project, filter_dict.get("descriptors", [])
-            ),
-            get_documents_by_keyword(project, filter_dict.get("Keyword", [])),
-            get_documents_by_chamber(project, filter_dict.get("chamber", [])),
-            get_documents_by_no_decis(
-                project, filter_dict.get("No_decis", [])
-            ),
-            get_documents_by_result(project, filter_dict.get("Result", [])),
-            get_documents_by_year_range(
-                project,
-                filter_dict.get("year_range", []),
-                include_undated=filter_type != "filter-exclude",
-            ),
-        ]
-
-    document_set = set()
-    filter_list = [v for k, v in filters.items() if filter_type in k]
-
-    for filter_dict in filter_list:
-        filter_results = _combine_filter_results(filter_dict)
-
-        if filter_type == "filter-exclude":
-            document_set |= (
-                set.union(*filter_results) if filter_results else set()
-            )
-        else:
-            non_empty_sets = [result for result in filter_results if result]
-            intersection_set = (
-                set.intersection(*non_empty_sets) if non_empty_sets else set()
-            )
-            document_set |= intersection_set
-
-    return document_set
-
-
-def get_documents_by_topic(project: Project, topics: list[str]) -> set[int]:
-    """Retrieve document IDs filtered by topic."""
-    result: set[int] = set()
-
-    for topic in topics:
-        if topic == UNCLASSIFIED_PAPERS_TOPIC:
-            cluster_elements = ClusterElement.objects.filter(
-                cluster__project=project,
-                cluster__topic=UNCLASSIFIED_PAPERS_TOPIC,
-            ).values_list("document__pk", flat=True)
-            result.update(cluster_elements)
-        else:
-            prepared_topic = topic.split(": ")[-1]
-            cluster_elements = ClusterElement.objects.filter(
-                cluster__project=project,
-                cluster__topic__icontains=prepared_topic,
-            ).values_list("document__pk", flat=True)
-            result.update(cluster_elements)
-    return result
-
-
-def get_documents_by_descriptor(
-    project: Project, descriptors: list[str]
-) -> set[int]:
-    """Retrieve document IDs filtered by descriptors."""
-    result: set[int] = set()
-    no_clusters = (
-        Document.objects.filter(project=project).count()
-        < CLUSTERING_MIN_DOCUMENTS
-        or not project.is_finish
-    )
-
-    for descriptor in descriptors:
-        regex_key = r".*" + descriptor.strip() + r".*"
-        if no_clusters:
-            documents = Document.objects.filter(
-                project=project, descriptors__iregex=regex_key
-            ).values_list("pk", flat=True)
-        else:
-            documents = (
-                Document.objects.filter(
-                    project=project, descriptors__iregex=regex_key
+    groups = [g for key, g in filters.items() if key.startswith(UNION)]
+    excluded = [g for key, g in filters.items() if key.startswith(EXCLUDE)]
+    if groups:
+        kept: set[int] = set()
+        for group in groups:
+            # A criterion no decision meets keeps none: it is never dropped.
+            kept |= set.intersection(
+                *(
+                    documents_matching(project, name, values)
+                    for name, values in group.items()
                 )
-                .exclude(clusterelement__isnull=True)
-                .values_list("pk", flat=True)
             )
-
-        result.update(documents)
-    return result
-
-
-def get_documents_by_norm(project: Project, norms: list[str]) -> set[int]:
-    """Retrieve document IDs filtered by norm."""
-    result: set[int] = set()
-    no_clusters = (
-        Document.objects.filter(project=project).count()
-        < CLUSTERING_MIN_DOCUMENTS
-        or not project.is_finish
-    )
-
-    for norm in norms:
-        regex_key = r".*" + norm.strip() + r".*"
-        if no_clusters:
-            documents = Document.objects.filter(project=project).filter(
-                Q(standards__iregex=regex_key)
+    else:
+        kept = set(filterable_documents(project).values_list("pk", flat=True))
+    for group in excluded:
+        for name, values in group.items():
+            kept -= documents_matching(
+                project, name, values, include_undated=False
             )
-        else:
-            documents = (
-                Document.objects.filter(project=project)
-                .filter(Q(standards__iregex=regex_key))
-                .exclude(clusterelement__isnull=True)
-            )
-
-        result.update(documents.values_list("pk", flat=True))
-    return result
+    logging.info("Filtered documents: %d", len(kept))
+    return list(kept)
 
 
-def get_documents_by_keyword(
-    project: Project, keywords: Iterable[str]
+def documents_matching(
+    project: Project,
+    criterion: str,
+    values: list[str],
+    *,
+    include_undated: bool = True,
 ) -> set[int]:
-    """Retrieve document IDs filtered by keyword."""
-    result: set[int] = set()
-    no_clusters = (
-        Document.objects.filter(project=project).count()
-        < CLUSTERING_MIN_DOCUMENTS
-        or not project.is_finish
-    )
-
-    for keyword in keywords:
-        regex_key = r".*" + keyword + r".*"
-
-        if no_clusters:
-            documents = Document.objects.filter(project=project).filter(
-                Q(prepared_for_ngrams__iregex=regex_key)
-            )
-        else:
-            documents = (
-                Document.objects.filter(project=project)
-                .filter(Q(prepared_for_ngrams__iregex=regex_key))
-                .exclude(clusterelement__isnull=True)
-            )
-
-        result.update(documents.values_list("pk", flat=True))
-
-    return result
-
-
-def get_documents_by_no_decis(
-    project: Project, no_decis: list[str]
-) -> set[int]:
-    """Retrieve document IDs filtered by 'no_decis'."""
-    result: set[int] = set()
-    no_clusters = (
-        Document.objects.filter(project=project).count()
-        < CLUSTERING_MIN_DOCUMENTS
-        or not project.is_finish
-    )
-
-    for no_d in no_decis:
-        if no_clusters:
-            documents = Document.objects.filter(
-                project=project, decision_type=no_d
-            )
-        else:
-            documents = Document.objects.filter(
-                project=project, decision_type=no_d
-            ).exclude(clusterelement__isnull=True)
-
-        result.update(documents.values_list("pk", flat=True))
-
-    return result
-
-
-def get_documents_by_chamber(
-    project: Project, chambers: list[str]
-) -> set[int]:
-    """Retrieve document IDs filtered by 'chamber'."""
-    result: set[int] = set()
-    no_clusters = (
-        Document.objects.filter(project=project).count()
-        < CLUSTERING_MIN_DOCUMENTS
-        or not project.is_finish
-    )
-
-    for chamb in chambers:
-        if no_clusters:
-            documents = Document.objects.filter(project=project, chamber=chamb)
-        else:
-            documents = Document.objects.filter(
-                project=project, chamber=chamb
-            ).exclude(clusterelement__isnull=True)
-
-        result.update(documents.values_list("pk", flat=True))
-
-    return result
-
-
-def get_documents_by_result(project: Project, results: list[str]) -> set[int]:
-    """Retrieve document IDs filtered by result."""
-    result: set[int] = set()
-    no_clusters = (
-        Document.objects.filter(project=project).count()
-        < CLUSTERING_MIN_DOCUMENTS
-        or not project.is_finish
-    )
-    for result_value in results:
-        if result_value == "NO RESULT":
-            documents = Document.objects.filter(project=project, result="")
-        else:
-            documents = Document.objects.filter(
-                project=project, result=result_value
-            )
-
-        if not no_clusters:
-            documents = documents.exclude(clusterelement__isnull=True)
-
-        result.update(documents.values_list("pk", flat=True))
-
-    return result
-
-
-def get_documents_by_year_range(
-    project: Project, year_ranges: list[str], *, include_undated: bool = True
-) -> set[int]:
-    """Retrieve document IDs filtered by year range.
-
-    Like the search's date filter (``lr_query.date_range_filter``), a
-    document without ``decision_date`` (the court published no date, or
-    only the year) matches every range when ``include_undated`` is true, so
-    a year refinement keeps the undated decisions the search brought in.
-    ``Document`` does not store the year of year-only decisions, so here
-    they count as undated whatever the range.
+    """The decisions meeting one criterion of a refinement.
 
     Parameters
     ----------
     project : Project
-        The project whose documents are filtered.
-    year_ranges : list[str]
-        Years (``"2020"``) or ranges (``"2017-2022"``); empty matches
-        nothing.
+        The project.
+    criterion : str
+        One of :data:`CRITERIA`.
+    values : list[str]
+        Its values: a decision meeting one of them is returned.
     include_undated : bool
-        Whether documents without a decision date match. Exclusion filters
-        pass ``False``: excluding a range must not drop undated decisions.
+        Whether a decision without a date meets every year. Like the
+        search's date filter (``lr_query.date_range_filter``), a year
+        refinement keeps the undated decisions the search brought in;
+        excluding years must not drop them either.
 
     Returns
     -------
     set[int]
-        The matching document IDs.
+        The ids of the decisions.
     """
-    result: set[int] = set()
-    no_clusters = (
-        Document.objects.filter(project=project).count()
-        < CLUSTERING_MIN_DOCUMENTS
-        or not project.is_finish
+    condition = Q()
+    for value in values:
+        condition |= _condition(criterion, value, include_undated)
+    return set(
+        filterable_documents(project)
+        .filter(condition)
+        .values_list("pk", flat=True)
     )
 
-    for year_range in year_ranges:
-        if "-" in year_range:
-            start_year, end_year = year_range.split("-")
-        else:
-            start_year = end_year = year_range
-        start_date = f"{start_year}-01-01"
-        end_date = f"{end_year}-12-31"
 
-        in_range = Q(decision_date__range=(start_date, end_date))
-        if include_undated:
-            in_range |= Q(decision_date__isnull=True)
-        documents = Document.objects.filter(in_range, project=project)
-        if not no_clusters:
-            documents = documents.exclude(clusterelement__isnull=True)
-
-        result.update(documents.values_list("pk", flat=True))
-
-    return result
+def _condition(criterion: str, value: str, include_undated: bool) -> Q:
+    """What a decision meeting ``value`` looks like."""
+    if criterion == "Topic":
+        if value == UNCLASSIFIED_PAPERS_TOPIC:
+            return Q(**{CRITERIA[criterion]: value})
+        # ``"<number>: <its first keywords>"``, as the page offers it.
+        value = value.split(": ")[-1]
+    if criterion == "year_range":
+        first, _, last = value.partition("-")
+        dated = Q(
+            decision_date__range=(
+                datetime.date(int(first), 1, 1),
+                datetime.date(int(last or first), 12, 31),
+            )
+        )
+        return (
+            dated | Q(decision_date__isnull=True) if include_undated else dated
+        )
+    if criterion == "Result":
+        return Q(result="" if value == "NO RESULT" else value)
+    if criterion in ("No_decis", "chamber"):
+        return Q(**{CRITERIA[criterion]: value})
+    return Q(**{f"{CRITERIA[criterion]}__icontains": value})
 
 
 def remove_refinement(

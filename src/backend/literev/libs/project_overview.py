@@ -21,6 +21,7 @@ from literev.libs.project_workflows import (
 )
 from literev.libs.rate_limits import check_hourly_limit
 from literev.libs.select_functions import (
+    ProjectFilters,
     create_refinement,
     get_filtered_document,
     remove_refinement,
@@ -136,9 +137,6 @@ class CreatedRefinementPayload(TypedDict):
 class GeneratedSummaryPayload(TypedDict):
     cluster: ClusterSummaryItem
     detail: str
-
-
-ProjectFilters = dict[str, dict[str, list[str]]]
 
 
 def get_accessible_project(user: User, project_id: int) -> Project | None:
