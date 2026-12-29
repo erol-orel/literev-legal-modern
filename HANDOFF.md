@@ -1782,15 +1782,13 @@ No paid run was needed; the effect on a new G1 run is not measured yet.
     instead of patterns, projects whose themes failed), the source of Geneva
     decisions on the map, selections tied to their iteration with every verdict
     kept, pages by date, counts that fail (503), sign-in limits per visitor
-    behind Caddy, list and map queries (docs/services/django.md, «
-    Selections »). Open: decisions collected before the fix hold the word «
-    None » where the Geneva export had no value (`Document.result`, `standards`,
-    `descriptors`, `document_html_text`…): count them on the server, then blank
-    them. **Owner:** deleting an account keeps its keyword projects, with their
-    questions, answers and decisions, without owner
-    (`Project.user` and `ProjectRAG.user` are `SET_NULL`).
+    behind Caddy, list and map queries (docs/services/django.md, « Selections
+    »). The word « None » the collector stored for a missing value is blanked by
+    migration 0043. **Owner:** deleting an account keeps its keyword projects,
+    with their questions, answers and decisions, without owner (`Project.user`
+    and `ProjectRAG.user` are `SET_NULL`).
 
-90. **Audit of answers, engine, server and interface (29 December 2026).** Four
+91. **Audit of answers, engine, server and interface (29 December 2026).** Four
     strands: four real memos checked against their sources, the engine, the
     Django app, the React app; each defect shown by a failing test before its
     fix, then the merged build driven in a browser (desktop and phone, axe).

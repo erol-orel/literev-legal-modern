@@ -548,7 +548,7 @@ class TestPageOne:
                 2026, 11, 30, 23, 30, tzinfo=datetime.timezone.utc
             ),
         )
-        assert "Recherche du 1 décembre 2026" in document.paragraphs[2].text
+        assert "Recherche du 1er décembre 2026" in document.paragraphs[2].text
 
     def test_old_memo_falls_back_to_amount_items_and_procedure(self) -> None:
         page = _page_one(_document(MEMO))
