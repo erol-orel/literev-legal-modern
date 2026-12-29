@@ -16,18 +16,18 @@ export const researchMessages = defineMessages({
   pageLead: {
     fr: "Posez une question en langage courant. Vous recevez un mémo avec les dispositions légales, la jurisprudence fédérale, cantonale et de la CourEDH, les montants, la procédure et des références vérifiées.",
     de: "Stellen Sie eine Frage in Alltagssprache. Sie erhalten ein Memo mit den Gesetzesbestimmungen, der Rechtsprechung des Bundes, der Kantone und des EGMR, Beträgen, dem Verfahren und geprüften Verweisen.",
-    it: "Ponga una domanda in linguaggio corrente. Riceva un memo con le disposizioni di legge, la giurisprudenza federale, cantonale e della CorteEDU, gli importi, la procedura e riferimenti verificati.",
+    it: "Ponga una domanda in linguaggio corrente. Riceverà un memo con le disposizioni di legge, la giurisprudenza federale, cantonale e della CorteEDU, gli importi, la procedura e riferimenti verificati.",
     en: "Ask a question in plain language. You get a memo with the statutes, federal, cantonal and ECtHR case law, amounts, procedure and verified citations.",
   },
   coverageFooter: {
     fr: "{link} : les tribunaux et autorités consultés, leurs décisions les plus anciennes et les plus récentes, et les lois.",
     de: "{link}: die durchsuchten Gerichte und Behörden, ihre ältesten und neuesten Entscheide sowie die Erlasse.",
-    it: "{link}: i tribunali e le autorità consultati, le loro decisioni più vecchie e più recenti, e le leggi.",
+    it: "{link}: i tribunali e le autorità consultati, le loro decisioni meno recenti e più recenti, e le leggi.",
     en: "{link}: the courts and authorities searched, their oldest and newest decisions, and the statutes.",
   },
   coverageLink: {
     fr: "Couverture des sources",
-    de: "Abdeckung der Quellen",
+    de: "Abgedeckte Quellen",
     it: "Copertura delle fonti",
     en: "Source coverage",
   },
@@ -116,7 +116,7 @@ export const researchMessages = defineMessages({
   clarifyFacts: {
     fr: "Préciser les faits",
     de: "Sachverhalt präzisieren",
-    it: "Precisare i fatti",
+    it: "Precisa i fatti",
     en: "Clarify the facts",
   },
   preparingQuestions: {
@@ -128,7 +128,7 @@ export const researchMessages = defineMessages({
   clarifyHint: {
     fr: "Une phrase suffit. « Préciser les faits » vous pose d’abord 3 à 5 questions clés pour un mémo plus juste.",
     de: "Ein Satz genügt. «Sachverhalt präzisieren» stellt zuerst 3 bis 5 Schlüsselfragen für ein genaueres Memo.",
-    it: "Basta una frase. «Precisare i fatti» pone prima da 3 a 5 domande chiave per un memo più preciso.",
+    it: "Basta una frase. «Precisa i fatti» pone prima da 3 a 5 domande chiave per un memo più preciso.",
     en: "One sentence is enough. “Clarify the facts” first asks 3 to 5 key questions for a sharper memo.",
   },
   keyQuestionsTitle: {
@@ -179,8 +179,8 @@ export const researchMessages = defineMessages({
     it: "Fatti precisati",
     en: "Facts given",
   },
-  tryExample: { fr: "Essayer un exemple", de: "Beispiel ausprobieren", it: "Provi un esempio", en: "Try an example" },
-  searchIn: { fr: "Rechercher en", de: "Suchen auf", it: "Cercare in", en: "Search in" },
+  tryExample: { fr: "Essayer un exemple", de: "Beispiel ausprobieren", it: "Prova un esempio", en: "Try an example" },
+  searchIn: { fr: "Rechercher en", de: "Suchen auf", it: "Cerca in", en: "Search in" },
   courts: { fr: "Tribunaux", de: "Gerichte", it: "Tribunali", en: "Courts" },
 
   // Status
@@ -199,7 +199,7 @@ export const researchMessages = defineMessages({
   canLeave: {
     fr: "Vous pouvez quitter cette page : la recherche continue et le dossier vous attend dans « Dossiers ».",
     de: "Sie können diese Seite verlassen: Die Recherche läuft weiter, und das Dossier wartet unter «Dossiers» auf Sie.",
-    it: "Può lasciare questa pagina: la ricerca continua e il dossier la attende in «Dossier».",
+    it: "Può lasciare questa pagina: la ricerca continua e il dossier La attende in «Dossier».",
     en: "You can leave this page: the research goes on and the matter will be waiting in “Matters”.",
   },
   memoReadyToast: {
@@ -209,7 +209,7 @@ export const researchMessages = defineMessages({
     en: "The memo is ready",
   },
   working: { fr: "Traitement en cours…", de: "In Bearbeitung…", it: "Elaborazione in corso…", en: "Working…" },
-  elapsed: { fr: "Écoulé {time}", de: "Verstrichene Zeit: {time}", it: "Trascorso {time}", en: "Elapsed {time}" },
+  elapsed: { fr: "Écoulé {time}", de: "Verstrichene Zeit: {time}", it: "Tempo trascorso: {time}", en: "Elapsed {time}" },
   progressLabel: {
     fr: "Avancement de la recherche",
     de: "Fortschritt der Recherche",
@@ -244,7 +244,7 @@ export const researchMessages = defineMessages({
     fr: "Recherche de décisions fédérales, cantonales et de la CourEDH",
     de: "Suche nach Entscheiden von Bund, Kantonen und EGMR",
     it: "Ricerca di decisioni federali, cantonali e della CorteEDU",
-    en: "Searching federal, cantonal and ECHR decisions",
+    en: "Searching federal, cantonal and ECtHR decisions",
   },
   stageReading: { fr: "Lecture", de: "Auswertung", it: "Lettura", en: "Reading" },
   stageReadingHint: {
@@ -272,7 +272,7 @@ export const researchMessages = defineMessages({
   previewTitle: { fr: "Trouvé jusqu’ici", de: "Bisher gefunden", it: "Trovato finora", en: "Found so far" },
   previewNote: {
     fr: "Provisoire : le mémo confirmera, complétera ou écartera ces éléments.",
-    de: "Vorläufig: Das Memo wird diese Elemente bestätigen, ergänzen oder weglassen.",
+    de: "Vorläufig: Das Memo wird diese Angaben bestätigen, ergänzen oder weglassen.",
     it: "Provvisorio: il memo confermerà, completerà o tralascerà questi elementi.",
     en: "Provisional: the memo will confirm, complete or leave out these items.",
   },
@@ -327,14 +327,14 @@ export const researchMessages = defineMessages({
   },
   notifyMe: {
     fr: "Me prévenir à la fin",
-    de: "Mich am Ende benachrichtigen",
-    it: "Avvisarmi alla fine",
+    de: "Bei Abschluss benachrichtigen",
+    it: "Avvisami al termine",
     en: "Notify me when done",
   },
   notifyOn: {
     fr: "Une notification vous préviendra à la fin.",
-    de: "Eine Benachrichtigung meldet das Ende.",
-    it: "Una notifica la avviserà alla fine.",
+    de: "Sie werden benachrichtigt, sobald die Recherche abgeschlossen ist.",
+    it: "Una notifica La avviserà al termine.",
     en: "A notification will tell you when it is done.",
   },
   browseFound: {
@@ -347,8 +347,8 @@ export const researchMessages = defineMessages({
       other: "Die {count} gefundenen Entscheide durchsehen",
     },
     it: {
-      one: "Sfogliare la decisione trovata",
-      other: "Sfogliare le {count} decisioni trovate",
+      one: "Sfoglia la decisione trovata",
+      other: "Sfoglia le {count} decisioni trovate",
     },
     en: {
       one: "Browse the decision found",
@@ -361,8 +361,8 @@ export const researchMessages = defineMessages({
       other: "{count} trouvées par les recherches",
     },
     de: {
-      one: "{count} durch die Suchen gefunden",
-      other: "{count} durch die Suchen gefunden",
+      one: "{count} bei der Suche gefunden",
+      other: "{count} bei der Suche gefunden",
     },
     it: {
       one: "{count} trovata dalle ricerche",
@@ -552,13 +552,13 @@ export const researchMessages = defineMessages({
   },
   exportNoteWord: {
     fr: "Note (Word)",
-    de: "Notiz (Word)",
+    de: "Memo (Word)",
     it: "Nota (Word)",
     en: "Note (Word)",
   },
   exportNotePdf: {
     fr: "Note (PDF)",
-    de: "Notiz (PDF)",
+    de: "Memo (PDF)",
     it: "Nota (PDF)",
     en: "Note (PDF)",
   },

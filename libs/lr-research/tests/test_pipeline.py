@@ -1248,7 +1248,7 @@ def test_german_question_gets_a_german_memo(corpus, statutes) -> None:
     assert "do not mention any other decision" in writing_system
     assert memo["language"] == "de"
     assert memo["disclaimer"].startswith(
-        "Automatisch erstelltes Recherchememo"
+        "Automatisch erstelltes Recherche-Memo"
     )
     assert any(
         w.startswith("Verweis [S99] entfernt")

@@ -82,7 +82,7 @@ export const dossierMessages = defineMessages({
   },
   noDossiersHint: {
     fr: "Ouvrez un dossier en posant une question juridique : il s’ouvre sur son mémo vérifié.",
-    de: "Eröffnen Sie ein Dossier mit einer Rechtsfrage: Es öffnet sich mit seinem geprüften Memo.",
+    de: "Eröffnen Sie ein Dossier mit einer Rechtsfrage: Es öffnet sich mit dem geprüften Memo.",
     it: "Apra un dossier ponendo una domanda giuridica: si apre con il suo memo verificato.",
     en: "Open a matter by asking a legal question: it opens on its verified memo.",
   },
@@ -181,7 +181,7 @@ export const dossierMessages = defineMessages({
     en: "Decisions",
   },
   stepThemes: { fr: "Thèmes", de: "Themen", it: "Temi", en: "Themes" },
-  stepAsk: { fr: "Interroger", de: "Befragen", it: "Interrogare", en: "Ask" },
+  stepAsk: { fr: "Interroger", de: "Fragen", it: "Interroga", en: "Ask" },
   stepAnswer: { fr: "Réponse", de: "Antwort", it: "Risposta", en: "Answer" },
   stateAsked: { fr: "Posée", de: "Gestellt", it: "Posta", en: "Asked" },
   stateDecisions: {
@@ -265,25 +265,25 @@ export const dossierMessages = defineMessages({
   nextDecisions: {
     fr: "Voir les décisions",
     de: "Entscheide ansehen",
-    it: "Vedere le decisioni",
+    it: "Vedi le decisioni",
     en: "See the decisions",
   },
   nextThemes: {
     fr: "Voir les thèmes",
     de: "Themen ansehen",
-    it: "Vedere i temi",
+    it: "Vedi i temi",
     en: "See the themes",
   },
   nextAsk: {
     fr: "Interroger les décisions",
-    de: "Die Entscheide befragen",
-    it: "Interrogare le decisioni",
+    de: "Fragen zu den Entscheiden stellen",
+    it: "Interroga le decisioni",
     en: "Ask the decisions",
   },
   nextAnswer: {
     fr: "Lire la réponse",
     de: "Antwort lesen",
-    it: "Leggere la risposta",
+    it: "Leggi la risposta",
     en: "Read the answer",
   },
 
@@ -375,8 +375,8 @@ export const dossierMessages = defineMessages({
     en: "Open on {site}",
   },
   citedBy: {
-    fr: "Cité par",
-    de: "Zitiert von",
+    fr: "Citée par",
+    de: "Zitiert in",
     it: "Citata da",
     en: "Cited by",
   },
@@ -396,44 +396,44 @@ export const dossierMessages = defineMessages({
   },
   markRead: {
     fr: "À lire",
-    de: "Lesen",
+    de: "Zu lesen",
     it: "Da leggere",
     en: "Read",
   },
   markReadHint: {
     fr: "La mise à jour lira cette décision en premier.",
-    de: "Die Aktualisierung liest diesen Entscheid zuerst.",
+    de: "Bei der Aktualisierung wird dieser Entscheid zuerst gelesen.",
     it: "L’aggiornamento leggerà questa decisione per prima.",
     en: "The update will read this decision first.",
   },
   markExclude: {
     fr: "Écarter",
     de: "Ausschliessen",
-    it: "Escludere",
+    it: "Escludi",
     en: "Set aside",
   },
   markExcludeHint: {
     fr: "La mise à jour ne lira ni ne citera cette décision.",
-    de: "Die Aktualisierung wird diesen Entscheid weder lesen noch zitieren.",
+    de: "Bei der Aktualisierung wird dieser Entscheid weder gelesen noch zitiert.",
     it: "L’aggiornamento non leggerà né citerà questa decisione.",
     en: "The update will neither read nor cite this decision.",
   },
   selectionSummary: {
-    fr: "Votre sélection : {read} à lire, {exclude} écartée(s)",
-    de: "Ihre Auswahl: {read} zu lesen, {exclude} ausgeschlossen",
-    it: "La sua selezione: {read} da leggere, {exclude} esclusa/e",
+    fr: "Votre sélection : {read} à lire, {exclude} à écarter",
+    de: "Ihre Auswahl: {read} zu lesen, {exclude} auszuschliessen",
+    it: "La sua selezione: {read} da leggere, {exclude} da escludere",
     en: "Your selection: {read} to read, {exclude} set aside",
   },
   selectionClear: {
     fr: "Effacer",
     de: "Löschen",
-    it: "Cancellare",
+    it: "Cancella",
     en: "Clear",
   },
   selectionUpdate: {
     fr: "Mettre à jour avec ma sélection",
     de: "Mit meiner Auswahl aktualisieren",
-    it: "Aggiornare con la mia selezione",
+    it: "Aggiorna con la mia selezione",
     en: "Update with my selection",
   },
   selectionConfirmTitle: {
@@ -443,9 +443,9 @@ export const dossierMessages = defineMessages({
     en: "Update the research with your selection?",
   },
   selectionConfirmBody: {
-    fr: "Une nouvelle recherche est lancée sur la même question : elle lit d’abord les décisions choisies, n’utilise pas celles écartées, puis rédige un nouveau mémo. Celui-ci reste tel quel.",
-    de: "Eine neue Recherche zur selben Frage wird gestartet: Sie liest zuerst die gewählten Entscheide, verwendet die ausgeschlossenen nicht und verfasst ein neues Memo. Dieses bleibt unverändert.",
-    it: "Viene avviata una nuova ricerca sulla stessa domanda: legge prima le decisioni scelte, non usa quelle escluse e redige un nuovo memo. Questo rimane invariato.",
+    fr: "Une nouvelle recherche est lancée sur la même question : elle lit d’abord les décisions choisies, n’utilise pas celles écartées, puis rédige un nouveau mémo. Le mémo actuel reste tel quel.",
+    de: "Eine neue Recherche zur selben Frage wird gestartet: Sie liest zuerst die gewählten Entscheide, verwendet die ausgeschlossenen nicht und verfasst ein neues Memo. Das bisherige Memo bleibt unverändert.",
+    it: "Viene avviata una nuova ricerca sulla stessa domanda: legge prima le decisioni scelte, non usa quelle escluse e redige un nuovo memo. Il memo attuale rimane invariato.",
     en: "A new research on the same question starts: it reads the chosen decisions first, leaves out those set aside and writes a new memo. This one stays as it is.",
   },
   selectionFailed: {
@@ -463,12 +463,12 @@ export const dossierMessages = defineMessages({
   caseLawProvisional: {
     fr: "Recherche en cours : la liste est provisoire et se complète à mesure que les décisions sont lues. Vous pouvez déjà marquer celles à lire ou à écarter ; la mise à jour sera possible une fois la réponse prête.",
     de: "Recherche läuft: Die Liste ist vorläufig und wird ergänzt, während die Entscheide gelesen werden. Sie können bereits markieren, welche zu lesen oder auszuschliessen sind; aktualisieren können Sie, sobald die Antwort bereit ist.",
-    it: "Ricerca in corso: l’elenco è provvisorio e si completa man mano che le decisioni vengono lette. Può già segnare quelle da leggere o da scartare; l’aggiornamento sarà possibile quando la risposta sarà pronta.",
+    it: "Ricerca in corso: l’elenco è provvisorio e si completa man mano che le decisioni vengono lette. Può già segnare quelle da leggere o da escludere; l’aggiornamento sarà possibile quando la risposta sarà pronta.",
     en: "Research running: the list is provisional and fills in as decisions are read. You can already mark those to read or set aside; you can update once the answer is ready.",
   },
   caseLawWaiting: {
     fr: "Les décisions trouvées s’afficheront ici dès la fin des recherches dans les tribunaux, quelques minutes avant la réponse.",
-    de: "Die gefundenen Entscheide erscheinen hier, sobald die Suche in den Gerichten abgeschlossen ist, einige Minuten vor der Antwort.",
+    de: "Die gefundenen Entscheide erscheinen hier, sobald die Gerichte durchsucht sind, einige Minuten vor der Antwort.",
     it: "Le decisioni trovate appariranno qui al termine delle ricerche nei tribunali, qualche minuto prima della risposta.",
     en: "The decisions found will show here once the courts have been searched, a few minutes before the answer.",
   },
@@ -496,8 +496,8 @@ export const dossierMessages = defineMessages({
       other: "{count} décisions marquées « À lire » n’ont pas été retrouvées",
     },
     de: {
-      one: "{count} als «Lesen» markierter Entscheid wurde nicht gefunden",
-      other: "{count} als «Lesen» markierte Entscheide wurden nicht gefunden",
+      one: "{count} als «Zu lesen» markierter Entscheid wurde nicht gefunden",
+      other: "{count} als «Zu lesen» markierte Entscheide wurden nicht gefunden",
     },
     it: {
       one: "{count} decisione contrassegnata «Da leggere» non è stata ritrovata",
@@ -511,7 +511,7 @@ export const dossierMessages = defineMessages({
   },
   selectionNotFoundBody: {
     fr: "Le mémo n’en tient pas compte : {decisions}. Consultez-les vous-même.",
-    de: "Das Memo berücksichtigt sie nicht: {decisions}. Ziehen Sie sie selbst bei.",
+    de: "Das Memo berücksichtigt sie nicht: {decisions}. Konsultieren Sie sie direkt.",
     it: "Il memo non ne tiene conto: {decisions}. Le consulti direttamente.",
     en: "The memo does not take them into account: {decisions}. Read them yourself.",
   },
@@ -530,19 +530,19 @@ export const dossierMessages = defineMessages({
   themesFailedTitle: {
     fr: "Les thèmes n’ont pas pu être établis",
     de: "Die Themen konnten nicht erstellt werden",
-    it: "Non è stato possibile stabilire i temi",
+    it: "Non è stato possibile preparare i temi",
     en: "The themes could not be prepared",
   },
   themesFailedBody: {
     fr: "Le mémo et les décisions restent disponibles. Relancez les thèmes ; en cas de nouvel échec, prévenez l’administrateur.",
-    de: "Das Memo und die Entscheide bleiben verfügbar. Starten Sie die Themen neu; schlägt dies erneut fehl, informieren Sie den Administrator.",
-    it: "Il memo e le decisioni restano disponibili. Riavvii i temi; se non riesce di nuovo, avvisi l’amministratore.",
+    de: "Das Memo und die Entscheide bleiben verfügbar. Lassen Sie die Themen neu erstellen; schlägt dies erneut fehl, informieren Sie den Administrator.",
+    it: "Il memo e le decisioni restano disponibili. Rigeneri i temi; se l’errore si ripete, avvisi l’amministratore.",
     en: "The memo and the decisions remain available. Prepare the themes again; if that fails too, tell the administrator.",
   },
   themesRestart: {
     fr: "Relancer les thèmes",
-    de: "Themen neu starten",
-    it: "Riavvia i temi",
+    de: "Themen neu erstellen",
+    it: "Rigenera i temi",
     en: "Prepare the themes again",
   },
   themesPreparingTitle: {
@@ -553,7 +553,7 @@ export const dossierMessages = defineMessages({
   },
   themesPreparingBody: {
     fr: "LiteRev regroupe les décisions trouvées par sens et donne un titre à chaque thème. Vous pouvez parcourir les décisions en attendant.",
-    de: "LiteRev gruppiert die gefundenen Entscheide nach Sinn und gibt jedem Thema einen Titel. Sie können die Entscheide in der Zwischenzeit durchsehen.",
+    de: "LiteRev gruppiert die gefundenen Entscheide nach Inhalt und gibt jedem Thema einen Titel. Sie können die Entscheide in der Zwischenzeit durchsehen.",
     it: "LiteRev raggruppa le decisioni trovate per significato e dà un titolo a ogni tema. Nel frattempo può consultare le decisioni.",
     en: "LiteRev groups the decisions found by meaning and titles each theme. You can browse the decisions meanwhile.",
   },
@@ -565,12 +565,12 @@ export const dossierMessages = defineMessages({
   },
   caseLawLead: {
     fr: "Toutes les décisions que les recherches ont trouvées, les plus pertinentes en premier.",
-    de: "Alle Entscheide, die die Suchen gefunden haben, die relevantesten zuerst.",
+    de: "Alle bei der Recherche gefundenen Entscheide, die relevantesten zuerst.",
     it: "Tutte le decisioni trovate dalle ricerche, le più pertinenti per prime.",
     en: "Every decision the searches found, most relevant first.",
   },
   caseLawOlderMemo: {
-    fr: "Ce mémo date d’avant la liste complète : seules les premières décisions trouvées sont affichées. « Mettre à jour » la recherche pour toutes les voir.",
+    fr: "Ce mémo date d’avant la liste complète : seules les premières décisions trouvées sont affichées. Mettez à jour la recherche pour les voir toutes.",
     de: "Dieses Memo stammt aus der Zeit vor der vollständigen Liste: Nur die ersten gefundenen Entscheide werden angezeigt. Aktualisieren Sie die Recherche, um alle zu sehen.",
     it: "Questo memo precede l’elenco completo: sono mostrate solo le prime decisioni trovate. Aggiorni la ricerca per vederle tutte.",
     en: "This memo predates the full list: only the first decisions found are shown. Update the research to see them all.",
@@ -590,8 +590,8 @@ export const dossierMessages = defineMessages({
   statusAll: { fr: "Toutes", de: "Alle", it: "Tutte", en: "All" },
   statusLabel: {
     fr: "Ce que le mémo en a fait",
-    de: "Was das Memo damit gemacht hat",
-    it: "Che cosa ne ha fatto il memo",
+    de: "Verwendung im Memo",
+    it: "Uso nel memo",
     en: "What the memo did with it",
   },
   statusCited: {
@@ -688,26 +688,26 @@ export const dossierMessages = defineMessages({
   // The corpus analysis (map and questions)
   keywordSearchFooter: {
     fr: "Une requête par mots-clés (booléenne) ? Ouvrez le dossier, puis analysez-la à l’étape « Thèmes ».",
-    de: "Eine Stichwortabfrage (boolesch)? Öffnen Sie das Dossier und analysieren Sie sie im Schritt «Themen».",
+    de: "Eine Abfrage mit Stichwörtern (boolesch)? Öffnen Sie das Dossier und analysieren Sie sie im Schritt «Themen».",
     it: "Una query per parole chiave (booleana)? Apra il dossier, poi la analizzi nella fase «Temi».",
     en: "A keyword (Boolean) query? Open the matter, then analyse it at the “Themes” step.",
   },
   analysisFound: {
     fr: "Analyser ces {count} décisions",
     de: "Diese {count} Entscheide analysieren",
-    it: "Analizzare queste {count} decisioni",
+    it: "Analizza queste {count} decisioni",
     en: "Analyse these {count} decisions",
   },
   analysisByKeywords: {
     fr: "Par mots-clés…",
-    de: "Nach Stichworten…",
+    de: "Nach Stichwörtern…",
     it: "Per parole chiave…",
     en: "By keywords…",
   },
   analysisStartBody: {
     fr: "Les thèmes regroupent les décisions par sens sur une carte ; vous pouvez ensuite poser une même question à chacune (étape « Interroger »). Préparez-les sur les {count} décisions trouvées par la recherche, ou sur celles d’une requête par mots-clés de votre choix. Comptez quelques minutes.",
-    de: "Die Themen gruppieren die Entscheide nach Sinn auf einer Karte; danach können Sie jedem dieselbe Frage stellen (Schritt «Befragen»). Bereiten Sie sie für die {count} von der Recherche gefundenen Entscheide vor oder für jene einer Stichwortabfrage Ihrer Wahl. Rechnen Sie mit einigen Minuten.",
-    it: "I temi raggruppano le decisioni per significato su una mappa; poi può porre la stessa domanda a ciascuna (fase «Interrogare»). Li prepari sulle {count} decisioni trovate dalla ricerca, o su quelle di una query per parole chiave a sua scelta. Servono alcuni minuti.",
+    de: "Die Themen gruppieren die Entscheide nach Inhalt auf einer Karte; danach können Sie zu jedem dieselbe Frage stellen (Schritt «Fragen»). Bereiten Sie sie für die {count} von der Recherche gefundenen Entscheide vor oder für jene einer Stichwortabfrage Ihrer Wahl. Rechnen Sie mit einigen Minuten.",
+    it: "I temi raggruppano le decisioni per significato su una mappa; poi può porre la stessa domanda a ciascuna (fase «Interroga»). Li prepari sulle {count} decisioni trovate dalla ricerca, o su quelle di una query per parole chiave a sua scelta. Servono alcuni minuti.",
     en: "The themes group the decisions by meaning on a map; you can then ask each the same question (the “Ask” step). Prepare them over the {count} decisions the research found, or those of a keyword query of your own. It takes a few minutes.",
   },
   analysisNew: {
@@ -731,37 +731,37 @@ export const dossierMessages = defineMessages({
   keywordTitle: {
     fr: "Analyser une requête par mots-clés",
     de: "Eine Stichwortabfrage analysieren",
-    it: "Analizzare una query per parole chiave",
+    it: "Analizza una query per parole chiave",
     en: "Analyse a keyword query",
   },
   keywordFromQuestion: {
     fr: "Rédiger depuis la question",
     de: "Aus der Frage entwerfen",
-    it: "Redigere dalla domanda",
+    it: "Redigi dalla domanda",
     en: "Draft from the question",
   },
   keywordCount: {
     fr: "Compter les décisions",
     de: "Entscheide zählen",
-    it: "Contare le decisioni",
+    it: "Conta le decisioni",
     en: "Count the decisions",
   },
   keywordMatches: {
-    fr: "{count} décisions correspondent.",
-    de: "{count} Entscheide entsprechen.",
-    it: "{count} decisioni corrispondono.",
-    en: "{count} decisions match.",
+    fr: "Décisions correspondantes : {count}.",
+    de: "Passende Entscheide: {count}.",
+    it: "Decisioni corrispondenti: {count}.",
+    en: "Matching decisions: {count}.",
   },
   keywordStart: {
     fr: "Analyser ces décisions",
     de: "Diese Entscheide analysieren",
-    it: "Analizzare queste decisioni",
+    it: "Analizza queste decisioni",
     en: "Analyse these decisions",
   },
   analysisTitle: {
     fr: "Regrouper les décisions par thème",
     de: "Die Entscheide nach Themen gruppieren",
-    it: "Raggruppare le decisioni per tema",
+    it: "Raggruppa le decisioni per tema",
     en: "Group the decisions by theme",
   },
   analysisStartFailed: {
@@ -778,20 +778,20 @@ export const dossierMessages = defineMessages({
   },
   analysisPreparing: {
     fr: "Les thèmes sont en préparation. Les questions seront possibles dès qu’ils seront prêts ; suivez leur préparation à l’étape « Thèmes ».",
-    de: "Die Themen werden vorbereitet. Fragen sind möglich, sobald sie bereit sind; die Vorbereitung sehen Sie im Schritt «Themen».",
+    de: "Die Themen werden vorbereitet. Fragen sind möglich, sobald sie bereit sind; den Stand sehen Sie im Schritt «Themen».",
     it: "I temi sono in preparazione. Le domande saranno possibili appena pronti; ne segua la preparazione nella fase «Temi».",
     en: "The themes are being prepared. Questions open once they are ready; follow their preparation at the “Themes” step.",
   },
   analysisChooseTitle: {
     fr: "Quelles décisions interroger ?",
-    de: "Welche Entscheide befragen?",
+    de: "Zu welchen Entscheiden möchten Sie eine Frage stellen?",
     it: "Quali decisioni interrogare?",
     en: "Which decisions to ask?",
   },
   analysisChooseBody: {
     fr: "Prenez les plus pertinentes en un clic, ou choisissez-les vous-même dans la liste complète.",
     de: "Übernehmen Sie die relevantesten mit einem Klick oder wählen Sie sie selbst in der vollständigen Liste aus.",
-    it: "Prenda le più pertinenti con un clic, oppure le scelga lei stesso nell’elenco completo.",
+    it: "Prenda le più pertinenti con un clic, oppure le scelga personalmente nell’elenco completo.",
     en: "Take the most relevant in one click, or choose them yourself from the full list.",
   },
   analysisNone: {
@@ -802,7 +802,7 @@ export const dossierMessages = defineMessages({
   },
   analysisNoneBody: {
     fr: "Préparez d’abord les thèmes à l’étape « Thèmes » : les décisions trouvées y sont regroupées par sens, puis vous pourrez poser ici une question à chacune.",
-    de: "Bereiten Sie zuerst die Themen im Schritt «Themen» vor: Dort werden die gefundenen Entscheide nach Sinn gruppiert, danach können Sie hier jedem eine Frage stellen.",
+    de: "Bereiten Sie zuerst die Themen im Schritt «Themen» vor: Dort werden die gefundenen Entscheide nach Inhalt gruppiert, danach können Sie hier zu jedem eine Frage stellen.",
     it: "Prepari prima i temi nella fase «Temi»: le decisioni trovate vi sono raggruppate per significato, poi potrà porre qui una domanda a ciascuna.",
     en: "First prepare the themes at the “Themes” step: the decisions found are grouped by meaning there, then you can ask each a question here.",
   },
@@ -817,24 +817,24 @@ export const dossierMessages = defineMessages({
   askTitle: {
     fr: "Poser une question",
     de: "Eine Frage stellen",
-    it: "Porre una domanda",
+    it: "Poni una domanda",
     en: "Ask a question",
   },
   askTarget: {
     fr: "À qui poser la question",
-    de: "Wem die Frage stellen",
+    de: "An wen richtet sich die Frage?",
     it: "A chi porre la domanda",
     en: "Whom to ask",
   },
   askDossier: {
     fr: "Au dossier",
-    de: "Dem Dossier",
+    de: "An das Dossier",
     it: "Al dossier",
-    en: "The dossier",
+    en: "The matter",
   },
   askDecisions: {
     fr: "Aux décisions",
-    de: "Den Entscheiden",
+    de: "An die Entscheide",
     it: "Alle decisioni",
     en: "The decisions",
   },
@@ -846,7 +846,7 @@ export const dossierMessages = defineMessages({
   },
   askDecisionsHint: {
     fr: "Une réponse par décision : toutes celles retenues, un thème, ou une décision et ses voisines.",
-    de: "Eine Antwort pro Entscheid: alle ausgewählten, ein Thema oder ein Entscheid und seine Nachbarn.",
+    de: "Eine Antwort pro Entscheid: alle ausgewählten, ein Thema oder ein Entscheid mit den benachbarten.",
     it: "Una risposta per decisione: tutte quelle selezionate, un tema, o una decisione e le sue vicine.",
     en: "One answer per decision: all those selected, a theme, or a decision and its neighbours.",
   },
@@ -861,7 +861,7 @@ export const dossierMessages = defineMessages({
   guideSources: {
     fr: "Vérifier les sources",
     de: "Quellen prüfen",
-    it: "Verificare le fonti",
+    it: "Verifica le fonti",
     en: "Check the sources",
   },
   guideSourcesBody: {
@@ -873,37 +873,37 @@ export const dossierMessages = defineMessages({
   guideThemes: {
     fr: "Explorer les thèmes",
     de: "Themen erkunden",
-    it: "Esplorare i temi",
+    it: "Esplora i temi",
     en: "Explore the themes",
   },
   guideThemesBody: {
     fr: "Les décisions trouvées, regroupées par sens.",
-    de: "Die gefundenen Entscheide, nach Sinn gruppiert.",
+    de: "Die gefundenen Entscheide, nach Inhalt gruppiert.",
     it: "Le decisioni trovate, raggruppate per significato.",
     en: "The decisions found, grouped by meaning.",
   },
   guideChoose: {
     fr: "Choisir et mettre à jour",
     de: "Auswählen und aktualisieren",
-    it: "Scegliere e aggiornare",
+    it: "Scegli e aggiorna",
     en: "Choose and update",
   },
   guideChooseBody: {
     fr: "Marquez les décisions à lire ou à écarter, puis relancez.",
-    de: "Markieren Sie Entscheide zum Lesen oder Ausschliessen, dann neu starten.",
-    it: "Segni le decisioni da leggere o da scartare, poi rilanci.",
+    de: "Markieren Sie Entscheide als zu lesen oder auszuschliessen und starten Sie dann neu.",
+    it: "Segni le decisioni da leggere o da escludere, poi riavvii la ricerca.",
     en: "Mark decisions to read or set aside, then run again.",
   },
   guideAsk: {
     fr: "Poser une question",
     de: "Eine Frage stellen",
-    it: "Porre una domanda",
+    it: "Poni una domanda",
     en: "Ask a question",
   },
   guideAskBody: {
     fr: "Au dossier ou à chaque décision.",
-    de: "Dem Dossier oder jedem Entscheid.",
+    de: "An das Dossier oder an jeden Entscheid.",
     it: "Al dossier o a ciascuna decisione.",
-    en: "To the dossier or to each decision.",
+    en: "To the matter or to each decision.",
   },
 });

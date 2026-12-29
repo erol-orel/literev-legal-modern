@@ -49,7 +49,7 @@ export const paletteMessages = defineMessages({
     it: "Testo di legge e decisioni che lo applicano",
     en: "Statute text and the decisions applying it",
   },
-  paletteGroupPages: { fr: "Aller à", de: "Gehe zu", it: "Vai a", en: "Go to" },
+  paletteGroupPages: { fr: "Aller à", de: "Gehen zu", it: "Vai a", en: "Go to" },
   paletteGroupAsk: {
     fr: "Demander à l’assistant",
     de: "Den Assistenten fragen",
@@ -74,13 +74,13 @@ export const paletteMessages = defineMessages({
   paletteInput: {
     fr: "Rechercher des pages et des recherches, ou poser une question",
     de: "Seiten und Recherchen suchen oder eine Frage stellen",
-    it: "Cerca pagine e ricerche, o poni una domanda",
+    it: "Cercare pagine e ricerche, o porre una domanda",
     en: "Search pages and research, or ask a question",
   },
   palettePlaceholder: {
     fr: "Aller à une page ou une recherche, ou taper une question…",
     de: "Zu einer Seite oder Recherche springen oder eine Frage eingeben…",
-    it: "Vai a una pagina o a una ricerca, o digita una domanda…",
+    it: "Cercare una pagina o una ricerca, o digitare una domanda…",
     en: "Jump to a page or research, or type a question…",
   },
   paletteResults: { fr: "Résultats", de: "Ergebnisse", it: "Risultati", en: "Results" },

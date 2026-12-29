@@ -24,13 +24,13 @@ export const shellMessages = defineMessages({
   },
   recentDossiers: {
     fr: "Récents",
-    de: "Zuletzt geöffnet",
+    de: "Neueste",
     it: "Recenti",
     en: "Recent",
   },
   navCoverage: {
     fr: "Couverture des sources",
-    de: "Abdeckung der Quellen",
+    de: "Abgedeckte Quellen",
     it: "Copertura delle fonti",
     en: "Source coverage",
   },

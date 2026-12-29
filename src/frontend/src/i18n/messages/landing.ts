@@ -116,7 +116,7 @@ export const landingMessages = defineMessages({
   },
   howLead: {
     fr: "Une seule question lance une recherche complète : les bases légales et leur texte, puis les décisions qui les appliquent — fédérales, cantonales et internationales — lues et vérifiées comme le ferait un confrère.",
-    de: "Eine Frage löst eine ganze Recherche aus: die Rechtsgrundlagen und ihr Wortlaut, dann die Entscheide, die sie anwenden – eidgenössisch, kantonal und international –, gelesen und geprüft, wie es eine Kollegin oder ein Kollege täte.",
+    de: "Eine einzige Frage löst eine vollständige Recherche aus: die Rechtsgrundlagen und ihr Wortlaut, dann die Entscheide, die sie anwenden – eidgenössische, kantonale und internationale –, gelesen und geprüft, wie es eine Kollegin oder ein Kollege täte.",
     it: "Una sola domanda avvia una ricerca completa: le basi legali e il loro testo, poi le decisioni che le applicano — federali, cantonali e internazionali — lette e verificate come farebbe un collega.",
     en: "One question runs the whole research: the legal bases and their text, then the decisions that apply them — federal, cantonal and international — read and checked like a colleague would.",
   },
@@ -248,7 +248,7 @@ export const landingMessages = defineMessages({
   checkQuotesDetail: {
     fr: "Retrouvées mot pour mot dans la décision, au passage indiqué",
     de: "Wörtlich im Entscheid gefunden, an der angegebenen Stelle",
-    it: "Trovate parola per parola nella decisione, al passaggio indicato",
+    it: "Trovate parola per parola nella decisione, nel passaggio indicato",
     en: "Found word for word in the decision, at the pinpoint",
   },
   checkAmounts: {
@@ -297,8 +297,8 @@ export const landingMessages = defineMessages({
   },
   scenariosBody: {
     fr: "Chaque fait que la question laisse ouvert devient un scénario « si … alors … », avec son issue et sa fourchette de montants.",
-    de: "Jede Tatsache, die die Frage offenlässt, wird zu einem Szenario «wenn … dann …» mit Ausgang und Betragsspanne.",
-    it: "Ogni fatto che la domanda lascia aperto diventa uno scenario «se … allora …», con il suo esito e la forbice degli importi.",
+    de: "Jede Tatsache, die die Frage offenlässt, wird zu einem Szenario «wenn … dann …» mit seinem Ergebnis und seiner Betragsspanne.",
+    it: "Ogni fatto che la domanda lascia aperto diventa uno scenario «se … allora …», con il suo esito e la forchetta degli importi.",
     en: "Each fact the question leaves open becomes an “if … then …” scenario, with its outcome and amount range.",
   },
   procedure: {
@@ -315,14 +315,14 @@ export const landingMessages = defineMessages({
   },
   comparableAwards: {
     fr: "Montants comparables",
-    de: "Vergleichbare Zusprüche",
+    de: "Vergleichbare Beträge",
     it: "Importi comparabili",
     en: "Comparable awards",
   },
   comparableAwardsBody: {
     fr: "Les montants alloués dans des décisions comparables, triables par année, montant, jours ou taux journalier.",
-    de: "In vergleichbaren Entscheiden zugesprochene Beträge, sortierbar nach Jahr, Betrag, Tagen oder Tagessatz.",
-    it: "Gli importi riconosciuti in decisioni comparabili, ordinabili per anno, importo, giorni o tasso giornaliero.",
+    de: "In vergleichbaren Entscheiden zugesprochene Beträge, sortierbar nach Jahr, Betrag, Tagen oder Tagesansatz.",
+    it: "Gli importi riconosciuti in decisioni comparabili, ordinabili per anno, importo, giorni o importo giornaliero.",
     en: "Amounts awarded in comparable decisions, sortable by year, amount, days or daily rate.",
   },
   courtPreparation: {
@@ -334,7 +334,7 @@ export const landingMessages = defineMessages({
   courtPreparationBody: {
     fr: "Un plan de plaidoirie, les preuves à réunir, des questions pour le client et une liste de contrôle.",
     de: "Eine Gliederung des Plädoyers, die zu beschaffenden Beweise, Fragen an die Klientschaft und eine Checkliste.",
-    it: "Una traccia dell’arringa, le prove da raccogliere, domande per il cliente e una lista di controllo.",
+    it: "Uno schema dell’arringa, le prove da raccogliere, domande per il cliente e una lista di controllo.",
     en: "A pleading outline, the evidence to gather, questions for the client and a checklist.",
   },
   draftOutline: {
@@ -366,12 +366,12 @@ export const landingMessages = defineMessages({
   alsoIncluded: {
     fr: "Également inclus",
     de: "Ebenfalls enthalten",
-    it: "Incluso anche",
+    it: "Include anche",
     en: "Also included",
   },
   corpusLead: {
     fr: "Quand une question appelle tout un ensemble de jurisprudence plutôt qu’un mémo, passez-le en revue décision par décision.",
-    de: "Wenn eine Frage eine ganze Rechtsprechung statt eines Memos erfordert, prüfen Sie sie Entscheid für Entscheid.",
+    de: "Wenn eine Frage nicht nach einem Memo, sondern nach einem ganzen Bestand an Rechtsprechung verlangt, sichten Sie diesen Entscheid für Entscheid.",
     it: "Quando una domanda richiede un intero insieme di giurisprudenza anziché un memo, lo esamini decisione per decisione.",
     en: "When a question calls for a whole body of case law rather than a memo, review it decision by decision.",
   },

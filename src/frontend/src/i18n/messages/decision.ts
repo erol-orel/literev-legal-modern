@@ -102,7 +102,7 @@ export const decisionMessages = defineMessages({
   },
   historyNote: {
     fr: "Tiré du dispositif de la décision sur recours. Consultez-la avant de vous fonder sur cette décision.",
-    de: "Aus dem Dispositiv des Rechtsmittelentscheids gelesen. Öffnen Sie ihn, bevor Sie sich auf diesen Entscheid stützen.",
+    de: "Dem Dispositiv des Rechtsmittelentscheids entnommen. Lesen Sie ihn, bevor Sie sich auf den vorliegenden Entscheid stützen.",
     it: "Tratto dal dispositivo della decisione su ricorso. La consulti prima di fondarsi su questa decisione.",
     en: "Read from the ruling's operative part. Open it before relying on this decision.",
   },
@@ -115,7 +115,7 @@ export const decisionMessages = defineMessages({
   administrativeText: {
     fr: "Rendue par un gouvernement ou une autorité administrative, non par un tribunal. Citez-la comme pratique administrative, non comme jurisprudence.",
     de: "Von einer Regierung oder einer Verwaltungsbehörde entschieden, nicht von einem Gericht. Zitieren Sie ihn als Verwaltungspraxis, nicht als Rechtsprechung.",
-    it: "Decisa da un governo o da un’autorità amministrativa, non da un tribunale. La citi come prassi amministrativa, non come giurisprudenza.",
+    it: "Emanata da un governo o da un’autorità amministrativa, non da un tribunale. La citi come prassi amministrativa, non come giurisprudenza.",
     en: "Decided by a government or an administrative authority, not by a court. Cite it as administrative practice, not as case law.",
   },
   arbitrationTitle: {
@@ -127,7 +127,7 @@ export const decisionMessages = defineMessages({
   arbitrationText: {
     fr: "Rendue par un tribunal arbitral privé, non par un tribunal étatique. Citez-la comme sentence arbitrale, non comme jurisprudence.",
     de: "Von einem privaten Schiedsgericht entschieden, nicht von einem staatlichen Gericht. Zitieren Sie ihn als Schiedsspruch, nicht als Rechtsprechung.",
-    it: "Decisa da un tribunale arbitrale privato, non da un tribunale statale. La citi come lodo arbitrale, non come giurisprudenza.",
+    it: "Pronunciata da un tribunale arbitrale privato, non da un tribunale statale. La citi come lodo arbitrale, non come giurisprudenza.",
     en: "Decided by a private arbitral tribunal, not by a state court. Cite it as an award, not as case law.",
   },
   ocrTitle: {
@@ -215,7 +215,7 @@ export const decisionMessages = defineMessages({
   // Page states
   textTab: { fr: "Texte", de: "Text", it: "Testo", en: "Text" },
   citedByTab: {
-    fr: "Cité par",
+    fr: "Citée par",
     de: "Zitiert in",
     it: "Citata da",
     en: "Cited by",
@@ -252,7 +252,7 @@ export const decisionMessages = defineMessages({
   },
   notFoundBody: {
     fr: "Cette décision ne figure pas dans l’index de jurisprudence (elle n’a peut-être pas encore été importée).",
-    de: "Dieser Entscheid ist nicht im Rechtsprechungsindex (er wurde möglicherweise noch nicht importiert).",
+    de: "Dieser Entscheid ist nicht im Rechtsprechungsindex enthalten (er wurde möglicherweise noch nicht importiert).",
     it: "Questa decisione non figura nell’indice della giurisprudenza (forse non è ancora stata importata).",
     en: "This decision is not in the case-law index (it may not have been imported yet).",
   },
@@ -302,19 +302,19 @@ export const decisionMessages = defineMessages({
   },
   outcomeFromPassage: {
     fr: "Tiré du dispositif : {passage}",
-    de: "Aus dem Dispositiv gelesen: {passage}",
+    de: "Dem Dispositiv entnommen: {passage}",
     it: "Tratto dal dispositivo: {passage}",
     en: "Read from the operative part: {passage}",
   },
   outcomeFromOperative: {
     fr: "Tiré du dispositif.",
-    de: "Aus dem Dispositiv gelesen.",
+    de: "Dem Dispositiv entnommen.",
     it: "Tratto dal dispositivo.",
     en: "Read from the operative part.",
   },
 
   // « Cited by »
-  treatmentCited: { fr: "Cité", de: "Zitiert", it: "Citato", en: "Cited" },
+  treatmentCited: { fr: "Citée", de: "Zitiert", it: "Citata", en: "Cited" },
   treatmentDistinguished: {
     fr: "Distinction ?",
     de: "Abgegrenzt?",
@@ -324,13 +324,13 @@ export const decisionMessages = defineMessages({
   treatmentDistinguishedHint: {
     fr: "La formulation suggère que ce cas se distingue de la décision citée. Lisez le passage.",
     de: "Der Wortlaut deutet darauf hin, dass dieser Fall vom zitierten Entscheid abgegrenzt wurde. Lesen Sie die Stelle.",
-    it: "La formulazione suggerisce che questo caso è stato distinto da quello citato. Legga il passaggio.",
+    it: "La formulazione suggerisce che questo caso si distingue dalla decisione citata. Legga il passaggio.",
     en: "The wording suggests this case was distinguished from the cited one. Read the passage.",
   },
   treatmentCriticized: {
-    fr: "Critiqué ?",
+    fr: "Critiquée ?",
     de: "Kritisiert?",
-    it: "Criticato?",
+    it: "Criticata?",
     en: "Criticised?",
   },
   treatmentCriticizedHint: {
@@ -418,9 +418,9 @@ export const decisionMessages = defineMessages({
     },
   },
   citedByMethod: {
-    fr: "« Distinction ? », « Critiqué ? » et « Revirement ? » sont déduits de la formulation autour de la citation, selon des règles vérifiées à la main sur cette jurisprudence ; tout le reste demeure « Cité ». Ce sont des indices, pas des verdicts.",
+    fr: "« Distinction ? », « Critiquée ? » et « Revirement ? » sont déduits de la formulation autour de la citation, selon des règles vérifiées à la main sur cette jurisprudence ; tout le reste demeure « Citée ». Ce sont des indices, pas des verdicts.",
     de: "«Abgegrenzt?», «Kritisiert?» und «Praxisänderung?» werden aus dem Wortlaut rund um das Zitat abgeleitet, nach Regeln, die von Hand an dieser Rechtsprechung geprüft wurden; alles andere bleibt «Zitiert». Es sind Hinweise, keine Bewertungen.",
-    it: "«Distinzione?», «Criticato?» e «Cambiamento di giurisprudenza?» sono dedotti dalla formulazione intorno alla citazione, secondo regole verificate a mano su questa giurisprudenza; tutto il resto resta «Citato». Sono indizi, non verdetti.",
+    it: "«Distinzione?», «Criticata?» e «Cambiamento di giurisprudenza?» sono dedotti dalla formulazione intorno alla citazione, secondo regole verificate a mano su questa giurisprudenza; tutto il resto rimane «Citata». Sono indizi, non verdetti.",
     en: "“Distinguished?”, “Criticised?” and “Overruled?” are read from the wording around the citation, with rules checked by hand on this case law; anything else stays “Cited”. They are hints, not verdicts.",
   },
   appealRuling: {
@@ -461,7 +461,7 @@ export const decisionMessages = defineMessages({
   },
   signalsBody: {
     fr: "Ces passages citent cette décision à proximité de termes de critique ou de changement de jurisprudence. C’est un signal tiré du texte, pas un verdict : lisez-les.",
-    de: "Diese Stellen zitieren den Entscheid in der Nähe von Worten der Kritik oder einer Praxisänderung. Das ist ein Hinweis aus dem Text, keine Bewertung: Lesen Sie die Stellen.",
+    de: "Diese Stellen zitieren den Entscheid in der Nähe von Formulierungen, die auf Kritik oder eine Praxisänderung hindeuten. Das ist ein Hinweis aus dem Text, keine Bewertung: Lesen Sie die Stellen.",
     it: "Questi passaggi citano questa decisione vicino a parole di critica o di cambiamento di giurisprudenza. È un segnale tratto dal testo, non un verdetto: li legga.",
     en: "These passages cite this decision near words of criticism or of a change of case law. It is a signal from the text, not a verdict: read them.",
   },
@@ -504,9 +504,9 @@ export const decisionMessages = defineMessages({
         "Jusqu’à {count} décisions citent {cited}, les plus récentes d’abord : la recherche les trouve, puis chaque passage est contrôlé par l’analyseur de citations, de sorte qu’une page peut en lister moins. Le badge indique l’issue de chaque décision, tirée de son dispositif ou, à défaut, du résultat indiqué par le tribunal.",
     },
     de: {
-      one: "Bis zu {count} Entscheid zitiert {cited}, der neueste zuerst: Die Suche findet sie, dann prüft der Zitat-Parser jede Stelle, sodass eine Seite weniger aufführen kann. Die Markierung zeigt den Ausgang jedes Entscheids, gelesen aus seinem Dispositiv oder, wenn keines vorliegt, aus dem vom Gericht angegebenen Ergebnis.",
+      one: "Bis zu {count} Entscheid zitiert {cited}, der neueste zuerst: Die Suche findet sie, dann prüft die Zitaterkennung jede Stelle, sodass eine Seite weniger aufführen kann. Die Markierung zeigt den Ausgang jedes Entscheids, der seinem Dispositiv oder, wenn dieses fehlt, dem vom Gericht angegebenen Ergebnis entnommen ist.",
       other:
-        "Bis zu {count} Entscheide zitieren {cited}, die neuesten zuerst: Die Suche findet sie, dann prüft der Zitat-Parser jede Stelle, sodass eine Seite weniger aufführen kann. Die Markierung zeigt den Ausgang jedes Entscheids, gelesen aus seinem Dispositiv oder, wenn keines vorliegt, aus dem vom Gericht angegebenen Ergebnis.",
+        "Bis zu {count} Entscheide zitieren {cited}, die neuesten zuerst: Die Suche findet sie, dann prüft die Zitaterkennung jede Stelle, sodass eine Seite weniger aufführen kann. Die Markierung zeigt den Ausgang jedes Entscheids, der seinem Dispositiv oder, wenn dieses fehlt, dem vom Gericht angegebenen Ergebnis entnommen ist.",
     },
     it: {
       one: "Fino a {count} decisione cita {cited}, la più recente per prima: la ricerca le trova, poi ogni passaggio è verificato dall’analizzatore di citazioni, per cui una pagina può elencarne meno. Il badge indica l’esito di ogni decisione, tratto dal dispositivo o, in mancanza, dal risultato indicato dal tribunale.",
@@ -573,7 +573,7 @@ export const decisionMessages = defineMessages({
   },
   articleNotIndexed: {
     fr: "Cet article ne figure pas encore dans l’index des lois.",
-    de: "Dieser Artikel ist noch nicht im Gesetzesindex.",
+    de: "Dieser Artikel ist noch nicht im Gesetzesindex enthalten.",
     it: "Questo articolo non figura ancora nell’indice delle leggi.",
     en: "This article is not in the statute index yet.",
   },

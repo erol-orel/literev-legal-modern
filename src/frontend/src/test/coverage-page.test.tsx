@@ -264,7 +264,7 @@ describe("CoveragePage", () => {
     expect(facts).toEqual({
       Commentaires: "403",
       "Actes commentés": "24",
-      "Notes marginales": formatNumber(15812),
+      "Numéros marginaux": formatNumber(15812),
       "Commentaire le plus récent": formatDate("2026-12-08"),
       "Index construit le": formatDate("2026-12-12"),
     });

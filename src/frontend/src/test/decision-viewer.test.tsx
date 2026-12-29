@@ -592,15 +592,15 @@ describe("DecisionPage « Cited by »", () => {
     renderDecision();
     // The count comes from the history; the citing decisions are searched
     // only once the tab is opened.
-    const tab = await screen.findByRole("tab", { name: "Cité par (45)" });
+    const tab = await screen.findByRole("tab", { name: "Citée par (45)" });
     expect(fetchCalls(fetch).some((call) => call.includes("/cited-by/"))).toBe(
       false,
     );
     await user.click(tab);
 
-    const list = await screen.findByRole("list", { name: "Cité par" });
+    const list = await screen.findByRole("list", { name: "Citée par" });
     expect(tab).toHaveAccessibleName(
-      /^Cité par \(45\) ?, avec des passages à vérifier$/,
+      /^Citée par \(45\) ?, avec des passages à vérifier$/,
     );
     const items = within(list).getAllByRole("listitem");
     expect(items).toHaveLength(2);
@@ -613,7 +613,7 @@ describe("DecisionPage « Cited by »", () => {
       "/decision/vd_tc/VD_TC_FIXTURE_1/?q=6B_1234%2F2020",
     );
     // "Selon la jurisprudence" is a plain mention: no inferred label.
-    expect(within(items[0]).getByText("Cité")).not.toHaveAttribute(
+    expect(within(items[0]).getByText("Citée")).not.toHaveAttribute(
       "aria-describedby",
     );
     expect(within(items[0]).getByText("6B_1234/2020").tagName).toBe("MARK");
@@ -621,7 +621,7 @@ describe("DecisionPage « Cited by »", () => {
     expect(
       within(items[0]).getByText("Rejeté").closest("[data-outcome]"),
     ).toHaveAttribute("data-outcome", "dismissed");
-    expect(within(items[1]).getByText("Cité")).toBeInTheDocument();
+    expect(within(items[1]).getByText("Citée")).toBeInTheDocument();
     expect(items[1].querySelector("[data-outcome]")).toBeNull();
 
     // Negative wording is a signal to check, with its passage; the label's
@@ -632,7 +632,7 @@ describe("DecisionPage « Cited by »", () => {
       )
       .closest("[role=alert]");
     expect(signals).not.toBeNull();
-    const badge = within(signals as HTMLElement).getByText("Critiqué ?");
+    const badge = within(signals as HTMLElement).getByText("Critiquée ?");
     expect(badge).toHaveAccessibleDescription(
       "La formulation suggère une critique de la décision citée. Lisez le passage.",
     );
@@ -714,8 +714,8 @@ describe("DecisionPage « Cited by »", () => {
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
 
-    await user.click(screen.getByRole("tab", { name: "Cité par (1)" }));
-    const list = await screen.findByRole("list", { name: "Cité par" });
+    await user.click(screen.getByRole("tab", { name: "Citée par (1)" }));
+    const list = await screen.findByRole("list", { name: "Citée par" });
     const item = within(list).getByRole("listitem");
     expect(
       within(item).getByText("Recours partiellement admis"),
@@ -730,7 +730,7 @@ describe("DecisionPage « Cited by »", () => {
   it("shows no history when the decision was not appealed", async () => {
     mockFetch(decisionBackend(decisionFixture));
     renderDecision();
-    await screen.findByRole("tab", { name: "Cité par (0)" });
+    await screen.findByRole("tab", { name: "Citée par (0)" });
     expect(screen.queryByTestId("subsequent-history")).not.toBeInTheDocument();
   });
 
@@ -741,7 +741,7 @@ describe("DecisionPage « Cited by »", () => {
       await screen.findByText("Aucune décision citante trouvée"),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("tab", { name: "Cité par (0)" }),
+      screen.getByRole("tab", { name: "Citée par (0)" }),
     ).toBeInTheDocument();
   });
 });
