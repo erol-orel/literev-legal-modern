@@ -305,11 +305,11 @@ describe("the steps « Décisions » and « Thèmes »", () => {
     await user.type(box, " AND loyer");
     release();
     await waitFor(() => expect(count).toBeEnabled());
-    expect(screen.queryByText(/^42 décisions/)).toBeNull();
+    expect(screen.queryByText(/^Décisions correspondantes : 42/)).toBeNull();
     // Back to the query counted: its count holds.
     await user.clear(box);
     await user.type(box, "bail");
-    expect((await screen.findAllByText(/^42 décisions/)).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText(/^Décisions correspondantes : 42/)).length).toBeGreaterThan(0);
   });
 
   it("analyses a keyword query: draft, count, then start", async () => {
@@ -380,7 +380,7 @@ describe("the steps « Décisions » and « Thèmes »", () => {
     );
     await user.click(screen.getByRole("button", { name: /Compter/ }));
     expect(
-      await screen.findByText("42 décisions correspondent."),
+      await screen.findByText("Décisions correspondantes : 42."),
     ).toBeInTheDocument();
     await user.click(
       screen.getByRole("button", { name: "Analyser ces décisions" }),
@@ -533,7 +533,7 @@ describe("« Mettre à jour avec ma sélection »", () => {
       within(rowOf("ACPR/1/2020")).getByRole("button", { name: "Écarter" }),
     );
     expect(screen.getByText(/Votre sélection/)).toHaveTextContent(
-      "1 à lire, 1 écartée(s)",
+      "1 à lire, 1 à écarter",
     );
     // The choices survive a reload of the dossier.
     expect(window.localStorage.getItem("literev:dossier-choices:12")).toContain(
@@ -613,7 +613,7 @@ describe("« Mettre à jour avec ma sélection »", () => {
     await user.click(exclude);
     expect(exclude).toHaveAttribute("aria-pressed", "false");
     expect(screen.getByText(/Votre sélection/)).toHaveTextContent(
-      "0 à lire, 0 écartée(s)",
+      "0 à lire, 0 à écarter",
     );
   });
 
@@ -698,7 +698,7 @@ describe("« Mettre à jour avec ma sélection »", () => {
       within(region).getByRole("link", { name: "ACJC/7/2022" }),
     ).toHaveAttribute("href", "/decision/chambre_civile/ACJC_7_2022/");
     expect(screen.getByText(/Votre sélection/)).toHaveTextContent(
-      "1 à lire, 1 écartée(s)",
+      "1 à lire, 1 à écarter",
     );
     expect(fetchCalls(fetch)).toContain(
       "GET /api/project/projects/40/neighbours/11/outside/",

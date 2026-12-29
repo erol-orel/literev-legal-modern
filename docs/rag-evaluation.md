@@ -130,7 +130,7 @@ python scripts/eval_research.py --memos memos/ --note exported-notes/
 `--note` renders the note with `literev.libs.research.report
 .build_research_docx(memo, question=…, mode="note")`, the default Word export,
 which imports no Django. Where python-docx is missing, export the notes from the
-app instead (« Note (Word) » on the research page, that is
+app instead (« Mémo (Word) » on the research page, that is
 `GET /api/project/research/<id>/report.docx/?mode=note`), save each as
 `<case id>.docx` in
 one directory and pass it to `--note`; a `<case id>.txt` with the note's text

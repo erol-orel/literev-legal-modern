@@ -201,8 +201,8 @@ def test_failing_llm_gives_an_unread_record() -> None:
     assert decision.relevance_level == "low"
     assert decision.issues == ["I2"]
     assert decision.warnings == [
-        "Lecture automatique de ACPR/9001/2099 impossible : seuls ses "
-        "métadonnées et son résumé sont repris."
+        "Lecture automatique de ACPR/9001/2099 impossible : seuls son "
+        "résumé et ses métadonnées sont repris."
     ]
 
 

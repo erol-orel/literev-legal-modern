@@ -298,7 +298,7 @@ def test_full_pipeline_matches_memo_schema(llm, corpus, statutes) -> None:
         "decisions_considered",
         "statutes_considered",
     } <= set(memo["search_trace"])
-    assert memo["disclaimer"].startswith("Note de recherche générée")
+    assert memo["disclaimer"].startswith("Mémo de recherche généré")
 
 
 def test_legal_bases_are_resolved_merged_and_numbered(
@@ -1249,7 +1249,7 @@ def test_german_question_gets_a_german_memo(corpus, statutes) -> None:
     assert "do not mention any other decision" in writing_system
     assert memo["language"] == "de"
     assert memo["disclaimer"].startswith(
-        "Automatisch erstelltes Recherchememo"
+        "Automatisch erstelltes Recherche-Memo"
     )
     assert any(
         w.startswith("Verweis [S99] entfernt")

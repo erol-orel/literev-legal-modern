@@ -1632,6 +1632,13 @@ def _low_sources(**more: Any) -> CalculationSources:
             "giornaliera di CHF 100 a 200.",
         ),
         (
+            "it",
+            "Il torto morale è di CHF 24'660 a 27'400, con un importo "
+            "giornaliero di CHF 180 a 200.",
+            "Il torto morale è di CHF 13'700 a 27'400, con un importo "
+            "giornaliero di CHF 100 a 200.",
+        ),
+        (
             "en",
             "Compensation is CHF 24'660 to 27'400, at CHF 180 to 200 per day.",
             "Compensation is CHF 13'700 to 27'400, at CHF 100 to 200 per day.",

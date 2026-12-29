@@ -6,7 +6,7 @@ export const authMessages = defineMessages({
   brandHeadline: {
     fr: "La jurisprudence suisse, les lois et les arrêts de la CourEDH, recherchés et cités.",
     de: "Schweizer Rechtsprechung, Gesetze und Urteile des EGMR, recherchiert und belegt.",
-    it: "Giurisprudenza svizzera, leggi e sentenze della CorteEDU, ricercate e citate.",
+    it: "Giurisprudenza svizzera, leggi e sentenze della Corte EDU, ricercate e citate.",
     en: "Swiss case law, statutes and ECtHR judgments, researched and cited.",
   },
   brandBody: {
@@ -92,7 +92,7 @@ export const authMessages = defineMessages({
   newHere: {
     fr: "Nouveau sur LiteRev Legal ?",
     de: "Neu bei LiteRev Legal?",
-    it: "Nuovi su LiteRev Legal?",
+    it: "Prima volta su LiteRev Legal?",
     en: "New to LiteRev Legal?",
   },
   createAnAccount: { fr: "Créer un compte", de: "Konto erstellen", it: "Crea un account", en: "Create an account" },
@@ -190,7 +190,7 @@ export const authMessages = defineMessages({
   checkEmailTitle: {
     fr: "Consultez vos e-mails",
     de: "Prüfen Sie Ihre E-Mails",
-    it: "Controllo della casella di posta",
+    it: "Controlli la posta elettronica",
     en: "Check your e-mail",
   },
   resetSent: {

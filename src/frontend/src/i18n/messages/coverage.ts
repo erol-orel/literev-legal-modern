@@ -4,13 +4,13 @@ import { defineMessages } from "@/i18n/catalog";
 export const coverageMessages = defineMessages({
   title: {
     fr: "Couverture des sources",
-    de: "Abdeckung der Quellen",
+    de: "Abgedeckte Quellen",
     it: "Copertura delle fonti",
     en: "Source coverage",
   },
   description: {
     fr: "Les tribunaux et autorités consultés par la recherche, avec le nombre de décisions indexées et les dates de la plus ancienne et de la plus récente, ainsi que les lois fédérales et cantonales. Une décision postérieure à la date la plus récente de sa source ne peut pas encore figurer dans les résultats.",
-    de: "Die von der Suche erfassten Gerichte und Behörden mit der Zahl der indexierten Entscheide und den Daten des ältesten und des neuesten, sowie die Bundeserlasse und die kantonalen Erlasse. Ein Entscheid, der neuer ist als das neueste Datum seiner Quelle, kann noch nicht in den Ergebnissen sein.",
+    de: "Die von der Suche erfassten Gerichte und Behörden mit der Zahl der indexierten Entscheide und dem Datum des ältesten und des neuesten Entscheids sowie die Bundeserlasse und die kantonalen Erlasse. Ein Entscheid, der jünger ist als das neueste Datum seiner Quelle, kann noch nicht in den Ergebnissen erscheinen.",
     it: "I tribunali e le autorità consultati dalla ricerca, con il numero di decisioni indicizzate e le date della meno recente e della più recente, nonché le leggi federali e cantonali. Una decisione più recente dell’ultima data della sua fonte non può ancora figurare nei risultati.",
     en: "The courts and authorities the search reads, with the number of decisions indexed and the dates of the oldest and the newest, and the federal and cantonal statutes. A decision newer than its source's newest date cannot be in the results yet.",
   },
@@ -85,20 +85,20 @@ export const coverageMessages = defineMessages({
         "Il cluster di ricerca non ha fornito in tempo il numero di decisioni di {count} fonti: mostrano «—» e i totali contano solo le altre.",
     },
     en: {
-      one: "The search cluster did not give the number of decisions of {count} source in time: it shows « — », and the totals count only the others.",
+      one: "The search cluster did not give the number of decisions of {count} source in time: it shows “—”, and the totals count only the others.",
       other:
-        "The search cluster did not give the number of decisions of {count} sources in time: they show « — », and the totals count only the others.",
+        "The search cluster did not give the number of decisions of {count} sources in time: they show “—”, and the totals count only the others.",
     },
   },
   refreshed: {
     fr: "Les nombres et les dates sont actualisés toutes les heures. Les dates sont celles des décisions telles que les tribunaux les publient.",
-    de: "Zahlen und Daten werden stündlich aktualisiert. Die Daten sind die Entscheiddaten, die die Gerichte publizieren.",
-    it: "I numeri e le date sono aggiornati ogni ora. Le date sono quelle delle decisioni pubblicate dai tribunali.",
+    de: "Zahlen und Daten werden stündlich aktualisiert. Massgebend sind die Entscheiddaten, wie die Gerichte sie publizieren.",
+    it: "I numeri e le date sono aggiornati ogni ora. Le date sono quelle delle decisioni, così come pubblicate dai tribunali.",
     en: "Counts and dates are refreshed every hour. Dates are the decision dates the courts publish.",
   },
   federalCourts: {
     fr: "Tribunaux fédéraux",
-    de: "Bundesgerichte",
+    de: "Eidgenössische Gerichte",
     it: "Tribunali federali",
     en: "Federal courts",
   },
@@ -165,13 +165,13 @@ export const coverageMessages = defineMessages({
   cantonalStatutesTitle: {
     fr: "Lois des autres cantons",
     de: "Recht der übrigen Kantone",
-    it: "Leggi degli altri cantoni",
+    it: "Leggi degli altri Cantoni",
     en: "Statutes of the other cantons",
   },
   cantonalStatutesDescription: {
     fr: "Les actes en vigueur des autres cantons, lus dans leur recueil systématique officiel (LexWork, BLV vaudoise, RSN neuchâtelois, RL tessinoise, LS zurichoise, RSJU jurassien), article par article, dans chaque langue où le canton les publie.",
-    de: "Die geltenden Erlasse der übrigen Kantone, gelesen in ihrer amtlichen systematischen Sammlung (LexWork, BLV Waadt, RSN Neuenburg, RL Tessin, LS Zürich, RSJU Jura), Artikel für Artikel, in jeder Sprache, in der der Kanton sie veröffentlicht.",
-    it: "Gli atti in vigore degli altri cantoni, letti nella loro raccolta sistematica ufficiale (LexWork, BLV vodese, RSN neocastellana, RL ticinese, LS zurighese, RSJU giurassiana), articolo per articolo, in ogni lingua in cui il cantone li pubblica.",
+    de: "Die geltenden Erlasse der übrigen Kantone aus deren amtlicher systematischer Sammlung (LexWork, BLV Waadt, RSN Neuenburg, RL Tessin, LS Zürich, RSJU Jura), Artikel für Artikel, in jeder Sprache, in der der Kanton sie veröffentlicht.",
+    it: "Gli atti in vigore degli altri Cantoni, letti nella loro raccolta sistematica ufficiale (LexWork, BLV vodese, RSN neocastellana, RL ticinese, LS zurighese, RSJU giurassiana), articolo per articolo, in ogni lingua in cui il Cantone li pubblica.",
     en: "The acts in force of the other cantons, read in their official systematic collection (LexWork, Vaud's BLV, Neuchâtel's RSN, Ticino's RL, Zurich's LS, Jura's RSJU), article by article, in each language the canton publishes them in.",
   },
   cantonColumn: { fr: "Canton", de: "Kanton", it: "Cantone", en: "Canton" },
@@ -237,9 +237,9 @@ export const coverageMessages = defineMessages({
     en: "Acts commented",
   },
   marginParagraphs: {
-    fr: "Notes marginales",
+    fr: "Numéros marginaux",
     de: "Randziffern",
-    it: "Note marginali",
+    it: "Numeri marginali",
     en: "Margin paragraphs",
   },
   latestCommentary: {
