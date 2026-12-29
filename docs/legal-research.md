@@ -3058,8 +3058,8 @@ and a memo stored before has none of them (see "Older memos" below).
     each of them awarded, and the memo says so instead of « la
     jurisprudence lue retient »: the calculation's `text` marks the rate
     (« 137 jours × CHF 100 [S6] [S7] (taux de base) – 200 [S2] »), the
-    note after the short answer's sentence gives what was awarded (« Les
-    décisions lues partent en règle générale de CHF 100 par jour [S6]
+    note after the short answer's sentence gives what was awarded (« Des
+    décisions lues partent de CHF 100 par jour [S6]
     [S7], puis adaptent ce taux de base aux circonstances du cas (CHF 35
     [S6], CHF 30 [S7]) : pris comme hypothèse basse, il donne une
     fourchette de CHF 13'700 – 27'400. Les deux bornes sont des hypothèses
@@ -3079,7 +3079,21 @@ and a memo stored before has none of them (see "Older memos" below).
     (`warn.calculation_range_lowered`), and the note after the short
     answer's sentence, which gives the range already, gives the rate alone
     (« Pour des durées comparables, la jurisprudence lue retient CHF 100
-    par jour [S9]. »). A
+    par jour [S9]. »). A lower rate the engine replaced or left out is
+    corrected in the prose too, in every text the totals are
+    (`content_rules._rewrite_rates`): « soit CHF 180 à 200 par jour » becomes
+    « soit CHF 100 à 200 par jour ». Only a sum per day changes; one a
+    decision marked in the sentence holds is its own award (« la pratique
+    descend à CHF 180 par jour [S4] ») and stays, unless the sentence gives
+    the client's range. When a decision read, later than every one the lower
+    rate rests on, says such a rate was held contrary to the law
+    (`content_rules.rejected_rates`, on the decision's whole text, a denial
+    or a party's argument aside: « déroger au montant de base de CHF 100.-
+    issu de sa pratique, avait donc violé le droit fédéral »), the low end
+    stays but carries `reserved` (those decisions), and the short answer and
+    the calculation's `text` say so (« Réserve : la jurisprudence lue plus
+    récente [S9] rapporte qu'un taux de CHF 100 par jour ainsi fixé a été
+    jugé contraire au droit… », `warn.calculation_base_reserved`). A
     line's lower rate is always below its rate: one above it (CHF 250 once
     a rate of CHF 300 from a 10-day award gave way to the CHF 200 stated
     for a short detention) is left out too

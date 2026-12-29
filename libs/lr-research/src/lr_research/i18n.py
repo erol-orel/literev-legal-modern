@@ -1018,6 +1018,19 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "low end is the base rate of {low} per day {sources} state, not an "
         "amount awarded: these decisions awarded {awarded}.",
     },
+    "warn.calculation_base_reserved": {
+        "fr": "Bas de la fourchette sous réserve : selon {sources}, plus "
+        "récent, un taux de {rate} par jour a été jugé contraire au droit.",
+        "de": "Unteres Ende der Spanne unter Vorbehalt: Laut {sources}, "
+        "jünger, wurde ein Ansatz von {rate} pro Tag als rechtswidrig "
+        "beurteilt.",
+        "it": "Limite inferiore della forchetta con riserva: secondo "
+        "{sources}, più recente, una tariffa di {rate} al giorno è stata "
+        "giudicata contraria al diritto.",
+        "en": "Low end of the range subject to a reservation: according to "
+        "{sources}, more recent, a rate of {rate} per day was held contrary "
+        "to the law.",
+    },
     "warn.calculation_range_lowered": {
         "fr": "Le taux bas de {given} par jour devient {low} : pour des "
         "durées comparables, la jurisprudence lue retient {low} par jour "
@@ -1051,40 +1064,57 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "en": "Mitigation:",
     },
     "calculation.range_note_base": {
-        "fr": "Les décisions lues partent en règle générale de {rate} par "
+        "fr": "Des décisions lues partent de {rate} par "
         "jour {markers}, puis adaptent ce taux de base aux circonstances du "
         "cas ({awarded}) : pris comme hypothèse basse, il donne une "
         "fourchette de {result}. Les deux bornes sont des hypothèses de "
         "calcul, non une prévision de l'indemnité.",
-        "de": "Die gelesenen Entscheide gehen in der Regel von {rate} pro "
+        "de": "Gelesene Entscheide gehen von {rate} pro "
         "Tag aus {markers} und passen diesen Basisansatz den Umständen des "
         "Falls an ({awarded}): Als untere Annahme ergibt er eine Spanne von "
         "{result}. Beide Enden sind Rechenannahmen, keine Prognose der "
         "Entschädigung.",
-        "it": "Le decisioni lette partono di regola da {rate} al giorno "
+        "it": "Alcune decisioni lette partono da {rate} al giorno "
         "{markers}, poi adattano questa tariffa di base alle circostanze del "
         "caso ({awarded}): presa come ipotesi inferiore, dà una forchetta di "
         "{result}. Entrambi i limiti sono ipotesi di calcolo, non una "
         "previsione dell'indennità.",
-        "en": "The decisions read generally start from {rate} per day "
+        "en": "Some decisions read start from {rate} per day "
         "{markers}, then adapt this base rate to the circumstances of the "
         "case ({awarded}): taken as the low assumption, it gives a range of "
         "{result}. Both ends are working assumptions, not a forecast of the "
         "award.",
     },
     "calculation.range_note_base_rate": {
-        "fr": "Les décisions lues partent en règle générale de {rate} par "
+        "fr": "Des décisions lues partent de {rate} par "
         "jour {markers}, puis adaptent ce taux de base aux circonstances du "
         "cas ({awarded}).",
-        "de": "Die gelesenen Entscheide gehen in der Regel von {rate} pro "
+        "de": "Gelesene Entscheide gehen von {rate} pro "
         "Tag aus {markers} und passen diesen Basisansatz den Umständen des "
         "Falls an ({awarded}).",
-        "it": "Le decisioni lette partono di regola da {rate} al giorno "
+        "it": "Alcune decisioni lette partono da {rate} al giorno "
         "{markers}, poi adattano questa tariffa di base alle circostanze del "
         "caso ({awarded}).",
-        "en": "The decisions read generally start from {rate} per day "
+        "en": "Some decisions read start from {rate} per day "
         "{markers}, then adapt this base rate to the circumstances of the "
         "case ({awarded}).",
+    },
+    "calculation.base_reserved": {
+        "fr": "Réserve : la jurisprudence lue plus récente {markers} rapporte "
+        "qu'un taux de {rate} par jour ainsi fixé a été jugé contraire au "
+        "droit ; le bas de la fourchette est une hypothèse prudente, non la "
+        "règle.",
+        "de": "Vorbehalt: Die jüngere gelesene Rechtsprechung {markers} "
+        "berichtet, dass ein so festgesetzter Ansatz von {rate} pro Tag als "
+        "rechtswidrig beurteilt wurde; das untere Ende der Spanne ist eine "
+        "vorsichtige Annahme, nicht die Regel.",
+        "it": "Riserva: la giurisprudenza letta più recente {markers} "
+        "riferisce che una tariffa di {rate} al giorno così fissata è stata "
+        "giudicata contraria al diritto; il limite inferiore della forchetta "
+        "è un'ipotesi prudente, non la regola.",
+        "en": "Reservation: the more recent case law read {markers} reports "
+        "that a rate of {rate} per day so fixed was held contrary to the law; "
+        "the low end of the range is a cautious assumption, not the rule.",
     },
     "calculation.base_rate": {
         "fr": "taux de base",

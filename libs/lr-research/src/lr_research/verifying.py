@@ -64,6 +64,7 @@ from .content_rules import (
     one_stance,
     per_day_rates,
     per_day_values,
+    rejected_rates,
     scrub_issue_ids,
     settle_confidence,
     specific_rate,
@@ -3147,6 +3148,15 @@ def calculation_sources(
         multiples=multiples,
         awarded_multiples=tuple(awarded),
         forum=forum,
+        dates={
+            decision["id"]: str(decision.get("decision_date") or "")[:10]
+            for decision in memo["case_law"]
+        },
+        rejected=tuple(
+            (decision["id"], rate)
+            for decision in memo["case_law"]
+            for rate in sorted(rejected_rates(index.text(decision["id"])))
+        ),
     )
 
 
