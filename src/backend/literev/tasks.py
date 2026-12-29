@@ -1,12 +1,10 @@
 import dataclasses
 import logging
-import os
 
 from datetime import date
 from typing import Any, Iterator
 
 from celery import chain
-from celery.result import AsyncResult
 from django.conf import settings
 from django.db import transaction
 from django.db.models.query import QuerySet
@@ -41,7 +39,8 @@ CLUSTERING_MIN_DOCUMENTS = settings.CLUSTERING_MIN_DOCUMENTS
 def running_delete(project_id: str | int) -> None:
     """Delete a project, stop its pipeline and remove its files.
 
-    A queued pipeline step is revoked. A step already running cannot be
+    Its queued step is revoked and its files are removed by
+    ``literev.libs.project_cleanup``. A step already running cannot be
     killed (the worker's threads pool cannot terminate a task): it notices
     the project is gone at its next page, batch or stage and stops
     (:func:`back_get_documents`, :func:`get_nl_rag_ans`,
@@ -56,50 +55,7 @@ def running_delete(project_id: str | int) -> None:
         logging.debug(f"There is no project with id: {project_id}")
         return
 
-    task_id = project.actual_task_code
-    if task_id:
-        try:
-            AsyncResult(task_id).revoke()
-        except Exception as error:  # the deletion stands without a broker
-            logger.warning(
-                "Could not revoke the task of project %s (%s).",
-                project_id,
-                type(error).__name__,
-            )
-
-    Project.objects.filter(pk=project_id).delete()
-
-    plot_path = settings.PLOT_DATA / f"{project_id}_plot.html"
-    div_path = settings.PLOT_DATA / f"{project_id}_div.html"
-    script_path = settings.PLOT_DATA / f"{project_id}_script.html"
-    hdbscan_scores_path = (
-        settings.ARTICLE_DATA / f"hdbscan_scores_project_{project_id}.pkl"
-    )
-    list_id_docs_path = (
-        settings.ARTICLE_DATA / f"id_list_project_{project_id}.pkl"
-    )
-    tf_idf_path = settings.ARTICLE_DATA / f"tf_idf_project_{project_id}.pkl"
-    columns_name_path = (
-        settings.ARTICLE_DATA / f"column_name_project_{project_id}.pkl"
-    )
-    es_scores_path = (
-        settings.ARTICLE_DATA / f"es_scores_project_{project_id}.pkl"
-    )
-
-    paths = [
-        plot_path,
-        div_path,
-        script_path,
-        hdbscan_scores_path,
-        list_id_docs_path,
-        tf_idf_path,
-        columns_name_path,
-        es_scores_path,
-    ]
-
-    for path in paths:
-        if os.path.isfile(path):
-            os.remove(path)
+    project.delete()
 
 
 def remove_all_finished_projects(user: User) -> None:

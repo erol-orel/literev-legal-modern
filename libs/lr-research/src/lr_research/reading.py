@@ -1,7 +1,7 @@
 """Reading stage: the model reads each kept decision; the engine checks it.
 
-For each decision the model receives the issues it matched and excerpts of
-the decision (leading decisions get twice the budget): when
+For each decision the model receives the issues it matched and the whole
+decision. Only one longer than the model's context is read by excerpts: when
 :func:`lr_legal.split_decision` finds its parts, the operative part where the
 amounts are awarded (or, without one, the decision's last characters), the
 search highlights, windows of the reasoning cut around the query terms and the
@@ -15,9 +15,8 @@ from the considérant under which the verified quote stands, and drops what it
 cannot find. A failing read never stops the run.
 
 An ATF is the published extract of a Federal Court judgment. When a search
-also returned that judgment (``Candidate.twin``), the model reads its
-passages, facts and operative part too, within the same budget: they hold the
-amounts the extract leaves out. Text from either version is accepted; a quote
+also returned that judgment (``Candidate.twin``), the model reads it too: it
+holds the amounts the extract leaves out. Text from either version is accepted; a quote
 found only in the judgment is pinpointed in it (``6B_478/2016 consid. 4``).
 """
 
@@ -84,13 +83,13 @@ from .text import (
 
 logger = logging.getLogger(__name__)
 
-# Characters the model reads of a decision: nearly every decision whole.
-# At 12,000 (24,000 for a leading one) the reader never saw what decisions
-# of 30,000 characters and more say away from the query's words, and the
-# memo then printed « non précisé dans les extraits »: CAPH/161/2014 awards
-# two months of salary, CAPH/260/2005 settles the court's jurisdiction
-# (research 226, docs/legal-research.md, « Reading excerpts »).
-MAX_READ_CHARS = 60000
+# A decision is read whole, whatever its length: only the model's context
+# window (``max_chars``, :func:`lr_research.pipeline.reading_room`) bounds it,
+# and the excerpts below serve a decision longer than that. By excerpts of
+# 12,000 characters, then of 60,000, the memo printed « non précisé » of what
+# they left out: CAPH/161/2014 awards two months of salary, CAPH/260/2005
+# settles the court's jurisdiction (docs/legal-research.md, « Reading a
+# decision »).
 WINDOW_CHARS = 1600
 TAIL_CHARS = 1500
 # Share of the budget for the operative part; a longer one is read from its
@@ -107,8 +106,9 @@ MAX_AMOUNTS = 24
 READ_MAX_TOKENS = 4000
 MAX_POINTS = 3
 MAX_CITED = 8
-# Characters of an ATF's budget read from the judgment it was published from.
-TWIN_READ_CHARS = 24000
+# Share of the room the judgment an ATF was published from takes, when both
+# together exceed it.
+TWIN_SHARE = 1 / 3
 # A sum compensating a detention beyond the sentence, on folded text
 # (« détention excessive », « surdétention », « Überhaft », « detenzione
 # eccessiva »), and a negation just before it (« pas de détention
@@ -265,16 +265,11 @@ _AMOUNT_RE = re.compile(
 _PINPOINT_PREFIX = {"de": "E.", "en": "§", "fr": "consid.", "it": "consid."}
 
 
-def read_budget(candidate: Candidate) -> int:
-    """Characters the model reads from a decision.
-
-    An ATF read with its docket judgment leaves ``TWIN_READ_CHARS`` to it.
-    """
-    return MAX_READ_CHARS - (TWIN_READ_CHARS if candidate.twin else 0)
-
-
 def build_excerpts(
-    candidate: Candidate, full_text: str, terms: list[str]
+    candidate: Candidate,
+    full_text: str,
+    terms: list[str],
+    max_chars: int | None = None,
 ) -> list[tuple[str, str]]:
     """Choose what the model reads from one decision.
 
@@ -286,12 +281,14 @@ def build_excerpts(
         The decision's full text, or ``""`` when unavailable.
     terms
         Folded query terms to cut windows around.
+    max_chars
+        What the model's context holds; ``None``: no bound.
 
     Returns
     -------
     list[tuple[str, str]]
-        ``(label, text)`` pairs within :func:`read_budget`. The whole text
-        when it fits. Otherwise, when :func:`lr_legal.split_decision` finds
+        ``(label, text)`` pairs within ``max_chars``. The whole text when it
+        fits, as nearly every decision does. Otherwise, when :func:`lr_legal.split_decision` finds
         the operative part or the reasoning: the operative part (up to
         ``OPERATIVE_SHARE`` of the budget: its beginning and the lines where
         the terms are densest), the search passages, windows of the reasoning
@@ -300,11 +297,15 @@ def build_excerpts(
         finds neither: the search passages, then (when they fill less than
         half the budget) windows of the whole text, then its end.
     """
-    budget = read_budget(candidate)
+    if full_text.strip() and (
+        max_chars is None or len(full_text) <= max_chars
+    ):
+        return [("Full text", full_text.strip())]
+    budget = (
+        sum(map(len, candidate.passages)) if max_chars is None else max_chars
+    )
     parts = split_decision(full_text) if full_text else None
     if parts is not None and (parts.operative or parts.reasoning):
-        if len(full_text) <= budget:
-            return [("Full text", full_text.strip())]
         return _structured_excerpts(candidate, full_text, terms, budget, parts)
     excerpts: list[tuple[str, str]] = []
     used = 0
@@ -318,8 +319,6 @@ def build_excerpts(
         return excerpts
     covered_until = 0
     if used < budget // 2:
-        if len(full_text) <= budget - used:
-            return [*excerpts, ("Full text", full_text.strip())]
         tail = TAIL_CHARS if len(full_text) > 2 * WINDOW_CHARS else 0
         room = budget - used - tail
         spans = window_spans(
@@ -449,7 +448,10 @@ def _clip(text: str, start: int, end: int) -> str:
 
 
 def twin_excerpts(
-    candidate: Candidate, text: str, published: str
+    candidate: Candidate,
+    text: str,
+    published: str,
+    max_chars: int | None = None,
 ) -> list[tuple[str, str]]:
     """Choose what the model reads from the judgment an ATF was published from.
 
@@ -461,12 +463,14 @@ def twin_excerpts(
         The judgment's full text, or ``""`` when unavailable.
     published
         The ATF's text, whose passages are not repeated.
+    max_chars
+        What is left of the model's context; ``None``: no bound.
 
     Returns
     -------
     list[tuple[str, str]]
-        ``(label, text)`` pairs within ``TWIN_READ_CHARS``, labelled with the
-        docket: the judgment's search passages not in the ATF (at most half
+        ``(label, text)`` pairs within ``max_chars``, labelled with the
+        docket: the whole judgment when it fits. Otherwise the judgment's search passages not in the ATF (at most half
         the budget), then its facts and its operative part (up to half of
         what is left: its beginning and the lines where the query terms are
         densest), or its last characters when :func:`lr_legal.split_decision`
@@ -475,22 +479,27 @@ def twin_excerpts(
     if candidate.twin is None:
         return []
     docket = candidate.twin.citation or candidate.twin.record_key
+    if text.strip() and (max_chars is None or len(text) <= max_chars):
+        return [(f"{docket}, full text", text.strip())]
+    budget = (
+        sum(map(len, candidate.twin_passages)) * 2
+        if max_chars is None
+        else max_chars
+    )
     folded = " ".join(published.split())
     excerpts: list[tuple[str, str]] = []
     used = 0
     for passage in candidate.twin_passages:
-        if used >= TWIN_READ_CHARS // 2:
+        if used >= budget // 2:
             break
         if " ".join(passage.split()) in folded:
             continue
-        piece = passage[: TWIN_READ_CHARS // 2 - used]
+        piece = passage[: budget // 2 - used]
         excerpts.append((f"{docket}, {len(excerpts) + 1}", piece))
         used += len(piece)
-    room = TWIN_READ_CHARS - used
+    room = budget - used
     if not text.strip():
         return excerpts
-    if len(text) <= room:
-        return [*excerpts, (f"{docket}, full text", text.strip())]
     parts = split_decision(text)
     start = parts.facts[0] if parts is not None and parts.facts else 0
     if parts is not None and parts.operative:
@@ -895,6 +904,7 @@ def read_one(
     plan: Plan,
     case_law: CaseLawSearchPort,
     llm: LLMPort,
+    max_chars: int | None = None,
 ) -> ReadDecision:
     """Read and check one decision; never raises.
 
@@ -910,6 +920,9 @@ def read_one(
         Case-law port, for the full text.
     llm
         Chat-model port.
+    max_chars
+        Characters of decision text the model's context holds; ``None``: no
+        bound.
 
     Returns
     -------
@@ -918,7 +931,12 @@ def read_one(
     """
     try:
         return _read(
-            candidate, question=question, plan=plan, case_law=case_law, llm=llm
+            candidate,
+            question=question,
+            plan=plan,
+            case_law=case_law,
+            llm=llm,
+            max_chars=max_chars,
         )
     except Exception:
         logger.exception("Reading %s failed", candidate.display)
@@ -1047,20 +1065,29 @@ def _read(
     plan: Plan,
     case_law: CaseLawSearchPort,
     llm: LLMPort,
+    max_chars: int | None,
 ) -> ReadDecision:
     language = plan.language
     hit = candidate.hit
     full_text = _fetch(case_law, hit)
+    judgment = _fetch(case_law, candidate.twin) if candidate.twin else ""
+    twin_room = None
+    own_room = max_chars
+    if max_chars is not None and candidate.twin is not None:
+        # The ATF first; a judgment that does not fit beside it gives way.
+        twin_room = max(
+            max_chars - len(full_text), int(max_chars * TWIN_SHARE)
+        )
+        own_room = max_chars - min(len(judgment), twin_room)
     excerpts = build_excerpts(
-        candidate, full_text, query_terms(candidate.queries)
+        candidate, full_text, query_terms(candidate.queries), own_room
     )
     # What the decision itself says: its full text, or the excerpts read when
     # the full text is unavailable. The database summary is never evidence.
     own_text = full_text or "\n\n".join(text for _, text in excerpts)
     twin_text = ""
     if candidate.twin is not None:
-        judgment = _fetch(case_law, candidate.twin)
-        more = twin_excerpts(candidate, judgment, own_text)
+        more = twin_excerpts(candidate, judgment, own_text, twin_room)
         excerpts += more
         twin_text = judgment or "\n\n".join(text for _, text in more)
     source_text = f"{own_text}\n\n{twin_text}" if twin_text else own_text
@@ -1092,6 +1119,10 @@ def _read(
 
     evidence = _Evidence(own_text, candidate, twin_text, language)
     warnings: list[str] = []
+    if full_text and all(label != "Full text" for label, _ in excerpts):
+        warnings.append(
+            t("warn.read_in_part", language, decision=candidate.display)
+        )
     dropped = 0
     quote, pinpoint = evidence.quote(data["quote"])
     if data["quote"] and not quote:
@@ -1348,8 +1379,10 @@ def read_decisions(
     max_workers: int,
     on_step: Callable[[int, int], None],
     on_read: Callable[[ReadDecision], None] | None = None,
+    max_chars: int | None = None,
 ) -> list[ReadDecision]:
-    """Read the selected decisions concurrently.
+    """Read the selected decisions concurrently, each whole within
+    ``max_chars`` (:func:`read_one`).
 
     ``on_read(read)`` then ``on_step(done, total)`` are called from the
     calling thread as each read completes. Results keep the order of
@@ -1366,7 +1399,12 @@ def read_decisions(
         if stop.is_set():
             return None
         return read_one(
-            candidate, question=question, plan=plan, case_law=case_law, llm=llm
+            candidate,
+            question=question,
+            plan=plan,
+            case_law=case_law,
+            llm=llm,
+            max_chars=max_chars,
         )
 
     pool = ThreadPoolExecutor(

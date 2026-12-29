@@ -6,7 +6,6 @@ import re
 from typing import Any, TypedDict
 
 from literev.libs.project_workflows import validate_project_access
-from literev.libs.rag_runs import revoke_rag_task
 from literev.libs.statutes import norm_url
 from literev.models import (
     Document,
@@ -304,7 +303,8 @@ def build_rag_context(
 
 
 def delete_rag_entry(user: User, project_id: int, rag_id: int) -> bool:
-    """Delete a run of the project and stop its Celery task.
+    """Delete a run of the project; its queued task is revoked with it
+    (``literev.libs.project_cleanup``).
 
     Parameters
     ----------
@@ -329,5 +329,4 @@ def delete_rag_entry(user: User, project_id: int, rag_id: int) -> bool:
     if rag is None or not can_delete_rag(user, project, rag):
         return False
     rag.delete()
-    revoke_rag_task(rag_id)
     return True

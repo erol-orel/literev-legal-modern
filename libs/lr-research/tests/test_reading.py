@@ -6,10 +6,7 @@ from collections.abc import Iterator
 from dataclasses import replace
 from typing import Any
 
-import pytest
-
 from research_fixtures import (
-    ATF_TEXT,
     GE_TEXT,
     READINGS,
     FakeCaseLaw,
@@ -21,16 +18,15 @@ from research_fixtures import (
     writing_response,
 )
 
-from lr_research import reading
 from lr_research.case_law import Search, merge_hits
 from lr_research.i18n import t
 from lr_research.model import Plan, PlannedIssue
+from lr_research.pipeline import reading_room
 from lr_research.reading import (
     MAX_AMOUNTS,
     OPERATIVE_SHARE,
     build_excerpts,
     date_span_days,
-    read_budget,
     read_one,
 )
 from lr_research.text import day_values, pinpoint_found, query_terms
@@ -246,15 +242,10 @@ def test_unreadable_decision_without_any_text() -> None:
     assert llm.calls == []
 
 
-@pytest.fixture
-def short_budget(monkeypatch: pytest.MonkeyPatch) -> int:
-    """A budget the decisions of these tests exceed."""
-    monkeypatch.setattr(reading, "MAX_READ_CHARS", 12000)
-    monkeypatch.setattr(reading, "FACTS_CHARS", 1500)
-    return 12000
+# A model context the decisions of the tests of excerpts exceed.
+SHORT = 12000
 
 
-@pytest.mark.usefixtures("short_budget")
 def test_build_excerpts_uses_passages_windows_and_the_ending() -> None:
     filler = "Texte sans rapport avec la question posée. " * 150
     full_text = (
@@ -267,7 +258,7 @@ def test_build_excerpts_uses_passages_windows_and_the_ending() -> None:
     candidate = _geneva_candidate(("court extrait",))
     candidate.queries = ["tort moral détention"]
     excerpts = build_excerpts(
-        candidate, full_text, query_terms(candidate.queries)
+        candidate, full_text, query_terms(candidate.queries), SHORT
     )
     labels = [label for label, _ in excerpts]
 
@@ -306,14 +297,12 @@ def _structured_text(dispositif_items: int = 3) -> str:
     )
 
 
-def test_build_excerpts_reads_the_operative_part_first(
-    short_budget: int,
-) -> None:
+def test_build_excerpts_reads_the_operative_part_first() -> None:
     full_text = _structured_text()
     candidate = _geneva_candidate(("court extrait",))
     candidate.queries = ["tort moral détention"]
     excerpts = build_excerpts(
-        candidate, full_text, query_terms(candidate.queries)
+        candidate, full_text, query_terms(candidate.queries), SHORT
     )
     labels = [label for label, _ in excerpts]
 
@@ -326,36 +315,32 @@ def test_build_excerpts_reads_the_operative_part_first(
     assert any("200 fr. par jour" in text for text in reasoning)
     assert labels[-1] == "Facts (beginning)"
     assert excerpts[-1][1].startswith("EN FAIT")
-    assert len(excerpts[-1][1]) <= 1500
+    assert len(excerpts[-1][1]) <= 6000
     assert not any(
         "Annexe" in text or "Greffière" in text for _, text in excerpts
     )
-    assert sum(len(text) for _, text in excerpts) <= short_budget + 200
+    assert sum(len(text) for _, text in excerpts) <= SHORT + 200
 
 
-def test_long_operative_part_is_capped_and_passages_not_repeated(
-    short_budget: int,
-) -> None:
+def test_long_operative_part_is_capped_and_passages_not_repeated() -> None:
     full_text = _structured_text(dispositif_items=40)
     item = (
         "2. Condamne l'Etat de Genève à verser à A______ 2'000 fr. à titre de "
         "réparation du tort moral (art. 429 al. 1 let. c CPP)."
     )
     candidate = _geneva_candidate((item, "court extrait"))
-    excerpts = build_excerpts(candidate, full_text, ["tort", "moral"])
+    excerpts = build_excerpts(candidate, full_text, ["tort", "moral"], SHORT)
 
     operative = [text for label, text in excerpts if label == "Operative part"]
     assert operative[0].startswith("PAR CES MOTIFS,")
-    assert 4000 <= sum(map(len, operative)) <= OPERATIVE_SHARE * short_budget
+    assert 4000 <= sum(map(len, operative)) <= OPERATIVE_SHARE * SHORT
     assert [text for label, text in excerpts if label.isdigit()] == [
         "court extrait"
     ]
-    assert sum(len(text) for _, text in excerpts) <= short_budget + 200
+    assert sum(len(text) for _, text in excerpts) <= SHORT + 200
 
 
-def test_long_operative_part_reads_the_lines_matching_the_query(
-    short_budget: int,
-) -> None:
+def test_long_operative_part_reads_the_lines_matching_the_query() -> None:
     items = "".join(
         f"{n}. Ordonne la confiscation et la destruction de l'objet n° {n}.\n\n"
         for n in range(1, 120)
@@ -364,7 +349,7 @@ def test_long_operative_part_reads_the_lines_matching_the_query(
         "1. Condamne l'Etat", items + "120. Condamne l'Etat", 1
     )
     candidate = _geneva_candidate(("court extrait",))
-    excerpts = build_excerpts(candidate, full_text, ["tort", "moral"])
+    excerpts = build_excerpts(candidate, full_text, ["tort", "moral"], SHORT)
 
     operative = [text for label, text in excerpts if label == "Operative part"]
     assert len(operative) >= 2 and operative[0].startswith("PAR CES MOTIFS,")
@@ -372,12 +357,10 @@ def test_long_operative_part_reads_the_lines_matching_the_query(
     assert any(
         "120. Condamne l'Etat de Genève à verser" in text for text in operative
     )
-    assert sum(map(len, operative)) <= OPERATIVE_SHARE * short_budget + 200
+    assert sum(map(len, operative)) <= OPERATIVE_SHARE * SHORT + 200
 
 
-def test_decision_without_operative_heading_keeps_its_ending(
-    short_budget: int,
-) -> None:
+def test_decision_without_operative_heading_keeps_its_ending() -> None:
     full_text = (
         "Sachverhalt:\n\nA. Der Beschwerdeführer wurde verhaftet. "
         + "Ein Satz ohne Bezug zur Frage. " * 120
@@ -389,7 +372,9 @@ def test_decision_without_operative_heading_keeps_its_ending(
         "trägt der Beschwerdeführer."
     )
     candidate = _geneva_candidate(("kurzer Auszug",))
-    excerpts = build_excerpts(candidate, full_text, ["genugtuung", "haft"])
+    excerpts = build_excerpts(
+        candidate, full_text, ["genugtuung", "haft"], SHORT
+    )
     labels = [label for label, _ in excerpts]
 
     assert "Operative part" not in labels
@@ -398,7 +383,7 @@ def test_decision_without_operative_heading_keeps_its_ending(
         "Die Kosten von 2'000 Franken trägt der Beschwerdeführer."
     )
     assert labels[-1] == "Facts (beginning)"
-    assert sum(len(text) for _, text in excerpts) <= short_budget + 200
+    assert sum(len(text) for _, text in excerpts) <= SHORT + 200
 
 
 def test_structured_decision_that_fits_is_read_in_full() -> None:
@@ -517,16 +502,51 @@ def test_points_cited_days_and_basis_are_checked() -> None:
     assert amount.days is None and amount.basis == ""
 
 
-def test_a_decision_of_the_usual_length_is_read_whole() -> None:
-    # CAPH/260/2005 (42,800 characters) and CAPH/161/2014 (29,700): the
-    # award and the court's jurisdiction stood outside the excerpts.
-    text = _structured_text().replace(_FILLER * 120, _FILLER * 700, 1)
-    assert 40000 < len(text) < read_budget(_geneva_candidate())
-    excerpts = build_excerpts(_geneva_candidate(), text, ["tort"])
-    assert excerpts == [("Full text", text.strip())]
-    assert build_excerpts(_atf_candidate(), ATF_TEXT, ["tort"]) == [
-        ("Full text", ATF_TEXT.strip())
+def test_a_decision_is_read_whole_whatever_its_length() -> None:
+    # CAPH/260/2005 (42,800 characters), 72.2015.14 (172,500): what an
+    # excerpt left out, the memo called « non précisé ».
+    text = _structured_text().replace(_FILLER * 120, _FILLER * 5000, 1)
+    assert len(text) > 200000
+    whole = [("Full text", text.strip())]
+    assert build_excerpts(_geneva_candidate(), text, ["tort"]) == whole
+    assert (
+        build_excerpts(_geneva_candidate(), text, ["tort"], len(text)) == whole
+    )
+    # So is a text whose parts are not recognised, its passages not repeated.
+    plain = _FILLER * 3000
+    candidate = _geneva_candidate(("court extrait",))
+    assert build_excerpts(candidate, plain, ["tort"]) == [
+        ("Full text", plain.strip())
     ]
+
+
+def test_a_decision_beyond_the_model_s_context_is_said_to_be_read_in_part() -> (
+    None
+):
+    candidate = _geneva_candidate()
+    length = len(FakeCaseLaw(french_corpus()).fetch_text(*candidate.key))
+
+    def warnings(max_chars: int | None) -> list[str]:
+        return read_one(
+            candidate,
+            question="Q",
+            plan=_plan(),
+            case_law=FakeCaseLaw(french_corpus()),
+            llm=_reader({**GOOD}),
+            max_chars=max_chars,
+        ).warnings
+
+    said = t("warn.read_in_part", "fr", decision=candidate.display)
+    assert said not in warnings(None)
+    assert said not in warnings(length)
+    assert said in warnings(length - 1)
+
+
+def test_the_reading_room_is_the_model_s_context() -> None:
+    # The longest decision of 307 read in real runs has 172,000 characters.
+    assert reading_room(128000) > 300000
+    assert reading_room(1_050_000) > 3_000_000
+    assert reading_room(8000) == 12000
 
 
 # GE_TP P/25508/2023 (trimmed): one day of detention, written in words.

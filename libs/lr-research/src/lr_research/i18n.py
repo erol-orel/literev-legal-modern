@@ -292,6 +292,20 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "en": "Amount {amount} attributed to {decision} not found in the "
         "decision's text: removed.",
     },
+    "warn.read_in_part": {
+        "fr": "{decision} dépasse ce que le modèle peut lire en une fois : "
+        "lue par extraits (dispositif, passages sur la question, faits). "
+        "Vérifier le reste avant de la citer.",
+        "de": "{decision} übersteigt, was das Modell auf einmal lesen kann: "
+        "in Auszügen gelesen (Dispositiv, Stellen zur Frage, Sachverhalt). "
+        "Den Rest vor dem Zitieren prüfen.",
+        "it": "{decision} supera quanto il modello può leggere in una volta: "
+        "letta per estratti (dispositivo, passaggi sulla questione, fatti). "
+        "Verificare il resto prima di citarla.",
+        "en": "{decision} is longer than the model can read at once: read by "
+        "excerpts (operative part, passages on the question, facts). Check "
+        "the rest before citing it.",
+    },
     "warn.amounts_capped": {
         "fr": "{decision} : {found} montants relevés, seuls {kept} sont "
         "repris (les montants alloués d'abord).",

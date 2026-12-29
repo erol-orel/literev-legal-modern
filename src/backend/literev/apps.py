@@ -9,12 +9,14 @@ class LiterevConfig(AppConfig):
         """Check the LLM settings; connect the signal receivers; point the
         statute catalogue at ``FEDLEX_CATALOGUE_PATH``.
 
-        The research deletion log, and the e-mail address recorded at
-        sign-in for users created outside allauth.
+        The research deletion log, the files and tasks that go with a deleted
+        project, and the e-mail address recorded at sign-in for users
+        created outside allauth.
         """
         from literev.libs import (  # noqa: F401
             account_emails,
             openai_chat,
+            project_cleanup,
             statutes,
         )
         from literev.libs.research import access_log  # noqa: F401

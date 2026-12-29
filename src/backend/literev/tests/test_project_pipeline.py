@@ -18,7 +18,7 @@ from django.contrib.auth.models import User
 from django.test import override_settings
 
 from literev import tasks
-from literev.libs import themes
+from literev.libs import project_cleanup, themes
 from literev.libs.collectors import MetaData
 from literev.models import Document, Project, ProjectRAG
 
@@ -181,7 +181,7 @@ def test_a_pipeline_that_cannot_be_queued_fails_the_project(
 
 @pytest.mark.django_db
 def test_deleting_revokes_without_terminating_and_removes_the_scores(
-    project: Project, tmp_path: Path
+    project: Project, tmp_path: Path, django_capture_on_commit_callbacks
 ) -> None:
     project.actual_task_code = "task-1"
     project.save()
@@ -189,7 +189,8 @@ def test_deleting_revokes_without_terminating_and_removes_the_scores(
     joblib.dump({1: 1.0}, scores)
     with (
         override_settings(ARTICLE_DATA=tmp_path, PLOT_DATA=tmp_path),
-        mock.patch.object(tasks, "AsyncResult") as result,
+        mock.patch.object(project_cleanup, "AsyncResult") as result,
+        django_capture_on_commit_callbacks(execute=True),
     ):
         tasks.running_delete(project.id)
     result.return_value.revoke.assert_called_once_with()

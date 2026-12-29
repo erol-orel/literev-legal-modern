@@ -38,9 +38,6 @@ from lr_research.citations import (
 from lr_research.model import Candidate, Plan, PlannedIssue, ReadDecision
 from lr_research.planning import validate_plan
 from lr_research.reading import (
-    MAX_READ_CHARS,
-    TWIN_READ_CHARS,
-    read_budget,
     read_one,
     twin_excerpts,
 )
@@ -389,11 +386,9 @@ def test_the_reader_reads_the_judgment_an_atf_was_published_from() -> None:
     published, docket = _twins()
     decision, prompt = _read_twins(published, docket)
 
-    # The model reads the judgment's passages the ATF does not hold, then
-    # the judgment itself, labelled with its docket.
+    # The model reads the whole judgment, labelled with its docket.
     assert "Published from the judgment 6B_478/2016" in prompt
-    assert "[6B_478/2016, 1]\ncorrespondant à 600 fr." in prompt
-    assert "[6B_478/2016, 2]" not in prompt
+    assert "[6B_478/2016, 1]" not in prompt
     assert "[6B_478/2016, full text]" in prompt
     # A quote found only in the judgment is pinpointed in it, marked
     # unpublished (the ATF has no consid. 4.1), the docket in brackets: it
@@ -414,18 +409,18 @@ def test_the_reader_reads_the_judgment_an_atf_was_published_from() -> None:
     assert not alone.quote_verified and alone.amounts == []
 
 
-def test_the_judgment_is_read_within_the_atfs_budget(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+def test_the_judgment_is_read_with_its_atf() -> None:
     published, docket = _twins()
     search = Search("fr", "429 CPP frais de défense", None, ("I1",), False)
     [candidate] = merge_hits([search], [[published.hit, docket.hit]])
-    assert read_budget(candidate) == MAX_READ_CHARS - TWIN_READ_CHARS
+    # Whole, unless the model's context is too short.
+    assert twin_excerpts(candidate, DOCKET_TEXT, ATF_TEXT) == [
+        ("6B_478/2016, full text", DOCKET_TEXT.strip())
+    ]
 
     # A judgment too long for its share: the passage, then the facts (from
     # their heading) and the operative part, where the costs are.
-    monkeypatch.setattr("lr_research.reading.TWIN_READ_CHARS", 700)
-    excerpts = twin_excerpts(candidate, DOCKET_TEXT, ATF_TEXT)
+    excerpts = twin_excerpts(candidate, DOCKET_TEXT, ATF_TEXT, 700)
     assert [label for label, _ in excerpts] == [
         "6B_478/2016, 1",
         "6B_478/2016, facts",
@@ -438,7 +433,7 @@ def test_the_judgment_is_read_within_the_atfs_budget(
 
     # Without an operative heading, the judgment's last characters.
     inline = DOCKET_TEXT.replace("Par ces motifs, le Tribunal fédéral", "Le")
-    excerpts = twin_excerpts(candidate, inline, ATF_TEXT)
+    excerpts = twin_excerpts(candidate, inline, ATF_TEXT, 700)
     assert excerpts[-1][0] == "6B_478/2016, end of the judgment"
     assert excerpts[-1][1].endswith("devant le Tribunal fédéral.")
     assert sum(len(text) for _, text in excerpts) <= 700

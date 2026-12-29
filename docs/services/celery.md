@@ -94,7 +94,8 @@ running for good:
   is noticed by its steps: `back_get_documents` checks before saving each
   page, `build_themes` before each batch of embeddings, and both stop; no step
   saves the whole row (`save()` would insert a deleted project again).
-  `running_delete` revokes a queued step and removes the project's files,
+  `running_delete` deletes the project (`libs/project_cleanup.py` then revokes
+  its queued step and removes its files, whatever deletes a project),
   its Elasticsearch scores included.
 
 | Task                    | Triggered by     | What it does                                                                                                                                                                                                                                                              |

@@ -488,10 +488,11 @@ decision it was published from (`CaseLawHit.aliases`) are one candidate under th
 ATF is only the published extract: the full judgment also holds the facts, the
 considérants not published and the operative part, with amounts the extract
 leaves out. When a search returned the judgment too (`Candidate.twin`), the
-reader reads it with the ATF, within the ATF's budget (`TWIN_READ_CHARS` of
-it): the judgment's search passages not in the ATF, its facts and its
-operative part (up to half of what is left, read as in the excerpts below), or
-its last characters when `split_decision` finds no operative part.
+reader reads both whole. When the two together exceed the model's context, the
+judgment takes what the ATF leaves, at least a third (`TWIN_SHARE`): its
+search passages not in the ATF, its facts and its operative part (up to half
+of what is left, read as in the excerpts below), or its last characters when
+`split_decision` finds no operative part.
 Quotes, amounts and bases are accepted from either version, and the verifier
 checks the memo against both texts. A quote found in the ATF is pinpointed in
 it (`consid. 3.1`); one found only in the judgment carries its docket
@@ -1147,16 +1148,21 @@ article the memo does not cite is dropped as any other. The step fails
 open: when nothing qualifies nothing changes, and an error is logged and
 recorded (`search_trace.statutes_from_case_law`).
 
-### Reading excerpts
+### Reading a decision
 
-The model reads at most 60,000 characters of a decision (`MAX_READ_CHARS`), so
-nearly every decision whole (`Full text`). Until December 2026 the budget was
-12,000 characters (24,000 for a leading decision), and the memo printed what
+The model reads each decision whole (`Full text`), whatever its length: the
+only bound is the model's context window (`pipeline.reading_room`: the context
+less the answer, the thinking and the rest of the prompt, some 310,000
+characters for 128,000 tokens). Of 307 decisions read in real runs the median
+has 20,000 characters, 18 more than 60,000 and the longest 172,000. Until
+December 2026 the reader had 12,000 characters (24,000 for a leading
+decision), and the memo printed what
 the excerpts left out as if the decision were silent: of research 226 (a
 dismissal in Geneva), CAPH/260/2005 (42,800 characters) settles the labour
 court's jurisdiction and awards CHF 15'000 of moral damages, CAPH/161/2014
-(29,700) an indemnity of two months of salary, all said « non précisé ». The
-excerpts below serve the longer decisions. `lr_legal.split_decision` first locates the decision's facts,
+(29,700) an indemnity of two months of salary, all said « non précisé ». A
+decision beyond the context is read by the excerpts below, and a warning says
+so (`warn.read_in_part`). `lr_legal.split_decision` first locates the decision's facts,
 reasoning and operative part from their headings (« En fait », « Erwägungen »,
 « Par ces motifs », « Demnach erkennt », « Per questi motivi », « THE LAW »,
 and the phrasings of individual courts); it returns `None` rather than guess.
@@ -1170,8 +1176,8 @@ parts. `lr_research.reading.build_excerpts` then chooses, in this order:
 
 | Structure found                    | Excerpts, in order                                                                                                                                                                                                            |
 | ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| decision fits the budget           | `Full text`                                                                                                                                                                                                                   |
-| operative part or reasoning found  | `Operative part` (up to 40% of the budget: a longer one is read from its first half of that, to a line end, and the lines where the query terms are densest, else its end), the search passages not already in it, `Reasoning` windows where the query terms are densest (numbered windows of the text before the operative part when the reasoning has no heading), `End of the decision` (its last 1,500 characters, when no operative part was found: the ruling may stand inline at the end of the reasoning), `Facts (beginning)` (its first 1,500 characters) |
+| decision fits the context          | `Full text`                                                                                                                                                                                                                   |
+| operative part or reasoning found  | `Operative part` (up to 40% of the budget: a longer one is read from its first half of that, to a line end, and the lines where the query terms are densest, else its end), the search passages not already in it, `Reasoning` windows where the query terms are densest (numbered windows of the text before the operative part when the reasoning has no heading), `End of the decision` (its last 1,500 characters, when no operative part was found: the ruling may stand inline at the end of the reasoning), `Facts (beginning)` (its first 6,000 characters) |
 | nothing found (`split_decision` is `None`) | the search passages, windows of the whole text where the query terms are densest, and the last 1,500 characters labelled `End of the decision` (it may hold signatures or appendices rather than the operative part)  |
 
 The excerpts are labelled `[label]` in the reading prompt; passages are
@@ -1289,12 +1295,12 @@ level by level (`prompts.DETAIL_LEVELS`) only when it does not fit; with
 128,000 tokens a brief of 28 statutes, the articles the engine requests
 on top of them (16 for G1) and 18 decisions (12 read, 4 chained and 2
 authority reads) keeps every detail (level 0); the up to 4 decisions of the
-search after reading come on top, whose effect on the level is unmeasured. A reading call needs at most about 27,500 tokens (60,000
-characters of excerpts and up to about 9,000 of instructions, question,
-issues and database summary, at three characters a token, plus 4,000 tokens
-of answer, room for the 24 amounts it keeps at about 100 tokens each beside
-the holding, quote, points and facts), so its budget is fixed and fits any
-supported model.
+search after reading come on top, whose effect on the level is unmeasured. A reading call
+holds the whole decision, up to about 12,000 characters of instructions,
+question, issues and database summary, 4,000 tokens of answer (room for the
+24 amounts it keeps at about 100 tokens each beside the holding, quote, points
+and facts) and 16,384 of thinking: `pipeline.reading_room` gives the decision
+what these leave of the context, at three characters a token.
 
 Each request's timeout is sized to its prompt and its output: 30 s plus the
 requested output tokens (with a reasoning model's headroom) at 40 tokens a
