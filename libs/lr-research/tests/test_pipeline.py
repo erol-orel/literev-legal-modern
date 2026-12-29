@@ -297,7 +297,7 @@ def test_full_pipeline_matches_memo_schema(llm, corpus, statutes) -> None:
         "decisions_considered",
         "statutes_considered",
     } <= set(memo["search_trace"])
-    assert memo["disclaimer"].startswith("Note de recherche générée")
+    assert memo["disclaimer"].startswith("Mémo de recherche généré")
 
 
 def test_legal_bases_are_resolved_merged_and_numbered(

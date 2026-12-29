@@ -64,7 +64,7 @@ export const landingMessages = defineMessages({
   heroLead: {
     fr: "Les lois fédérales de Fedlex, la jurisprudence fédérale et cantonale en français, en allemand et en italien, et les arrêts de la CourEDH — chaque référence, citation et chiffre vérifié à la source.",
     de: "Bundesrecht aus Fedlex, Rechtsprechung des Bundes und der Kantone auf Französisch, Deutsch und Italienisch sowie Urteile des EGMR – jeder Verweis, jedes Zitat und jede Zahl an der Quelle geprüft.",
-    it: "Le leggi federali di Fedlex, la giurisprudenza federale e cantonale in francese, tedesco e italiano, e le sentenze della CorteEDU — ogni riferimento, citazione e cifra verificato alla fonte.",
+    it: "Le leggi federali di Fedlex, la giurisprudenza federale e cantonale in francese, tedesco e italiano, e le sentenze della Corte EDU — ogni riferimento, citazione e cifra verificato alla fonte.",
     en: "Federal statutes from Fedlex, federal and cantonal case law in French, German and Italian, and ECtHR judgments — every citation, quote and figure checked against the source.",
   },
   heroLanguageNote: {
@@ -298,7 +298,7 @@ export const landingMessages = defineMessages({
   scenariosBody: {
     fr: "Chaque fait que la question laisse ouvert devient un scénario « si … alors … », avec son issue et sa fourchette de montants.",
     de: "Jede Tatsache, die die Frage offenlässt, wird zu einem Szenario «wenn … dann …» mit seinem Ergebnis und seiner Betragsspanne.",
-    it: "Ogni fatto che la domanda lascia aperto diventa uno scenario «se … allora …», con il suo esito e la forchetta degli importi.",
+    it: "Ogni fatto che la domanda lascia aperto diventa uno scenario «se … allora …», con il suo esito e l’intervallo degli importi.",
     en: "Each fact the question leaves open becomes an “if … then …” scenario, with its outcome and amount range.",
   },
   procedure: {

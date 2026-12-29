@@ -124,7 +124,7 @@
       "warn.rate_mismatch": {
         "fr": "Taux journalier à vérifier : {written} par jour est attribué à {decision}, qui a alloué {awarded} par jour (« {excerpt} »).",
         "de": "Tagesansatz überprüfen: {written} pro Tag wird {decision} zugeschrieben; dieser Entscheid hat jedoch {awarded} pro Tag zugesprochen («{excerpt}»).",
-        "it": "Tariffa giornaliera da verificare: {written} al giorno è attribuita a {decision}, che ha riconosciuto {awarded} al giorno («{excerpt}»).",
+        "it": "Importo giornaliero da verificare: {written} al giorno è attribuito a {decision}, che ha riconosciuto {awarded} al giorno («{excerpt}»).",
         "en": "Daily rate to check: {written} per day is attributed to {decision}, which awarded {awarded} per day (\"{excerpt}\")."
       }
     }
@@ -190,7 +190,7 @@
       "warn.calculation_rate_recited": {
         "fr": "Le taux de {rate} n'est pas écrit dans la source citée pour lui ; il est rattaché aux sources citées qui l'écrivent : {sources}.",
         "de": "Der Ansatz von {rate} steht nicht in der dafür zitierten Quelle; er wird den zitierten Quellen zugeordnet, in denen er steht: {sources}.",
-        "it": "La tariffa di {rate} non figura nella fonte citata per essa; è ricondotta alle fonti citate che la riportano: {sources}.",
+        "it": "L'importo giornaliero di {rate} non figura nella fonte citata a suo sostegno; è ricondotto alle fonti citate che lo riportano: {sources}.",
         "en": "The rate of {rate} is not written in the source cited for it; it is cited to the cited sources that write it: {sources}."
       },
       "warn.marker_corrected": {
@@ -695,7 +695,7 @@
       "otherActions": "Autres actions",
       "questionsLabel": "Questions au client",
       "documentsLabel": "Pièces",
-      "exportNote": "Note de recherche",
+      "exportNote": "Mémo de recherche",
       "exportFull": "Dossier complet",
       "amountsInApp": {
         "one": "{count} montant relevé dans les décisions : tableau complet dans l’application.",
@@ -1206,7 +1206,7 @@
       "scenarios": "Scenari",
       "columnScenario": "Ipotesi",
       "columnResult": "Esito",
-      "columnRange": "Forchetta",
+      "columnRange": "Intervallo",
       "amount": "Importo",
       "amountUndetermined": "Importo non determinato",
       "amountUnreduced": "{amount} prima della riduzione",
@@ -1303,8 +1303,8 @@
           "other": "{count} cifre senza fonte"
         },
         "rate": {
-          "one": "{count} tariffa attribuita a una decisione",
-          "other": "{count} tariffe attribuite a decisioni"
+          "one": "{count} importo giornaliero attribuito a una decisione",
+          "other": "{count} importi giornalieri attribuiti a decisioni"
         },
         "citation": {
           "one": "{count} riferimento non reperito",
@@ -1424,7 +1424,7 @@
         "medium": "pertinenza media",
         "low": "pertinenza bassa"
       },
-      "leading": "decisione di principio",
+      "leading": "sentenza di principio",
       "formerLaw": "diritto previgente",
       "otherCanton": "altro Cantone",
       "issueRef": {
@@ -1476,7 +1476,7 @@
         "leading": "Sentenze di principio",
         "rule": "Regola",
         "adverse": "Contraria",
-        "echr": "CorteEDU",
+        "echr": "Corte EDU",
         "after_reading": "Dopo la lettura",
         "similar": "Semantica"
       },
@@ -1497,7 +1497,7 @@
       "otherActions": "Altre azioni",
       "questionsLabel": "Domande al cliente",
       "documentsLabel": "Documenti",
-      "exportNote": "Nota di ricerca",
+      "exportNote": "Memo di ricerca",
       "exportFull": "Dossier completo",
       "amountsInApp": {
         "one": "{count} importo rilevato nelle decisioni: tabella completa nell'app.",
@@ -1898,7 +1898,7 @@
       "otherActions": "Other actions",
       "questionsLabel": "Questions for the client",
       "documentsLabel": "Documents",
-      "exportNote": "Research note",
+      "exportNote": "Research memo",
       "exportFull": "Full dossier",
       "amountsInApp": {
         "one": "{count} amount taken from the decisions: full table in the app.",

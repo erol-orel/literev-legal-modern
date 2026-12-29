@@ -472,8 +472,8 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "de": "Tagesansatz überprüfen: {written} pro Tag wird {decision} "
         "zugeschrieben; dieser Entscheid hat jedoch {awarded} pro Tag "
         "zugesprochen («{excerpt}»).",
-        "it": "Tariffa giornaliera da verificare: {written} al giorno è "
-        "attribuita a {decision}, che ha riconosciuto {awarded} al giorno "
+        "it": "Importo giornaliero da verificare: {written} al giorno è "
+        "attribuito a {decision}, che ha riconosciuto {awarded} al giorno "
         "(«{excerpt}»).",
         "en": "Daily rate to check: {written} per day is attributed to "
         '{decision}, which awarded {awarded} per day ("{excerpt}").',
@@ -812,8 +812,8 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "décisions ni dans les dispositions citées",
         "de": "Der angenommene Ansatz steht in keinem überprüften Auszug der "
         "zitierten Entscheide oder Bestimmungen",
-        "it": "la tariffa adottata non figura in alcun estratto verificato "
-        "delle decisioni o delle disposizioni citate",
+        "it": "l'importo giornaliero adottato non figura in alcun estratto "
+        "verificato delle decisioni o delle disposizioni citate",
         "en": "the rate used is in no verified excerpt of the cited "
         "decisions or provisions",
     },
@@ -840,7 +840,8 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "fr": "le calcul n'indique pas la durée et le taux qui le fondent",
         "de": "Die Berechnung nennt nicht die Dauer und den Ansatz, auf "
         "denen sie beruht",
-        "it": "il calcolo non indica la durata e la tariffa su cui si fonda",
+        "it": "il calcolo non indica la durata e l'importo giornaliero su cui "
+        "si fonda",
         "en": "the computation does not give the duration and the rate it "
         "rests on",
     },
@@ -998,8 +999,9 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "de": "Der Ansatz von {rate} steht nicht in der dafür zitierten "
         "Quelle; er wird den zitierten Quellen zugeordnet, in denen er "
         "steht: {sources}.",
-        "it": "La tariffa di {rate} non figura nella fonte citata per essa; "
-        "è ricondotta alle fonti citate che la riportano: {sources}.",
+        "it": "L'importo giornaliero di {rate} non figura nella fonte citata "
+        "a suo sostegno; è ricondotto alle fonti citate che lo riportano: "
+        "{sources}.",
         "en": "The rate of {rate} is not written in the source cited for "
         "it; it is cited to the cited sources that write it: {sources}.",
     },
@@ -1010,8 +1012,8 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "de": "Der Tagesansatz von {rate} wird zum oberen Ende einer Spanne: "
         "Für eine vergleichbare Dauer geht die gelesene Rechtsprechung von "
         "{low} pro Tag aus ({sources}).",
-        "it": "La tariffa di {rate} al giorno diventa il limite superiore di "
-        "una forchetta: per durate comparabili, la giurisprudenza letta "
+        "it": "L'importo di {rate} al giorno diventa il limite superiore di "
+        "un intervallo: per durate comparabili, la giurisprudenza letta "
         "applica {low} al giorno ({sources}).",
         "en": "The rate of {rate} per day becomes the top of a range: for "
         "comparable durations, the case law read applies {low} per day "
@@ -1026,9 +1028,9 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "deren unteres Ende der Basisansatz von {low} pro Tag ist, den "
         "{sources} nennen, kein zugesprochener Betrag: Diese Entscheide "
         "sprachen {awarded} zu.",
-        "it": "La tariffa di {rate} al giorno diventa il limite superiore di "
-        "una forchetta il cui limite inferiore è la tariffa di base di {low} "
-        "al giorno indicata da {sources}, non un importo accordato: queste "
+        "it": "L'importo di {rate} al giorno diventa il limite superiore di "
+        "un intervallo il cui limite inferiore è l'importo di base di {low} "
+        "al giorno indicato da {sources}, non un importo accordato: queste "
         "decisioni hanno accordato {awarded}.",
         "en": "The rate of {rate} per day becomes the top of a range whose "
         "low end is the base rate of {low} per day {sources} state, not an "
@@ -1041,9 +1043,9 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "de": "Unteres Ende der Spanne unter Vorbehalt: Gemäss der jüngeren "
         "Rechtsprechung ({sources}) wurde ein Ansatz von {rate} pro Tag als "
         "rechtswidrig beurteilt.",
-        "it": "Limite inferiore della forchetta con riserva: secondo la "
-        "giurisprudenza più recente ({sources}), una tariffa di {rate} al "
-        "giorno è stata giudicata contraria al diritto.",
+        "it": "Limite inferiore dell'intervallo con riserva: secondo la "
+        "giurisprudenza più recente ({sources}), un importo di {rate} al "
+        "giorno è stato giudicato contrario al diritto.",
         "en": "Low end of the range subject to a reservation: according to "
         "the more recent case law ({sources}), a rate of {rate} per day was "
         "held contrary to the law.",
@@ -1055,7 +1057,7 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "de": "Der untere Tagesansatz von {given} wird zu {low}: Für eine "
         "vergleichbare Dauer geht die gelesene Rechtsprechung von {low} pro "
         "Tag aus ({sources}).",
-        "it": "La tariffa inferiore di {given} al giorno diventa {low}: per "
+        "it": "L'importo inferiore di {given} al giorno diventa {low}: per "
         "durate comparabili, la giurisprudenza letta applica {low} al giorno "
         "({sources}).",
         "en": "The low rate of {given} per day becomes {low}: for comparable "
@@ -1068,9 +1070,9 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "de": "Der Ansatz von {rate} steht in keiner überprüften Quelle: Die "
         "Bezifferung beruht auf dem Tagesansatz von {reference}, den "
         "{sources} anwenden.",
-        "it": "La tariffa di {rate} non figura in alcuna fonte verificata: la "
-        "quantificazione si basa sulla tariffa giornaliera di {reference} "
-        "applicata da {sources}.",
+        "it": "L'importo giornaliero di {rate} non figura in alcuna fonte "
+        "verificata: la quantificazione si basa sull'importo giornaliero di "
+        "{reference} applicato da {sources}.",
         "en": "The rate of {rate} is in no verified source: the amount rests "
         "on the daily rate of {reference} that {sources} apply.",
     },
@@ -1091,9 +1093,9 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "Falls an ({awarded}): Als untere Annahme ergibt er eine Spanne von "
         "{result}. Beide Enden sind Rechenannahmen, keine Prognose der "
         "Entschädigung.",
-        "it": "Alcune decisioni lette partono da {rate} al giorno "
-        "{markers}, poi adattano questa tariffa di base alle circostanze del "
-        "caso ({awarded}): presa come ipotesi inferiore, dà una forchetta di "
+        "it": "Alcune decisioni lette partono da {rate} al giorno {markers}, "
+        "poi adattano questo importo giornaliero di base alle circostanze del "
+        "caso ({awarded}): preso come ipotesi inferiore, dà un intervallo di "
         "{result}. Entrambi i limiti sono ipotesi di calcolo, non una "
         "previsione dell'indennità.",
         "en": "Some decisions read start from {rate} per day "
@@ -1121,8 +1123,8 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "de": "Gelesene Entscheide gehen von {rate} pro "
         "Tag aus {markers} und passen diesen Basisansatz den Umständen des "
         "Falls an ({awarded}).",
-        "it": "Alcune decisioni lette partono da {rate} al giorno "
-        "{markers}, poi adattano questa tariffa di base alle circostanze del "
+        "it": "Alcune decisioni lette partono da {rate} al giorno {markers}, "
+        "poi adattano questo importo giornaliero di base alle circostanze del "
         "caso ({awarded}).",
         "en": "Some decisions read start from {rate} per day "
         "{markers}, then adapt this base rate to the circumstances of the "
@@ -1138,8 +1140,8 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "rechtswidrig beurteilt wurde; das untere Ende der Spanne ist eine "
         "vorsichtige Annahme, nicht die Regel.",
         "it": "Riserva: la giurisprudenza letta più recente {markers} "
-        "riferisce che una tariffa di {rate} al giorno così fissata è stata "
-        "giudicata contraria al diritto; il limite inferiore della forchetta "
+        "riferisce che un importo di {rate} al giorno così fissato è stato "
+        "giudicato contrario al diritto; il limite inferiore dell'intervallo "
         "è un'ipotesi prudente, non la regola.",
         "en": "Reservation: the more recent case law read {markers} reports "
         "that a rate of {rate} per day so fixed was held contrary to the law; "
@@ -1148,7 +1150,7 @@ _MESSAGES: dict[str, dict[str, str]] = {
     "calculation.base_rate": {
         "fr": "taux de base",
         "de": "Basisansatz",
-        "it": "tariffa di base",
+        "it": "importo giornaliero di base",
         "en": "base rate",
     },
     "calculation.range_note": {
@@ -1158,9 +1160,9 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "de": "Für eine vergleichbare Dauer geht die gelesene Rechtsprechung "
         "von {rate} pro Tag aus {markers}: Der Betrag liegt damit in einer "
         "Spanne von {result}.",
-        "it": "Per durate comparabili, la giurisprudenza letta applica "
-        "{rate} al giorno {markers}: l'importo si colloca quindi in una "
-        "forchetta di {result}.",
+        "it": "Per durate comparabili, la giurisprudenza letta applica {rate} "
+        "al giorno {markers}: l'importo si colloca quindi in un intervallo di "
+        "{result}.",
         "en": "For comparable durations, the case law read applies {rate} "
         "per day {markers}: the amount thus lies in a range of {result}.",
     },
@@ -1198,8 +1200,8 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "setzt die gelesene Rechtsprechung den Ansatz von {rate} pro Tag in "
         "der Regel herab {markers}.",
         "it": "{result} prima della riduzione: quando la durata raggiunge "
-        "diversi mesi, la giurisprudenza letta riduce di regola la tariffa "
-        "di {rate} al giorno {markers}.",
+        "diversi mesi, la giurisprudenza letta riduce di regola l'importo di "
+        "{rate} al giorno {markers}.",
         "en": "{result} before reduction: when the duration reaches several "
         "months, the case law read as a rule reduces the rate of {rate} per "
         "day {markers}.",
@@ -1212,8 +1214,8 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "mehreren Monaten setzt die gelesene Rechtsprechung den Ansatz von "
         "{rate} pro Tag in der Regel herab {markers}.",
         "it": "{result} prima della riduzione per «{label}»: quando la durata "
-        "raggiunge diversi mesi, la giurisprudenza letta riduce di regola la "
-        "tariffa di {rate} al giorno {markers}.",
+        "raggiunge diversi mesi, la giurisprudenza letta riduce di regola "
+        "l'importo di {rate} al giorno {markers}.",
         "en": '{result} before reduction for "{label}": when the duration '
         "reaches several months, the case law read as a rule reduces the "
         "rate of {rate} per day {markers}.",
@@ -1226,10 +1228,10 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "einen Basisansatz an: {result} ist ein ungekürzter Richtwert, den "
         "die gelesene Rechtsprechung bei langer Dauer herabsetzt ({sources}), "
         "keine Obergrenze.",
-        "it": "Nessuna decisione letta applica una tariffa di base per una "
-        "durata comparabile: {result} è un riferimento lordo, che la "
-        "giurisprudenza letta riduce per una lunga durata ({sources}), non "
-        "un tetto massimo.",
+        "it": "Nessuna decisione letta applica un importo giornaliero di base "
+        "per una durata comparabile: {result} è un riferimento lordo, che la "
+        "giurisprudenza letta riduce per una lunga durata ({sources}), non un "
+        "tetto massimo.",
         "en": "No decision read awards a base rate for a comparable "
         "duration: {result} is an unreduced reference, which the case law "
         "read reduces for a long duration ({sources}), not a ceiling.",
@@ -1241,9 +1243,9 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "de": "Der Ansatz von {rate} pro Tag ergibt sich nur aus einer "
         "Entschädigung für eine viel kürzere Dauer: Die Bezifferung beruht "
         "auf dem Ansatz von {reference} pro Tag gemäss {sources}.",
-        "it": "La tariffa di {rate} al giorno risulta solo da un'indennità "
-        "per una durata molto più breve: la quantificazione si basa sulla "
-        "tariffa di {reference} al giorno applicata da {sources}.",
+        "it": "L'importo di {rate} al giorno risulta solo da un'indennità per "
+        "una durata molto più breve: la quantificazione si basa sull'importo "
+        "di {reference} al giorno applicato da {sources}.",
         "en": "The rate of {rate} per day comes only from an award for a "
         "much shorter duration: the amount rests on the rate of "
         "{reference} per day that {sources} apply.",
@@ -1254,9 +1256,9 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "de": "Der tiefere Ansatz von {rate} pro Tag liegt über dem "
         "angewandten Ansatz von {reference} pro Tag: Er ist nicht das untere "
         "Ende der Spanne.",
-        "it": "La tariffa inferiore di {rate} al giorno supera la tariffa di "
-        "{reference} al giorno applicata: non è il limite inferiore della "
-        "forchetta.",
+        "it": "L'importo inferiore di {rate} al giorno supera l'importo di "
+        "{reference} al giorno applicato: non è il limite inferiore "
+        "dell'intervallo.",
         "en": "The lower rate of {rate} per day is above the rate of "
         "{reference} per day applied: it is not the low end of the range.",
     },
@@ -1267,9 +1269,10 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "de": "Der tiefere Ansatz von {rate} pro Tag beruht auf den "
         "besonderen Umständen eines anderen Falls oder beträgt weniger als "
         "die Hälfte des Ansatzes: Er ist nicht das untere Ende der Spanne.",
-        "it": "La tariffa inferiore di {rate} al giorno dipende dalle "
-        "circostanze proprie di un altro caso, o è inferiore alla metà della "
-        "tariffa: non è il limite inferiore della forchetta.",
+        "it": "L'importo inferiore di {rate} al giorno dipende dalle "
+        "circostanze proprie di un altro caso, o è inferiore alla metà "
+        "dell'importo giornaliero applicato: non è il limite inferiore "
+        "dell'intervallo.",
         "en": "The lower rate of {rate} per day rests on another case's own "
         "circumstances, or is below half the rate: it is not the low end "
         "of the range.",
@@ -1308,9 +1311,9 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "de": "Der tiefere Ansatz von {rate} steht in keiner überprüften "
         "zitierten Quelle: Die Bezifferung beruht nur auf dem überprüften "
         "Ansatz.",
-        "it": "La tariffa inferiore di {rate} non figura in alcuna fonte "
-        "verificata citata: la quantificazione si basa solo sulla tariffa "
-        "verificata.",
+        "it": "L'importo giornaliero inferiore di {rate} non figura in alcuna "
+        "fonte verificata citata: la quantificazione si basa solo "
+        "sull'importo giornaliero verificato.",
         "en": "The lower rate of {rate} is in no verified cited source: "
         "the amount rests on the verified rate alone.",
     },
@@ -1710,18 +1713,18 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "en": "Decision not analysed automatically; read it directly.",
     },
     "disclaimer": {
-        "fr": "Note de recherche générée automatiquement, à l'usage exclusif "
-        "de professionnels du droit. Elle ne constitue pas un avis "
-        "juridique : vérifier chaque source citée et l'état actuel du droit "
-        "avant tout usage.",
+        "fr": "Mémo de recherche généré automatiquement, à l'usage exclusif "
+        "de professionnels du droit. Il ne constitue pas un avis juridique : "
+        "vérifier chaque source citée et l'état actuel du droit avant tout "
+        "usage.",
         "de": "Automatisch erstelltes Recherche-Memo, ausschliesslich für "
         "juristische Fachpersonen. Es stellt keine Rechtsberatung dar: Vor "
         "jeder Verwendung sind sämtliche zitierten Quellen und der aktuelle "
         "Rechtsstand zu überprüfen.",
-        "it": "Nota di ricerca generata automaticamente, a uso esclusivo di "
+        "it": "Memo di ricerca generato automaticamente, a uso esclusivo di "
         "professionisti del diritto. Non costituisce una consulenza legale: "
-        "verificare ogni fonte citata e lo stato attuale del diritto prima "
-        "di qualsiasi utilizzo.",
+        "verificare ogni fonte citata e lo stato attuale del diritto prima di "
+        "qualsiasi utilizzo.",
         "en": "Automatically generated research memo, for legal "
         "professionals only. It is not legal advice: check every cited "
         "source and the current state of the law before relying on it.",

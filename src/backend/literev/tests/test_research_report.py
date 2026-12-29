@@ -1709,7 +1709,7 @@ class TestNote:
     def test_the_note_follows_the_page_order(self) -> None:
         document = _note(_v2(), question="Indemnisation ?")
         assert document.paragraphs[1].text == (
-            "Note de recherche · LiteRev \u2014 Recherche juridique"
+            "Mémo de recherche · LiteRev \u2014 Recherche juridique"
         )
         assert _headings(document) == [
             "L'essentiel",
@@ -2571,7 +2571,7 @@ class TestPdf:
         reader = PdfReader(BytesIO(pdf))
         assert len(reader.pages) >= 1
         first = reader.pages[0].extract_text()
-        assert "Note de recherche" in first
+        assert "Mémo de recherche" in first
 
 
 @pytest.mark.parametrize("mode", ["note", "full"])

@@ -604,7 +604,7 @@ def rejected_rates(text: str) -> set[float]:
 # A base amount named just before a sum, on folded text.
 _BASE_BEFORE_RE = re.compile(
     r"\b(?:de base|base|grundbetrag\w*|basisansatz\w*|ansatz\w*|taux|tarif\w*"
-    r"|tariffa|rate)\b[^.;:\d]{0,30}$"
+    r"|tariffa|importo giornaliero|rate)\b[^.;:\d]{0,30}$"
 )
 
 

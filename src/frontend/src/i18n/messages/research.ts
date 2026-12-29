@@ -16,7 +16,7 @@ export const researchMessages = defineMessages({
   pageLead: {
     fr: "Posez une question en langage courant. Vous recevez un mémo avec les dispositions légales, la jurisprudence fédérale, cantonale et de la CourEDH, les montants, la procédure et des références vérifiées.",
     de: "Stellen Sie eine Frage in Alltagssprache. Sie erhalten ein Memo mit den Gesetzesbestimmungen, der Rechtsprechung des Bundes, der Kantone und des EGMR, Beträgen, dem Verfahren und geprüften Verweisen.",
-    it: "Ponga una domanda in linguaggio corrente. Riceverà un memo con le disposizioni di legge, la giurisprudenza federale, cantonale e della CorteEDU, gli importi, la procedura e riferimenti verificati.",
+    it: "Ponga una domanda in linguaggio corrente. Riceverà un memo con le disposizioni di legge, la giurisprudenza federale, cantonale e della Corte EDU, gli importi, la procedura e riferimenti verificati.",
     en: "Ask a question in plain language. You get a memo with the statutes, federal, cantonal and ECtHR case law, amounts, procedure and verified citations.",
   },
   coverageFooter: {
@@ -243,7 +243,7 @@ export const researchMessages = defineMessages({
   stageCaseLawHint: {
     fr: "Recherche de décisions fédérales, cantonales et de la CourEDH",
     de: "Suche nach Entscheiden von Bund, Kantonen und EGMR",
-    it: "Ricerca di decisioni federali, cantonali e della CorteEDU",
+    it: "Ricerca di decisioni federali, cantonali e della Corte EDU",
     en: "Searching federal, cantonal and ECtHR decisions",
   },
   stageReading: { fr: "Lecture", de: "Auswertung", it: "Lettura", en: "Reading" },
@@ -551,16 +551,16 @@ export const researchMessages = defineMessages({
     en: "Preparing the file…",
   },
   exportNoteWord: {
-    fr: "Note (Word)",
+    fr: "Mémo (Word)",
     de: "Memo (Word)",
-    it: "Nota (Word)",
-    en: "Note (Word)",
+    it: "Memo (Word)",
+    en: "Memo (Word)",
   },
   exportNotePdf: {
-    fr: "Note (PDF)",
+    fr: "Mémo (PDF)",
     de: "Memo (PDF)",
-    it: "Nota (PDF)",
-    en: "Note (PDF)",
+    it: "Memo (PDF)",
+    en: "Memo (PDF)",
   },
   exportFullWord: {
     fr: "Dossier complet (Word)",

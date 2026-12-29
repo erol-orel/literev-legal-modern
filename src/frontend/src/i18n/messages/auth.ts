@@ -6,7 +6,7 @@ export const authMessages = defineMessages({
   brandHeadline: {
     fr: "La jurisprudence suisse, les lois et les arrêts de la CourEDH, recherchés et cités.",
     de: "Schweizer Rechtsprechung, Gesetze und Urteile des EGMR, recherchiert und belegt.",
-    it: "Giurisprudenza svizzera, leggi e sentenze della CorteEDU, ricercate e citate.",
+    it: "Giurisprudenza svizzera, leggi e sentenze della Corte EDU, ricercate e citate.",
     en: "Swiss case law, statutes and ECtHR judgments, researched and cited.",
   },
   brandBody: {
