@@ -209,8 +209,10 @@ def start_analysis(
     Raises
     ------
     AnalysisUnavailable
-        The research is not completed, found too few decisions, or the
-        query matches none.
+        The research is not completed or was deleted meanwhile, found too
+        few decisions, or the query matches none.
+    literev.libs.utils.SearchUnavailable
+        Elasticsearch cannot count the query's decisions.
     """
     from literev.tasks import launch_process, running_delete
 
@@ -222,9 +224,13 @@ def start_analysis(
         # One analysis per research, even for two clicks at once: the new
         # project is marked running before the lock is released, so a
         # caller waiting on it never takes it for a stalled one.
-        LegalResearch.objects.select_for_update().filter(
-            pk=research.pk
-        ).first()
+        if (
+            LegalResearch.objects.select_for_update()
+            .filter(pk=research.pk)
+            .first()
+            is None
+        ):
+            raise AnalysisUnavailable("The research was deleted.")
         existing = research_analysis(research)
         if existing is not None and not replace and not _stalled(existing):
             return existing
