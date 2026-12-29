@@ -12,6 +12,7 @@
  * listed in `data.flows`.
  */
 
+import { getLocale } from "@/i18n/locale";
 import { translator } from "@/i18n/use-t";
 import { getCsrfToken } from "@/lib/api-client";
 import { getAppContext } from "@/lib/context";
@@ -154,6 +155,8 @@ async function call(
   options: { body?: unknown; headers?: Record<string, string> } = {},
 ): Promise<Reply> {
   const headers: Record<string, string> = {
+    // allauth's errors and e-mails come in the interface's language.
+    "Accept-Language": getLocale(),
     Accept: "application/json",
     ...options.headers,
   };

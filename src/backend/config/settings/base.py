@@ -368,6 +368,8 @@ MIDDLEWARE = [
     # immediately after SecurityMiddleware, before everything else.
     "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
+    # The account API's errors and e-mails, in the interface's language.
+    "literev.account_language.AccountLanguageMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
@@ -456,6 +458,14 @@ AUTH_PASSWORD_VALIDATORS = [
 # https://docs.djangoproject.com/en/4.0/topics/i18n/
 
 LANGUAGE_CODE = "en-us"
+
+# The interface's languages (literev/account_language.py).
+LANGUAGES = [
+    ("fr", "Français"),
+    ("de", "Deutsch"),
+    ("it", "Italiano"),
+    ("en", "English"),
+]
 
 TIME_ZONE = "UTC"
 
@@ -661,6 +671,9 @@ ACCOUNT_SIGNUP_FORM_CLASS = "literev.signup_forms.LegalSignupForm"
 # sign-in page (see config/urls.py), so it asks for the second factor too.
 MFA_SUPPORTED_TYPES = ["totp", "recovery_codes"]
 MFA_TOTP_ISSUER = "LiteRev Legal"
+# A code is also accepted 30 seconds early or late (RFC 6238, 5.2): a phone's
+# clock drifts, and a code is typed across the change.
+MFA_TOTP_TOLERANCE = 1
 
 # The API authenticates with the session only: HTTP Basic (a DRF default)
 # would let a password alone bypass the second factor.

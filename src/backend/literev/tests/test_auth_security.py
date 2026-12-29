@@ -9,12 +9,23 @@ from __future__ import annotations
 
 import base64
 import os
+import time
 
+from typing import Any
+
+from allauth.mfa.totp.internal.auth import (
+    format_hotp_value,
+    generate_totp_secret,
+    hotp_value,
+    validate_totp_code,
+)
 from django.conf import settings
 from django.contrib.auth.models import User
+from django.core import mail
 from django.core.cache import cache
 from django.test import TestCase, override_settings
 from django.urls import reverse
+from django.utils.translation import get_language
 from rest_framework.test import APIClient, APITestCase
 
 PASSWORD = "correct-horse-battery-9"
@@ -25,6 +36,13 @@ class MfaSettingsTests(TestCase):
         self.assertEqual(
             sorted(settings.MFA_SUPPORTED_TYPES), ["recovery_codes", "totp"]
         )
+
+    def test_a_code_typed_across_the_change_is_accepted(self) -> None:
+        secret = generate_totp_secret()
+        now = int(time.time()) // 30
+        for counter, valid in ((now, True), (now - 1, True), (now - 4, False)):
+            code = format_hotp_value(hotp_value(secret, counter))
+            self.assertIs(validate_totp_code(secret, code), valid)
 
 
 class SessionSettingsTests(TestCase):
@@ -140,3 +158,53 @@ class SignInLimitTests(TestCase):
         self.assertEqual(
             self._sign_in("lawyer", PASSWORD, "10.0.0.99, 203.0.113.9"), 400
         )
+
+
+class AccountLanguageTests(TestCase):
+    """The account API answers, and writes, in the interface's language."""
+
+    API = "/_allauth/browser/v1/auth/"
+
+    def _post(self, path: str, body: dict, language: str | None) -> Any:
+        cache.clear()  # the sign-in limits count every test's attempts
+        headers = {"Accept-Language": language} if language else {}
+        return self.client.post(
+            self.API + path,
+            body,
+            content_type="application/json",
+            headers=headers,
+        )
+
+    def test_a_refused_sign_in_is_told_in_the_interface_language(self) -> None:
+        body = {"username": "nobody", "password": "wrong-pass-1"}
+        told = {
+            language: self._post("login", body, language).json()["errors"][0][
+                "message"
+            ]
+            for language in ("fr", "de", "it", "en")
+        }
+        self.assertEqual(len(set(told.values())), 4, told)
+        self.assertIn("password", told["en"])
+        # The browser's own header, and none at all.
+        for header, language in (("de-CH,de;q=0.9", "de"), (None, "fr")):
+            message = self._post("login", body, header).json()["errors"][0]
+            self.assertEqual(message["message"], told[language])
+
+    def test_the_reset_mail_is_in_the_interface_language(self) -> None:
+        User.objects.create_user(
+            "lawyer", email="lawyer@example.test", password="Old-pass-1234"
+        )
+        seen = set()
+        for language in ("fr", "de", "it", "en"):
+            mail.outbox.clear()
+            self._post(
+                "password/request", {"email": "lawyer@example.test"}, language
+            )
+            [message] = mail.outbox
+            self.assertIn("/accounts/password/reset/key/", message.body)
+            seen.add(message.body.split("http")[0])
+        self.assertEqual(len(seen), 4)
+
+    def test_other_pages_keep_the_server_language(self) -> None:
+        self.client.get("/accounts/login/", headers={"Accept-Language": "de"})
+        self.assertEqual(get_language(), settings.LANGUAGE_CODE)

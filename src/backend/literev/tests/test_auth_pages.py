@@ -301,7 +301,7 @@ class HeadlessSignUpTests(BrowserTestCase):
         assert isinstance(errors, list)
         self.assertEqual(
             [(error["param"], error["message"]) for error in errors],
-            [("secret_code", "This sign-up code is not valid.")],
+            [("secret_code", "Ce code d'inscription n'est pas valable.")],
         )
         self.assertFalse(User.objects.filter(username="newlawyer").exists())
 
