@@ -105,11 +105,22 @@ class ClusterElement(models.Model):
 
 
 class TableChoice(models.Model):
+    """One decision of the selection a user has open in a project.
+
+    A user has one open selection per project: a working copy of
+    ``iteration`` (empty for the top decisions chosen for a question, which
+    belong to no refinement). The iteration keeps every verdict, so opening
+    another one replaces these rows and loses nothing.
+    """
+
     user = models.ForeignKey(
         User, on_delete=models.CASCADE, default=None, null=True, blank=True
     )
     project = models.ForeignKey(Project, on_delete=models.CASCADE)
     document = models.ForeignKey(Document, on_delete=models.CASCADE)
+    iteration = models.ForeignKey(
+        "RefinementIteration", on_delete=models.SET_NULL, null=True, blank=True
+    )
     to_display = models.BooleanField(default=True)
     is_initial = models.BooleanField(default=True)
     is_check = models.BooleanField(null=True)
@@ -122,6 +133,12 @@ class TableChoice(models.Model):
         indexes = [
             models.Index(
                 fields=["project", "user"], name="literev_tc_project_user_idx"
+            ),
+        ]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user", "project", "document"],
+                name="literev_table_choice_unique",
             ),
         ]
 
@@ -143,6 +160,10 @@ class RefinementIteration(models.Model):
     )
     number_documents = models.IntegerField(default=0)
     checked_documents_ids = models.JSONField(default=list)
+    # The decisions refused (« non »); the others are undecided.
+    # A database default too: a release from before this field (a rollback)
+    # still creates iterations.
+    refused_documents_ids = models.JSONField(default=list, db_default=[])
     excluded_documents_ids = models.JSONField(default=list)
     new_neighbors_ids = models.JSONField(default=list)
     result_documents_ids = models.JSONField(default=list)

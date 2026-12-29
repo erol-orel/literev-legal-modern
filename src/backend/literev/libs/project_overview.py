@@ -6,6 +6,7 @@ import logging
 from typing import Any, TypedDict, cast
 
 from django.conf import settings
+from django.db import transaction
 from django.db.models import Avg, Count, ExpressionWrapper, F, FloatField, Func
 from django.urls import reverse
 
@@ -504,19 +505,20 @@ def create_project_refinement(
     preview = preview_project_filters(user, project, filters)
     document_ids = get_filtered_document(project, filters)
 
-    update_new_table_choice(
-        user=user,
-        project=project,
-        document_ids_list=document_ids,
-    )
-    refinement_id = create_refinement(
-        user,
-        project,
-        refinement_name,
-        len(document_ids),
-        filters,
-    )
-    create_iteration(user, project, refinement_id)
+    with transaction.atomic():
+        update_new_table_choice(
+            user=user,
+            project=project,
+            document_ids_list=document_ids,
+        )
+        refinement_id = create_refinement(
+            user,
+            project,
+            refinement_name,
+            len(document_ids),
+            filters,
+        )
+        create_iteration(user, project, refinement_id)
 
     refinement = ProjectRefinement.objects.get(id=refinement_id)
     return {

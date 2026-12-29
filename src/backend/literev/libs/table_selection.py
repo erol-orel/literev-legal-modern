@@ -6,6 +6,7 @@ from typing import Any, TypedDict, cast
 from urllib.parse import urlencode
 
 from django.conf import settings
+from django.db import transaction
 from django.http import HttpResponse
 from django.urls import reverse
 
@@ -17,17 +18,19 @@ from literev.libs.table_choice import (
     ITERATE_STEP_NUMBER,
     UNCLASSIFIED_PAPERS_TOPIC,
     UNCLASSIFIED_TOPIC_LABEL,
+    can_iterate,
     check_all2_maybe_tablechoice,
     check_all2_yes_tablechoice,
     clear_stale_iteration,
     get_iteration,
     get_iterations_render,
     iterate_check_list,
+    open_selection,
     remove_iteration_get_parent,
     render_table_choice,
     reset_table_choice,
+    save_verdicts,
     sort_table_choice,
-    update_check_list_iteration,
     update_checked_document_page,
 )
 from literev.models import (
@@ -37,13 +40,6 @@ from literev.models import (
     TableChoice,
     User,
 )
-
-STEP_NOT_VALID_TO_ITERATE = {
-    "getting_documents",
-    "question-answering",
-    "preparing",
-    "preprocessing",
-}
 
 
 class SelectionFilter(TypedDict, total=False):
@@ -96,12 +92,15 @@ def get_accessible_project(user: User, project_id: int) -> Project | None:
 
 
 def get_project_refinement(
+    user: User,
     project: Project,
     refinement_id: int,
 ) -> ProjectRefinement | None:
-    """Return the refinement when it belongs to the project."""
+    """The user's refinement of the project, or ``None``: refinements, like
+    selections, are each user's own on a shared project (ADR 0011)."""
     return ProjectRefinement.objects.filter(
         project=project,
+        owner=user,
         id=refinement_id,
     ).first()
 
@@ -285,6 +284,7 @@ def build_counts(tablechoice: Any) -> TableSelectionCounts:
     }
 
 
+@transaction.atomic
 def build_table_selection_state(
     user: User,
     project_id: int,
@@ -293,12 +293,16 @@ def build_table_selection_state(
     page: int,
     order_by: str | None,
 ) -> dict[str, Any] | None:
-    """Build the full table-selection page payload for the React page."""
+    """Build the full table-selection page payload for the React page.
+
+    The iteration shown becomes the user's open selection, held until the
+    rows are read: another tab cannot replace them meanwhile.
+    """
     project = get_accessible_project(user, project_id)
     if not project:
         return None
 
-    refinement = get_project_refinement(project, refinement_id)
+    refinement = get_project_refinement(user, project, refinement_id)
     if not refinement:
         return None
 
@@ -357,7 +361,6 @@ def build_table_selection_state(
 
     if iteration_id is None:
         if last_iteration is not None:
-            get_iteration(user, project, refinement.id, last_iteration.id)
             active_iteration = last_iteration
             canonical_url = build_selection_url(
                 project.id,
@@ -371,11 +374,12 @@ def build_table_selection_state(
         if active_iteration is None:
             return None
 
-    tablechoice = TableChoice.objects.filter(user=user, project=project)
-
-    if not tablechoice.exists() and active_iteration is not None:
+    tablechoice = TableChoice.objects.none()
+    if active_iteration is not None:
         get_iteration(user, project, refinement.id, active_iteration.id)
-        tablechoice = TableChoice.objects.filter(user=user, project=project)
+        tablechoice = TableChoice.objects.filter(
+            user=user, project=project, iteration=active_iteration
+        )
 
     tablechoice_to_display = tablechoice.filter(to_display=True)
     total_documents = tablechoice_to_display.count()
@@ -426,7 +430,7 @@ def build_table_selection_state(
         ),
         "processing_filters": False,
         "project": {
-            "can_iterate": project.step not in STEP_NOT_VALID_TO_ITERATE,
+            "can_iterate": can_iterate(project),
             "creation_date": project.creation_date.isoformat(),
             "id": project.id,
             "name": project.name,
@@ -455,15 +459,21 @@ def build_table_selection_state(
     }
 
 
+@transaction.atomic
 def update_table_selection(
     user: User,
     project: Project,
+    refinement_id: int,
     iteration_id: int | None,
     selected_documents: list[int],
     deselected_documents: list[int],
     maybe_documents: list[int],
 ) -> None:
-    """Persist the current table selection for the visible page."""
+    """Save the verdicts of the visible page, in the iteration they were
+    given in (:func:`~literev.libs.table_choice.open_selection`)."""
+    iteration = open_selection(user, project, refinement_id, iteration_id)
+    if iteration is None:
+        return
     update_checked_document_page(
         user,
         project,
@@ -471,13 +481,7 @@ def update_table_selection(
         deselected_documents,
         maybe_documents,
     )
-
-    if iteration_id:
-        update_check_list_iteration(
-            user=user,
-            project=project,
-            iteration_id=iteration_id,
-        )
+    save_verdicts(user, project, iteration)
 
 
 def activate_table_iteration(
@@ -488,14 +492,9 @@ def activate_table_iteration(
     order_by: str,
 ) -> dict[str, str] | None:
     """Load a previous iteration into table choice state and return its URL."""
-    iteration = RefinementIteration.objects.filter(
-        refinement_id=refinement_id,
-        id=iteration_id,
-    ).first()
-    if not iteration:
+    if get_iteration(user, project, refinement_id, iteration_id) is None:
         return None
 
-    get_iteration(user, project, refinement_id, iteration_id)
     return {
         "detail": "Iteration loaded.",
         "url": build_selection_url(
@@ -508,6 +507,7 @@ def activate_table_iteration(
     }
 
 
+@transaction.atomic
 def delete_table_iteration(
     user: User,
     project: Project,
@@ -547,7 +547,16 @@ def iterate_table_selection(
     deselected_documents: list[int],
     maybe_documents: list[int],
 ) -> dict[str, str]:
-    """Start the background iterate workflow for the current selection."""
+    """Save the selection, then start preparing its next iteration.
+
+    Raises
+    ------
+    ValueError
+        When the refinement has as many iterations as it may.
+    IterationUnavailable
+        When none can be prepared now
+        (:func:`~literev.libs.table_choice.iterate_check_list`).
+    """
     current_iterations = RefinementIteration.objects.filter(
         refinement_id=refinement_id
     ).count()
@@ -559,6 +568,7 @@ def iterate_table_selection(
     update_table_selection(
         user=user,
         project=project,
+        refinement_id=refinement_id,
         iteration_id=iteration_id,
         selected_documents=selected_documents,
         deselected_documents=deselected_documents,
@@ -590,31 +600,32 @@ def reset_table_selection_state(
     }
 
 
+@transaction.atomic
 def set_all_table_selection(
     user: User,
     project: Project,
+    refinement_id: int,
     iteration_id: int | None,
     mode: str,
 ) -> None:
-    """Set all visible table rows to yes or maybe."""
+    """Set all visible rows of the iteration to yes or maybe."""
+    iteration = open_selection(user, project, refinement_id, iteration_id)
+    if iteration is None:
+        return
     if mode == "yes":
         check_all2_yes_tablechoice(user, project)
     elif mode == "maybe":
         check_all2_maybe_tablechoice(user, project)
     else:
         raise ValueError("Unsupported selection mode.")
-
-    if iteration_id:
-        update_check_list_iteration(
-            user=user,
-            project=project,
-            iteration_id=iteration_id,
-        )
+    save_verdicts(user, project, iteration)
 
 
+@transaction.atomic
 def export_selected_table_documents(
     user: User,
     project: Project,
+    refinement_id: int,
     iteration_id: int | None,
     selected_documents: list[int],
     deselected_documents: list[int],
@@ -624,6 +635,7 @@ def export_selected_table_documents(
     update_table_selection(
         user=user,
         project=project,
+        refinement_id=refinement_id,
         iteration_id=iteration_id,
         selected_documents=selected_documents,
         deselected_documents=deselected_documents,
@@ -635,6 +647,7 @@ def export_selected_table_documents(
 def ask_selected_documents(
     user: User,
     project: Project,
+    refinement_id: int,
     iteration_id: int | None,
     selected_documents: list[int],
     deselected_documents: list[int],
@@ -644,6 +657,7 @@ def ask_selected_documents(
     update_table_selection(
         user=user,
         project=project,
+        refinement_id=refinement_id,
         iteration_id=iteration_id,
         selected_documents=selected_documents,
         deselected_documents=deselected_documents,
