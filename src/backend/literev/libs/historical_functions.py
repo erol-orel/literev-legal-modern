@@ -1,148 +1,61 @@
 from __future__ import annotations
 
-from django.db.models import Case, Q, When
+from django.db.models import Count, Q
 from django.db.models.query import QuerySet
 
 from literev.libs.dossier_sharing import owner_ids
 from literev.libs.utils import get_shared_projects_ids
-from literev.models import (
-    ClusterElement,
-    Project,
-    User,
-)
+from literev.models import Project, User
 
 
-def get_projects_list(project_id_list: list[int]) -> QuerySet[Project]:
-    """
-    Return a QuerySet of Project objects model db in
-    the sorted by its ids in Project_id_list
+def sort_all_projects(user: User, sort_type: str) -> QuerySet[Project]:
+    """The finished projects the user sees, by number of decisions mapped.
 
     Parameters
     ----------
-    Project_id_list : list[int]
-        A list of Project ids
+    user : User
+        The signed-in user.
+    sort_type : str
+        ``more_documents_first`` or ``less_documents_first``.
 
     Returns
     -------
-    Project_sorted : Query(Project)
-        A QuerySet that has Project objects
-
+    QuerySet[Project]
+        Theirs, those shared with them and the corpus projects; a
+        research's analysis is left out. The newest first among equals.
     """
-    preferred = Case(
-        *(
-            When(id=id, then=pos)
-            for pos, id in enumerate(project_id_list, start=1)
+    count = "mapped" if sort_type == "less_documents_first" else "-mapped"
+    return (
+        Project.objects.filter(
+            Q(user_id__in=owner_ids(user), is_finish=True)
+            | Q(id__in=get_shared_projects_ids())
         )
+        .filter(research__isnull=True)
+        .annotate(mapped=Count("cluster__clusterelement"))
+        .order_by(count, "-id")
     )
-    projects_sorted = Project.objects.filter(id__in=project_id_list).order_by(
-        preferred
-    )
-
-    return projects_sorted
 
 
 def filter_and_sort_projects(
     user: User, keywords: list[str], sort_type: str
 ) -> QuerySet[Project]:
-    """
-    Filter project by keywords and sort by ClusterElements count.
+    """:func:`sort_all_projects`, those whose query holds every keyword.
 
     Parameters
     ----------
-    user: User
-        user object owner.
+    user : User
+        The signed-in user.
     keywords : list[str]
-        A list of keywords.
+        Texts to find in the query, case ignored.
     sort_type : str
-        A string indicating the way of sorting.
+        See :func:`sort_all_projects`.
 
     Returns
     -------
-    Queryset[Project]
-        A sorted QuerySet that has Project objects
-
+    QuerySet[Project]
+        The projects kept.
     """
-    projects_queryset = Project.objects.filter(
-        (Q(user_id__in=owner_ids(user)) & Q(is_finish=True))
-        | Q(id__in=get_shared_projects_ids())
-    ).filter(research__isnull=True)
-
+    projects = sort_all_projects(user, sort_type)
     for keyword in keywords:
-        normalized_keyword = keyword.strip()
-        if normalized_keyword:
-            key_regex = r".*" + normalized_keyword + r".*"
-            projects_queryset = projects_queryset.filter(
-                query__iregex=key_regex
-            )
-
-    project_id_count = {}
-
-    for project in projects_queryset:
-        project_id_count[project.id] = ClusterElement.objects.filter(
-            cluster__project=project
-        ).count()
-
-    if sort_type == "more_documents_first":
-        sorted_id_list = list(
-            sorted(
-                project_id_count.keys(),
-                key=lambda x: project_id_count[x],
-                reverse=True,
-            )
-        )
-
-    elif sort_type == "less_documents_first":
-        sorted_id_list = list(
-            sorted(project_id_count.keys(), key=lambda x: project_id_count[x])
-        )
-    else:
-        sorted_id_list = list(project_id_count.keys())
-
-    return get_projects_list(sorted_id_list)
-
-
-def sort_all_projects(user: User, sort_type: str) -> QuerySet[Project]:
-    """
-    Sorts project by ClusterElements count.
-
-    Parameters
-    ----------
-    user: User
-        user object owner.
-    sort_type : str
-        A string indicating the way of sorting.
-
-    Returns
-    -------
-     Queryset[Project]
-        A sorted QuerySet that has Project objects
-
-    """
-    projects_query_set = Project.objects.filter(
-        (Q(user_id__in=owner_ids(user)) & Q(is_finish=True))
-        | Q(id__in=get_shared_projects_ids())
-    ).filter(research__isnull=True)
-
-    project_id_count = {}
-    for project in projects_query_set:
-        project_id_count[project.id] = ClusterElement.objects.filter(
-            cluster__project=project
-        ).count()
-
-    if sort_type == "more_documents_first":
-        sorted_id_list = list(
-            sorted(
-                project_id_count.keys(),
-                key=lambda x: project_id_count[x],
-                reverse=True,
-            )
-        )
-
-    elif sort_type == "less_documents_first":
-        sorted_id_list = list(
-            sorted(project_id_count.keys(), key=lambda x: project_id_count[x])
-        )
-    else:
-        sorted_id_list = list(project_id_count.keys())
-
-    return get_projects_list(sorted_id_list)
+        projects = projects.filter(query__icontains=keyword)
+    return projects

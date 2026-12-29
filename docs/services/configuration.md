@@ -243,6 +243,7 @@ deleted research keeps its memo and loses its `parent` link.
 | Variable                      | Default             | Description                                                                                                                            |
 | ----------------------------- | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
 | `SIGNUP_SECRET_CODE`          | empty (sign-up off) | code a new user types to create an account; while it is unset or empty the sign-up page says sign-up is closed                         |
+| `ALLAUTH_TRUSTED_PROXY_COUNT` | `1` (prod), `0`     | reverse proxies in front of gunicorn, so that sign-in limits count each visitor (see below); read by `config.settings.prod` only        |
 | `SESSION_COOKIE_AGE`          | `28800` (8 hours)   | seconds a session lasts after its last save (sign-in or a change); it also ends when the browser closes                                |
 | `EMAIL_HOST` / `EMAIL_PORT`   | `smtp.unige.ch`, 25 | SMTP relay (prod only); it must resolve from the server, or every sign-up and password reset answers 500                               |
 | `EMAIL_HOST_USER`             | empty               | SMTP user, when the relay needs one                                                                                                    |
@@ -259,6 +260,18 @@ deleted research keeps its memo and loses its `parent` link.
 Production sets `SESSION_COOKIE_SECURE` and `CSRF_COOKIE_SECURE`; every settings
 module sets `SESSION_COOKIE_HTTPONLY` and `SESSION_EXPIRE_AT_BROWSER_CLOSE`
 (there is no "Remember me").
+
+allauth limits sign-ins, sign-ups and password resets per network address (ten
+failed sign-ins a minute, for example). `ALLAUTH_TRUSTED_PROXY_COUNT` says which
+entry of `X-Forwarded-For`, counted from the end, is the visitor's: it must be
+the number of proxies the request goes through. Too low, every visitor shares
+the proxy's address and one visitor's failures refuse everyone; too high, a
+visitor can make up an address. With the default, one proxy, a made-up header
+changes nothing: Caddy replaces what the visitor sent with the address it sees
+(unless its `trusted_proxies` is set), and nginx (`$proxy_add_x_forwarded_for`)
+appends it last. gunicorn's port must stay reachable from the proxy and the host
+only: a visitor reaching it directly could write the header. Add one for a CDN
+or load balancer in front, and set Caddy's `trusted_proxies` to it.
 
 `SIGNUP_SECRET_CODE` has no default: a deployment that should accept new
 accounts sets it in `.env`, and anyone who knows it can create one, so treat it

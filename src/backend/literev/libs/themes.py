@@ -46,6 +46,7 @@ from literev.libs.embeddings import embed_texts
 from literev.libs.research.case_law import CaseLawUnavailable
 from literev.libs.research.es_client import elasticsearch_client
 from literev.libs.research.similar import ElasticsearchSimilarCaseLaw
+from literev.libs.sources import collection_source
 from literev.models import Cluster, ClusterElement, Document, Project
 from lr_clustering import ClusterDescription, centre_languages, semantic_themes
 
@@ -246,6 +247,17 @@ def get_color_map(topics: list[str]) -> tuple[list[str], list[str]]:
     return kept, palette
 
 
+# The decision texts the map and the neighbours do not load.
+_TEXT_FIELDS = (
+    "document__raw_document_text",
+    "document__document_html_text",
+    "document__prepared_for_ngrams",
+    "document__preprocessed_document",
+    "document__descriptors",
+    "document__standards",
+)
+
+
 class MapPoint(TypedDict):
     """One decision on a project's map."""
 
@@ -262,16 +274,15 @@ class MapPoint(TypedDict):
 
 def theme_map(project: Project) -> list[MapPoint]:
     """The project's map: one point per decision placed in a theme."""
-    elements = ClusterElement.objects.filter(
-        cluster__project=project
-    ).select_related("document")
+    elements = ClusterElement.objects.filter(cluster__project=project)
+    elements = elements.select_related("document").defer(*_TEXT_FIELDS)
     return [
         {
             "document_id": element.document_id,
             "x": round(element.pos_x, 4),
             "y": round(element.pos_y, 4),
             "cluster_id": element.cluster_id,
-            "source": element.document.chamber or "",
+            "source": collection_source(element.document.chamber or ""),
             "record_key": element.document.record_key or "",
             "citation": element.document.decision_type or "",
             "language": (element.document.language or "")[:2],
@@ -289,15 +300,6 @@ NEIGHBOURS = 8
 # A request for neighbours embeds at most this many decisions whose vector
 # is no longer cached; beyond, the map's coordinates serve.
 NEIGHBOURS_EMBED_MAX = 20
-# The decision texts a request for neighbours does not load.
-_TEXT_FIELDS = (
-    "document__raw_document_text",
-    "document__document_html_text",
-    "document__prepared_for_ngrams",
-    "document__preprocessed_document",
-    "document__descriptors",
-    "document__standards",
-)
 
 
 class Neighbour(TypedDict):
@@ -350,7 +352,7 @@ def neighbours(
     return [
         {
             "document_id": documents[i].pk,
-            "source": documents[i].chamber or "",
+            "source": collection_source(documents[i].chamber or ""),
             "record_key": documents[i].record_key or "",
             "citation": documents[i].decision_type or "",
             "year": (
@@ -418,8 +420,8 @@ def outside_neighbours(
         size=OUTSIDE_CANDIDATES,
     )[0]
     inside = {
-        (source or "", key or "")
-        for source, key in Document.objects.filter(
+        (collection_source(collection or ""), key or "")
+        for collection, key in Document.objects.filter(
             project=project
         ).values_list("chamber", "record_key")
     }

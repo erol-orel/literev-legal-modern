@@ -10,11 +10,13 @@ from unittest.mock import MagicMock, patch
 from django.contrib.auth import get_user_model
 from django.test import override_settings
 from django.urls import reverse
+from elasticsearch import ConnectionError as ElasticsearchConnectionError
 from rest_framework import status
 from rest_framework.test import APITestCase
 
 from literev.api.search import SearchRequestSerializer
 from literev.libs.openai_chat import WEB_REQUEST_LLM_BUDGET_S
+from literev.libs.sources import SOURCES_BY_KEY
 from literev.libs.utils import (
     get_number_unsupported_language_documents,
     get_shared_projects_ids,
@@ -104,6 +106,28 @@ class SearchApiTests(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.json()["unsupported_language_documents"], 0)
         mocked_unsupported.assert_not_called()
+
+    def test_a_count_that_fails_is_never_a_smaller_count(self) -> None:
+        client = MagicMock()
+        client.count.side_effect = [
+            {"count": 40},
+            ElasticsearchConnectionError("down"),
+        ]
+        with patch("literev.libs.search.search_client", return_value=client):
+            response = self.client.post(
+                reverse("api-search-preview"),
+                {
+                    **self.payload,
+                    "selected_indices": ["chambre_civile", "bundesgericht"],
+                },
+                format="json",
+            )
+        self.assertEqual(
+            response.status_code, status.HTTP_503_SERVICE_UNAVAILABLE
+        )
+        self.assertIn(
+            SOURCES_BY_KEY["bundesgericht"].label, response.json()["detail"]
+        )
 
     @patch("literev.libs.search.get_number_documents", return_value=5)
     def test_corpus_query_is_reserved_for_staff(

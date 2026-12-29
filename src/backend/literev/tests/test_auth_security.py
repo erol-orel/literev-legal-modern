@@ -12,7 +12,8 @@ import os
 
 from django.conf import settings
 from django.contrib.auth.models import User
-from django.test import TestCase
+from django.core.cache import cache
+from django.test import TestCase, override_settings
 from django.urls import reverse
 from rest_framework.test import APIClient, APITestCase
 
@@ -94,3 +95,48 @@ class ApiAuthenticationTests(APITestCase):
         response = client.get(reverse("api-research"))
 
         self.assertIn(response.status_code, {401, 403})
+
+
+class SignInLimitTests(TestCase):
+    """Failed sign-ins are counted per visitor behind the reverse proxy."""
+
+    PROXY = "172.18.0.2"
+
+    def setUp(self) -> None:
+        cache.clear()
+        self.addCleanup(cache.clear)
+        User.objects.create_user(username="lawyer", password=PASSWORD)
+
+    def _sign_in(self, username: str, password: str, forwarded: str) -> int:
+        return (
+            self.client_class()
+            .post(
+                reverse("headless:browser:account:login"),
+                {"username": username, "password": password},
+                content_type="application/json",
+                HTTP_X_FORWARDED_FOR=forwarded,
+                REMOTE_ADDR=self.PROXY,
+            )
+            .status_code
+        )
+
+    @override_settings(ALLAUTH_TRUSTED_PROXY_COUNT=1)
+    def test_one_visitors_failures_do_not_refuse_the_others(self) -> None:
+        for number in range(11):
+            self._sign_in(f"nobody{number}", "wrong", "203.0.113.9")
+        self.assertEqual(self._sign_in("lawyer", PASSWORD, "203.0.113.9"), 400)
+        self.assertEqual(
+            self._sign_in("lawyer", PASSWORD, "198.51.100.7"), 200
+        )
+
+    @override_settings(ALLAUTH_TRUSTED_PROXY_COUNT=1)
+    def test_a_made_up_address_does_not_escape_the_limit(self) -> None:
+        # A proxy that appends (nginx) puts the real address last; Caddy
+        # drops what the visitor sent.
+        for number in range(11):
+            self._sign_in(
+                f"nobody{number}", "wrong", f"10.0.0.{number}, 203.0.113.9"
+            )
+        self.assertEqual(
+            self._sign_in("lawyer", PASSWORD, "10.0.0.99, 203.0.113.9"), 400
+        )

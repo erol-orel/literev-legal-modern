@@ -45,6 +45,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any, Iterable, Sequence
 from urllib.parse import quote
+from zoneinfo import ZoneInfo
 
 from literev.libs.report_docx import (
     as_text,
@@ -1277,6 +1278,10 @@ def law_as_of(memo: Memo) -> str:
     return f"{latest[:4]}-{latest[4:6]}-{latest[6:]}"
 
 
+# The day of a research is the lawyer's, not the server's (UTC).
+SWISS_TIME = ZoneInfo("Europe/Zurich")
+
+
 def header_facts(memo: Memo, created_at: datetime | None) -> list[str]:
     """Forum canton, date of the research, law in force at."""
     language = memo_language(memo["language"])
@@ -1289,7 +1294,9 @@ def header_facts(memo: Memo, created_at: datetime | None) -> list[str]:
         else "",
         fill(
             labels["researchDate"],
-            date=format_date(created_at.date().isoformat(), language),
+            date=format_date(
+                created_at.astimezone(SWISS_TIME).date().isoformat(), language
+            ),
         )
         if created_at is not None
         else "",

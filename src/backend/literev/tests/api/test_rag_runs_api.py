@@ -72,6 +72,18 @@ class RagRunApiTests(APITestCase):
             args=(run.id, ids), task_id=rag_task_id(run.id)
         )
 
+    def test_a_pasted_question_loses_its_control_characters(self) -> None:
+        with mock.patch(APPLY_ASYNC):
+            response = self._ask([self.documents[0].id], "délai\x00 de congé")
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(response.json()["query"], "délai de congé")
+
+    def test_document_ids_are_plain_numbers(self) -> None:
+        for wrong in ("²", "1a", 10**20):
+            self.assertEqual(
+                self._ask([wrong]).status_code, status.HTTP_400_BAD_REQUEST
+            )
+
     def test_documents_of_another_project_are_refused(self) -> None:
         with mock.patch(APPLY_ASYNC) as apply_async:
             response = self._ask(

@@ -11,6 +11,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from literev.libs.table_choice import IterationUnavailable
 from literev.libs.table_selection import (
     activate_table_iteration,
     ask_selected_documents,
@@ -36,7 +37,8 @@ class TableSelectionQuerySerializer(serializers.Serializer):
 
 
 class TableSelectionUpdateSerializer(serializers.Serializer):
-    """Validate page-level table-selection update payloads."""
+    """Validate the verdicts of a page: ids of decisions (the ``id`` of the
+    state's rows)."""
 
     deselected_documents = serializers.ListField(
         child=serializers.IntegerField(min_value=1),
@@ -113,7 +115,7 @@ class TableSelectionUpdateAPIView(APIView):
         if not project:
             return Response(status=status.HTTP_404_NOT_FOUND)
 
-        refinement = get_project_refinement(project, refinement_id)
+        refinement = get_project_refinement(user, project, refinement_id)
         if not refinement:
             return Response(status=status.HTTP_404_NOT_FOUND)
 
@@ -122,6 +124,7 @@ class TableSelectionUpdateAPIView(APIView):
         update_table_selection(
             user=user,
             project=project,
+            refinement_id=refinement_id,
             iteration_id=cast(
                 int | None,
                 serializer.validated_data.get("iteration_id"),
@@ -160,7 +163,7 @@ class TableSelectionIterationActivateAPIView(APIView):
         if not project:
             return Response(status=status.HTTP_404_NOT_FOUND)
 
-        refinement = get_project_refinement(project, refinement_id)
+        refinement = get_project_refinement(user, project, refinement_id)
         if not refinement:
             return Response(status=status.HTTP_404_NOT_FOUND)
 
@@ -198,7 +201,7 @@ class TableSelectionIterationDetailAPIView(APIView):
         if not project:
             return Response(status=status.HTTP_404_NOT_FOUND)
 
-        refinement = get_project_refinement(project, refinement_id)
+        refinement = get_project_refinement(user, project, refinement_id)
         if not refinement:
             return Response(status=status.HTTP_404_NOT_FOUND)
 
@@ -231,7 +234,7 @@ class TableSelectionIterateAPIView(APIView):
         if not project:
             return Response(status=status.HTTP_404_NOT_FOUND)
 
-        refinement = get_project_refinement(project, refinement_id)
+        refinement = get_project_refinement(user, project, refinement_id)
         if not refinement:
             return Response(status=status.HTTP_404_NOT_FOUND)
 
@@ -269,6 +272,10 @@ class TableSelectionIterateAPIView(APIView):
                 {"detail": str(exc)},
                 status=status.HTTP_400_BAD_REQUEST,
             )
+        except IterationUnavailable as exc:
+            return Response(
+                {"detail": str(exc)}, status=status.HTTP_409_CONFLICT
+            )
 
         return Response(payload, status=status.HTTP_200_OK)
 
@@ -289,7 +296,7 @@ class TableSelectionResetAPIView(APIView):
         if not project:
             return Response(status=status.HTTP_404_NOT_FOUND)
 
-        refinement = get_project_refinement(project, refinement_id)
+        refinement = get_project_refinement(user, project, refinement_id)
         if not refinement:
             return Response(status=status.HTTP_404_NOT_FOUND)
 
@@ -315,7 +322,7 @@ class TableSelectionCheckAllAPIView(APIView):
         if not project:
             return Response(status=status.HTTP_404_NOT_FOUND)
 
-        refinement = get_project_refinement(project, refinement_id)
+        refinement = get_project_refinement(user, project, refinement_id)
         if not refinement:
             return Response(status=status.HTTP_404_NOT_FOUND)
 
@@ -326,6 +333,7 @@ class TableSelectionCheckAllAPIView(APIView):
             set_all_table_selection(
                 user=user,
                 project=project,
+                refinement_id=refinement_id,
                 iteration_id=cast(
                     int | None,
                     serializer.validated_data.get("iteration_id"),
@@ -360,7 +368,7 @@ class TableSelectionExportAPIView(APIView):
         if not project:
             return Response(status=status.HTTP_404_NOT_FOUND)
 
-        refinement = get_project_refinement(project, refinement_id)
+        refinement = get_project_refinement(user, project, refinement_id)
         if not refinement:
             return Response(status=status.HTTP_404_NOT_FOUND)
 
@@ -370,6 +378,7 @@ class TableSelectionExportAPIView(APIView):
         return export_selected_table_documents(
             user=user,
             project=project,
+            refinement_id=refinement_id,
             iteration_id=cast(
                 int | None,
                 serializer.validated_data.get("iteration_id"),
@@ -402,7 +411,7 @@ class TableSelectionAskSelectedAPIView(APIView):
         if not project:
             return Response(status=status.HTTP_404_NOT_FOUND)
 
-        refinement = get_project_refinement(project, refinement_id)
+        refinement = get_project_refinement(user, project, refinement_id)
         if not refinement:
             return Response(status=status.HTTP_404_NOT_FOUND)
 
@@ -412,6 +421,7 @@ class TableSelectionAskSelectedAPIView(APIView):
         payload = ask_selected_documents(
             user=user,
             project=project,
+            refinement_id=refinement_id,
             iteration_id=cast(
                 int | None,
                 serializer.validated_data.get("iteration_id"),

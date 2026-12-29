@@ -22,6 +22,7 @@ from literev.libs.search import (
     get_source_status,
     validate_selected_indices,
 )
+from literev.libs.utils import SearchUnavailable
 from literev.models import User
 from literev_core.boolean_query import ConceptQueryError
 
@@ -177,8 +178,14 @@ class SearchPreviewAPIView(APIView):
         serializer.is_valid(raise_exception=True)
         payload = cast(SearchPayload, serializer.validated_data)
 
-        preview = build_search_preview(
-            payload,
-            settings.CLUSTERING_MIN_DOCUMENTS,
-        )
+        try:
+            preview = build_search_preview(
+                payload,
+                settings.CLUSTERING_MIN_DOCUMENTS,
+            )
+        except SearchUnavailable as exc:
+            return Response(
+                {"detail": str(exc)},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
         return Response(preview, status=status.HTTP_200_OK)

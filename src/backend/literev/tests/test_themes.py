@@ -174,6 +174,60 @@ class BuildThemesTests(TestCase):
             self._build()
         self.assertIsNone(themes.neighbours(self.project, 10**9))
 
+    def test_geneva_decisions_are_named_by_their_source(self) -> None:
+        # A chamber's decisions hold the court's collection.
+        Document.objects.filter(record_key__in=["k0", "k1"]).update(
+            chamber="acjc"
+        )
+        Document.objects.filter(record_key="k2").update(chamber="unknown")
+        with patch(EMBED, side_effect=_fake_vectors):
+            self._build()
+            sources = {
+                point["record_key"]: point["source"]
+                for point in themes.theme_map(self.project)
+            }
+            document = Document.objects.get(record_key="k0")
+            near = themes.neighbours(self.project, document.pk, count=30)
+        self.assertEqual(
+            [sources[key] for key in ("k0", "k1", "k2", "k3")],
+            ["chambre_civile", "chambre_civile", "unknown", "atf"],
+        )
+        assert near is not None
+        self.assertIn(
+            ("chambre_civile", "k1"),
+            {(n["source"], n["record_key"]) for n in near},
+        )
+        port = MagicMock()
+        port.return_value.similar.return_value = [
+            [
+                SimpleNamespace(
+                    source="chambre_civile",
+                    record_key=key,
+                    citation=key,
+                    court="",
+                    title="",
+                    decision_date="",
+                    score=1.0,
+                )
+                for key in ("k0", "k1", "elsewhere")
+            ]
+        ]
+        with (
+            patch.object(themes, "ElasticsearchSimilarCaseLaw", port),
+            patch.object(themes, "elasticsearch_client"),
+        ):
+            found = themes.outside_neighbours(self.project, document.pk)
+        assert found is not None
+        self.assertEqual([n["record_key"] for n in found], ["elsewhere"])
+
+    def test_the_map_reads_no_text(self) -> None:
+        with patch(EMBED, side_effect=_fake_vectors):
+            self._build()
+        with CaptureQueriesContext(connection) as queries:
+            self.assertEqual(len(themes.theme_map(self.project)), 24)
+        self.assertEqual(len(queries), 1)
+        self.assertNotIn("raw_document_text", queries[0]["sql"])
+
     def test_outside_neighbours_leave_the_dossier_out(self) -> None:
         with patch(EMBED, side_effect=_fake_vectors):
             self._build()

@@ -78,6 +78,7 @@ from literev.libs.research.service import (
     research_page,
 )
 from literev.libs.sources import source_info
+from literev.libs.utils import SearchUnavailable
 from literev.models import LegalResearch, ResearchAccessLog, ResearchFeedback
 from lr_research.quantum import memo_without_calculation_steps
 from lr_research.verifying import memo_with_rate_check
@@ -612,6 +613,11 @@ class ResearchAnalysisAPIView(APIView):
         except AnalysisUnavailable as exc:
             return Response(
                 {"detail": str(exc)}, status=status.HTTP_409_CONFLICT
+            )
+        except SearchUnavailable as exc:
+            return Response(
+                {"detail": str(exc)},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
             )
         created = before is None or before.pk != project.pk
         if created:
