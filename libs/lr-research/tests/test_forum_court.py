@@ -20,8 +20,14 @@ from lr_research.procedure import (
     forum_act_queries,
     forum_court_queries,
 )
+from lr_research.references import (
+    find_references,
+    format_label,
+    same_cantonal_act,
+)
 from lr_research.statutes import _ADMINISTRATIVE_ACT_RE, resolve_statutes
 from lr_research.text import fold
+from lr_research.writing import _next_steps
 
 
 def _geneva(article: str, heading: str, text: str) -> StatuteArticle:
@@ -250,3 +256,64 @@ def test_a_civil_claim_gets_no_administrative_act() -> None:
 )
 def test_the_act_is_known_by_its_title_in_every_canton(title: str) -> None:
     assert _ADMINISTRATIVE_ACT_RE.search(fold(title))
+
+
+def test_a_step_a_later_act_opens_comes_after_what_is_open_now() -> None:
+    # Research 228: the revocation was only announced, and the memo first
+    # advised to appeal against it.
+    steps = _next_steps(
+        [
+            {
+                "action": "Rekurs erheben",
+                "deadline": "30 Tage",
+                "forfeiture": True,
+                "open_now": False,
+            },
+            {"action": "Akten einsehen"},
+            {
+                "action": "Stellungnahme einreichen",
+                "deadline": "angesetzte Frist",
+                "open_now": True,
+            },
+        ]
+    )
+    assert [step["action"] for step in steps] == [
+        "Stellungnahme einreichen",
+        "Akten einsehen",
+        "Rekurs erheben",
+    ]
+    assert all("open_now" not in step for step in steps)
+
+
+def test_the_zurich_paragraph_is_read_and_written_with_its_sign() -> None:
+    # « § 22 VRG/ZH » was « nicht erkannt », and the sentences citing the
+    # retrieved article under it were deleted.
+    [found] = find_references("Der Rekurs folgt § 22 Abs. 1 VRG/ZH.")
+    [reference] = found.references
+    assert (reference.act, reference.article, reference.paragraph) == (
+        "VRG/ZH",
+        "22",
+        "1",
+    )
+    assert format_label(_zurich("22", "Frist"), "1") == "§ 22 Abs. 1 VRG/ZH"
+    # Without a canton, « § » stays a paragraph's sign.
+    assert find_references("Nach § 47 des Urteils") == []
+    [treaty] = find_references("art. 5 § 1 CEDH")
+    assert treaty.references[0].paragraph == "1"
+
+
+@pytest.mark.parametrize(
+    ("written", "abbreviation", "canton", "same"),
+    [
+        ("VRG/ZH", "VRG", "ZH", True),
+        ("VRG", "VRG", "ZH", True),
+        ("VRG/LU", "VRG", "ZH", False),
+        ("LJB/VD", "LJB", "VD", True),
+        ("LPA/GE", "LPA", "GE", True),
+        ("LPA-VD", "LPA-VD", "VD", True),
+    ],
+)
+def test_an_act_is_matched_with_its_canton(
+    written: str, abbreviation: str, canton: str, same: bool
+) -> None:
+    assert same_cantonal_act(written, abbreviation, canton) is same

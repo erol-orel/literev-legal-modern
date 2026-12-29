@@ -387,7 +387,7 @@ def same_reference_act(
             return first.canton == second.canton and first.sr == second.sr
         local, other = (first, second) if first.canton else (second, first)
         return not other.sr and same_cantonal_act(
-            other.written_act or other.act, local.act
+            other.written_act or other.act, local.act, local.canton
         )
     if first.sr and second.sr:
         return first.sr == second.sr
@@ -399,16 +399,20 @@ def same_reference_act(
     return same_act(first.act, second.act)
 
 
-def same_cantonal_act(written: str, abbreviation: str) -> bool:
-    """Whether an act written without its canton (``LPA``, ``LPA/GE``)
-    names the cantonal act of ``abbreviation``."""
+def same_cantonal_act(written: str, abbreviation: str, canton: str) -> bool:
+    """Whether an act as written (``LPA``, ``LPA/GE``, ``VRG/ZH``) names the
+    act of ``abbreviation`` of ``canton``; an act written with another
+    canton never does."""
     local = geneva_act_designation(written or "")
     if local is not None:
         return normalize_act_key(local.abbreviation) == normalize_act_key(
             abbreviation
         )
-    return bool(written) and normalize_act_key(written) == normalize_act_key(
-        abbreviation
+    base, named = split_canton(written or "")
+    if named and named != canton:
+        return False
+    return bool(base) and normalize_act_key(base) == normalize_act_key(
+        split_canton(abbreviation)[0]
     )
 
 
@@ -676,12 +680,13 @@ def format_label(
         For example ``"Art. 429 al. 1 let. c CPP"``,
         ``"Art. 431 Abs. 2 StPO"`` or ``"Art. 5 par. 5 CEDH"``; a cantonal
         act carries its canton, ``"Art. 62 al. 1 LPA/GE"`` (``Cst-GE``
-        already does).
+        already does), and its canton's sign, ``"§ 22 Abs. 1 VRG/ZH"``.
     """
     lang = article.lang if article.lang in _PARAGRAPH_LABELS else "fr"
     treaty = article.sr.startswith("0.")
     labels = _TREATY_PARAGRAPH_LABELS if treaty else _PARAGRAPH_LABELS
-    parts = [f"Art. {article.article}"]
+    sign = "§" if _numbers_by_paragraph_sign(article) else "Art."
+    parts = [f"{sign} {article.article}"]
     if paragraph:
         parts.append(f"{labels[lang]} {paragraph}")
     if letter:
@@ -689,6 +694,27 @@ def format_label(
     if article.act_abbr:
         parts.append(_with_canton(article.act_abbr, article.canton))
     return " ".join(parts)
+
+
+# The cantons whose acts are divided into « § », not « Art. ».
+_PARAGRAPH_SIGN_CANTONS = frozenset(
+    {"AG", "BL", "BS", "LU", "SO", "SZ", "TG", "ZG", "ZH"}
+)
+
+
+def _numbers_by_paragraph_sign(article: StatuteArticle) -> bool:
+    """Whether the act writes « § 22 »: an act of one of those cantons other
+    than its constitution (« Art. 5 KV/ZH »), a concordat or an
+    intercantonal agreement."""
+    return (
+        article.canton in _PARAGRAPH_SIGN_CANTONS
+        and article.act_abbr.upper() not in {"KV", "CST"}
+        and not re.search(
+            r"verfassung|konkordat|interkantonal|vereinbarung",
+            article.act_title,
+            re.IGNORECASE,
+        )
+    )
 
 
 def _with_canton(abbreviation: str, canton: str) -> str:

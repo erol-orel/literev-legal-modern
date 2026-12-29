@@ -1149,8 +1149,14 @@ recorded (`search_trace.statutes_from_case_law`).
 
 ### Reading excerpts
 
-The model reads at most 12,000 characters of a decision (24,000 for a leading
-decision). `lr_legal.split_decision` first locates the decision's facts,
+The model reads at most 60,000 characters of a decision (`MAX_READ_CHARS`), so
+nearly every decision whole (`Full text`). Until December 2026 the budget was
+12,000 characters (24,000 for a leading decision), and the memo printed what
+the excerpts left out as if the decision were silent: of research 226 (a
+dismissal in Geneva), CAPH/260/2005 (42,800 characters) settles the labour
+court's jurisdiction and awards CHF 15'000 of moral damages, CAPH/161/2014
+(29,700) an indemnity of two months of salary, all said « non précisé ». The
+excerpts below serve the longer decisions. `lr_legal.split_decision` first locates the decision's facts,
 reasoning and operative part from their headings (« En fait », « Erwägungen »,
 « Par ces motifs », « Demnach erkennt », « Per questi motivi », « THE LAW »,
 and the phrasings of individual courts); it returns `None` rather than guess.
@@ -1283,7 +1289,7 @@ level by level (`prompts.DETAIL_LEVELS`) only when it does not fit; with
 128,000 tokens a brief of 28 statutes, the articles the engine requests
 on top of them (16 for G1) and 18 decisions (12 read, 4 chained and 2
 authority reads) keeps every detail (level 0); the up to 4 decisions of the
-search after reading come on top, whose effect on the level is unmeasured. A reading call needs at most about 15,500 tokens (24,000
+search after reading come on top, whose effect on the level is unmeasured. A reading call needs at most about 27,500 tokens (60,000
 characters of excerpts and up to about 9,000 of instructions, question,
 issues and database summary, at three characters a token, plus 4,000 tokens
 of answer, room for the 24 amounts it keeps at about 100 tokens each beside
@@ -1437,6 +1443,7 @@ its creator can read or delete it.
 | GET    | `/api/project/research/<id>/report.docx/`            | `?mode=note` (default) or `?mode=full`                                      | Word memo: the note or the full dossier          |
 | GET    | `/api/project/research/<id>/report.pdf/`             | `?mode=note` (default) or `?mode=full`                                      | the same memo as PDF                             |
 | GET    | `/api/project/decisions/<source>/<path:record_key>/` | —                                                                           | decision object                                  |
+| GET    | `/api/project/decisions/lookup/`                              | `?q=<reference>`                                                           | `{"results": [{source, record_key, citation, court, decision_date, title}]}` |
 | GET    | `/api/project/decisions/<source>/<path:record_key>/cited-by/` | `?page=1` (1–50)                                                            | cited-by object                          |
 | GET    | `/api/project/decisions/<source>/<path:record_key>/history/`  | —                                                                           | history object                           |
 | GET    | `/api/project/statutes/<act>/<article>/`             | `?lang=fr`                                                                  | `StatuteArticle` as JSON, with `commentaries`    |
@@ -2825,7 +2832,10 @@ and a memo stored before has none of them (see "Older memos" below).
   decision of that canton's courts was read, and sets `low` when no
   decision was retained at all.
 - `next_steps`: what to do now, at most five, written by the model and
-  ordered by the engine: the steps whose `forfeiture` is true (missing the
+  ordered by the engine: what the client can do at the stage the facts state
+  before what a later act must first open (the writer's `open_now`, false for
+  the appeal against a decision only announced; not kept in the memo), and
+  within each the steps whose `forfeiture` is true (missing the
   deadline can lose a right, e.g. art. 429 al. 2 CPP, ATF 146 IV 332;
   the writer says in `action` on which conditions, and renderers flag the
   step « droit pouvant être perdu si le délai est manqué », not « droit
@@ -3702,7 +3712,14 @@ and 321 CPC, art. 72 and 100 LTF; criminal: art. 382, 393, 396, 398, 399
 and 89 CPP, art. 78, 100 and 46 LTF; social insurance: art. 52, 56, 60 and
 38 LPGA, art. 82, 100 and 46 LTF; administrative: art. 44, 48, 50 and 22a
 PA, art. 82, 86, 89, 100 and 46 LTF, or only the LTF when the forum is a
-canton (its own law governs the appeal). They are requested like the
+canton (its own law governs the appeal: the time limit, the authority and the
+suspensive effect are then searched in the canton's general act of
+administrative procedure, `procedure.forum_act_queries`,
+`statutes._forum_act_articles`: up to 2 articles for each, of the act whose
+title says so in every canton, « Verwaltungsrechtspflegegesetz », « Loi sur la
+procédure administrative »; before, a Zurich permit case got only § 53 VRG,
+« für die Beschwerdefrist gilt § 22 sinngemäss », and the memo left the time
+limit open). They are requested like the
 area supplements' articles, after them, and each family's competent court
 is searched in the forum canton's law. Before, a lease, a debt, a social
 insurance or a permit got no remedy at all.
@@ -3718,12 +3735,14 @@ contrat de travail appels », « Zuständigkeit Arbeitsgericht … »), otherwis
 procedure issue's question; each query is searched in the canton's law
 (`canton` set) in every language of the forum, and up to 3 articles whose
 heading or opening speaks of competence (« compétence », « connaît »,
-« zuständig », « beurteilt ») and that name the query's area are kept for
+« zuständig », « beurteilt »), that name a court (`_COURT_RE`: « autorité
+compétente » is also the Conseil d'Etat) and the query's area are kept for
 the procedure issue, requested like the procedural articles (on top of the
 cap). The area is what is left of the query without the court words
 (`statutes._COURT_WORDS`: « compétence », « tribunal », « litiges »,
 « recours » …); an article is kept when it holds at least a third of those
-words (`FORUM_COURT_AREA_SHARE`, by their first five letters): for a claim
+words (`FORUM_COURT_AREA_SHARE`, by their first five letters), the act's title
+included (« Loi sur la juridiction en matière de bail »): for a claim
 under an employment contract, the tenancy court's competence (« litiges
 relatifs au contrat de bail ») shares only « contrat » and is left out,
 the appeals chamber naming « prud'hommes » is kept. Research 217 wrote
@@ -4526,8 +4545,8 @@ included (read-only, each opening logged); keep that group small.
     when `determined` is `true`, the boolean; otherwise « Montant non
     déterminé » with its `reason`, or alone, and neither a figure nor the
     calculation's text; an older memo without a calculation shows its first
-    `amounts.items`), what to do (`next_steps`, the `forfeiture` steps first
-    and marked « droit perdu si le délai est manqué », with or without a
+    `amounts.items`), what to do (`next_steps` in the memo's order, the
+    `forfeiture` steps marked « droit perdu si le délai est manqué », with or without a
     deadline; an older memo shows its next action and the procedure steps that
     carry a deadline: action, deadline, trigger, authority, basis), the main
     risk, the chances (`assessment.confidence`: level and reason) and one

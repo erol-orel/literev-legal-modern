@@ -187,12 +187,16 @@ def _calculation(value: object) -> dict[str, Any] | None:
 STEP_FIELDS = ("action", "deadline", "trigger", "authority")
 
 
-def step_order(step: dict[str, Any]) -> int:
-    """Urgency rank of a next step: a deadline that forfeits a right
-    first, then any other deadline, then the rest."""
+def step_order(step: dict[str, Any], *, now: bool) -> tuple[bool, int]:
+    """Urgency rank of a next step: what the client can do at the present
+    stage before what a later act will open (``now`` false: the appeal
+    against a decision only announced); at one stage, a deadline that
+    forfeits a right first, then any other deadline, then the rest."""
     if step.get("forfeiture"):
-        return 0
-    return 1 if step.get("deadline") else 2
+        rank = 0
+    else:
+        rank = 1 if step.get("deadline") else 2
+    return not now, rank
 
 
 def _next_steps(value: object) -> list[dict[str, Any]]:
@@ -204,7 +208,7 @@ def _next_steps(value: object) -> list[dict[str, Any]]:
     """
     if isinstance(value, (dict, str)):
         value = [value]
-    steps: list[dict[str, Any]] = []
+    steps: list[tuple[tuple[bool, int], dict[str, Any]]] = []
     for entry in value if isinstance(value, list) else []:
         if isinstance(entry, str):
             entry = {"action": entry}
@@ -218,9 +222,10 @@ def _next_steps(value: object) -> list[dict[str, Any]]:
         step["deadline_short"] = as_text(entry.get("deadline_short"), 120)
         step["forfeiture"] = entry.get("forfeiture") is True
         step["citations"] = citation_ids(entry.get("citations"))
-        steps.append(step)
-    steps.sort(key=step_order)
-    return steps[:MEMO_MAX_NEXT_STEPS]
+        now = entry.get("open_now") is not False
+        steps.append((step_order(step, now=now), step))
+    steps.sort(key=lambda ranked: ranked[0])
+    return [step for _, step in steps[:MEMO_MAX_NEXT_STEPS]]
 
 
 # Themes of « À compléter » the writer may give.

@@ -1025,7 +1025,8 @@ step no time limit binds, whose urgency the action states), \
 jours"; "" when "deadline" is ""), "trigger" \
 (the event the time limit runs from, e.g. the notification of the \
 decision; never "" beside a time limit), \
-"authority" (the court or authority, named in full), "forfeiture" (true if \
+"authority" (the court or authority, named in full), "open_now" (false \
+when a later act must first open the step), "forfeiture" (true if \
 missing it can lose the right; "action" says on which conditions: the \
 omission and the decision triggering the loss), \
 "citations" (the statute or decision the step \
@@ -1059,7 +1060,10 @@ conclusion: "high" when a statute and an on-point decision support it, \
 "medium" when its application depends on facts still to be established, \
 "low" when the sources are thin, indirect or conflicting.
 - "amounts": {"summary": what courts award in comparable cases on each \
-basis and how they compute it, "calculation": the client's figure, or null \
+basis and how they compute it, head by head: the sums the forum's own courts \
+awarded first, from the lowest to the highest and the refusals too (a lawyer \
+settles on them), then the other courts', each with the fact that explains \
+it; never call a head unquantifiable when the brief lists awards on it, "calculation": the client's figure, or null \
 when the question is not about money: {"text" (one or two sentences with \
 the arithmetic and markers), "components": [one per head of claim: \
 {"label", "basis" (the provision), "quantity" (days or months, from the \
@@ -1153,8 +1157,8 @@ WRITING_SCHEMA = """\
     "confidence": {"level": "high | medium | low", "reason": ""}
   },
   "next_steps": [{"action": "", "deadline": "", "deadline_short": "",
-                  "trigger": "", "authority": "", "forfeiture": false,
-                  "citations": ["L2"]}],
+                  "trigger": "", "authority": "", "open_now": true,
+                  "forfeiture": false, "citations": ["L2"]}],
   "facts": {"established": [""], "summary": "", "assumptions": [""]},
   "to_complete": [{"theme": "", "stakes": "", "questions": [""],
                    "documents": [""]}],

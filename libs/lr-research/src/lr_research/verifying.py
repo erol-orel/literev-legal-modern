@@ -585,7 +585,9 @@ def _same_act(reference: ArticleReference, article: StatuteArticle) -> bool:
             )
         # « art. 62 LPA » read where the canton was not known.
         return not reference.sr and same_cantonal_act(
-            reference.written_act or reference.act, article.act_abbr
+            reference.written_act or reference.act,
+            article.act_abbr,
+            article.canton,
         )
     act = reference.act
     if same_act(act, article.sr or article.act_abbr) or same_act(

@@ -7,6 +7,7 @@ Elasticsearch is a mock client; the shapes are those of docs/legal-research.md.
 
 from __future__ import annotations
 
+from typing import Any
 from unittest.mock import MagicMock, patch
 
 from django.contrib.auth import get_user_model
@@ -165,4 +166,73 @@ class DecisionHistoryAPITests(APITestCase):
             response = self.client.get(self.url)
         self.assertEqual(
             response.status_code, status.HTTP_503_SERVICE_UNAVAILABLE
+        )
+
+
+class DecisionLookupAPITests(APITestCase):
+    LOOKUP = "literev.libs.research.decision_lookup.elasticsearch_client"
+
+    def setUp(self) -> None:
+        self.user = get_user_model().objects.create_user("reader2")
+        self.client.force_authenticate(user=self.user)
+        self.url = reverse("api-decision-lookup")
+
+    def _get(self, query: str, es: MagicMock) -> Any:
+        with patch(self.LOOKUP, return_value=es):
+            return self.client.get(self.url, {"q": query})
+
+    def _es(self) -> MagicMock:
+        es = MagicMock()
+        es.search.return_value = {
+            "hits": {
+                "hits": [
+                    {
+                        "_index": "bundesgericht",
+                        "_id": KEY,
+                        "_source": {
+                            "record_key": KEY,
+                            "citation": "6B_1160/2022",
+                            "court": "Tribunal fédéral",
+                            "decision_date": "2023-05-01",
+                        },
+                    }
+                ]
+            }
+        }
+        return es
+
+    def test_a_reference_as_typed_opens_its_decision(self) -> None:
+        es = self._es()
+        response = self._get(" 6b 1160/2022 ", es)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        [result] = response.json()["results"]
+        self.assertEqual(result["source"], "bundesgericht")
+        self.assertEqual(result["record_key"], KEY)
+        self.assertIn("6B_1160/2022", str(es.search.call_args))
+
+    def test_a_leading_decision_is_found_under_its_three_names(self) -> None:
+        for query in ("BGE 143 IV 339", "dtf 143 iv 339"):
+            es = self._es()
+            self._get(query, es)
+            self.assertIn("ATF 143 IV 339", str(es.search.call_args))
+
+    def test_a_question_is_no_reference(self) -> None:
+        es = self._es()
+        for query in ("", "congé abusif", "délai de 30 jours " * 10, "\x00"):
+            response = self._get(query, es)
+            self.assertEqual(response.json(), {"results": []})
+        es.search.assert_not_called()
+
+    def test_an_unavailable_search_is_said(self) -> None:
+        es = MagicMock()
+        es.search.side_effect = ESConnectionError("down")
+        response = self._get("ATF 143 IV 339", es)
+        self.assertEqual(
+            response.status_code, status.HTTP_503_SERVICE_UNAVAILABLE
+        )
+
+    def test_unauthenticated_is_rejected(self) -> None:
+        self.client.force_authenticate(user=None)
+        self.assertIn(
+            self._get("ATF 1 I 1", self._es()).status_code, (401, 403)
         )

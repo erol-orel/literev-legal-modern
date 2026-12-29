@@ -1295,15 +1295,14 @@ def header_facts(memo: Memo, created_at: datetime | None) -> list[str]:
 
 
 def todo_rows(memo: Memo) -> list[dict[str, Any]]:
-    """« À faire »: the next steps (forfeiture first), else the next action.
+    """« À faire »: the next steps in the engine's order, else the next action.
 
     Older memos have a single next action: it comes first, followed by the
     procedure steps that carry a deadline, so a deadline that forfeits a
     right still shows on page 1.
     """
     if memo["next_steps"]:
-        # Stable: the engine's order within each group.
-        return sorted(memo["next_steps"], key=lambda s: not s["forfeiture"])
+        return memo["next_steps"]
     next_action = memo["assessment"]["next_action"]
     rows: list[dict[str, Any]] = (
         [{**next_action, "forfeiture": False}] if next_action else []
@@ -2933,7 +2932,7 @@ def note_todo(
     Returns
     -------
     tuple[list[dict[str, Any]], list[dict[str, Any]]]
-        The first three rows of ``todo_rows`` (forfeiture first); then
+        The first three rows of ``todo_rows`` (in the engine's order); then
         every row whose action is not a procedure step's (same words as
         ``dedupe``, list numbers removed) nor said by one
         (``covered_by_step``), in the same order.

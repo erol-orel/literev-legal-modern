@@ -503,13 +503,14 @@ class TestPageOne:
         assert f"Montant\nCHF 13'700 {DASH} 27'400\n" in page
         assert page.index("Montant") < page.index("À faire")
         assert "Intérêts : 5 % dès la date moyenne de la détention" in page
-        # The step whose deadline forfeits a right comes first, marked.
+        # A step whose deadline forfeits a right is marked; the order is the
+        # memo's, which the engine set.
         assert (
             "Chiffrer et documenter les prétentions | dans le délai fixé par "
             "le Ministère public — droit pouvant être perdu si le délai est manqué"
         ) in page
-        assert page.index("Chiffrer et documenter") < page.index(
-            "Recourir contre une indemnité"
+        assert page.index("Recourir contre une indemnité") < page.index(
+            "Chiffrer et documenter"
         )
         assert "Risque principal : Prétention perdue" in page
         assert "Appréciation : Bonnes chances" in page
@@ -1918,7 +1919,7 @@ class TestNote:
         procedure = _between(document, "Procédure et délais", "Limites")
         assert procedure.startswith(
             "Procédure et délais\nAutres actions\n"
-            "Chiffrer et documenter les prétentions — "
+            "Recourir contre une indemnité insuffisante — "
         )
 
     def test_without_steps_page_one_points_nowhere(self) -> None:
