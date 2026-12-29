@@ -28,6 +28,7 @@ import {
   issueNumberMap,
   methodSources,
   verificationLine,
+  verificationWarnings,
 } from "@/lib/research-memo";
 import { revealSection, scrollToElement } from "@/lib/scroll";
 import { cn } from "@/lib/utils";
@@ -139,6 +140,7 @@ export function MethodAnnex({
   const { context } = useMemoCitations();
   const trace = memo.search_trace;
   const v = memo.verification;
+  const warnings = verificationWarnings(memo);
   const sources = context
     ? methodSources(context)
     : {
@@ -288,20 +290,37 @@ export function MethodAnnex({
             </div>
           )}
 
-          {v && v.warnings.length > 0 && (
+          {warnings.act.length > 0 && (
             <div className="space-y-2 rounded-lg border p-3">
               <FieldLabel className="flex items-center gap-1">
                 <AlertTriangle className="size-3.5 text-warning" aria-hidden />
-                {labels.warnings} ({v.warnings.length})
+                {labels.warnings} ({warnings.act.length})
               </FieldLabel>
               <ul className="list-disc space-y-1 pl-5 text-foreground/80">
-                {v.warnings.map((warning, index) => (
+                {warnings.act.map((warning, index) => (
                   <li key={index}>
                     <Markdown source={warning} inline />
                   </li>
                 ))}
               </ul>
             </div>
+          )}
+
+          {warnings.technical.length > 0 && (
+            <Disclosure
+              label={`${labels.warningsTechnical} (${warnings.technical.length})`}
+            >
+              <p className="mt-1.5 hidden font-medium print:block">
+                {labels.warningsTechnical}
+              </p>
+              <ul className="mt-1.5 list-disc space-y-1 pl-5 text-muted-foreground">
+                {warnings.technical.map((warning, index) => (
+                  <li key={index}>
+                    <Markdown source={warning} inline />
+                  </li>
+                ))}
+              </ul>
+            </Disclosure>
           )}
 
           <SearchQueries

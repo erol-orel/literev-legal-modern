@@ -17,20 +17,20 @@
   },
   "next_steps": [
     {
-      "action": "Recourir contre une indemnité insuffisante",
-      "deadline": "10 jours",
-      "trigger": "notification de l'ordonnance",
-      "authority": "Chambre pénale de recours",
-      "citations": ["L4"],
-      "forfeiture": false
-    },
-    {
       "action": "Chiffrer et documenter les prétentions",
       "deadline": "dans le délai fixé par le Ministère public",
       "trigger": "invitation du Ministère public (art. 429 al. 2 CPP)",
       "authority": "Ministère public du canton de Genève",
       "citations": ["L2"],
       "forfeiture": true
+    },
+    {
+      "action": "Recourir contre une indemnité insuffisante",
+      "deadline": "10 jours",
+      "trigger": "notification de l'ordonnance",
+      "authority": "Chambre pénale de recours",
+      "citations": ["L4"],
+      "forfeiture": false
     }
   ],
   "facts": {

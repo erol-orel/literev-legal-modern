@@ -53,7 +53,7 @@ describe("DecisionPage", () => {
     expect(screen.getByText("Fédéral")).toBeInTheDocument();
     expect(screen.getByText("FR")).toBeInTheDocument();
     expect(
-      screen.getByText("Tribunal fédéral · 1 mars 2021"),
+      screen.getByText("Tribunal fédéral · 1er mars 2021"),
     ).toBeInTheDocument();
     expect(
       screen.getByText(/La détention a duré 137 jours/),
@@ -235,7 +235,9 @@ describe("DecisionPage navigation and hostile data", () => {
     renderDecision("/decision/bundesgericht/FIXTURE_CH_BGer_6B-1234-2020/");
     await act(() => vi.advanceTimersByTimeAsync(70_000));
     expect(
-      await screen.findByText("The case-law search service is unavailable."),
+      await screen.findByText(
+        "La recherche de jurisprudence est momentanément indisponible. Réessayez plus tard.",
+      ),
     ).toBeInTheDocument();
     vi.useRealTimers();
   });

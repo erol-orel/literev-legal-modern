@@ -91,6 +91,11 @@ export function formatPercent(
   return formatter(locale).format(value / 100);
 }
 
+/** French writes the first of a month « 1er », which `Intl` does not. */
+export function frenchFirst(date: string, locale: string): string {
+  return locale.startsWith("fr") ? date.replace(/^0?1(?=\s)/, "1er") : date;
+}
+
 const dateFormatter = perLocale(
   (locale) =>
     new Intl.DateTimeFormat(locale, {
@@ -119,7 +124,7 @@ export function formatDate(
   if (Number.isNaN(date.getTime())) {
     return value;
   }
-  return dateFormatter(locale).format(date);
+  return frenchFirst(dateFormatter(locale).format(date), locale);
 }
 
 /** Constrain a percentage to the [0, 100] range a progress bar can render. */

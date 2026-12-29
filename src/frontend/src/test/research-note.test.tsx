@@ -5,6 +5,7 @@ import { normalizeMemo, type ResearchMemo } from "@/api/research";
 import { MemoView } from "@/components/research/memo-view";
 import { __setAppContextForTests } from "@/lib/context";
 import {
+  citationIsRedundant,
   closestIssue,
   coveredByStep,
   essentialTodo,
@@ -14,8 +15,9 @@ import {
   memoToText,
   presentSections,
   shortDeadline,
-  todoRows,
   toCompleteSection,
+  todoRows,
+  verificationWarnings,
 } from "@/lib/research-memo";
 import { TestProviders } from "@/test/research-test-utils";
 
@@ -154,6 +156,15 @@ const RAW = {
   ],
   next_steps: [
     {
+      action: "Chiffrer les prétentions",
+      deadline: "dans le délai fixé par le Ministère public [L2]",
+      deadline_short: "délai fixé par l'autorité",
+      trigger: "invitation du Ministère public",
+      authority: "Ministère public",
+      forfeiture: true,
+      citations: ["L2"],
+    },
+    {
       action: "Réunir les pièces",
       deadline: "",
       trigger: "",
@@ -176,15 +187,6 @@ const RAW = {
       authority: "",
       forfeiture: false,
       citations: ["L4"],
-    },
-    {
-      action: "Chiffrer les prétentions",
-      deadline: "dans le délai fixé par le Ministère public [L2]",
-      deadline_short: "délai fixé par l'autorité",
-      trigger: "invitation du Ministère public",
-      authority: "Ministère public",
-      forfeiture: true,
-      citations: ["L2"],
     },
     {
       action: "Informer la cliente",
@@ -408,7 +410,7 @@ describe("a next step a procedure step covers", () => {
 });
 
 describe("page 1 and « Procédure et délais »", () => {
-  it("lists three to-dos, forfeiture first, and every next step in the procedure", () => {
+  it("lists three to-dos in the order given, and every next step in the procedure", () => {
     const memo = noteMemo();
     expect(todoRows(memo).map((row) => row.action)).toEqual([
       "Chiffrer les prétentions",
@@ -432,6 +434,77 @@ describe("page 1 and « Procédure et délais »", () => {
       "Informer la cliente",
     ]);
     expect(hasProcedureSection(memo)).toBe(true);
+  });
+
+  it("keeps a next step the procedure does not say in full", () => {
+    const next = (over: object) => ({
+      action: "Déposer le recours contre l'ordonnance de classement",
+      deadline: "10 jours",
+      ...over,
+    });
+    const memo = (steps: object[]) =>
+      noteMemo({
+        next_steps: steps,
+        procedure: [
+          {
+            step: "Déposer un recours",
+            details: "contre l'ordonnance de classement",
+            deadline: "dix jours",
+          },
+        ],
+      });
+    const others = (steps: object[]) =>
+      essentialTodo(memo(steps)).otherActions.map((row) => row.deadline);
+    // The same time limit, in figures or in words: said once.
+    expect(others([next({})])).toEqual([]);
+    // Another one, or an authority the step does not name: both are read.
+    expect(others([next({ deadline: "30 jours" })])).toEqual(["30 jours"]);
+    expect(others([next({ authority: "Chambre pénale" })])).toEqual([
+      "10 jours",
+    ]);
+    // Off page 1, nothing else says a right may be lost.
+    expect(
+      others([next({}), next({}), next({}), next({ forfeiture: true })]),
+    ).toEqual(["10 jours"]);
+  });
+
+  it("names a decision whose number starts another's", () => {
+    const target = {
+      kind: "decision" as const,
+      label: "ATF 142 IV 24",
+      article: "",
+      act: "",
+    };
+    expect(citationIsRedundant(target, "selon l'ATF 142 IV 24")).toBe(true);
+    expect(citationIsRedundant(target, "selon l'ATF 142 IV 245")).toBe(false);
+  });
+
+  it("sets the engine's own remarks apart from those to act on", () => {
+    const technical = [
+      "Dispositions proposées limitées à 12 par question ; non retenues : art. 5 CO.",
+      "ATF 143 IV 339 : 26 montants relevés, seuls 24 sont repris (les montants alloués d'abord).",
+      "Chiffrage recalculé par le moteur : CHF 27'400.",
+    ];
+    const removed =
+      "Renvoi [S9] supprimé : il ne correspond à aucune source récupérée.";
+    const unknown = "Un message que cette page ne connaît pas.";
+    const toVerify = "Délai sans base légale citée (« Recours ») : à vérifier.";
+    const memo = noteMemo({
+      verification: {
+        citations_total: 1,
+        citations_verified: 1,
+        quotes_total: 0,
+        quotes_verified: 0,
+        warnings: [technical[0], removed, technical[1], unknown, toVerify, technical[2]],
+      },
+    });
+    expect(verificationWarnings(memo)).toEqual({
+      act: [toVerify, unknown, removed],
+      technical,
+    });
+    expect(memoToText(memo, QUESTION)).toContain(
+      "Remarques techniques du moteur, pour information",
+    );
   });
 
   it("has « Procédure et délais » when the memo has steps or next steps", () => {

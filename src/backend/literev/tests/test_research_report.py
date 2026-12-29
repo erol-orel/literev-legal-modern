@@ -41,12 +41,14 @@ from literev.libs.research.report import (
     body_comparables,
     build_research_docx,
     case_law_groups,
+    citation_is_redundant,
     cited_provisions,
     classified_number,
     covered_by_step,
     decision_path,
     economic_heads,
     format_amount,
+    format_date,
     format_number,
     full_sections,
     interest_by_head,
@@ -451,7 +453,8 @@ class TestLabelTable:
             assert shape(table[language]) == reference, language
 
     @pytest.mark.parametrize(
-        "group", ["verifierRemovals", "verifierUnverified"]
+        "group",
+        ["verifierRemovals", "verifierUnverified", "verifierTechnical"],
     )
     def test_verifier_messages_are_the_engines(self, group: str) -> None:
         checked = 0
@@ -532,7 +535,7 @@ class TestPageOne:
         )
         assert document.paragraphs[2].text == (
             "Canton du for : Genève · Recherche du 30 novembre 2026 · "
-            "Droit en vigueur au 1 janvier 2024"
+            "Droit en vigueur au 1er janvier 2024"
         )
         assert document.paragraphs[3].text == "Question : Indemnisation ?"
 
@@ -1210,7 +1213,7 @@ class TestAppendix:
         case_law = _between(document, "A. Jurisprudence", "B. Textes légaux")
         assert (
             "Directement comparables\n"
-            "6B_1111/2022 — Tribunal fédéral, 1 février 2023 · recours "
+            "6B_1111/2022 — Tribunal fédéral, 1er février 2023 · recours "
             "partiellement admis · question 1\n"
             "Ce qui a été jugé : CHF 200 par jour pour une courte détention"
         ) in case_law
@@ -1455,7 +1458,8 @@ class TestComplete:
 
     def test_a_forfeiting_step_without_deadline_says_so(self) -> None:
         memo = _v2()
-        memo["next_steps"] = [{**memo["next_steps"][1], "deadline": ""}]
+        forfeiting = next(s for s in memo["next_steps"] if s["forfeiture"])
+        memo["next_steps"] = [{**forfeiting, "deadline": ""}]
         page = _page_one(_document(memo))
         assert "droit pouvant être perdu si le délai est manqué" in page
 
@@ -1560,7 +1564,7 @@ class TestDecisionLinks:
         case_law = _between(
             _note(_v2(), app_url=APP), "A. Jurisprudence", "B. Textes légaux"
         )
-        assert "6B_1111/2022 — Tribunal fédéral, 1 février 2023" in case_law
+        assert "6B_1111/2022 — Tribunal fédéral, 1er février 2023" in case_law
 
     def test_the_full_dossier_links_its_cards_and_tables(self) -> None:
         links = [
@@ -1911,6 +1915,60 @@ class TestNote:
             "Réunir les preuves du revenu et des frais de défense"
         ]
 
+    def test_a_longer_page_number_is_another_decision(self) -> None:
+        target = {
+            "kind": "decision",
+            "label": "ATF 142 IV 24",
+            "article": "",
+            "act": "",
+        }
+        assert citation_is_redundant(target, "selon l'ATF 142 IV 24")
+        assert not citation_is_redundant(target, "selon l'ATF 142 IV 245")
+
+    def test_the_first_of_a_month_in_french(self) -> None:
+        assert format_date("2026-10-01", "fr") == "1er octobre 2026"
+        assert format_date("2026-10-11", "fr") == "11 octobre 2026"
+        assert format_date("2026-10-01", "de") == "1. Oktober 2026"
+
+    def test_a_next_step_with_another_time_limit_stays_listed(self) -> None:
+        memo = _v2()
+        memo["procedure"] = [
+            {
+                "step": "Déposer un recours",
+                "details": "contre l'ordonnance de classement",
+                "deadline": "dix jours",
+                "citations": [],
+            }
+        ]
+        action = "Déposer le recours contre l'ordonnance de classement"
+        memo["next_steps"] = [
+            _step(action, deadline="10 jours"),
+            _step(action, deadline="trente jours"),
+            _step(action, deadline="10 jours", authority="Chambre pénale"),
+        ]
+        others = note_todo(normalize_memo(memo))[1]
+        assert [(row["deadline"], row["authority"]) for row in others] == [
+            ("trente jours", ""),
+            ("10 jours", "Chambre pénale"),
+        ]
+
+    def test_a_forfeiture_off_page_one_stays_listed(self) -> None:
+        memo = _v2()
+        memo["procedure"] = [
+            {
+                "step": f"Étape numéro {word}",
+                "details": "",
+                "deadline": "",
+                "citations": [],
+            }
+            for word in ("première", "deuxième", "troisième", "quatrième")
+        ]
+        memo["next_steps"] = [
+            _step(step["step"], forfeiture=True) for step in memo["procedure"]
+        ]
+        others = note_todo(normalize_memo(memo))[1]
+        assert [row["action"] for row in others] == ["Étape numéro quatrième"]
+
     def test_the_next_steps_alone_make_the_procedure_section(self) -> None:
         memo = {**_v2(), "procedure": []}
         document = _note(memo)
@@ -2097,10 +2155,10 @@ class TestNote:
         case_law = _between(document, "A. Jurisprudence", "B. Textes légaux")
         assert case_law.split("\n")[1:4] == [
             "Directement comparables",
-            "6B_1111/2022 — Tribunal fédéral, 1 février 2023 · recours "
+            "6B_1111/2022 — Tribunal fédéral, 1er février 2023 · recours "
             "partiellement admis · question 1",
             "AARP/222/2021 — Chambre pénale d'appel et de révision (GE), "
-            "1 juin 2021 · appel rejeté · question 1",
+            "1er juin 2021 · appel rejeté · question 1",
         ]
         # No holding, quote, facts nor other passage; the others are
         # counted, never listed: the app gives them.

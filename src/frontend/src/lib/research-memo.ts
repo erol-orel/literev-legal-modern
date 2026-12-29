@@ -36,6 +36,7 @@ import {
   memoLanguage,
   plural,
   VERIFIER_REMOVALS,
+  VERIFIER_TECHNICAL,
   VERIFIER_UNVERIFIED,
   type MemoLabels,
 } from "@/lib/research-labels";
@@ -248,7 +249,13 @@ export function citationIsRedundant(
     ).test(window);
   }
   const label = normalizeReference(target.label);
-  return label.length > 0 && window.includes(label);
+  // « ATF 142 IV 245 » does not name « ATF 142 IV 24 ».
+  return (
+    label.length > 0 &&
+    new RegExp(`(?<![\\p{L}\\p{N}])${escapeRegExp(label)}(?![\\p{L}\\p{N}])`, "u").test(
+      window,
+    )
+  );
 }
 
 /**
@@ -613,16 +620,15 @@ export interface TodoRow {
 }
 
 /**
- * « À faire »: the memo's next steps, those whose deadline forfeits a right
- * first. Older memos have a single next action: it comes first, followed by
+ * « À faire »: the memo's next steps, in the order the engine gives them
+ * (what can be done now first, then the deadlines that forfeit a right).
+ * Older memos have a single next action: it comes first, followed by
  * the procedure steps that carry a deadline, so a deadline that forfeits a
  * right still shows on page 1.
  */
 export function todoRows(memo: ResearchMemo): TodoRow[] {
   if (memo.next_steps.length) {
-    return [...memo.next_steps].sort(
-      (a, b) => Number(b.forfeiture) - Number(a.forfeiture),
-    );
+    return memo.next_steps;
   }
   const next = memo.assessment?.next_action;
   const rows: TodoRow[] = next?.action
@@ -673,6 +679,81 @@ function contentWords(...texts: string[]): Set<string> {
   return words;
 }
 
+const NUMBER_WORDS: Record<string, number> = Object.fromEntries(
+  (
+    [
+      [2, "deux zwei zweier due two"],
+      [3, "trois drei dreier tre three"],
+      [4, "quatre vier quattro four"],
+      [5, "cinq fünf cinque five"],
+      [6, "six sechs sei"],
+      [7, "sept sieben sette seven"],
+      [8, "huit acht otto eight"],
+      [9, "neuf neun nove nine"],
+      [10, "dix zehn dieci ten"],
+      [12, "douze zwölf dodici twelve"],
+      [14, "quatorze vierzehn quattordici fourteen"],
+      [15, "quinze fünfzehn quindici fifteen"],
+      [20, "vingt zwanzig venti twenty"],
+      [30, "trente dreissig dreißig trenta thirty"],
+      [60, "soixante sechzig sessanta sixty"],
+      [90, "neunzig novanta ninety"],
+    ] as const
+  ).flatMap(([value, words]) =>
+    words.split(" ").map((word) => [word, value] as const),
+  ),
+);
+/** A number written in words, before a unit of time (« dix jours »). */
+const WRITTEN_DURATION =
+  /(\p{L}+)\s+(?=(?:jours?|mois|semaines?|ans?|années?|tagen?|tage|monaten?|monate|wochen?|jahren?|jahre|giorn[oi]|mes[ei]|settiman[ae]|ann[oi]|days?|months?|weeks?|years?)(?!\p{L}))/gu;
+
+/** The figures of texts, markers left out: digits, and durations in words. */
+function figuresOf(...texts: string[]): Set<string> {
+  const figures = new Set<string>();
+  for (const text of texts) {
+    const bare = text.replace(MARKERS, " ").toLowerCase();
+    for (const match of bare.matchAll(/\d+/g)) figures.add(match[0]);
+    for (const match of bare.matchAll(WRITTEN_DURATION)) {
+      const value = NUMBER_WORDS[match[1]];
+      if (value !== undefined) figures.add(String(value));
+    }
+  }
+  return figures;
+}
+
+type StepTexts = Pick<
+  MemoProcedureStep,
+  "step" | "details" | "deadline" | "deadline_short"
+> &
+  Partial<Pick<MemoProcedureStep, "trigger" | "authority">>;
+type NextTexts = Pick<TodoRow, "action" | "deadline" | "deadline_short"> &
+  Partial<Pick<TodoRow, "trigger" | "authority">>;
+
+/**
+ * Whether a procedure step leaves out nothing a lawyer needs of a next
+ * step: every figure of its action and time limit is among the step's
+ * (« 30 jours » is never said by a step of « 10 jours »), and its starting
+ * point and authority, when it has them, are given by the step too. As the
+ * report's `says_as_much`.
+ */
+function saysAsMuch(
+  step: StepTexts,
+  next: NextTexts,
+): boolean {
+  const known = figuresOf(
+    step.step,
+    step.details,
+    step.deadline,
+    step.deadline_short,
+  );
+  const figures = figuresOf(next.action, next.deadline, next.deadline_short);
+  return (
+    [...figures].every((figure) => known.has(figure)) &&
+    (!next.trigger || Boolean(step.trigger)) &&
+    (!next.authority || Boolean(step.authority))
+  );
+}
+
 /** Share of a next step's words a procedure step must hold to cover it. */
 export const COVERED_BY_STEP = 0.5;
 /** Fewest words a next step shares with the procedure step covering it. */
@@ -686,15 +767,14 @@ export const COVERED_BY_STEP_MIN_WORDS = 3;
  * notifications » under the step « Contrôler le stade et les
  * notifications », both on art. 396 and 399 CPP. The floor of three keeps a
  * short next step (« Réunir les pièces », « sans délai ») that shares two
- * common words with a step. The Word export applies the same rule
+ * common words with a step. A step with another figure, or without the next
+ * step's starting point or authority, never covers it ({@link saysAsMuch}).
+ * The Word export applies the same rule
  * (`report.covered_by_step`).
  */
 export function coveredByStep(
-  next: Pick<TodoRow, "action" | "deadline" | "deadline_short">,
-  steps: Pick<
-    MemoProcedureStep,
-    "step" | "details" | "deadline" | "deadline_short"
-  >[],
+  next: NextTexts,
+  steps: StepTexts[],
 ): boolean {
   const words = contentWords(next.action, next.deadline, next.deadline_short);
   if (words.size === 0) return false;
@@ -708,6 +788,7 @@ export function coveredByStep(
     let shared = 0;
     for (const word of words) if (covering.has(word)) shared += 1;
     return (
+      saysAsMuch(step, next) &&
       shared >= COVERED_BY_STEP_MIN_WORDS &&
       shared / words.size >= COVERED_BY_STEP
     );
@@ -716,10 +797,11 @@ export function coveredByStep(
 
 /**
  * Page 1's « À faire » and « Autres actions »: the first three rows of
- * {@link todoRows}; and every row, page 1's included, but those whose action
- * is a procedure step's or that a step covers ({@link coveredByStep}: that
- * table already has it), so « Procédure et délais » holds every time limit,
- * starting point and authority once.
+ * {@link todoRows}; and every row, page 1's included, but those a procedure
+ * step says as fully, by the same action or most of its words
+ * ({@link coveredByStep}: that table already has it), so « Procédure et délais » holds every time limit,
+ * starting point and authority once. A step that forfeits a right and is not
+ * on page 1 always stays: nothing else flags it.
  */
 export function essentialTodo(memo: ResearchMemo): {
   rows: TodoRow[];
@@ -729,9 +811,12 @@ export function essentialTodo(memo: ResearchMemo): {
   return {
     rows: all.slice(0, ESSENTIAL_TODO),
     otherActions: all.filter(
-      (row) =>
-        !memo.procedure.some((step) => sameAction(step.step, row.action)) &&
-        !coveredByStep(row, memo.procedure),
+      (row, position) =>
+        (row.forfeiture && position >= ESSENTIAL_TODO) ||
+        (!memo.procedure.some(
+          (step) => sameAction(step.step, row.action) && saysAsMuch(step, row),
+        ) &&
+          !coveredByStep(row, memo.procedure)),
     ),
   };
 }
@@ -843,6 +928,36 @@ function countWarnings<K extends string>(
     if (match) counts[match.kind] = (counts[match.kind] ?? 0) + 1;
   }
   return counts;
+}
+
+/**
+ * The verifier's remarks: `act`, what a lawyer has to check or know, first
+ * the figures and deadlines without a source, last what was removed; and
+ * `technical`, the engine's own workings (`VERIFIER_TECHNICAL`). A message
+ * is recognised by its template, never by its words, so one this page does
+ * not know is something to act on.
+ */
+export function verificationWarnings(memo: ResearchMemo): {
+  act: string[];
+  technical: string[];
+} {
+  const matcher = (messages: typeof VERIFIER_REMOVALS) => {
+    const patterns = messagePatterns(messages, memo.language);
+    return (warning: string) =>
+      patterns.some(({ pattern }) => pattern.test(warning.trim()));
+  };
+  const isTechnical = matcher(VERIFIER_TECHNICAL);
+  const isUnverified = matcher(VERIFIER_UNVERIFIED);
+  const isRemoval = matcher(VERIFIER_REMOVALS);
+  const rank = (warning: string) =>
+    isUnverified(warning) ? 0 : isRemoval(warning) ? 2 : 1;
+  const warnings = memo.verification?.warnings ?? [];
+  return {
+    act: warnings
+      .filter((warning) => !isTechnical(warning))
+      .sort((a, b) => rank(a) - rank(b)),
+    technical: warnings.filter(isTechnical),
+  };
 }
 
 /** How many amounts, pinpoints, quotes… the verifier removed (from its warnings). */
@@ -2160,6 +2275,7 @@ export function memoToText(
       .join(" ");
   const lines = (...parts: Array<string | false | null | undefined>) =>
     parts.filter(Boolean).join("\n");
+  const warnings = verificationWarnings(memo);
   const blocks: string[] = [];
   const add = (heading: string, body: string) => {
     if (body.trim()) blocks.push(`${heading.toUpperCase()}\n\n${body.trim()}`);
@@ -2576,8 +2692,10 @@ export function memoToText(
             : labels.verificationUnavailable,
           v?.unsupported_statements.length &&
             `${labels.unsupportedStatements}\n${bullets(v.unsupported_statements.map(md))}`,
-          v?.warnings.length &&
-            `${labels.warnings}\n${bullets(v.warnings.map(ctx.clean))}`,
+          warnings.act.length > 0 &&
+            `${labels.warnings}\n${bullets(warnings.act.map(ctx.clean))}`,
+          warnings.technical.length > 0 &&
+            `${labels.warningsTechnical}\n${bullets(warnings.technical.map(ctx.clean))}`,
           ...searchQueryGroups(memo, labels).map(
             (group) =>
               `${group.label} (${group.queries.length})\n${bullets(
