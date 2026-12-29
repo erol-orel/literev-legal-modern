@@ -23,15 +23,17 @@ from lr_research.content_rules import (
     check_calculation,
     comparable_low_rate,
     complete_triggers,
-    date_day_spans,
-    month_fractions,
     one_stance,
     per_day_values,
-    question_dates,
     reference_rate,
     salary_values,
     scrub_issue_ids,
     settle_confidence,
+)
+from lr_research.dates import (
+    date_day_spans,
+    month_fractions,
+    question_dates,
 )
 from lr_research.i18n import t
 from lr_research.memo import (
@@ -3106,3 +3108,38 @@ def test_a_cantonal_administrative_case_gets_the_federal_court_only() -> None:
     added = add_procedural_bases(plan)
     assert not any(reference.endswith(" PA") for reference in added)
     assert "art. 82 LTF" in added
+
+
+@pytest.mark.parametrize(
+    ("text", "days"),
+    [
+        ("Détenu du 1er au 30 avril 2024.", {29.0, 30.0}),
+        ("In Haft vom 3. bis 17. März 2024.", {14.0, 15.0}),
+        ("vom 3.3. bis 17.3.2024", {14.0, 15.0}),
+        ("vom 20.12. bis 10.1.2024", {21.0, 22.0}),
+        ("Detenuto dal 3 al 17 marzo 2024.", {14.0, 15.0}),
+        ("Détenu du 15.11.23 au 30.03.24.", {136.0, 137.0}),
+        ("Détenu du 15/11/2023 au 30/03/2024.", {136.0, 137.0}),
+        ("from 2023-11-15 to 2024-03-30", {136.0, 137.0}),
+        ("from March 3 to March 17, 2024", {14.0, 15.0}),
+        # An article or a sum is no date.
+        ("art. 3 et 17 CO, CHF 3.50 du 1er mars 2024", set()),
+    ],
+)
+def test_a_period_is_read_in_its_usual_writings(
+    text: str, days: set[float]
+) -> None:
+    assert date_day_spans(text) == days
+
+
+def test_a_detention_in_years_and_months_is_counted_whole() -> None:
+    question = "Mon client a été détenu pendant un an et deux mois."
+    for days, determined in ((425, True), (60, False)):
+        memo = _calc_memo([_component(days, 200, rate_ids=["S3"])])
+        check_calculation(
+            memo,
+            CalculationSources({"S3": ["200 fr. par jour"]}, question),
+            lambda key, **values: None,
+            "fr",
+        )
+        assert memo["amounts"]["calculation"]["determined"] is determined

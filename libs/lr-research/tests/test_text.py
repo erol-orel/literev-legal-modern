@@ -2,9 +2,14 @@
 
 from __future__ import annotations
 
+import pytest
+
 from lr_research.i18n import guess_language
 from lr_research.text import (
+    currency_of,
+    durations_by_unit,
     durations_in_days,
+    durations_in_months,
     extract_numbers,
     find_days,
     find_money,
@@ -13,6 +18,7 @@ from lr_research.text import (
     heading_found,
     match_quote,
     normalize,
+    number_word_values,
     percent_values,
     query_terms,
     sentence_spans,
@@ -245,3 +251,98 @@ def test_find_days_and_durations() -> None:
     months = durations_in_days("4,5 mois de détention préventive")
     assert min(months) == 126 and max(months) == 140
     assert percent_values("réduite de moitié, soit 50 %") == {50.0}
+
+
+@pytest.mark.parametrize(
+    ("text", "unit", "value"),
+    [
+        ("dans les vingt-cinq jours", "day", 25),
+        ("cent quatre-vingts jours", "day", 180),
+        ("quatre-vingt-dix-huit jours", "day", 98),
+        ("trente et un jours", "day", 31),
+        ("dans les trente (30) jours", "day", 30),
+        ("dix-huit mois", "month", 18),
+        ("innert fünfundvierzig Tagen", "day", 45),
+        ("hundertzwanzig Tage", "day", 120),
+        ("die 30-tägige Beschwerdefrist", "day", 30),
+        ("zehntägige Frist", "day", 10),
+        ("dreimonatige Kündigungsfrist", "month", 3),
+        ("die 30-Tage-Frist", "day", 30),
+        ("eine fünfjährige Verjährungsfrist", "year", 5),
+        ("sei mesi di salario", "month", 6),
+        ("entro ventotto giorni", "day", 28),
+        ("centoventi giorni", "day", 120),
+        ("one hundred and twenty days", "day", 120),
+        ("a 30-day time limit", "day", 30),
+        ("three-month notice", "month", 3),
+    ],
+)
+def test_a_duration_is_read_in_every_wording(
+    text: str, unit: str, value: float
+) -> None:
+    assert durations_by_unit(text) == {unit: {value}}
+
+
+def test_an_age_or_an_unknown_day_is_no_duration() -> None:
+    assert durations_by_unit("ein vierjähriges Kind") == {}
+    assert durations_by_unit("a 4-year-old child") == {}
+    assert find_days("eines Tages") == []
+
+
+def test_the_german_subjunctive_is_no_number() -> None:
+    assert number_word_values("Es sei eine Frist anzusetzen.") == set()
+    assert number_word_values("sei mesi di salario") == {6.0}
+
+
+def test_the_parts_of_a_duration_add_up_and_none_stands_alone() -> None:
+    for text in (
+        "un an et deux mois",
+        "ein Jahr und zwei Monate",
+        "un anno e due mesi",
+        "one year and two months",
+    ):
+        assert 425 in durations_in_days(text)
+        assert not {60, 365} & durations_in_days(text)
+        assert durations_in_months(text) == {14.0}
+    assert durations_in_days("30 ans", years_alone=False) == set()
+
+
+@pytest.mark.parametrize(
+    "sentence",
+    [
+        "Die Kündigung vom 15. Mai 2024 ist nichtig.",
+        "Dies folgt aus Art. 429 StPO i.V.m. Art. 436 StPO.",
+        "Das Urteil der 2. Kammer gilt gem. Art. 5 OR, z.B. Abs. 2.",
+        "Die II. Abteilung bejaht dies.",
+        "Der Lohn inkl. Bonus beträgt max. CHF 200.",
+        "Es wurden 200 Fr. Genugtuung zugesprochen.",
+    ],
+)
+def test_an_abbreviation_or_an_ordinal_ends_no_sentence(
+    sentence: str,
+) -> None:
+    assert sentence_spans(sentence) == [(0, len(sentence))]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Le montant est de 200 fr. Le juge le réduit.",
+        "Il produit ses agendas, relevés, etc. Selon la Cour, cela suffit.",
+        "Der Lohn beträgt 200 Fr. Die Klage ist begründet.",
+        "Voir l'art. 5. Le recours est admis.",
+        "Il versamento è di 200 fr. La causa è chiusa.",
+    ],
+)
+def test_a_closing_abbreviation_before_a_new_sentence_ends_one(
+    text: str,
+) -> None:
+    assert len(sentence_spans(text)) == 2
+
+
+def test_a_sum_keeps_its_currency() -> None:
+    assert [currency_of(f.label) for f in find_money("USD 90'000, £ 500")] == [
+        "USD",
+        "GBP",
+    ]
+    assert currency_of("CHF 200") == "CHF"

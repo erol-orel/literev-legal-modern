@@ -222,6 +222,15 @@ def _sources(
     return calculation_sources(memo, SourceIndex([], []), question), ids
 
 
+def _question_days(question: str) -> list[float]:
+    """The question's durations in days, sorted; one given in years only
+    counts when there is no other: it is as often an age (« 30 ans »)."""
+    return sorted(
+        durations_in_days(question, years_alone=False)
+        or durations_in_days(question)
+    )
+
+
 def forum_rate_missing(
     reads: list[ReadDecision], forum: str, question: str
 ) -> str:
@@ -249,7 +258,7 @@ def forum_rate_missing(
         for daily in sources.daily_rates
     ):
         return "no_rate"
-    durations = sorted(durations_in_days(question))
+    durations = _question_days(question)
     if not durations:
         return "no_duration"
     days = statistics.median(durations)
@@ -434,7 +443,7 @@ def forum_rate_round(
     if time_limit_s and elapsed_s + AFTER_READING_RESERVE_S > time_limit_s:
         return AfterReading("time")
     base_missing = not reason
-    days = statistics.median(durations_in_days(question))
+    days = statistics.median(_question_days(question))
     line = line_basis(reads)
     detention = line == DETENTION_BASIS
     issues = tuple(

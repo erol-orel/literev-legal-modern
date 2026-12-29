@@ -24,15 +24,14 @@ See docs/legal-research.md, "Memo v2 fields".
 
 from __future__ import annotations
 
-import calendar
 import re
 
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field, replace
-from datetime import date
 from typing import Any
 
 from .citations import find_decision_citations
+from .dates import date_day_spans, month_fractions
 from .i18n import canton_name, t
 from .markers import MARKER_RE, marker_ids
 from .quantum import basis_key, basis_members
@@ -42,8 +41,9 @@ from .text import (
     Duration,
     Figure,
     apply_edits,
-    durations_by_unit,
+    currency_of,
     durations_in_days,
+    durations_in_months,
     extract_numbers,
     find_durations,
     find_money,
@@ -69,134 +69,6 @@ def _close(a: float, b: float, tolerance: float = TOLERANCE) -> bool:
 def _number(value: float) -> int | float:
     value = round(value, 2)
     return int(value) if float(value).is_integer() else value
-
-
-# Dates in the question -----------------------------------------------------
-
-_MONTHS = {
-    **dict.fromkeys(("janvier", "januar", "gennaio", "january", "jan"), 1),
-    **dict.fromkeys(("fevrier", "februar", "febbraio", "february", "feb"), 2),
-    **dict.fromkeys(("mars", "marz", "marzo", "march", "mar"), 3),
-    **dict.fromkeys(("avril", "april", "aprile", "apr"), 4),
-    **dict.fromkeys(("mai", "maggio", "may"), 5),
-    **dict.fromkeys(("juin", "juni", "giugno", "june", "jun"), 6),
-    **dict.fromkeys(("juillet", "juli", "luglio", "july", "jul"), 7),
-    **dict.fromkeys(("aout", "august", "agosto", "aug"), 8),
-    **dict.fromkeys(("septembre", "september", "settembre", "sep"), 9),
-    **dict.fromkeys(("octobre", "oktober", "ottobre", "october", "oct"), 10),
-    **dict.fromkeys(("novembre", "november", "nov"), 11),
-    **dict.fromkeys(
-        ("decembre", "dezember", "dicembre", "december", "dec"), 12
-    ),
-}
-_DATE_RE = re.compile(
-    r"\b(?P<day>[1-3]?\d)(?:\.|er|er\.)?\s*(?P<month>"
-    + "|".join(sorted(_MONTHS, key=len, reverse=True))
-    + r")\b\.?(?:\s+(?P<year>(?:19|20)\d{2})\b)?"
-)
-# « 15.11.2023 », « 3.3.2024 »: a numeric date needs its year.
-_NUMERIC_DATE_RE = re.compile(
-    r"(?<![\d.])(?P<day>[0-3]?\d)\.(?P<month>[01]?\d)\."
-    r"(?P<year>(?:19|20)\d{2})(?![\d])"
-)
-
-# A date of the question: day, month and, when written, year.
-Date = tuple[int, int, int | None]
-
-
-def question_dates(text: str) -> list[Date]:
-    """The dates written in ``text`` (« 3. März », « 12 février 2024 »,
-    « le 1er mai », « 15.11.2023 »), in order, with their year when it is
-    written."""
-    folded = fold(text or "")
-    found: list[tuple[int, Date]] = []
-    for match in _DATE_RE.finditer(folded):
-        year = int(match.group("year")) if match.group("year") else None
-        found.append(
-            (
-                match.start(),
-                (int(match.group("day")), _MONTHS[match.group("month")], year),
-            )
-        )
-    for match in _NUMERIC_DATE_RE.finditer(folded):
-        found.append(
-            (
-                match.start(),
-                (
-                    int(match.group("day")),
-                    int(match.group("month")),
-                    int(match.group("year")),
-                ),
-            )
-        )
-    dates = []
-    for _, (day, month, year) in sorted(found):
-        if 1 <= month <= 12 and 1 <= day <= _month_length(month, year):
-            dates.append((day, month, year))
-    return dates
-
-
-def _month_length(month: int, year: int | None) -> int:
-    # Without a year, February may have 29 days.
-    return calendar.monthrange(2024 if year is None else year, month)[1]
-
-
-def _days_between(first: Date, second: Date, base: int) -> int | None:
-    """Days between two dates; a missing year is the one (around the
-    written year, or ``base``) that makes the span shortest, so « du 15
-    novembre au 30 mars » is 136 days, not 230."""
-    one_year, two_year = first[2], second[2]
-    pairs: list[tuple[int, int]]
-    if one_year and two_year:
-        pairs = [(one_year, two_year)]
-    elif one_year:
-        pairs = [(one_year, one_year + shift) for shift in (-1, 0, 1)]
-    elif two_year:
-        pairs = [(two_year + shift, two_year) for shift in (-1, 0, 1)]
-    else:
-        pairs = [(base, base + shift) for shift in (-1, 0, 1)]
-    spans = []
-    for year_one, year_two in pairs:
-        try:
-            one = date(year_one, first[1], first[0])
-            two = date(year_two, second[1], second[0])
-        except ValueError:
-            continue
-        spans.append(abs((two - one).days))
-    return min(spans) if spans else None
-
-
-def date_day_spans(text: str) -> set[float]:
-    """Days between two dates of ``text``, counted both ways (without the
-    first day, and with it: detention days are counted inclusively), in a
-    common and a leap year when the year is not written (« 12. Februar » to
-    « 3. März »: 19 to 21 days; « du 15 novembre 2023 au 30 mars 2024 »:
-    136 or 137 days)."""
-    dates = question_dates(text)
-    spans: set[float] = set()
-    for i, first in enumerate(dates):
-        for second in dates[i + 1 :]:
-            for base in (2023, 2024):
-                days = _days_between(first, second, base)
-                if days:
-                    spans |= {float(days), float(days + 1)}
-    return spans
-
-
-def month_fractions(text: str) -> set[float]:
-    """The rest of the month after each date of ``text``, as a fraction of
-    that month, counted from the date or from the day after (« 3. März »:
-    29/31 or 28/31 of March)."""
-    fractions: set[float] = set()
-    for day, month, year in question_dates(text):
-        lengths = (
-            {_month_length(month, year)} if year or month != 2 else {28, 29}
-        )
-        for length in lengths:
-            for rest in (length - day, length - day + 1):
-                if 0 < rest <= length:
-                    fractions.add(round(rest / length, 4))
-    return fractions
 
 
 # The calculation ------------------------------------------------------------
@@ -662,18 +534,6 @@ def states_length_reduction(text: str) -> bool:
     return False
 
 
-# A sum in euros: « EUR » or « euro(s) » as a word, « € » (not « inférieur »,
-# « plusieurs », « leur », « européenne »).
-EURO_RE = re.compile(
-    r"(?<![^\W\d_])(?:eur|euros?)(?![^\W\d_])|€", re.IGNORECASE
-)
-
-
-def _currency(label: str) -> str:
-    """The currency a sum of money is written in: ``EUR`` or ``CHF``."""
-    return "EUR" if EURO_RE.search(label) else "CHF"
-
-
 # A salary word, on folded text (« Monatslohn », « salaire mensuel »,
 # « stipendio », « wages »).
 _SALARY_RE = re.compile(
@@ -710,11 +570,11 @@ def _told_money(sources: CalculationSources, currency: str) -> set[float]:
     values = {
         value
         for figure in figures
-        if _currency(figure.label) == currency
+        if currency_of(figure.label) == currency
         for end in figure.values
         for value in end
     }
-    if all(_currency(figure.label) == currency for figure in figures):
+    if all(currency_of(figure.label) == currency for figure in figures):
         values |= salary_values(sources.question)
     return values
 
@@ -1330,6 +1190,8 @@ _BOUND_RE = re.compile(
     r"jusqu'?\s?a\b|\bau (?:plus|maximum)\b|\bmaximum\b|\bmaximal\w*"
     r"|\bdepass\w*|\bexced\w*|\bhochstens\b|\bbis zu\b|\bubersteig\w*"
     r"|\buberschreit\w*|\bfino a\b|\bal massimo\b|\bsuperi\w*|\bsuperar\w*"
+    r"|\b(?:nicht|kein\w*)\s+(?:mehr|langer) als\b|\bpas plus de\b"
+    r"|\bnon piu di\b"
     r"|\becced\w*|\bup to\b|\bat most\b|\bexceed\w*|\b(?:no|not) more than\b"
 )
 
@@ -1343,15 +1205,33 @@ _CEILING_RE = re.compile(
 )
 
 
-def _bound(folded: str, duration: Duration) -> bool:
-    """Whether ``duration`` is written as a bound in ``folded``."""
-    before = re.split(
-        r"[.;:]\s", folded[max(0, duration.start - 40) : duration.start]
-    )[-1]
-    after = re.split(
-        r"[.;:](?:\s|$)", folded[duration.end : duration.end + 60]
-    )[0]
-    return bool(_BOUND_RE.search(before) or _BOUND_RE.search(after))
+def _bound(
+    folded: str, duration: Duration, others: Sequence[Duration] = ()
+) -> bool:
+    """Whether ``duration`` is written as a bound in ``folded``: a word of
+    :data:`_BOUND_RE` in its clause, with none of ``others`` between them
+    (« darf den Betrag nicht übersteigen, der dem Lohn des Arbeitnehmers
+    für sechs Monate entspricht »)."""
+    start = max(
+        [
+            match.end()
+            for match in re.finditer(r"[.;:]\s", folded[: duration.start])
+        ]
+        + [other.end for other in others if other.end <= duration.start]
+        + [0]
+    )
+    stop = min(
+        [
+            duration.end + match.start()
+            for match in re.finditer(r"[.;:](?:\s|$)", folded[duration.end :])
+        ]
+        + [other.start for other in others if other.start >= duration.end]
+        + [len(folded)]
+    )
+    return bool(
+        _BOUND_RE.search(folded, start, duration.start)
+        or _BOUND_RE.search(folded, duration.end, stop)
+    )
 
 
 def _in_unit(duration: Duration, unit: str) -> set[float]:
@@ -1520,8 +1400,9 @@ def _statute_durations(
     folded = fold(text)
     bounds: set[float] = set()
     durations = []
-    for duration in find_durations(text):
-        if _bound(folded, duration):
+    written = find_durations(text)
+    for duration in written:
+        if _bound(folded, duration, written):
             bounds |= _in_unit(duration, unit)
         elif duration.unit != "year":
             durations.append(duration)
@@ -1587,7 +1468,7 @@ def _quantities(
     told = sources.question
     fixed, ceilings = _source_durations(unit, ids, sources)
     if unit == "month":
-        months = durations_by_unit(told).get("month", set()) | fixed
+        months = durations_in_months(told) | fixed
         fractions = month_fractions(told)
         singles = (
             months
@@ -2189,7 +2070,7 @@ def _rewrite_figures(
     and a « .-- » after it. A sum in another currency is never replaced."""
     edits: list[tuple[int, int, str]] = []
     for figure in money_ranges(text):
-        if _currency(figure.label) != currency:
+        if currency_of(figure.label) != currency:
             continue
         start, end, approximate = _figure_span(text, figure)
         replacement = next(
@@ -3030,7 +2911,7 @@ def _correct_figures(
     keep = guard.protects(text, citations)
     edits: list[tuple[int, int, str]] = []
     for figure in money_ranges(text):
-        if _currency(figure.label) != currency:
+        if currency_of(figure.label) != currency:
             continue
         new = (
             _corrected(text, figure, corrections.singles, corrections.ranges)
@@ -3620,6 +3501,16 @@ def _awarded_text(low_rate: dict[str, Any], currency: str) -> str:
     )
 
 
+def _written_at(text: str, value: float) -> int:
+    """Where ``text`` writes ``value`` as a number of its own (7'400, not
+    the end of 27'400), or -1."""
+    found = re.search(
+        rf"(?<![\d'.,]){re.escape(format_number(value))}(?![\d']|[.,]\d)",
+        text,
+    )
+    return found.start() if found else -1
+
+
 def _note_range(
     memo: dict[str, Any],
     calculation: dict[str, Any],
@@ -3652,8 +3543,7 @@ def _note_range(
         )
     _note_scenarios(memo, calculation, float(calculation["high"]), result)
     text = memo.get("short_answer") or ""
-    top = format_number(float(calculation["high"]))
-    at = text.find(top)
+    at = _written_at(text, float(calculation["high"]))
     if at < 0:
         note = t(
             f"calculation.range_note{base}", language, result=result, **values
@@ -3750,7 +3640,7 @@ def _note_ceiling(
     summary = memo.get("short_answer") or ""
     if note in summary:
         return
-    at = summary.find(format_number(high))
+    at = _written_at(summary, high)
     if at < 0:
         memo["short_answer"] = f"{summary.rstrip()}\n\n{note}".strip()
         return
@@ -3798,7 +3688,7 @@ def _note_scenarios(
             continue
         edits = []
         for found in money_ranges(text):
-            if len(found.values) != 1 or _currency(found.label) != currency:
+            if len(found.values) != 1 or currency_of(found.label) != currency:
                 continue
             if not _among(figure, found.values[0]):
                 continue

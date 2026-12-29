@@ -2564,7 +2564,20 @@ that did not award them and an undetermined calculation). A deadline no
 cited statute supports still ends with « (à vérifier) » in the memo's
 language. A duration in the client's facts (`facts.summary`, assumptions,
 missing and established facts) is told, not a deadline to support: research
-217 flagged « délai sans base légale » on the facts' own period. A statute's durations include the German declined number words
+217 flagged « délai sans base légale » on the facts' own period. Every
+duration of a deadline sentence must be written in a statute it cites, one
+at least; another may be a number of the question or a duration of a decision
+it cites (« après 14 ans de séjour, dans les 30 jours »). « Dans les » and
+"within" open a time limit only before a number (not « Dans les affaires
+comparables, 137 jours … »). A sum in a foreign currency (EUR, USD, GBP…) is
+grounded by a sum the sources write in that currency, or a number of the
+question. Durations are read in words up to 999 in the four languages, by one
+grammar (`numerals`: « vingt-cinq », « quatre-vingt-dix »,
+« fünfundzwanzig », « ventotto », « twenty-five »), and as an adjective or a
+compound (« die 30-tägige Frist », « zehntägig », « 30-Tage-Frist », "a
+30-day time limit"; an adjective in years only before a time limit, a
+detention or a period: « ein vierjähriges Kind » is an age). A statute's
+durations include the German declined number words
 and one-word time limits: « während dreier Monate » (art. 209 al. 3 CPC),
 « zweier Jahre », « einer Woche », « binnen Monatsfrist », « Jahresfrist »,
 « Dreimonatsfrist », so a deadline « innert drei Monaten » citing art. 209
@@ -3107,14 +3120,21 @@ and a memo stored before has none of them (see "Older memos" below).
     Monate », « 4 1/2 Monate », « quattro mesi e mezzo », « four and a half
     months » are 4.5 months; « un an et demi », « anderthalb Jahre », « ein
     halbes Jahr », « zweieinhalb Wochen » likewise), the span between two
-    of its dates (with their years when written, « du 15 novembre 2023 au
+    of its dates (`dates.question_dates`: « 15. März 2024 », « March 15,
+    2024 », « 15.3.2024 », « 15.3.24 », « 15/3/2024 », « 2024-03-15 »; the
+    start of a period takes from its end the month and year it leaves out,
+    « du 1er au 30 avril 2024 », « vom 3.3. bis 17.3.2024 »; with their years when written, « du 15 novembre 2023 au
     30 mars 2024 » is 136 days, 137 counting both; without a year, the
     shortest span in a common or a leap year; a month is 28 to 31 days),
     months of the question read as days at 28 to 31 days a month, a half
     month counted the same way (4 months are 112 to 124 days, 4.5 months
     126 to 140: G1's 137 days are grounded, 120 days for « quatre mois et
     demi » are not), months followed by days or weeks added to them (« 4
-    mois et 15 jours » is 127 to 139 days; years are never read as days),
+    mois et 15 jours » is 127 to 139 days), a year as 365 days or 12 months
+    (« un an et deux mois » is 421 to 428 days, 14 months), the parts of one
+    duration never standing alone (neither 60 days nor two months); the
+    forum's daily-rate round reads a duration in years only when the
+    question gives no other (an age, « 30 ans », is no detention),
     and for months the rest of a
     month a date of the question leaves (« 28/31 » of March), alone or
     added to one of those durations (2 months + 28/31); or a duration that
