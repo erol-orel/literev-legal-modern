@@ -713,14 +713,16 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "directly in the sources listed.",
     },
     "gap.cantonal_law": {
-        "fr": "Le droit cantonal (lois, règlements, tarifs) n'est pas couvert "
-        "par la base légale consultée : à vérifier séparément.",
-        "de": "Kantonales Recht (Gesetze, Verordnungen, Tarife) ist in der "
-        "abgefragten Gesetzesdatenbank nicht enthalten: separat zu prüfen.",
-        "it": "Il diritto cantonale (leggi, regolamenti, tariffe) non è "
-        "coperto dalla banca dati consultata: da verificare separatamente.",
-        "en": "Cantonal law (statutes, regulations, tariffs) is not covered "
-        "by the statute database: check it separately.",
+        "fr": "Aucune disposition de droit cantonal (lois, règlements, "
+        "tarifs) n'a été retenue pour cette question : à vérifier "
+        "séparément.",
+        "de": "Für diese Frage wurde keine Bestimmung des kantonalen Rechts "
+        "(Gesetze, Verordnungen, Tarife) berücksichtigt: separat zu prüfen.",
+        "it": "Per questa domanda non è stata considerata alcuna "
+        "disposizione di diritto cantonale (leggi, regolamenti, tariffe): "
+        "da verificare separatamente.",
+        "en": "No provision of cantonal law (statutes, regulations, tariffs) "
+        "was used for this question: check it separately.",
     },
     # No quotation marks around the question: the verifier would take it
     # for a quotation of a source.
@@ -1083,6 +1085,18 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "{markers}, then adapt this base rate to the circumstances of the "
         "case ({awarded}): taken as the low assumption, it gives a range of "
         "{result}. Both ends are working assumptions, not a forecast of the "
+        "award.",
+    },
+    # The last sentence of the note above, which cites nothing: the engine's
+    # own statement, never listed as an unsupported one.
+    "calculation.range_note_bounds": {
+        "fr": "Les deux bornes sont des hypothèses de calcul, non une "
+        "prévision de l'indemnité.",
+        "de": "Beide Enden sind Rechenannahmen, keine Prognose der "
+        "Entschädigung.",
+        "it": "Entrambi i limiti sono ipotesi di calcolo, non una previsione "
+        "dell'indennità.",
+        "en": "Both ends are working assumptions, not a forecast of the "
         "award.",
     },
     "calculation.range_note_base_rate": {

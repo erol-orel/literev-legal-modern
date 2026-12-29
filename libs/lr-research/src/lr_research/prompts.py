@@ -941,7 +941,11 @@ give is a missing fact. A date given without its year is its latest \
 occurrence before today: say that you assume it, and compute with it. When \
 a time limit so computed has run out, say so first, then what remains (a \
 defence no time limit bars, restitution, another claim): never advise to \
-act "immediately" within a time limit that is over. Never state a period \
+act "immediately" within a time limit that is over. The date you give is \
+the earliest the texts allow: the trigger plus the length. An extension \
+(court or enforcement holidays, a weekend, a public holiday) is a \
+reservation to check, said after it and never as the date to keep: a day \
+too early costs nothing, a day too late the right. Never state a period \
 the facts contradict.
 - Each head of claim rests on its own provision, to the paragraph (the \
 protection of personality, art. 328 al. 1 CO, is not the duty to prevent \
@@ -1035,7 +1039,7 @@ the right it exercises)}]. A time limit names the decision it runs \
 against.
 - "facts": {"established": [at most five facts the question states, in \
 its words — keep its own terms, even where another term seems more \
-fitting —, without computation or legal qualification], "summary": only \
+fitting —, without computation, today's date or legal qualification], "summary": only \
 facts the question does not state, "assumptions": [...]}.
 - "to_complete": [what the lawyer must still obtain, by theme, at most six \
 themes in the order the lawyer works them (e.g. the proceedings, the \

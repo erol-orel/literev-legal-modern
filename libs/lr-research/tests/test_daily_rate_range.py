@@ -1743,3 +1743,19 @@ def test_a_low_rate_later_held_unlawful_keeps_a_reservation(
     memo, seen = checked("2010-01-01")
     assert note not in memo["short_answer"]
     assert "warn.calculation_base_reserved" not in seen
+
+
+@pytest.mark.parametrize("language", ["fr", "de", "it", "en"])
+def test_the_engine_s_note_on_the_bounds_is_no_unsupported_claim(
+    language: str,
+) -> None:
+    bounds = t("calculation.range_note_bounds", language)
+    note = t(
+        "calculation.range_note_base",
+        language,
+        rate="CHF 100",
+        markers="[S1]",
+        awarded="CHF 30 [S1]",
+        result="CHF 1 - 2",
+    )
+    assert note.endswith(bounds)

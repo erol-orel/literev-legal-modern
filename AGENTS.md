@@ -453,9 +453,8 @@ All models live in
   dossier; `report.pdf` answers 503 when LibreOffice cannot convert, with
   `Retry-After` when a conversion already runs), plus
   `/api/project/decisions/<source>/<record_key>/` (any case-law document, with
-  the sections and links of its text),
-  `/api/project/decisions/lookup/?q=` (the decision a typed reference names, for
-  the search box),
+  the sections and links of its text), `/api/project/decisions/lookup/?q=` (the
+  decision a typed reference names, for the search box),
   `/api/project/decisions/<source>/<record_key>/cited-by/` (« Cited by »: the
   decisions citing it, paginated),
   `/api/project/decisions/<source>/<record_key>/history/` (its appeal rulings

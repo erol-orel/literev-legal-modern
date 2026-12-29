@@ -2731,7 +2731,12 @@ def _state_gaps(
     known = data.index.known
     no_decision = t("statement.no_decision_issue", language)
     not_read = t("statement.decisions_not_read", language)
-    statements = [*data.statements, no_decision, not_read]
+    statements = [
+        *data.statements,
+        no_decision,
+        not_read,
+        t("calculation.range_note_bounds", language),
+    ]
     statute_sums = frozenset(
         money_values(
             "\n".join(s.article.text for s in data.index.statutes.values())
