@@ -1,7 +1,11 @@
+import { getLocale } from "@/i18n/locale";
+import { serverMessages } from "@/i18n/messages/server";
 import { translator } from "@/i18n/use-t";
 import { ApiError } from "@/lib/api-client";
+import { localizeServerMessage } from "@/lib/server-messages";
 
 const t = translator();
+const ts = translator(serverMessages);
 
 /** The session expired (or never existed): DRF answers 401 or 403. */
 export function isSessionError(error: unknown): boolean {
@@ -34,32 +38,54 @@ function looksLikeHtml(text: string): boolean {
   return /<\s*(!doctype|html|head|body|h1|p|div|title)\b/i.test(text);
 }
 
+/** A refusal whose message is unknown, by its status; null without one. */
+function statusMessage(status: number): string | null {
+  switch (status) {
+    case 403:
+      return ts("notAllowed");
+    case 409:
+      return ts("statusConflict");
+    case 429:
+      return ts("statusBusy");
+    case 503:
+      return ts("statusUnavailable");
+    default:
+      return status >= 500 ? t("errorServer", { status: String(status) }) : null;
+  }
+}
+
 /**
- * A message a lawyer can read for any failed request: the API's own message
- * for client errors (validation, "too many research jobs", …), a plain
- * sentence for server and network failures — never an HTML error page.
+ * A message a lawyer can read for any failed request, in the interface
+ * language: the API's own messages when they are known
+ * (`lib/server-messages.ts`), else a sentence for the status. The API
+ * writes in English, so an unknown message of its own shows in the English
+ * interface only; an HTML error page never does.
  */
 export function errorMessage(error: unknown, fallback?: string): string {
   const otherwise = fallback ?? t("errorGeneric");
   if (error instanceof ApiError) {
+    const known = [
+      ...new Set(
+        error.messages.flatMap((text) => localizeServerMessage(text) ?? []),
+      ),
+    ];
+    if (known.length > 0) return known.join(" ");
     const text = error.messages.join(" ").trim();
     const readable =
+      getLocale() === "en" &&
       text.length > 0 &&
       text.length <= 600 &&
       !looksLikeHtml(text) &&
       typeof error.data === "object" &&
       error.data !== null;
-    if (error.status >= 500) {
-      return readable
-        ? text
-        : t("errorServer", { status: String(error.status) });
-    }
-    return readable
-      ? text
-      : t("errorWithStatus", {
-          message: otherwise,
-          status: String(error.status),
-        });
+    if (readable) return text;
+    return (
+      statusMessage(error.status) ??
+      t("errorWithStatus", {
+        message: otherwise,
+        status: String(error.status),
+      })
+    );
   }
   if (error instanceof TypeError) return t("errorNetwork");
   return otherwise;

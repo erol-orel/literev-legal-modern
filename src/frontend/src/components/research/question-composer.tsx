@@ -22,6 +22,7 @@ import {
   type ResearchFact,
 } from "@/api/research";
 import { ResearchFilters } from "@/components/research/research-filters";
+import { StartError } from "@/components/research/start-error";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -574,7 +575,9 @@ export function QuestionComposer({
       {error != null && (
         <Alert variant="destructive">
           <AlertTitle>{t("startFailed")}</AlertTitle>
-          <AlertDescription>{errorMessage(error)}</AlertDescription>
+          <AlertDescription>
+            <StartError error={error} />
+          </AlertDescription>
         </Alert>
       )}
 

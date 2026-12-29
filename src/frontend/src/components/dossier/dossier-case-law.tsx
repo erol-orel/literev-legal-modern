@@ -339,8 +339,6 @@ function AnalysisStart({
   const count = caseLawRows(memo).length;
   const ready = research.status === "completed";
   const tooFew = count < 2;
-  const conflict =
-    start.error instanceof ApiError && start.error.status === 409;
 
   if (byKeywords) {
     return (
@@ -373,9 +371,7 @@ function AnalysisStart({
           )}
           {start.error != null && (
             <p className="text-sm font-medium text-destructive-text">
-              {conflict
-                ? t("analysisTooFew")
-                : errorMessage(start.error, t("analysisStartFailed"))}
+              {errorMessage(start.error, t("analysisStartFailed"))}
             </p>
           )}
         </div>
@@ -770,7 +766,10 @@ function SelectionBar({
             {t("selectionConfirmBody")}
             {rerun.error != null && (
               <span className="mt-2 block font-medium text-destructive-text">
-                {errorMessage(rerun.error, t("selectionFailed"))}
+                <StartError
+                  error={rerun.error}
+                  fallback={t("selectionFailed")}
+                />
               </span>
             )}
           </>

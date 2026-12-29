@@ -50,6 +50,7 @@ import {
   ResearchProgress,
 } from "@/components/research/research-progress";
 import { ResearchPreview } from "@/components/research/research-preview";
+import { StartError } from "@/components/research/start-error";
 import { ResearchStatusBadge } from "@/components/research/research-status-badge";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -79,6 +80,8 @@ import {
   routes,
   type DossierStep,
 } from "@/lib/routes";
+import { projectFailed } from "@/lib/project-steps";
+import { localizeServerMessage } from "@/lib/server-messages";
 import { formatRelativeTime } from "@/lib/relative-time";
 import { clampPercent, cn, formatDate } from "@/lib/utils";
 
@@ -135,7 +138,7 @@ function RerunButton({ research }: { research: Research }) {
             {t("rerunBody")}
             {rerun.error != null && (
               <span className="mt-2 block font-medium text-destructive-text">
-                {errorMessage(rerun.error, t("rerunFailed"))}
+                <StartError error={rerun.error} fallback={t("rerunFailed")} />
               </span>
             )}
           </>
@@ -316,10 +319,10 @@ function FailedState({ research }: { research: Research }) {
     <Alert variant="destructive" className="space-y-3">
       <AlertTitle>{t("failedTitle")}</AlertTitle>
       <AlertDescription className="space-y-3">
-        <p>{research.error || t("failedBody")}</p>
+        <p>{localizeServerMessage(research.error) ?? t("failedBody")}</p>
         {retry.error != null && (
           <p className="font-medium text-destructive-text">
-            {errorMessage(retry.error, t("retryFailed"))}
+            <StartError error={retry.error} fallback={t("retryFailed")} />
           </p>
         )}
         <div className="flex flex-wrap gap-2">

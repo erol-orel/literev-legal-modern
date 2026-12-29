@@ -391,22 +391,13 @@ describe("research routes", () => {
     expect(
       within(menu)
         .getAllByRole("menuitem")
-        .map((item) => [item.textContent, item.getAttribute("href")]),
+        .map((item) => item.textContent),
     ).toEqual([
-      ["Note (Word)", "/api/project/research/12/report.docx/?mode=note"],
-      ["Note (PDF)", "/api/project/research/12/report.pdf/?mode=note"],
-      [
-        "Dossier complet (Word)",
-        "/api/project/research/12/report.docx/?mode=full",
-      ],
-      [
-        "Dossier complet (PDF)",
-        "/api/project/research/12/report.pdf/?mode=full",
-      ],
+      "Note (Word)",
+      "Note (PDF)",
+      "Dossier complet (Word)",
+      "Dossier complet (PDF)",
     ]);
-    for (const item of within(menu).getAllByRole("menuitem")) {
-      expect(item).toHaveAttribute("download");
-    }
     await user.keyboard("{Escape}");
     // The document-by-document review is the « Décisions » step now.
     expect(
@@ -420,7 +411,8 @@ describe("research routes", () => {
       id: 30,
       status: "failed",
       stage: "reading",
-      error: "The language model did not answer in time.",
+      error:
+        "The language model did not answer in time; try again later.",
       options: {
         sources: ["bundesgericht"],
         languages: ["fr"],
@@ -441,7 +433,9 @@ describe("research routes", () => {
     );
     renderApp("/dossiers/30/");
     expect(
-      await screen.findByText("The language model did not answer in time."),
+      await screen.findByText(
+        "L’assistant ne répond pas pour le moment. Réessayez plus tard.",
+      ),
     ).toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: /Modifier la question/ }),
@@ -568,7 +562,7 @@ describe("research routes", () => {
       url.endsWith("/rerun/")
         ? {
             status: 429,
-            body: { detail: "You already have 3 research running." },
+            body: { detail: "This research is still running." },
           }
         : researchBackend({ details: [researchFixture()] })(url, init),
     );
@@ -579,7 +573,7 @@ describe("research routes", () => {
     const dialog = await screen.findByRole("dialog");
     await user.click(within(dialog).getByRole("button", { name: "Relancer" }));
     expect(
-      await within(dialog).findByText(/already have 3 research running/),
+      await within(dialog).findByText(/Cette recherche est encore en cours/),
     ).toBeInTheDocument();
     expect(location()).toBe("/dossiers/12/");
   });

@@ -1,6 +1,7 @@
 import { CornerDownRight, MessageSquarePlus } from "lucide-react";
 import { useId, useRef, useState, type FormEvent } from "react";
 
+import { StartError } from "@/components/research/start-error";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -9,7 +10,6 @@ import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
 import { researchMessages } from "@/i18n/messages/research";
 import { useT } from "@/i18n/use-t";
-import { errorMessage } from "@/lib/errors";
 import { validateQuestion } from "@/lib/question";
 
 /**
@@ -125,7 +125,7 @@ export function FollowUpBox({
           {error != null && (
             <Alert variant="destructive">
               <AlertDescription>
-                {errorMessage(error, t("followUpFailed"))}
+                <StartError error={error} fallback={t("followUpFailed")} />
               </AlertDescription>
             </Alert>
           )}

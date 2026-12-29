@@ -12,6 +12,7 @@ import { useT } from "@/i18n/use-t";
 import { askNotify, notifyPermission } from "@/lib/notify";
 import { secondsLeft } from "@/lib/research-eta";
 import { RESEARCH_STAGE_INFO } from "@/lib/research-labels";
+import { localizeProgress } from "@/lib/server-messages";
 import { clampPercent, cn } from "@/lib/utils";
 
 /** `4:05`, or `1:02:09` past an hour. */
@@ -56,7 +57,7 @@ export function ResearchProgress({ research }: { research: Research }) {
   const current = Math.max(reached, highest);
   const states = stageStates(research.status, current);
   const pending = research.status === "pending";
-  const message = pending ? t("queued") : research.message || t("working");
+  const message = pending ? t("queued") : localizeProgress(research.message) || t("working");
   const left = pending ? null : secondsLeft(research.stage, percent);
   const [permission, setPermission] = useState(notifyPermission);
 

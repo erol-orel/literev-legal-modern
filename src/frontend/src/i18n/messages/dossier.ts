@@ -782,12 +782,6 @@ export const dossierMessages = defineMessages({
     it: "L’analisi sarà disponibile al termine del memo.",
     en: "The analysis will be available once the memo is done.",
   },
-  analysisTooFew: {
-    fr: "Trop peu de décisions trouvées pour une analyse.",
-    de: "Zu wenige Entscheide für eine Analyse gefunden.",
-    it: "Troppo poche decisioni trovate per un’analisi.",
-    en: "Too few decisions found for an analysis.",
-  },
   analysisPreparing: {
     fr: "Les thèmes sont en préparation. Les questions seront possibles dès qu’ils seront prêts ; suivez leur préparation à l’étape « Thèmes ».",
     de: "Die Themen werden vorbereitet. Fragen sind möglich, sobald sie bereit sind; die Vorbereitung sehen Sie im Schritt «Themen».",
