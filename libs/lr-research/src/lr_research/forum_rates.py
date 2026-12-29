@@ -76,7 +76,12 @@ from .content_rules import (
 )
 from .model import CANTON_LANGUAGES, Candidate, ReadDecision
 from .quantum import basis_key, basis_members
-from .text import durations_in_days, fold, sentence_spans
+from .text import (
+    durations_in_days,
+    fold,
+    plain_separators,
+    sentence_spans,
+)
 from .verifying import SourceIndex, calculation_sources
 
 logger = logging.getLogger(__name__)
@@ -361,8 +366,11 @@ def _comparable_awards(
                 continue
             fetched += 1
             try:
-                text = port.fetch_text(
-                    candidate.hit.source, candidate.hit.record_key
+                text = plain_separators(
+                    port.fetch_text(
+                        candidate.hit.source, candidate.hit.record_key
+                    )
+                    or ""
                 )
             except Exception:  # a missing text only skips the decision
                 logger.warning(

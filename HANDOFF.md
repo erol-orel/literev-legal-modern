@@ -1825,6 +1825,20 @@ No paid run was needed; the effect on a new G1 run is not measured yet.
     decisions): 49 read (48 cited), 13 found but not chosen, 12 not in the first
     300 found: the next gains are in the search and the choice, not the writing.
 
+93. **More queries, more reads: measured, not adopted (29 December 2026).** A
+    second model call writing other queries for each issue: 17 stored runs, 86
+    gold decisions, 76 found against 73, 61 in the pools either way.
+    `RESEARCH_MAX_DECISIONS` 20 against 12, on the same searches: the model
+    picks 54 gold decisions against 47 (16: 52). In whole memos the gain did not
+    show: six runs at 20 read and cited 28 gold decisions of 43, six at 12 also
+    28, key points no better, for 15 to 32 % more input tokens on the three
+    paired runs (three of the runs at 12 date from the days before). The default
+    stays 12. Choosing in three passes merged by vote (11 plans, three draws
+    each): 34.7 gold decisions a draw against 35.0, the draws overlapping by
+    0.888 against 0.886: not adopted. The runs found a real defect: sums written
+    « 12‘000 » were dropped as invented in half the sources, now read
+    (`text.plain_separators`).
+
 ## Frontend contract (still applies)
 
 `src/frontend/` is a Vite + React + TypeScript SPA that Django serves through

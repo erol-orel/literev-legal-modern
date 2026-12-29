@@ -3611,6 +3611,12 @@ and a memo stored before has none of them (see "Older memos" below).
   20.08.2012 »; a date without a year is read in a common and a leap
   year); other days are dropped with a warning (« Nombre de jours (5)
   indiqué pour le montant CHF 200 … introuvable »).
+- A decision's text is read with its thousands separators written as
+  apostrophes (`text.plain_separators`): « Fr. 12‘000.-- », with an opening
+  quotation mark, is 12 000. In a sample of 150 decisions per source, 60
+  sources of 119 hold such sums (72 decisions of 150 in the Solothurn
+  insurance court, 70 in the Schwyz cantonal court); they were taken for
+  invented and dropped (SK.2017.35: nine correct sums).
 - `case_law[].facts`: the facts of the decision that make it comparable or
   not (the length of the detention, the outcome of the proceedings, the
   salary and seniority, the misconduct alleged), written by the reader in the
@@ -3911,7 +3917,11 @@ G1 memos without art. 5 al. 5 CEDH had searched the Court's case law on it
 all the same. At most two articles are requested, two paragraphs of one
 article counting once (« Article 5 § 1 », « Article 5 § 5 » and « Article
 3 » request all three: the paragraphs are merged into art. 5 when the
-statutes are resolved). An article of a Protocol, named right after it
+statutes are resolved). The two kept are those the most ECtHR searches
+name, the first named breaking a tie: keeping the first two named would
+leave out the article most searches are on when the first ones name two
+others (art. 3 and art. 13 before a series on art. 8).
+An article of a Protocol, named right after it
 (« Article 1 of Protocol No. 1 », « article 4 du Protocole n° 7 ») or
 right before it (« Protocol No. 7 Article 4 »), is no Convention article,
 and a Protocol named further on does not cancel another article

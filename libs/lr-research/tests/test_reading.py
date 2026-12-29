@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+
 from collections.abc import Iterator
 from dataclasses import replace
 from typing import Any
@@ -117,6 +119,25 @@ def test_read_one_verifies_quote_and_amounts() -> None:
     # The pinpoint is the considérant under which the quote stands.
     assert decision.pinpoint == "consid. 4"
     assert decision.source_text == GE_TEXT
+
+
+def test_sums_written_with_an_opening_quote_are_kept() -> None:
+    corpus = [
+        replace(
+            stored,
+            text=re.sub(r"(?<=\d)['\u2019](?=\d{3})", "\u2018", stored.text),
+        )
+        for stored in french_corpus()
+    ]
+    assert any("14\u2018000" in stored.text for stored in corpus)
+    decision = read_one(
+        _geneva_candidate(),
+        question="Q",
+        plan=_plan(),
+        case_law=FakeCaseLaw(corpus),
+        llm=_reader(GOOD),
+    )
+    assert [a.amount for a in decision.amounts] == [14000.0]
 
 
 def test_near_miss_quote_is_dropped() -> None:
