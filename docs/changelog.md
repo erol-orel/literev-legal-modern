@@ -2,6 +2,12 @@ Release Notes
 ---
 
 
+## [1.23.2](https://github.com/erol-orel/literev-legal-modern/compare/1.23.1...1.23.2) (2026-12-29)
+
+### Bug Fixes
+
+* **research:** read sums written with an opening quote as separator ([#223](https://github.com/erol-orel/literev-legal-modern/issues/223)) ([2d906fc](https://github.com/erol-orel/literev-legal-modern/commit/2d906fcbac062e62e8b0c7a591d9575616d0c400))
+
 ## [1.23.1](https://github.com/erol-orel/literev-legal-modern/compare/1.23.0...1.23.1) (2026-12-29)
 
 ### Bug Fixes
