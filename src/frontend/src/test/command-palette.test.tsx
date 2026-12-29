@@ -140,7 +140,7 @@ describe("CommandPalette", () => {
     researchList();
     renderApp();
     await user.click(
-      await screen.findByRole("button", { name: "Rechercher" }),
+      await screen.findByRole("button", { name: /^Rechercher un dossier/ }),
     );
     expect(
       await screen.findByRole("dialog", { name: "Palette de commandes" }),
@@ -255,5 +255,62 @@ describe("CommandPalette", () => {
     await user.keyboard("{Enter}");
     await waitFor(() => expect(location()).toBe("/accounts/"));
     expect(assignLocation).not.toHaveBeenCalled();
+  });
+
+  it("opens the decision a citation names, before anything else", async () => {
+    const user = userEvent.setup();
+    const list = researchList();
+    const asked: string[] = [];
+    vi.stubGlobal("fetch", (url: string, init?: RequestInit) => {
+      if (!url.startsWith("/api/project/decisions/lookup/")) {
+        return list(url, init);
+      }
+      asked.push(new URL(url, "http://x").searchParams.get("q") ?? "");
+      return Promise.resolve(
+        new Response(
+          JSON.stringify({
+            results: [
+              {
+                source: "atf",
+                record_key: "CH_BGE_006_BGE-143-IV-339_2017",
+                citation: "ATF 143 IV 339",
+                court: "Tribunal fédéral",
+                decision_date: "2017-09-01",
+                title: "Détention injustifiée",
+              },
+            ],
+          }),
+        ),
+      );
+    });
+    renderApp();
+    const { input } = await openPalette(user);
+    await user.type(input, "ATF 143 IV 339");
+    await waitFor(() =>
+      expect(activeOption(input)).toHaveTextContent(
+        "Ouvrir ATF 143 IV 339 — Tribunal fédéral, 1er sept. 2017",
+      ),
+    );
+    // Asked once typing pauses, not at each key.
+    expect(asked.length).toBeLessThan(4);
+    expect(asked.at(-1)).toBe("ATF 143 IV 339");
+    await user.keyboard("{Enter}");
+    await waitFor(() =>
+      expect(location()).toBe("/decision/atf/CH_BGE_006_BGE-143-IV-339_2017/"),
+    );
+  });
+
+  it("offers the statute page for an article, and asks no decision", async () => {
+    const user = userEvent.setup();
+    const list = researchList();
+    renderApp();
+    const { input } = await openPalette(user);
+    await user.type(input, "art. 336a CO");
+    expect(activeOption(input)).toHaveTextContent("Ouvrir l’art. 336a CO");
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(location()).toBe("/statute/CO/336a/"));
+    expect(
+      list.mock.calls.some(([url]) => String(url).includes("/lookup/")),
+    ).toBe(false);
   });
 });

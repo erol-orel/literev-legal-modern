@@ -7,7 +7,6 @@ names the research it reproduces.
 
 from __future__ import annotations
 
-from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -24,6 +23,7 @@ from lr_research.content_rules import (
     is_base_rate,
     per_day_rates,
     reference_top,
+    rejected_rates,
     shorter_award_rate,
     specific_rate,
     states_length_reduction,
@@ -32,7 +32,7 @@ from lr_research.content_rules import (
 from lr_research.i18n import t
 from lr_research.quantum import basis_key
 from lr_research.text import format_number
-from lr_research.verifying import calculation_sources
+from lr_research.verifying import SourceIndex, calculation_sources
 
 # A line names its basis as written; the rates carry its key, as
 # calculation_sources gives them.
@@ -433,9 +433,7 @@ def test_calculation_sources_keep_a_decisions_base_rate() -> None:
             },
         ]
     }
-    sources = calculation_sources(
-        memo, SimpleNamespace(statutes={}, decisions={}), G1_QUESTION
-    )
+    sources = calculation_sources(memo, SourceIndex([], []), G1_QUESTION)
     assert [(d.rate, d.base) for d in sources.base_rates] == [(100.0, True)]
     assert all(not d.base for d in sources.daily_rates)
     assert any(
@@ -566,9 +564,7 @@ def test_calculation_sources_flag_specific_awards_and_reductions() -> None:
             },
         ]
     }
-    sources = calculation_sources(
-        memo, SimpleNamespace(statutes={}, decisions={}), G1_QUESTION
-    )
+    sources = calculation_sources(memo, SourceIndex([], []), G1_QUESTION)
     assert sources.length_reduction == ("S1",)
     assert [(d.rate, d.specific) for d in sources.daily_rates] == [
         (35.0, True),
@@ -831,7 +827,7 @@ def _award(
 def _read(*decisions: dict[str, Any]) -> CalculationSources:
     return calculation_sources(
         {"case_law": list(decisions)},
-        SimpleNamespace(statutes={}, decisions={}),
+        SourceIndex([], []),
         G1_QUESTION,
     )
 
@@ -1573,3 +1569,193 @@ def test_a_writers_low_rate_at_or_below_the_comparable_ones_stays(
     assert calculation["components"][0]["low_rate"]["amount"] == low
     assert calculation["low"] == 137 * low
     assert "warn.calculation_range_lowered" not in warnings
+
+
+# The prose follows the rate the engine changed, and a base rate later held
+# contrary to the law keeps a reservation. -----------------------------------
+
+
+def _low_line(short_answer: str) -> dict[str, Any]:
+    """137 days at the writer's CHF 180 to 200 a day."""
+    memo = _r53()
+    memo["short_answer"] = short_answer
+    calculation = memo["amounts"]["calculation"]
+    calculation.update(low=24660, high=27400)
+    calculation["components"][0]["low_rate"] = {
+        "amount": 180,
+        "currency": "CHF",
+        "unit": "per_day",
+        "citations": ["S4"],
+    }
+    return memo
+
+
+def _low_sources(**more: Any) -> CalculationSources:
+    return CalculationSources(
+        {"S3": ["CHF 200 par jour"], "S4": ["CHF 180 par jour"]},
+        G1_QUESTION,
+        amounts={
+            "S3": frozenset({200.0}),
+            "S4": frozenset({180.0}),
+        },
+        daily_rates=(
+            DailyRate("S3", 200, "CHF", C_BASIS, True, 95),
+            DailyRate("S4", 180, "CHF", C_BASIS, True, 262),
+            DailyRate("S5", 100, "CHF", C_BASIS, True, 123),
+        ),
+        **more,
+    )
+
+
+@pytest.mark.parametrize(
+    ("language", "written", "corrected"),
+    [
+        (
+            "fr",
+            "Le tort moral est de CHF 24'660 à 27'400, soit CHF 180 à 200 "
+            "par jour, par analogie [S3] [S4].",
+            "Le tort moral est de CHF 13'700 à 27'400, soit CHF 100 à 200 "
+            "par jour, par analogie [S3] [S4].",
+        ),
+        (
+            "de",
+            "Die Genugtuung beträgt CHF 24'660 bis 27'400, also CHF 180 bis "
+            "200 pro Tag [S3] [S4].",
+            "Die Genugtuung beträgt CHF 13'700 bis 27'400, also CHF 100 bis "
+            "200 pro Tag [S3] [S4].",
+        ),
+        (
+            "it",
+            "Il torto morale è di CHF 24'660 a 27'400, con una tariffa "
+            "giornaliera di CHF 180 a 200.",
+            "Il torto morale è di CHF 13'700 a 27'400, con una tariffa "
+            "giornaliera di CHF 100 a 200.",
+        ),
+        (
+            "en",
+            "Compensation is CHF 24'660 to 27'400, at CHF 180 to 200 per day.",
+            "Compensation is CHF 13'700 to 27'400, at CHF 100 to 200 per day.",
+        ),
+    ],
+)
+def test_the_daily_rates_of_the_prose_follow_the_calculation(
+    language: str, written: str, corrected: str
+) -> None:
+    memo = _low_line(written)
+    memo["risks"] = [written]
+    memo["amounts"]["summary"] = written
+    check_calculation(memo, _low_sources(), lambda key, **v: None, language)
+    assert memo["short_answer"].startswith(corrected)
+    assert memo["risks"] == [corrected]
+    assert memo["amounts"]["summary"] == corrected
+
+
+@pytest.mark.parametrize(
+    "award",
+    [
+        "Dans un cas de 262 jours, la Chambre a alloué CHF 180 par jour [S4].",
+        "La pratique descend à CHF 180 par jour [S4].",
+        "La pratique va de CHF 180 à 200 par jour [S3] [S4].",
+    ],
+)
+def test_a_decisions_own_rate_is_not_rewritten(award: str) -> None:
+    memo = _low_line("")
+    memo["risks"] = [award]
+    seen: list[str] = []
+    check_calculation(
+        memo, _low_sources(), lambda key, **v: seen.append(key), "fr"
+    )
+    assert memo["risks"] == [award]
+    assert "warn.calculation_figure_kept" not in seen
+
+
+@pytest.mark.parametrize(
+    ("text", "rates"),
+    [
+        (
+            "La Chambre, en considérant qu'il n'y avait pas de motif de "
+            "déroger au montant de base de CHF 100.-, avait donc violé le "
+            "droit fédéral.",
+            {100.0},
+        ),
+        (
+            "L'arrêt constate une violation du droit fédéral, la cour ayant "
+            "retenu un montant de base de 100 fr., alors que l'indemnité est "
+            "de 200 fr. par jour.",
+            {100.0},
+        ),
+        (
+            "Mit einem Tagesansatz von CHF 100 verletzte die Vorinstanz "
+            "Bundesrecht.",
+            {100.0},
+        ),
+        ("Der Ansatz von CHF 100 pro Tag ist bundesrechtswidrig.", {100.0}),
+        (
+            "Applicando CHF 100 al giorno, la Corte ha violato il diritto "
+            "federale.",
+            {100.0},
+        ),
+        ("A rate of CHF 100 per day violates federal law.", {100.0}),
+        # Denied, argued, or of another sum.
+        ("Le taux de CHF 100 par jour ne viole pas le droit fédéral.", set()),
+        ("Ein Ansatz von CHF 100 pro Tag verletzt kein Bundesrecht.", set()),
+        (
+            "Le recourant soutient que CHF 100 par jour viole le droit "
+            "fédéral.",
+            set(),
+        ),
+        ("Il a violé la loi et doit CHF 100 de frais.", set()),
+    ],
+)
+def test_a_rate_held_contrary_to_the_law_is_found(
+    text: str, rates: set[float]
+) -> None:
+    assert rejected_rates(text) == rates
+
+
+@pytest.mark.parametrize("language", ["fr", "de", "it", "en"])
+def test_a_low_rate_later_held_unlawful_keeps_a_reservation(
+    language: str,
+) -> None:
+    def checked(later: str) -> tuple[dict[str, Any], list[str]]:
+        memo, seen = _low_line("CHF 27'400 [S3]."), []
+        check_calculation(
+            memo,
+            _low_sources(
+                dates={"S5": "2013-12-30", "S3": later},
+                rejected=(("S3", 100.0),),
+            ),
+            lambda key, **v: seen.append(key),
+            language,
+        )
+        return memo, seen
+
+    note = t(
+        "calculation.base_reserved", language, rate="CHF 100", markers="[S3]"
+    )
+    memo, seen = checked("2015-07-20")
+    calculation = memo["amounts"]["calculation"]
+    assert (calculation["low"], calculation["high"]) == (13700, 27400)
+    assert note in memo["short_answer"]
+    assert note in calculation["text"]
+    assert "warn.calculation_base_reserved" in seen
+    # An older decision reserves nothing.
+    memo, seen = checked("2010-01-01")
+    assert note not in memo["short_answer"]
+    assert "warn.calculation_base_reserved" not in seen
+
+
+@pytest.mark.parametrize("language", ["fr", "de", "it", "en"])
+def test_the_engine_s_note_on_the_bounds_is_no_unsupported_claim(
+    language: str,
+) -> None:
+    bounds = t("calculation.range_note_bounds", language)
+    note = t(
+        "calculation.range_note_base",
+        language,
+        rate="CHF 100",
+        markers="[S1]",
+        awarded="CHF 30 [S1]",
+        result="CHF 1 - 2",
+    )
+    assert note.endswith(bounds)

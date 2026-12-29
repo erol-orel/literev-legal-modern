@@ -10,6 +10,8 @@ from types import SimpleNamespace
 from typing import Any
 from unittest.mock import MagicMock, patch
 
+import pytest
+
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.urls import reverse
@@ -21,7 +23,9 @@ from literev.libs.project_listing import get_running_projects
 from literev.libs.research.analysis import (
     AnalysisUnavailable,
     seed_decisions,
+    start_analysis,
 )
+from literev.libs.utils import SearchUnavailable
 from literev.models import LegalResearch, Project, ResearchAccessLog
 from literev.tasks import seeded_documents
 
@@ -311,6 +315,35 @@ class ResearchAnalysisApiTests(APITestCase):
         assert str(project.range_begin_date) == "2020-01-01"
         assert project.seed_decisions == []
         assert project.total_documents == 40
+
+    def test_a_search_that_is_down_is_not_a_query_without_results(
+        self,
+    ) -> None:
+        existing = Project.objects.create(
+            user=self.user, research=self.research, is_running=True
+        )
+        with (
+            patch(LAUNCH) as launch,
+            patch(
+                "literev.libs.search.get_number_documents",
+                side_effect=SearchUnavailable("chambre_administrative"),
+            ),
+        ):
+            response = self.client.post(
+                self.url,
+                {"keywords": KEYWORDS, "replace": True},
+                format="json",
+            )
+        assert response.status_code == status.HTTP_503_SERVICE_UNAVAILABLE
+        launch.assert_not_called()
+        assert Project.objects.filter(pk=existing.pk).exists()
+
+    def test_a_research_deleted_meanwhile_starts_nothing(self) -> None:
+        research = LegalResearch.objects.get(pk=self.research.pk)
+        LegalResearch.objects.filter(pk=research.pk).delete()
+        with patch(LAUNCH) as launch, pytest.raises(AnalysisUnavailable):
+            start_analysis(self.user, research)
+        launch.assert_not_called()
 
     @patch("literev.libs.search.get_number_documents", return_value=0)
     def test_a_query_matching_nothing_is_refused(

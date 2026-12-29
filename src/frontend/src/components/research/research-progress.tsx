@@ -12,6 +12,7 @@ import { useT } from "@/i18n/use-t";
 import { askNotify, notifyPermission } from "@/lib/notify";
 import { secondsLeft } from "@/lib/research-eta";
 import { RESEARCH_STAGE_INFO } from "@/lib/research-labels";
+import { localizeProgress } from "@/lib/server-messages";
 import { clampPercent, cn } from "@/lib/utils";
 
 /** `4:05`, or `1:02:09` past an hour. */
@@ -56,7 +57,7 @@ export function ResearchProgress({ research }: { research: Research }) {
   const current = Math.max(reached, highest);
   const states = stageStates(research.status, current);
   const pending = research.status === "pending";
-  const message = pending ? t("queued") : research.message || t("working");
+  const message = pending ? t("queued") : localizeProgress(research.message) || t("working");
   const left = pending ? null : secondsLeft(research.stage, percent);
   const [permission, setPermission] = useState(notifyPermission);
 
@@ -132,7 +133,8 @@ export function ResearchProgress({ research }: { research: Research }) {
                 className={cn(
                   "flex h-19 items-start gap-3 rounded-lg border px-3 py-2.5 transition-colors",
                   state === "current" && "border-primary/50 bg-primary/5",
-                  state === "upcoming" && "opacity-60",
+                  // Dashed, not faded: its text keeps its contrast.
+                  state === "upcoming" && "border-dashed",
                 )}
               >
                 <span
@@ -152,7 +154,12 @@ export function ResearchProgress({ research }: { research: Research }) {
                   )}
                 </span>
                 <span className="min-w-0">
-                  <span className="block text-sm font-medium leading-tight text-foreground">
+                  <span className={cn(
+                      "block text-sm font-medium leading-tight",
+                      state === "upcoming"
+                        ? "text-muted-foreground"
+                        : "text-foreground",
+                    )}>
                     {t(info.label)}
                     <span className="sr-only">
                       {t(

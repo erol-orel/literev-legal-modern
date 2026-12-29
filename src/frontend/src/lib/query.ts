@@ -22,6 +22,9 @@ export function createQueryClient(): QueryClient {
         refetchOnWindowFocus: false,
         staleTime: 30_000,
       },
+      // Offline, a request fails at once and says so; by default it would
+      // wait in silence and be sent when the connection comes back.
+      mutations: { networkMode: "always" },
     },
   });
 }

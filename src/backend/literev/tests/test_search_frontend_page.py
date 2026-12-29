@@ -245,3 +245,15 @@ class AuthenticatedFrontendRouteTests(TestCase):
             "/_allauth/browser/v1/",
         )
         self.assertNotIn("urls", response.context["context"])
+
+
+class UnknownAddressTests(TestCase):
+    def test_a_page_that_does_not_exist_is_the_app_s_own_404(self) -> None:
+        response = self.client.get("/nimporte/")
+        self.assertEqual(response.status_code, 404)
+        self.assertContains(response, 'id="root"', status_code=404)
+
+    def test_an_unknown_api_address_answers_json(self) -> None:
+        response = self.client.get("/api/project/nimporte/")
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(response.json(), {"detail": "Not found."})

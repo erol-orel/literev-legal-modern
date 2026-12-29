@@ -28,6 +28,7 @@ PROD_PROBE = (
     "'hsts': s.SECURE_HSTS_SECONDS, 'preload': s.SECURE_HSTS_PRELOAD, "
     "'csp': s.CONTENT_SECURITY_POLICY, "
     "'report_only': s.CONTENT_SECURITY_POLICY_REPORT_ONLY, "
+    "'proxies': s.ALLAUTH_TRUSTED_PROXY_COUNT, "
     "'middleware': s.MIDDLEWARE}))"
 )
 
@@ -48,7 +49,9 @@ def _prod_settings(**overrides: str) -> dict[str, object]:
     env = {
         key: value
         for key, value in os.environ.items()
-        if not key.startswith(("DJANGO_SECURE_", "DJANGO_C", "SENTRY_DSN"))
+        if not key.startswith(
+            ("DJANGO_SECURE_", "DJANGO_C", "SENTRY_DSN", "ALLAUTH_")
+        )
     }
     env.update(overrides)
     result = subprocess.run(
@@ -102,6 +105,12 @@ class TestContentSecurityPolicyMiddleware(TestCase):
 
 
 class TestProductionSecuritySettings(TestCase):
+    def test_one_reverse_proxy_unless_told_otherwise(self) -> None:
+        self.assertEqual(_prod_settings()["proxies"], 1)
+        self.assertEqual(
+            _prod_settings(ALLAUTH_TRUSTED_PROXY_COUNT="2")["proxies"], 2
+        )
+
     def test_defaults(self) -> None:
         values = _prod_settings()
         self.assertEqual(values["hsts"], DEFAULT_HSTS_SECONDS)

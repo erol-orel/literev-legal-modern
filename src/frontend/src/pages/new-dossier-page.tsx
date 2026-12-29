@@ -1,4 +1,5 @@
-import { Link, useNavigate, useSearchParams } from "react-router";
+import { useMemo } from "react";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
 
 import { useCreateResearch } from "@/api/research";
 import { PageTransition } from "@/components/layout/page-transition";
@@ -7,6 +8,7 @@ import { useDocumentTitle } from "@/hooks/use-document-title";
 import { rich } from "@/i18n/catalog";
 import { dossierMessages } from "@/i18n/messages/dossier";
 import { useT } from "@/i18n/use-t";
+import { clearDraft, readDraft } from "@/lib/composer-draft";
 import { routes } from "@/lib/routes";
 
 /**
@@ -22,6 +24,12 @@ export function NewDossierPage() {
   const navigate = useNavigate();
   const create = useCreateResearch();
   const initialQuestion = searchParams.get("q") ?? "";
+  const { state } = useLocation();
+  // Read once per question: starting the research removes the stored one.
+  const draft = useMemo(
+    () => readDraft(initialQuestion, state),
+    [initialQuestion, state],
+  );
   useDocumentTitle(t("navNewDossier"));
 
   const footerLink = "font-medium text-primary-text hover:underline";
@@ -39,15 +47,33 @@ export function NewDossierPage() {
             {t("pageLead")}
           </p>
         </header>
+        {draft?.parent != null && (
+          <p className="text-sm text-muted-foreground">
+            {rich(t("draftFollowUp"), {
+              link: (
+                <Link to={routes.dossier(draft.parent)} className={footerLink}>
+                  {t("draftParent")}
+                </Link>
+              ),
+            })}
+          </p>
+        )}
         <QuestionComposer
-          key={initialQuestion}
+          key={`${initialQuestion}|${JSON.stringify(draft)}`}
           initialQuestion={initialQuestion}
+          initialDraft={draft}
           submitting={create.isPending}
           error={create.error}
           onEdit={create.reset}
           onSubmit={(submission) =>
-            create.start(submission, (research) =>
-              navigate(routes.dossier(research.id)),
+            create.start(
+              draft?.parent == null
+                ? submission
+                : { ...submission, parent: draft.parent },
+              (research) => {
+                clearDraft();
+                navigate(routes.dossier(research.id));
+              },
             )
           }
         />

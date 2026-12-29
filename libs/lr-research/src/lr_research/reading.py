@@ -84,14 +84,19 @@ from .text import (
 
 logger = logging.getLogger(__name__)
 
-MAX_READ_CHARS = 12000
-LEADING_READ_CHARS = 24000
+# Characters the model reads of a decision: nearly every decision whole.
+# At 12,000 (24,000 for a leading one) the reader never saw what decisions
+# of 30,000 characters and more say away from the query's words, and the
+# memo then printed « non précisé dans les extraits »: CAPH/161/2014 awards
+# two months of salary, CAPH/260/2005 settles the court's jurisdiction
+# (research 226, docs/legal-research.md, « Reading excerpts »).
+MAX_READ_CHARS = 60000
 WINDOW_CHARS = 1600
 TAIL_CHARS = 1500
 # Share of the budget for the operative part; a longer one is read from its
 # beginning and the lines where the query terms are densest.
 OPERATIVE_SHARE = 0.4
-FACTS_CHARS = 1500
+FACTS_CHARS = 6000
 # The amounts kept from one reading, the court's awards first when the
 # reader gave more (:func:`validate_reading`): ACPR/604/2022 writes some 40
 # sums, and the first 12 in the reader's order (its claims, from the facts)
@@ -103,7 +108,7 @@ READ_MAX_TOKENS = 4000
 MAX_POINTS = 3
 MAX_CITED = 8
 # Characters of an ATF's budget read from the judgment it was published from.
-TWIN_READ_CHARS = 8000
+TWIN_READ_CHARS = 24000
 # A sum compensating a detention beyond the sentence, on folded text
 # (« détention excessive », « surdétention », « Überhaft », « detenzione
 # eccessiva »), and a negation just before it (« pas de détention
@@ -238,6 +243,18 @@ _CLAIMED_RE = re.compile(
     r"|fordert\w*|forderung|beantragt\w*|geltend\w*|chiest\w*|pretes\w*"
     r"|domand\w*|claim\w*|sought|requested)\b"
 )
+# A sum the court upheld (« Taux de l'indemnité confirmée », 6B_111/2012: the
+# reader called « other » the Federal Court's own CHF 160 a day), on folded
+# text; not a usual or base rate, which is no award.
+_UPHELD_RE = re.compile(
+    r"\b(?:confirm\w*|maintenue?s?|bestatigt\w*|geschutzt\w*|confermat\w*"
+    r"|upheld|affirmed)\b"
+)
+_USUAL_RATE_RE = re.compile(
+    r"\b(?:generalement|en\s+principe|en\s+regle|usuel\w*|de\s+base"
+    r"|habituel\w*|ublich\w*|grundsatzlich|praxisgemass|di\s+regola"
+    r"|usual\w*|as\s+a\s+rule)\b"
+)
 # Which amounts the cap keeps first: what the court awarded, then what a
 # party claimed, the other sums, the costs.
 _KIND_RANK = {"awarded": 0, "claimed": 1, "other": 2, "costs": 3}
@@ -249,12 +266,11 @@ _PINPOINT_PREFIX = {"de": "E.", "en": "§", "fr": "consid.", "it": "consid."}
 
 
 def read_budget(candidate: Candidate) -> int:
-    """Characters the model reads from a decision (more for leading ones).
+    """Characters the model reads from a decision.
 
     An ATF read with its docket judgment leaves ``TWIN_READ_CHARS`` to it.
     """
-    budget = LEADING_READ_CHARS if candidate.leading else MAX_READ_CHARS
-    return budget - TWIN_READ_CHARS if candidate.twin else budget
+    return MAX_READ_CHARS - (TWIN_READ_CHARS if candidate.twin else 0)
 
 
 def build_excerpts(
@@ -615,7 +631,9 @@ def amount_kind(value: object, context: str) -> str:
     Lebenshaltungskosten ») keeps the reader's kind, unless it names the
     costs of a proceeding (« indemnité de procédure », « Entschädigung für
     das bundesgerichtliche Verfahren ») and the context does not cite art.
-    429 CPP. A negated term
+    429 CPP; one said to be upheld (« indemnité … confirmée ») is
+    ``awarded`` where the reader said ``other``, unless it is a usual or
+    base rate. A negated term
     (« Busse nicht ausgesprochen »), or a clause saying who bears the
     costs before the sum's own clause (« die Kosten trägt der Staat;
     Genugtuung … »), does not count. Without a valid kind, a context naming
@@ -632,6 +650,12 @@ def amount_kind(value: object, context: str) -> str:
         if name == "head":
             if _COSTS_QUALIFIER_RE.match(folded, match.end()):
                 return "costs"
+            if (
+                kind == "other"
+                and _UPHELD_RE.search(folded)
+                and not _USUAL_RATE_RE.search(folded)
+            ):
+                return "awarded"
         else:
             return name
     if kind in AMOUNT_KINDS:

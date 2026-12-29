@@ -12,7 +12,6 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from literev.libs.project_overview import (
-    ProjectFilters,
     build_project_overview,
     create_project_refinement,
     delete_project_refinement,
@@ -24,6 +23,7 @@ from literev.libs.project_overview import (
 from literev.libs.rate_limits import HourlyLimitExceeded
 from literev.libs.research.case_law import CaseLawUnavailable
 from literev.libs.research.similar import SimilarSearchUnavailable
+from literev.libs.select_functions import ProjectFilters, validate_filters
 from literev.libs.themes import neighbours, outside_neighbours
 from literev.models import User
 
@@ -36,9 +36,10 @@ class ProjectFiltersSerializer(serializers.Serializer):
     def validate_filters(self, value: Any) -> ProjectFilters:
         if value is None:
             return {}
-        if not isinstance(value, dict):
-            raise serializers.ValidationError("Filters must be a JSON object.")
-        return cast(ProjectFilters, value)
+        try:
+            return validate_filters(value)
+        except ValueError as exc:
+            raise serializers.ValidationError(str(exc)) from exc
 
 
 class ProjectRefinementCreateSerializer(ProjectFiltersSerializer):

@@ -3,7 +3,6 @@ from django.test import TestCase
 
 from literev.libs.historical_functions import (
     filter_and_sort_projects,
-    get_projects_list,
     sort_all_projects,
 )
 from literev.models import (
@@ -56,13 +55,6 @@ class HistoricalTest(TestCase):
                 document=document,
                 cluster=cluster_2,
             )
-
-    def test_get_project_list(self):
-        """Check if it is sorted accoring to the list."""
-        id_list = [35, 33, 31, 34, 32]
-        sorted_projects = get_projects_list(id_list)
-        for id_project, project in zip(id_list, sorted_projects):
-            self.assertEqual(project.id, id_project)
 
     def test_filter_and_sort_projects(self):
         """Check filtering by keywords and sorting"""

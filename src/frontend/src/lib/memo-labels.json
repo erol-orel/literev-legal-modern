@@ -129,6 +129,84 @@
       }
     }
   },
+  "verifierTechnical": {
+    "limit": {
+      "warn.amounts_capped": {
+        "fr": "{decision} : {found} montants relevés, seuls {kept} sont repris (les montants alloués d'abord).",
+        "de": "{decision}: {found} Beträge erfasst, nur {kept} werden übernommen (zugesprochene Beträge zuerst).",
+        "it": "{decision}: {found} importi rilevati, ne sono ripresi solo {kept} (prima quelli accordati).",
+        "en": "{decision}: {found} amounts found, only {kept} kept (awarded amounts first)."
+      },
+      "warn.plan_issues_folded": {
+        "fr": "Les {total} questions juridiques proposées sont regroupées en {kept} : les dernières sont traitées dans la quatrième.",
+        "de": "Die {total} vorgeschlagenen Rechtsfragen sind in {kept} zusammengefasst: die letzten werden in der vierten behandelt.",
+        "it": "Le {total} questioni giuridiche proposte sono raggruppate in {kept}: le ultime sono trattate nella quarta.",
+        "en": "The {total} legal issues proposed are grouped into {kept}: the last ones are dealt with in the fourth."
+      },
+      "warn.plan_bases_truncated": {
+        "fr": "Dispositions proposées limitées à {kept} par question ; non retenues : {cut}.",
+        "de": "Vorgeschlagene Bestimmungen auf {kept} pro Frage beschränkt; nicht berücksichtigt: {cut}.",
+        "it": "Disposizioni proposte limitate a {kept} per questione; non considerate: {cut}.",
+        "en": "Proposed provisions limited to {kept} per issue; left out: {cut}."
+      },
+      "warn.plan_queries_truncated": {
+        "fr": "Une partie des requêtes de recherche proposées n'a pas été exécutée (nombre limité par langue).",
+        "de": "Ein Teil der vorgeschlagenen Suchabfragen wurde nicht ausgeführt (Anzahl pro Sprache begrenzt).",
+        "it": "Una parte delle interrogazioni proposte non è stata eseguita (numero limitato per lingua).",
+        "en": "Some of the proposed search queries were not run (limited number per language)."
+      },
+      "warn.plan_scenarios_truncated": {
+        "fr": "Analyse limitée aux {kept} premiers scénarios proposés.",
+        "de": "Analyse auf die ersten {kept} vorgeschlagenen Szenarien beschränkt.",
+        "it": "Analisi limitata ai primi {kept} scenari proposti.",
+        "en": "Analysis limited to the first {kept} scenarios proposed."
+      },
+      "warn.statutes_truncated": {
+        "fr": "Dispositions légales limitées aux {kept} plus pertinentes sur {total} trouvées ; non retenues : {cut}.",
+        "de": "Gesetzesbestimmungen auf die {kept} einschlägigsten von {total} gefundenen beschränkt; nicht berücksichtigt: {cut}.",
+        "it": "Disposizioni legali limitate alle {kept} più pertinenti su {total} trovate; non considerate: {cut}.",
+        "en": "Statutory provisions limited to the {kept} most relevant of {total} found; left out: {cut}."
+      },
+      "warn.searches_truncated": {
+        "fr": "Recherches de jurisprudence limitées à {kept} sur {total} requêtes prévues.",
+        "de": "Rechtsprechungssuche auf {kept} von {total} geplanten Abfragen beschränkt.",
+        "it": "Ricerca giurisprudenziale limitata a {kept} su {total} interrogazioni previste.",
+        "en": "Case-law search limited to {kept} of {total} planned queries."
+      },
+      "warn.chooser_fallback": {
+        "fr": "Le choix des décisions à lire par le modèle a échoué : les décisions lues sont celles du classement de la recherche.",
+        "de": "Die Auswahl der zu lesenden Entscheide durch das Modell ist fehlgeschlagen: Gelesen wurden die Entscheide nach der Rangfolge der Suche.",
+        "it": "La scelta delle decisioni da leggere da parte del modello non è riuscita: sono state lette le decisioni secondo la graduatoria della ricerca.",
+        "en": "The model failed to choose the decisions to read: the decisions read are those the search ranked first."
+      }
+    },
+    "correction": {
+      "warn.calculation_recomputed": {
+        "fr": "Chiffrage recalculé par le moteur : {result}.",
+        "de": "Bezifferung von der Software neu berechnet: {result}.",
+        "it": "Quantificazione ricalcolata dal motore: {result}.",
+        "en": "Amount recomputed by the engine: {result}."
+      },
+      "warn.calculation_rate_recited": {
+        "fr": "Le taux de {rate} n'est pas écrit dans la source citée pour lui ; il est rattaché aux sources citées qui l'écrivent : {sources}.",
+        "de": "Der Ansatz von {rate} steht nicht in der dafür zitierten Quelle; er wird den zitierten Quellen zugeordnet, in denen er steht: {sources}.",
+        "it": "La tariffa di {rate} non figura nella fonte citata per essa; è ricondotta alle fonti citate che la riportano: {sources}.",
+        "en": "The rate of {rate} is not written in the source cited for it; it is cited to the cited sources that write it: {sources}."
+      },
+      "warn.marker_corrected": {
+        "fr": "Renvoi corrigé : « {citation} » correspond à [{right}], non à [{wrong}].",
+        "de": "Verweis berichtigt: «{citation}» entspricht [{right}], nicht [{wrong}].",
+        "it": "Rinvio corretto: «{citation}» corrisponde a [{right}], non a [{wrong}].",
+        "en": "Citation corrected: \"{citation}\" is [{right}], not [{wrong}]."
+      },
+      "warn.links_removed": {
+        "fr": "Liens externes retirés du texte rédigé : {count}.",
+        "de": "Aus dem Text entfernte externe Links: {count}.",
+        "it": "Link esterni rimossi dal testo: {count}.",
+        "en": "External links removed from the text: {count}."
+      }
+    }
+  },
   "cantons": {
     "AG": {
       "fr": "Argovie",
@@ -586,6 +664,7 @@
       "verificationExplain": "Le contrôle automatique confirme que les références renvoient aux sources récupérées et que les extraits y figurent mot pour mot ; il ne dit pas que l'analyse est juste.",
       "unsupportedStatements": "Phrases sans source citée, à contrôler",
       "warnings": "Remarques du contrôle automatique",
+      "warningsTechnical": "Remarques techniques du moteur, pour information",
       "queries": "Requêtes",
       "droppedQueries": "Requêtes non lancées (plafond)",
       "similarSearches": "Recherches sémantiques",
@@ -986,6 +1065,7 @@
       "verificationExplain": "Die automatische Prüfung bestätigt, dass die Verweise zu gefundenen Quellen führen und die Zitate dort wörtlich stehen; sie sagt nicht, dass die Analyse richtig ist.",
       "unsupportedStatements": "Aussagen ohne zitierte Quelle, zu prüfen",
       "warnings": "Hinweise der automatischen Prüfung",
+      "warningsTechnical": "Technische Hinweise des Systems, zur Information",
       "queries": "Suchanfragen",
       "droppedQueries": "Nicht ausgeführte Suchanfragen (Obergrenze)",
       "similarSearches": "Semantische Suchen",
@@ -1386,6 +1466,7 @@
       "verificationExplain": "Il controllo automatico conferma che i riferimenti rinviano alle fonti reperite e che gli estratti vi figurano alla lettera; non dice che l'analisi è corretta.",
       "unsupportedStatements": "Affermazioni senza fonte citata, da controllare",
       "warnings": "Osservazioni del controllo automatico",
+      "warningsTechnical": "Osservazioni tecniche del sistema, a titolo informativo",
       "queries": "Ricerche",
       "droppedQueries": "Ricerche non eseguite (limite)",
       "similarSearches": "Ricerche semantiche",
@@ -1786,6 +1867,7 @@
       "verificationExplain": "The automatic check confirms that citations point to retrieved sources and that quotes appear in them word for word; it does not say the analysis is right.",
       "unsupportedStatements": "Statements without a cited source, to check",
       "warnings": "Notes from the automatic check",
+      "warningsTechnical": "Technical notes from the engine, for information",
       "queries": "Queries",
       "droppedQueries": "Queries not run (search cap)",
       "similarSearches": "Semantic searches",

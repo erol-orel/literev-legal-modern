@@ -1,8 +1,9 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { __setAppContextForTests } from "@/lib/context";
+import { createQueryClient } from "@/lib/query";
 import { CorpusDossierPage } from "@/pages/corpus-dossier-page";
 import { fetchBody, fetchCalls, mockFetch } from "@/test/mock-fetch";
 import { cluster, KEYWORDS, mapped, overview } from "@/test/fixtures/overview";
@@ -38,6 +39,72 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+});
+
+const ragContext = (over = {}) => ({ ...RAG_CONTEXT, ...over });
+
+describe("CorpusDossierPage questions and failures", () => {
+  it("hands the best documents to the composer it opens", async () => {
+    let selected = false;
+    const user = userEvent.setup();
+    const overview = { ...mapped(), project: { ...mapped().project, can_ask_top_docs: true } };
+    const fetch = mockFetch((url, init) => {
+      if (init?.method === "POST") { selected = true; return { body: { detail: "", urls: { rag: "/project/7/ask/" } } }; }
+      if (url.includes("/context/")) return { body: selected ? ragContext({ documents_ids: [11, 12], number_documents: 2 }) : ragContext() };
+      return { body: overview };
+    });
+    render(<TestProviders client={createQueryClient()} initialEntry="/dossiers/corpus/7/" path="/dossiers/corpus/:projectId/"><CorpusDossierPage /></TestProviders>);
+    await waitFor(() => expect(fetchCalls(fetch).some((c) => c.includes("/context/"))).toBe(true));
+    await user.click(screen.getAllByRole("button").find((b) => /meilleurs documents/i.test(b.textContent ?? ""))!);
+    await waitFor(() => expect(screen.getByTestId("location")).toHaveTextContent("tab=ask"));
+    await new Promise((r) => setTimeout(r, 500));
+    expect(screen.queryByText(/Aucun(e)? (document|décision) sélectionnée?/)).not.toBeInTheDocument();
+  });
+
+  it("keeps the project on screen when a refresh fails, and says so", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const base = overview([]);
+    let calls = 0;
+    mockFetch((url) => {
+      if (url.includes("/context/")) return { body: RAG_CONTEXT };
+      calls += 1;
+      return calls === 1
+        ? {
+            body: {
+              ...base,
+              project: { ...base.project, is_finish: false, step: "themes" },
+            },
+          }
+        : { status: 404, body: { detail: "Not found." } };
+    });
+    renderProject();
+    await screen.findByRole("heading", { level: 1, name: "Résiliation de bail" });
+    await act(() => vi.advanceTimersByTimeAsync(9_000));
+    expect(
+      await screen.findByText("Les données ci-dessous ne sont peut-être plus à jour"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { level: 1, name: "Résiliation de bail" }),
+    ).toBeInTheDocument();
+    vi.useRealTimers();
+  });
+
+  it("says a failed project failed, without a spinner that never ends", async () => {
+    const base = overview([]);
+    mockFetch(() => ({
+      body: {
+        ...base,
+        project: { ...base.project, is_finish: false, step: "failed" },
+      },
+    }));
+    renderProject();
+    expect(
+      await screen.findByText("La préparation de ce projet a échoué", {
+        selector: "p",
+      }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("En préparation")).toBeNull();
+  });
 });
 
 describe("CorpusDossierPage cluster cards", () => {

@@ -103,6 +103,9 @@ const KEY_QUESTIONS = [
   { question: "Avez-vous déjà demandé une indemnité ?", why: "" },
 ];
 
+const OWN_LIMIT =
+  "You already have 3 research jobs in progress. Wait for one to finish before starting another.";
+
 const INTAKE = "POST /api/project/research/intake/";
 
 /** Answers the intake endpoint; the filters' source counts get nothing. */
@@ -276,15 +279,15 @@ describe("QuestionComposer", () => {
       initialQuestion: "Question reprise",
       error: new ApiError(
         429,
-        ["You already have 3 research jobs in progress."],
-        { detail: "You already have 3 research jobs in progress." },
+        [OWN_LIMIT],
+        { detail: OWN_LIMIT },
       ),
     });
     expect(screen.getByLabelText("Votre question juridique")).toHaveValue(
       "Question reprise",
     );
     expect(screen.getByRole("alert")).toHaveTextContent(
-      "You already have 3 research jobs in progress.",
+      "Vous avez déjà 3 recherches en cours. Attendez que l’une se termine avant d’en lancer une autre.",
     );
   });
 

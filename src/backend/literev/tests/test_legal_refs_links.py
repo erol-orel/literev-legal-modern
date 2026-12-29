@@ -85,7 +85,7 @@ def test_enrich_law_articles_adds_url_for_federal_citation() -> None:
         {"article": "art. 5 XYZ", "content": "unmapped code"},
         {"content": "row without an article key"},
     ]
-    enriched = _enrich_law_articles(rows)
+    enriched = _enrich_law_articles(rows, 1)
 
     assert enriched[0]["article_url"] == f"{FEDLEX_CO}#art_336_c"
     # Geneva cantonal citation resolves to its rsGE act page.
@@ -99,5 +99,5 @@ def test_enrich_law_articles_adds_url_for_federal_citation() -> None:
 
 
 def test_enrich_law_articles_non_list_is_empty() -> None:
-    assert _enrich_law_articles(None) == []
-    assert _enrich_law_articles("not a list") == []
+    assert _enrich_law_articles(None, 1) == []
+    assert _enrich_law_articles("not a list", 1) == []

@@ -32,6 +32,7 @@ import {
   DossierDecisions,
   DossierThemes,
 } from "@/components/dossier/dossier-case-law";
+import { SelectionNotFound } from "@/components/dossier/lawyer-selection";
 import { DossierSources } from "@/components/dossier/dossier-sources";
 import {
   DossierStepper,
@@ -49,6 +50,7 @@ import {
   ResearchProgress,
 } from "@/components/research/research-progress";
 import { ResearchPreview } from "@/components/research/research-preview";
+import { StartError } from "@/components/research/start-error";
 import { ResearchStatusBadge } from "@/components/research/research-status-badge";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -67,7 +69,9 @@ import { useT } from "@/i18n/use-t";
 import { MemoFeedbackProvider } from "@/hooks/use-memo-feedback";
 import { useScrollReset } from "@/hooks/use-scroll-reset";
 import { ApiError } from "@/lib/api-client";
+import { editDraftState } from "@/lib/composer-draft";
 import { errorMessage, isSessionError } from "@/lib/errors";
+import { caseLawRows } from "@/lib/found-decisions";
 import { memoLabels } from "@/lib/research-labels";
 import { headerFacts } from "@/lib/research-memo";
 import {
@@ -76,6 +80,8 @@ import {
   routes,
   type DossierStep,
 } from "@/lib/routes";
+import { projectFailed } from "@/lib/project-steps";
+import { localizeServerMessage } from "@/lib/server-messages";
 import { formatRelativeTime } from "@/lib/relative-time";
 import { clampPercent, cn, formatDate } from "@/lib/utils";
 
@@ -132,7 +138,7 @@ function RerunButton({ research }: { research: Research }) {
             {t("rerunBody")}
             {rerun.error != null && (
               <span className="mt-2 block font-medium text-destructive-text">
-                {errorMessage(rerun.error, t("rerunFailed"))}
+                <StartError error={rerun.error} fallback={t("rerunFailed")} />
               </span>
             )}
           </>
@@ -313,10 +319,10 @@ function FailedState({ research }: { research: Research }) {
     <Alert variant="destructive" className="space-y-3">
       <AlertTitle>{t("failedTitle")}</AlertTitle>
       <AlertDescription className="space-y-3">
-        <p>{research.error || t("failedBody")}</p>
+        <p>{localizeServerMessage(research.error) ?? t("failedBody")}</p>
         {retry.error != null && (
           <p className="font-medium text-destructive-text">
-            {errorMessage(retry.error, t("retryFailed"))}
+            <StartError error={retry.error} fallback={t("retryFailed")} />
           </p>
         )}
         <div className="flex flex-wrap gap-2">
@@ -337,7 +343,10 @@ function FailedState({ research }: { research: Research }) {
             {t("retry")}
           </Button>
           <Button asChild variant="outline" size="sm">
-            <Link to={routes.newDossier(research.question)}>
+            <Link
+              to={routes.newDossier(research.question)}
+              state={editDraftState(research)}
+            >
               <Pencil aria-hidden /> {t("editQuestion")}
             </Link>
           </Button>
@@ -463,6 +472,9 @@ function useResearchSteps(research: Research): DossierStepItem<DossierStep>[] {
     ? themes.project.is_finish
     : analysis?.is_finish ?? false;
   const failed = research.status === "failed";
+  const themesFailed = themes
+    ? projectFailed(themes.project)
+    : analysis != null && (projectFailed(analysis) || overview.isError);
 
   const notYet = (reason: string) =>
     ({ state: "unavailable", note: t("stateNotYet"), reason }) as const;
@@ -504,6 +516,8 @@ function useResearchSteps(research: Research): DossierStepItem<DossierStep>[] {
         ? afterResearch
         : !analysis
         ? { state: "ready", note: t("stateToStart") }
+        : themesFailed
+        ? { state: "failed", note: t("stateFailed") }
         : !themesReady
         ? { state: "running", note: t("statePreparing") }
         : {
@@ -530,9 +544,9 @@ function useResearchSteps(research: Research): DossierStepItem<DossierStep>[] {
   ];
 }
 
-/** Every decision found: those the searches returned, or those cited. */
+/** Every decision « Décisions » lists: those found, then the others read. */
 function foundCount(memo: ResearchMemo): number {
-  return Math.max(memo.search_trace.found.length, memo.case_law.length);
+  return caseLawRows(memo).length;
 }
 
 /** The step after each, named by the hint under it. */
@@ -627,6 +641,7 @@ function QuestionStep({ research }: { research: Research }) {
   );
   return (
     <section className="max-w-3xl space-y-6">
+      <SelectionNotFound research={research} />
       <div className="space-y-2">
         <h2 className="text-[0.7rem] font-semibold uppercase tracking-wide text-muted-foreground">
           {t("question")}
@@ -690,7 +705,10 @@ function QuestionStep({ research }: { research: Research }) {
       </div>
       <div className="flex flex-wrap gap-2 print:hidden">
         <Button asChild variant="outline" size="sm">
-          <Link to={routes.newDossier(research.question)}>
+          <Link
+              to={routes.newDossier(research.question)}
+              state={editDraftState(research)}
+            >
             <Pencil aria-hidden /> {t("editQuestion")}
           </Link>
         </Button>
@@ -859,6 +877,7 @@ function Dossier() {
       <>
         <BackLink />
         <EmptyState
+          heading="h1"
           icon={SearchX}
           title={t("invalidLink")}
           description={t("invalidLinkBody")}
@@ -892,6 +911,7 @@ function Dossier() {
       <>
         <BackLink />
         <EmptyState
+          heading="h1"
           icon={SearchX}
           title={t("notFound")}
           description={t("notFoundBody")}
@@ -927,7 +947,9 @@ function Dossier() {
       <>
         <BackLink />
         <Alert variant="destructive" className="mt-4">
-          <AlertTitle>{t("loadFailedTitle")}</AlertTitle>
+          <h1 className="mb-1 font-medium leading-none tracking-tight">
+            {t("loadFailedTitle")}
+          </h1>
           <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
             <span>{errorMessage(error, t("loadFailed"))}</span>
             {retryButton}

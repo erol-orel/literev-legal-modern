@@ -14,13 +14,19 @@ import re
 import unicodedata
 
 from array import array
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from functools import lru_cache
-from itertools import pairwise
 from statistics import median
 
 from rapidfuzz import fuzz
+
+from .numerals import (
+    GERMAN_NUMBER_WORDS,
+    NUMBER_PARTS,
+    NUMBER_WORDS,
+    word_value,
+)
 
 _QUOTE_MAP = {
     "«": '"',
@@ -307,16 +313,58 @@ _ABBREVIATIONS = frozenset(
     "art arts artt al let lit lett litt ch consid cons cf p pp ex abs erw "
     "bst ziff par para n no nr s ss f ff vgl z bzw etc fr sfr cst cpv op "
     "cit éd vol réf resp c seq dr me mme m mm st rz rn not prof ca env "
-    "resp spéc spec sog ggf lett cfr cpv ecc pag e".split()
+    "spéc spec sog ggf lett cfr ecc pag e "
+    # German
+    "gem inkl exkl max min mind zzgl abzgl evtl bspw insb insbes hrsg aufl "
+    "kap kt abt vorbem anm iur usw frs "
+    # French, Italian, English
+    "mlle prés segg sig avv dott mr mrs ms vs approx".split()
+)
+# Those that also end a sentence: what follows tells (« 200 fr. Le juge »,
+# not « 200 Fr. Genugtuung »).
+_CLOSING_ABBREVIATIONS = frozenset(
+    "etc usw ecc fr frs sfr ss segg f ff".split()
+)
+# A first word that opens a sentence rather than going on with one: an
+# article, a pronoun, a preposition, a conjunction.
+_OPENING_WORDS = frozenset(
+    # French
+    "le la les un une des ce cet cette ces il elle ils elles on selon en "
+    "dans pour par si lorsque ainsi mais or donc toutefois cependant aucun "
+    "aucune leur leurs son sa ses à au aux "
+    # German
+    "der die das ein eine es er sie dies diese dieser dieses im in am auf "
+    "bei für mit nach wenn falls da so aber doch zudem ferner gemäss laut "
+    "kein keine ihr ihre sein seine "
+    # Italian
+    "il lo i gli l uno una questo questa questi queste secondo nel nella "
+    "se quando però inoltre nessun nessuna suo sua "
+    # English
+    "the a an this that these those it he she they according however if "
+    "when under no".split()
 )
 _BOUNDARY_RE = re.compile(
     r"[.!?…]+[»\"”)]*(?:\s*\[[^\]\n]{1,40}\])*\s+(?=[A-ZÀ-Ý«\"“„(])"
+)
+# « i.V.m. », « z.B. », « p.ex. », « u.a. », « d.h. »: letters and dots.
+_DOTTED_RE = re.compile(r"(?:[^\W\d_]{1,3}\.)+[^\W\d_]{1,3}")
+# A German ordinal before its noun (« die 2. Kammer », « der II. Abteilung »)
+# or its month (« am 15. Mai »).
+_ORDINAL_RE = re.compile(
+    r"\b(?:d(?:er|ie|as|em|en|es)|zu[rm]|im)\s+(?:\d{1,2}|[IVX]{1,4})$",
+    re.IGNORECASE,
+)
+_DAY_BEFORE_RE = re.compile(r"(?<![\d.,'])[0-3]?\d$")
+_GERMAN_MONTH_RE = re.compile(
+    r"(?:Januar|Februar|März|April|Mai|Juni|Juli|August|September|Oktober"
+    r"|November|Dezember)\b"
 )
 _LIST_MARKER_RE = re.compile(r"^\s*(?:[-*+•]|\d{1,2}[.)])\s+")
 _HEADING_RE = re.compile(r"^\s*#{1,6}\s*")
 _EMPTY_LINE_RE = re.compile(r"\s*(?:[-*+•]|\d{1,2}[.)]|#{1,6})?\s*")
 
 
+_FIRST_WORD_RE = re.compile(r"[«\"“„(\s]*([^\W\d_]+)")
 _ELISION_RE = re.compile(r"^\w{1,5}['\N{RIGHT SINGLE QUOTATION MARK}]")
 
 
@@ -325,7 +373,34 @@ def _is_abbreviation(before: str) -> bool:
     word = (words[-1] if words else "").strip('([«"*_').lower()
     # "l'art.", "dell'art.": the elided article does not change the word.
     word = _ELISION_RE.sub("", word)
-    return word in _ABBREVIATIONS or (len(word) == 1 and word.isalpha())
+    return (
+        word in _ABBREVIATIONS
+        or (len(word) == 1 and word.isalpha())
+        or _DOTTED_RE.fullmatch(word) is not None
+    )
+
+
+def _goes_on(line: str, begin: int, match: re.Match[str]) -> bool:
+    """Whether the sentence of ``line`` begun at ``begin`` goes on after the
+    period ``match``, although a capital follows: the period closes an
+    abbreviation or a German ordinal."""
+    before = line[begin : match.start()]
+    if not match.group(0).startswith("."):
+        return _is_abbreviation(before)
+    if _DAY_BEFORE_RE.search(before) and _GERMAN_MONTH_RE.match(
+        line, match.end()
+    ):
+        return True
+    following = _FIRST_WORD_RE.match(line, match.end())
+    opens = (
+        following is not None and following.group(1).lower() in _OPENING_WORDS
+    )
+    if _ORDINAL_RE.search(before):
+        return not opens
+    if not _is_abbreviation(before):
+        return False
+    last = before.rsplit(None, 1)[-1].strip('([«"*_').lower()
+    return not (opens and last in _CLOSING_ABBREVIATIONS)
 
 
 def sentence_spans(text: str) -> list[tuple[int, int]]:
@@ -333,8 +408,10 @@ def sentence_spans(text: str) -> list[tuple[int, int]]:
 
     Lines and list items are split first (list markers and heading marks
     are left out of the span); inside a line, a period followed by an
-    upper-case letter ends a sentence unless it closes a legal abbreviation
-    (``art.``, ``al.``, ``consid.``, ``E.``). Citation markers after the
+    upper-case letter ends a sentence unless it closes an abbreviation
+    (``art.``, ``al.``, ``consid.``, ``E.``, ``i.V.m.``) or a German ordinal
+    (``15. Mai``, ``die 2. Kammer``); after ``fr.``, ``etc.`` or ``ss``, the
+    next word tells (« 200 fr. Le juge »). Citation markers after the
     period stay with the sentence they close.
     """
     spans: list[tuple[int, int]] = []
@@ -347,7 +424,7 @@ def sentence_spans(text: str) -> list[tuple[int, int]]:
             lead += 1
         begin = lead
         for match in _BOUNDARY_RE.finditer(body, lead):
-            if _is_abbreviation(body[begin : match.start()]):
+            if _goes_on(body, begin, match):
                 continue
             end = match.end()
             while end > begin and body[end - 1].isspace():
@@ -777,88 +854,6 @@ def extract_numbers(text: str) -> set[float]:
     return values
 
 
-_NUMBER_WORDS: dict[str, float] = {
-    # French
-    "deux": 2,
-    "trois": 3,
-    "quatre": 4,
-    "cinq": 5,
-    "six": 6,
-    "sept": 7,
-    "huit": 8,
-    "neuf": 9,
-    "dix": 10,
-    "onze": 11,
-    "douze": 12,
-    "treize": 13,
-    "quatorze": 14,
-    "quinze": 15,
-    "seize": 16,
-    "vingt": 20,
-    "trente": 30,
-    "quarante": 40,
-    "cinquante": 50,
-    "soixante": 60,
-    "septante": 70,
-    "huitante": 80,
-    "nonante": 90,
-    "cent": 100,
-    # German
-    "zwei": 2,
-    "drei": 3,
-    "vier": 4,
-    "funf": 5,
-    "sechs": 6,
-    "sieben": 7,
-    "acht": 8,
-    "neun": 9,
-    "zehn": 10,
-    "elf": 11,
-    "zwolf": 12,
-    "funfzehn": 15,
-    "zwanzig": 20,
-    "dreissig": 30,
-    "vierzig": 40,
-    "sechzig": 60,
-    "neunzig": 90,
-    "hundert": 100,
-    # Italian
-    "due": 2,
-    "tre": 3,
-    "quattro": 4,
-    "cinque": 5,
-    "sette": 7,
-    "otto": 8,
-    "nove": 9,
-    "dieci": 10,
-    "undici": 11,
-    "dodici": 12,
-    "quindici": 15,
-    "venti": 20,
-    "trenta": 30,
-    "quaranta": 40,
-    "sessanta": 60,
-    "novanta": 90,
-    "cento": 100,
-    # English
-    "two": 2,
-    "three": 3,
-    "four": 4,
-    "five": 5,
-    "seven": 7,
-    "eight": 8,
-    "nine": 9,
-    "ten": 10,
-    "twelve": 12,
-    "fifteen": 15,
-    "twenty": 20,
-    "thirty": 30,
-    "sixty": 60,
-    "ninety": 90,
-    "hundred": 100,
-}
-
-
 @dataclass(frozen=True, slots=True)
 class Figure:
     """A sum of money or a number of days written in a text.
@@ -876,12 +871,38 @@ class Figure:
     spans: tuple[tuple[int, int], ...] = ()
 
 
+# The other currencies a memo or a judgment writes, by how they are written.
+_FOREIGN = {
+    "EUR": r"\bEUR\b|€|\b[Ee]uros?\b",
+    "USD": r"\bUSD\b|\bUS[-\s]?(?:\$|[Dd]ollars?\b)|\$|\b[Dd]ollars?\b",
+    "GBP": r"\bGBP\b|£",
+    **{
+        code: rf"\b{code}\b"
+        for code in ("AUD", "CAD", "JPY", "SEK", "NOK", "DKK", "PLN", "CZK")
+    },
+}
+_FOREIGN_RES = tuple(
+    (code, re.compile(pattern)) for code, pattern in _FOREIGN.items()
+)
+_FOREIGN_ANY = "|".join(_FOREIGN.values())
 _CURRENCY_BEFORE = (
-    r"(?:\bCHF|\bSFr\.?|\bFrs?\.|\bfrs?\.|\bEUR\b|€|\beuros?\b|\bfrancs?\b)"
+    r"(?:\bCHF|\bSFr\.?|\bFrs?\.|\bfrs?\.|\bfrancs?\b" rf"|{_FOREIGN_ANY})"
 )
 _CURRENCY_AFTER = (
-    r"(?:CHF\b|francs?\b|Franken\b|franchi\b|frs?\.|Frs?\.|EUR\b|euros?\b|€)"
+    r"(?:CHF\b|francs?\b|Franken\b|franchi\b|frs?\.|Frs?\."
+    rf"|{_FOREIGN_ANY})"
 )
+
+
+def currency_of(text: str) -> str:
+    """The currency a sum of money is written in (``EUR``, ``USD``…):
+    ``CHF`` when ``text`` names no other one."""
+    return next(
+        (code for code, pattern in _FOREIGN_RES if pattern.search(text)),
+        "CHF",
+    )
+
+
 _MULTIPLIER = (
     r"(?:\s*(?P<{name}>millions?|milliards?|Millionen|Million|Milliarden?"
     r"|Mio\.?|Mia\.?|Mrd\.?|milion[ei]|miliard[oi]|mln\.?|bn|billion"
@@ -890,10 +911,12 @@ _MULTIPLIER = (
 _RANGE_WORDS = r"(?:[-\N{EN DASH}\N{EM DASH}]|\bà\b|\ba\b|\bbis\b|\bto\b|\bet\b|\bund\b|\be\b|\band\b)"
 _DASH_SUFFIX = r"(?:\s*\.[-\N{EN DASH}\N{EM DASH}]{1,2})?"
 _OF = r"(?:\s*(?:de|d'|di)\s*)?"
-# The centimes older decisions write after « fr. »: « 12'021 fr. 40 » is
-# 12'021.40 (two digits that are not a number of days or a percentage).
+# The centimes written after the currency: « 12'021 fr. 40 » is 12'021.40,
+# « 699 euros 95 » 699.95 (two digits that are not a number of days or a
+# percentage).
 _CENTIMES = (
-    r"(?:(?<=[fF]r\.)\s?(?P<c>\d{2})(?![\d'\N{RIGHT SINGLE QUOTATION MARK}]"
+    r"(?:(?:(?<=[fF]r\.)|(?<=[fF]rs\.)|(?<=francs)|(?<=euros))\s?"
+    r"(?P<CENTIMES>\d{2})(?![\d'\N{RIGHT SINGLE QUOTATION MARK}]"
     r"|[.,]\d|[ \N{NO-BREAK SPACE}\N{NARROW NO-BREAK SPACE}]\d"
     r"|\s*(?:%|jours?\b|tagen?\b|giorn[io]\b|days?\b|mois\b|monat"
     r"|mes[ei]\b|ans?\b|jahr|ann[io]\b|semaines?\b|wochen?\b"
@@ -919,7 +942,7 @@ def _money_re() -> re.Pattern[str]:
     range_after = (
         rf"(?P<lo>{number}){_MULTIPLIER.format(name='m1')}\s*{_RANGE_WORDS}\s*"
         rf"(?P<hi>{number}){_MULTIPLIER.format(name='m2')}{_DASH_SUFFIX}"
-        rf"\s*{_OF}{_CURRENCY_AFTER}"
+        rf"\s*{_OF}{_CURRENCY_AFTER}{_CENTIMES.replace('CENTIMES', 'c2')}"
     )
     range_before = (
         rf"{_CURRENCY_BEFORE}\s*(?P<lo2>{number}){_MULTIPLIER.format(name='m3')}"
@@ -932,7 +955,7 @@ def _money_re() -> re.Pattern[str]:
     )
     after = (
         rf"(?P<b>{number}){_MULTIPLIER.format(name='m6')}{_DASH_SUFFIX}\s*"
-        rf"{_OF}{_CURRENCY_AFTER}{_CENTIMES}"
+        rf"{_OF}{_CURRENCY_AFTER}{_CENTIMES.replace('CENTIMES', 'c')}"
     )
     # « 30 000.- », « 30'000.-- »: the dash alone writes Swiss francs (a
     # hundred or more: « 1.- » numbers a list).
@@ -973,8 +996,15 @@ def _scaled(token: str, multiplier: str | None) -> frozenset[float]:
     return frozenset(values)
 
 
+def _with_centimes(francs: Iterable[float], cents: str) -> frozenset[float]:
+    """``francs``, and with their centimes: the francs alone stay a
+    candidate, « CHF 12'021 » rounds « 12'021 fr. 40 »."""
+    whole = set(francs)
+    return frozenset(whole | {round(v + int(cents) / 100, 2) for v in whole})
+
+
 def find_money(text: str) -> list[Figure]:
-    """Find the CHF / EUR amounts written in ``text``, ranges included.
+    """Find the sums of money written in ``text``, ranges included.
 
     ``CHF 200``, ``200 fr.``, ``Fr. 200.--``, ``1,5 million de francs``,
     ``de 100 à 200 fr.``, ``CHF 100-200``: a range gives both ends. A sum
@@ -997,6 +1027,10 @@ def find_money(text: str) -> list[Figure]:
                 _scaled(groups["hi"], groups["m2"]),
             )
             spans = (span("lo", "m1"), span("hi", "m2"))
+            if groups["c2"] is not None:
+                # « 2000 et 117'652 fr. 50 »: its centimes too.
+                ends = (ends[0], _with_centimes(ends[1], groups["c2"]))
+                spans = ()
         elif groups["lo2"] is not None:
             ends = (
                 _scaled(groups["lo2"], groups["m3"] or groups["m4"]),
@@ -1029,10 +1063,7 @@ def find_money(text: str) -> list[Figure]:
             ends = (_scaled(groups["k"], "k"),)
             spans = ((match.start("k"), match.end()),)
         elif groups["c"] is not None:
-            # The francs alone stay a candidate: « CHF 12'021 » rounds it.
-            cents = int(groups["c"]) / 100
-            whole = number_values(groups["b"])
-            ends = (frozenset(whole | {round(v + cents, 2) for v in whole}),)
+            ends = (_with_centimes(number_values(groups["b"]), groups["c"]),)
         else:
             ends = (_scaled(groups["b"], groups["m6"]),)
             spans = (span("b", "m6"),)
@@ -1198,102 +1229,31 @@ def percent_values(text: str) -> set[float]:
     return values
 
 
-def _word_alternation() -> str:
-    words = sorted(_NUMBER_WORDS, key=len, reverse=True)
-    return "|".join(re.escape(word) for word in words)
-
-
-_FOLDED_NUMBER = rf"(?:{NUMBER_PATTERN}|\b(?:{_word_alternation()})\b)"
-
 # Sums of money written in words: « trente mille francs », « vingt-cinq
 # mille francs », « dreissigtausend Franken », « trentamila franchi »,
 # « thirty thousand francs », « un million de francs ».
-_MONEY_WORDS: dict[str, float] = {
-    **_NUMBER_WORDS,
-    "un": 1,
-    "une": 1,
-    "ein": 1,
-    "eine": 1,
-    "einen": 1,
-    "uno": 1,
-    "one": 1,
-    "sei": 6,
-    "cinquanta": 50,
-    "settanta": 70,
-    "ottanta": 80,
-    "funfzig": 50,
-    "siebzig": 70,
-    "achtzig": 80,
-    "eleven": 11,
-    "forty": 40,
-    "fifty": 50,
-    "seventy": 70,
-    "eighty": 80,
-    "cents": 100,
-    "mille": 1e3,
-    "tausend": 1e3,
-    "mila": 1e3,
-    "thousand": 1e3,
-    "million": 1e6,
-    "millions": 1e6,
-    "millionen": 1e6,
-    "milione": 1e6,
-    "milioni": 1e6,
-}
-_MONEY_WORD = "|".join(
-    re.escape(word) for word in sorted(_MONEY_WORDS, key=len, reverse=True)
-)
 _SPELLED_MONEY_RE = re.compile(
-    rf"\b(?P<words>(?:(?:{_MONEY_WORD})(?:\s+et\s+|und|[\s-]*))+?)"
+    rf"\b(?P<words>(?:(?:{NUMBER_PARTS})(?:\s+(?:et|and)\s+|und|[\s-]*))+?)"
     r"\s*(?:de\s+|d')?(?:francs?|franken|franchi|chf)\b"
 )
-_MONEY_WORD_RE = re.compile(rf"und|{_MONEY_WORD}")
 
 
 def spelled_money_values(text: str) -> set[float]:
     """The sums of francs ``text`` writes in words: « trente mille francs »
     is 30'000, « dreissigtausend Franken » 30'000, « duecentomila franchi »
     200'000."""
-    values: set[float] = set()
-    for match in _SPELLED_MONEY_RE.finditer(fold(text or "")):
-        total = current = 0.0
-        for word in _MONEY_WORD_RE.findall(match.group("words")):
-            value = _MONEY_WORDS.get(word, 0.0)
-            if value == 100:
-                current = (current or 1) * 100
-            elif value >= 1000:
-                total += (current or 1) * value
-                current = 0
-            else:
-                current += value
-        if total + current:
-            values.add(total + current)
-    return values
+    return {
+        value
+        for match in _SPELLED_MONEY_RE.finditer(fold(text or ""))
+        if (value := word_value(match.group("words")))
+    }
 
 
-_DAY_UNIT = r"(?:jours?|(?:arbeits|werk)?tag(?:en?)?|giorni|giorno|days?)\b"
-# « deux ou trois jours », « zwei oder drei Tage »: a span of days too.
-_DAY_RANGE_WORDS = rf"(?:{_RANGE_WORDS}|\bou\b|\boder\b|\bo\b|\bor\b)"
-# One day too: « CHF 200 pour un jour » (ATF 143 IV 339), « d'un jour »,
-# « einen Tag », « un giorno »; not « eines Tages » (some day).
-_DAYS_RE = re.compile(
-    rf"(?P<lo>(?<![\d.,']){_FOLDED_NUMBER}|\b(?:une?|einen|ein|uno)\b)\s*"
-    rf"(?:{_DAY_RANGE_WORDS}\s*(?P<hi>{_FOLDED_NUMBER})\s*)?{_DAY_UNIT}"
-)
-# « deux à trois mois de salaire », « zwei bis drei Monatslöhne »: both
-# ends of a range of durations count.
-# « einem Monat », « un mois », « un mese », « one month »: one.
-_ONE_WORDS = (
-    "eines",
-    "einem",
-    "einen",
-    "eine",
-    "ein",
-    "une",
-    "uno",
-    "una",
-    "un",
-    "one",
+# « deux ou trois jours », « zwei oder drei Tage »: a span too.
+_SPAN_WORDS = rf"(?:{_RANGE_WORDS}|\bou\b|\boder\b|\bo\b|\bor\b)"
+# « einem Monat », « un mois », « un mese », « innert einer Woche »: one.
+_ONES = frozenset(
+    "eines einem einen einer eine ein une un uno una one".split()
 )
 # A half after a number (« 4½ mois », « 4 1/2 Monate », « viereinhalb
 # Monate », « four and a half months ») or after the unit (« quatre mois et
@@ -1311,49 +1271,54 @@ _HALF_ALONE = (
     r"|\bmezz(?:[oa](?=\s)|['\N{RIGHT SINGLE QUOTATION MARK}])"
     r"|\bhalf\s+an?\b"
 )
-# A number word may run into « einhalb » (« viereinhalb »).
-_WORD_THEN_HALF = r"(?:\b|(?=einhalb\b))"
 # German number words declined: « während dreier Monate » (art. 209 al. 3
-# CPC), « zweier Jahre », « innert einer Woche ».
+# CPC), « zweier Jahre ».
 _DECLINED_WORDS: dict[str, float] = {
-    "einer": 1,
     "zweier": 2,
     "dreier": 3,
     "zweien": 2,
     "dreien": 3,
 }
-_ONES = frozenset(_ONE_WORDS) | {
-    word for word, value in _DECLINED_WORDS.items() if value == 1
-}
-_DECLINED = "|".join(_DECLINED_WORDS)
-_DURATION_NUMBER = (
-    rf"(?:{NUMBER_PATTERN}|\b(?:{_word_alternation()}|{_DECLINED}"
-    rf"|{'|'.join(_ONE_WORDS)}){_WORD_THEN_HALF}|{_HALF_ALONE})"
+# A number of a duration, on folded text; a German one may run into
+# « einhalb » (« viereinhalb »).
+_COUNTED = (
+    rf"{NUMBER_PATTERN}|\b(?:{NUMBER_WORDS}|{'|'.join(_DECLINED_WORDS)})\b"
+    rf"|\b{GERMAN_NUMBER_WORDS}(?=einhalb\b)"
 )
-_DURATION_HIGH = (
-    rf"(?:{NUMBER_PATTERN}|\b(?:{_word_alternation()}|{_DECLINED})"
-    rf"{_WORD_THEN_HALF})"
-)
-_DURATION_RE = re.compile(
-    rf"(?<![\d.,/])(?<!\d['\N{{RIGHT SINGLE QUOTATION MARK}}])"
-    rf"(?P<n>{_DURATION_NUMBER})(?P<half>{_HALF_AFTER_NUMBER})?\s*"
-    rf"(?:{_DAY_RANGE_WORDS}\s*(?P<hi>{_DURATION_HIGH})"
-    rf"(?P<hi_half>{_HALF_AFTER_NUMBER})?\s*)?"
-    r"(?:de\s+|di\s+)?"
-    r"(?P<unit>jours?|(?:arbeits|werk)?tag(?:en?|es)?|giorni|giorno|days?"
+_ONE = "|".join(sorted(_ONES, key=len, reverse=True))
+_UNIT = (
+    r"(?:jours?|(?:arbeits|werk)?tag(?:en?|es)?|giorni|giorno|days?"
     r"|semaines?|wochen?"
     r"|settiman[ae]|weeks?|mois|monatsl(?:o|oe)hne?n?|monatsgehalt(?:er|e)?"
     r"|monat(?:en?|s)?|mensilita|mesi|mese|months?|ans?|annees?"
-    r"|jahr(?:en?|es)?|anni|anno|years?)\b"
+    r"|jahr(?:en?|es)?|anni|anno|years?)"
+)
+_DURATION_RE = re.compile(
+    rf"(?<![\d.,/])(?<!\d['\N{{RIGHT SINGLE QUOTATION MARK}}])"
+    rf"(?P<n>{_COUNTED}|\b(?:{_ONE})(?:\b|(?=einhalb\b))|{_HALF_ALONE})"
+    rf"(?P<half>{_HALF_AFTER_NUMBER})?"
+    # « dans les trente (30) jours ».
+    r"(?:\s*\(\d{1,4}\))?\s*"
+    rf"(?:{_SPAN_WORDS}\s*(?P<hi>{_COUNTED})"
+    rf"(?P<hi_half>{_HALF_AFTER_NUMBER})?\s*)?"
+    # « a 30-day time limit », « three-month notice ».
+    r"(?:de\s+|di\s+|-(?=(?:day|week|month|year)\b(?!-old)))?"
+    rf"(?P<unit>{_UNIT})\b"
     rf"(?P<unit_half>{_HALF_AFTER_UNIT})?"
 )
 _HALF_ALONE_RE = re.compile(_HALF_ALONE)
-# A time limit named by its length in one word: « binnen Monatsfrist »,
-# « innert Jahresfrist », « die Dreimonatsfrist », « die 3-Monatsfrist ».
-_FRIST_RE = re.compile(
-    r"(?:(?<![\d.,])(?P<digits>\d{1,3})\s?-\s?)?"
-    r"\b(?P<word>ein|zwei|drei|vier|funf|sechs|sieben|acht|neun|zehn|elf"
-    r"|zwolf|zwanzig|dreissig)?(?P<unit>wochen|monats|jahres)frist(?:en)?\b"
+# A German duration in one word: a time limit named by its length (« binnen
+# Monatsfrist », « innert Jahresfrist », « die Dreimonatsfrist », « die
+# 3-Monatsfrist », « 30-Tage-Frist »), or an adjective (« die 30-tägige
+# Beschwerdefrist », « zehntägig », « dreimonatig »). An adjective in years
+# is as often an age (« ein vierjähriges Kind »): it counts only before a
+# time limit, a detention or a period.
+_GERMAN_WORD_RE = re.compile(
+    r"(?:(?<![\d.,])(?P<digits>\d{1,4})\s?-?\s?)?"
+    rf"\b(?P<word>ein|{GERMAN_NUMBER_WORDS})?-?"
+    r"(?:(?P<unit>tage?|wochen|monats|jahres)-?frist(?:en)?\b"
+    r"|(?P<adjective>tagig|wochig|monatig"
+    r"|jahrig(?=\w*\s+(?:\w+\s+)?\w*(?:frist|dauer|haft|verjahrung)))\w*)"
 )
 # A sum of money before a number is no duration: « CHF 5'600 Monatslohn ».
 _CURRENCY_END_RE = re.compile(
@@ -1376,7 +1341,7 @@ _WAGE_SUM_AFTER_RE = re.compile(
 )
 _UNIT_FAMILIES = (
     ("day", ("jour", "tag", "giorn", "day")),
-    ("week", ("semaine", "woche", "settiman", "week")),
+    ("week", ("semaine", "woch", "settiman", "week")),
     ("month", ("mois", "monat", "mensil", "mes", "month")),
     ("year", ("an", "annee", "jahr", "ann", "year")),
 )
@@ -1390,80 +1355,83 @@ def _unit_family(unit: str) -> str:
     return "day"
 
 
-def _folded_values(token: str) -> frozenset[float]:
-    if token in _NUMBER_WORDS:
-        return frozenset({float(_NUMBER_WORDS[token])})
-    if token in _DECLINED_WORDS:
-        return frozenset({float(_DECLINED_WORDS[token])})
-    if token in _ONE_WORDS:
-        return frozenset({1.0})
-    return frozenset(number_values(token))
-
-
 def _duration_values(token: str, half: bool) -> frozenset[float]:
-    """The values of a duration's number, plus a half when ``half``."""
+    """The values of a duration's number (digits or words, folded), plus a
+    half when ``half``."""
+    token = token.strip()
     if token == "anderthalb":
         return frozenset({1.5})
     if _HALF_ALONE_RE.match(f"{token} "):
         return frozenset({0.5})
-    values = _folded_values(token)
-    return frozenset(value + 0.5 for value in values) if half else values
+    if token in _ONES:
+        values = {1.0}
+    elif token in _DECLINED_WORDS:
+        values = {_DECLINED_WORDS[token]}
+    elif token[:1].isdigit():
+        values = number_values(token)
+    else:
+        values = {word_value(token) or 0.0}
+    return frozenset(value + 0.5 if half else value for value in values)
 
 
-_NUMBER_WORD_RE = re.compile(rf"\b(?:{_word_alternation()})\b")
+# « sei » is six in Italian and the subjunctive of « to be » in German: alone,
+# it is a number only before what Italian counts.
+_NUMBER_WORD_RE = re.compile(
+    rf"\b(?!sei\b(?!\s+(?:mesi|giorni|settimane|anni|mensilita|volte)\b))"
+    rf"(?:{NUMBER_WORDS})\b"
+)
 
 
 def number_word_values(text: str) -> set[float]:
     """The numbers written in words in ``text``: « zwei Monatslöhne » -> 2."""
     return {
-        float(_NUMBER_WORDS[word])
-        for word in _NUMBER_WORD_RE.findall(fold(text or ""))
+        value
+        for match in _NUMBER_WORD_RE.finditer(fold(text or ""))
+        if (value := word_value(match.group(0)))
     }
 
 
 def find_days(text: str) -> list[Figure]:
     """Find the numbers of days written in ``text`` (digits or words)."""
-    folded = fold(text or "")
-    figures: list[Figure] = []
-    for match in _DAYS_RE.finditer(folded):
-        ends = [_folded_values(match.group("lo"))]
-        if match.group("hi"):
-            ends.append(_folded_values(match.group("hi")))
-        figures.append(
-            Figure(
-                text[match.start() : match.end()].strip(),
-                tuple(ends),
-                match.start(),
-                match.end(),
-            )
+    text = text or ""
+    return [
+        Figure(
+            text[found.start : found.end].strip(),
+            found.ends,
+            found.start,
+            found.end,
         )
-    return figures
+        for found in find_durations(text)
+        if found.unit == "day"
+    ]
 
 
 def day_values(text: str) -> set[float]:
     """Every number of days written in ``text``."""
-    values: set[float] = set()
-    for figure in find_days(text):
-        for end in figure.values:
-            values |= end
-    return values
+    return durations_by_unit(text).get("day", set())
 
 
 @dataclass(frozen=True, slots=True)
 class Duration:
     """A duration written in a text: its unit (``day``, ``week``,
-    ``month``, ``year``), the values of both ends (« deux à trois mois »:
-    2 and 3) and where it is written."""
+    ``month``, ``year``), the values of each end (one end, or two for « deux
+    à trois mois »: 2, then 3) and where it is written."""
 
     unit: str
-    values: frozenset[float]
+    ends: tuple[frozenset[float], ...]
     start: int
     end: int
+
+    @property
+    def values(self) -> frozenset[float]:
+        """The values of every end."""
+        return frozenset().union(*self.ends)
 
 
 def find_durations(text: str) -> list[Duration]:
     """The durations written in ``text``: « 4,5 mois », « zwei bis drei
-    Monatslöhne », « einem Monat », « un mese ». A half counts (« quatre
+    Monatslöhne », « einem Monat », « un mese », « vingt-cinq jours »,
+    « a 30-day time limit ». A half counts (« quatre
     mois et demi », « 4½ mois », « viereinhalb Monate », « quattro mesi e
     mezzo », « four and a half months »: 4.5 months); written after the
     unit, it goes to the last end (« deux à trois mois et demi »: 2 and
@@ -1473,20 +1441,25 @@ def find_durations(text: str) -> list[Duration]:
     number grouped in thousands of anything but days (« 5'600
     Monatslöhne »), nor a monthly wage followed by its sum (« einen
     Monatslohn von CHF 5'600 »), nor the end of a month (« auf das Ende
-    eines Monats », « pour la fin d'un mois »).
+    eines Monats », « pour la fin d'un mois »), nor some day (« eines
+    Tages »).
 
     German declines its number words (« während dreier Monate », « innert
-    einer Woche ») and names a time limit by its length (« binnen
-    Monatsfrist »: one month, « Jahresfrist », « Dreimonatsfrist »).
+    einer Woche ») and writes a time limit's length in one word (« binnen
+    Monatsfrist »: one month, « Jahresfrist », « Dreimonatsfrist », « die
+    30-tägige Frist », « zehntägig »).
     """
     folded = fold(text or "")
     found: list[Duration] = []
     for match in _DURATION_RE.finditer(folded):
         family = _unit_family(match.group("unit"))
-        if _CURRENCY_END_RE.search(folded, 0, match.start()):
+        # « 11'183 fr. 90 et 30 jours »: the centimes are no end of a span.
+        money = _CURRENCY_END_RE.search(folded, 0, match.start())
+        if money and not match.group("hi"):
             continue
-        if match.group("n") in _ONES and _POINT_IN_TIME_RE.search(
-            folded, 0, match.start()
+        if match.group("n") in _ONES and (
+            match.group("unit") == "tages"
+            or _POINT_IN_TIME_RE.search(folded, 0, match.start())
         ):
             continue
         if family != "day" and _GROUPED_RE.search(match.group("n")):
@@ -1497,23 +1470,31 @@ def find_durations(text: str) -> list[Duration]:
             continue
         after_unit = bool(match.group("unit_half"))
         high = match.group("hi")
-        values = _duration_values(
-            match.group("n"),
-            bool(match.group("half")) or (after_unit and not high),
-        )
-        if high:
-            values |= _duration_values(
-                high, bool(match.group("hi_half")) or after_unit
+        ends = [
+            _duration_values(
+                match.group("n"),
+                bool(match.group("half")) or (after_unit and not high),
             )
-        found.append(Duration(family, values, match.start(), match.end()))
-    for match in _FRIST_RE.finditer(folded):
+        ]
+        if high:
+            ends.append(
+                _duration_values(
+                    high, bool(match.group("hi_half")) or after_unit
+                )
+            )
+        if money:
+            del ends[0]
+        found.append(Duration(family, tuple(ends), match.start(), match.end()))
+    for match in _GERMAN_WORD_RE.finditer(folded):
+        count = match.group("digits") or match.group("word")
+        if not count and match.group("adjective"):
+            continue
         if any(d.start < match.end() and match.start() < d.end for d in found):
             continue
-        count = match.group("digits") or match.group("word")
         found.append(
             Duration(
-                _unit_family(match.group("unit")),
-                _folded_values(count) if count else frozenset({1.0}),
+                _unit_family(match.group("unit") or match.group("adjective")),
+                (_duration_values(count or "ein", False),),
                 match.start(),
                 match.end(),
             )
@@ -1529,51 +1510,102 @@ def durations_by_unit(text: str) -> dict[str, set[float]]:
     return found
 
 
-# What joins months to the days or weeks that follow them (« 4 mois et 15
-# jours », « vier Monate und zwei Wochen »).
-_DURATION_JOIN_RE = re.compile(r"\s*(?:,|\bet\b|\bund\b|\be\b|\band\b)?\s*")
+# What joins the parts of one duration (« 4 mois et 15 jours », « vier
+# Monate, zwei Wochen »); a comma after years ends an age (« 30 ans, 10
+# jours de détention »).
+_DURATION_JOIN_RE = re.compile(
+    r"\s*(?P<comma>,)?(?:\s*\b(?:et|und|e|and)\b)?\s*"
+)
+_UNIT_ORDER = {"year": 0, "month": 1, "week": 2, "day": 3}
 
 
-def _month_days(months: float) -> set[float]:
-    """The whole numbers of days ``months`` months may be: 28 to 31 days a
-    month, a half month counted the same way (4.5 months: 126 to 140)."""
-    low, high = int(months * 28), int(months * 31 + 0.999)
-    return {float(n) for n in range(low, high + 1)}
+def _compounds(text: str) -> list[list[Duration]]:
+    """The durations of ``text``, the parts of one duration together:
+    joined, each in a smaller unit than the one before. « un an et deux
+    mois » is one duration, neither a year nor two months."""
+    folded = fold(text or "")
+    groups: list[list[Duration]] = []
+    for duration in find_durations(text):
+        last = groups[-1][-1] if groups else None
+        joined = (
+            _DURATION_JOIN_RE.fullmatch(folded, last.end, duration.start)
+            if last is not None
+            and _UNIT_ORDER[last.unit] < _UNIT_ORDER[duration.unit]
+            else None
+        )
+        if (
+            last is not None
+            and joined
+            and not (joined["comma"] and last.unit == "year")
+        ):
+            groups[-1].append(duration)
+        else:
+            groups.append([duration])
+    return groups
 
 
-def durations_in_days(text: str) -> set[float]:
-    """Durations stated in ``text`` (days, weeks, months) expressed in days.
+def _part_days(duration: Duration) -> set[float]:
+    """The numbers of days a duration may be: a month has 28 to 31, a half
+    month counted the same way (4.5 months: 126 to 140), a year 365 or
+    366."""
+    days: set[float] = set()
+    for value in duration.values:
+        if duration.unit == "day":
+            days.add(value)
+        elif duration.unit == "week":
+            days.add(round(value * 7, 2))
+        else:
+            low, high = (28, 31) if duration.unit == "month" else (365, 365.25)
+            days |= {
+                float(n)
+                for n in range(int(value * low), int(value * high + 0.999) + 1)
+            }
+    return days
+
+
+def _sums(parts: Iterable[set[float]]) -> set[float]:
+    sums = {0.0}
+    for part in parts:
+        sums = {round(total + value, 4) for total in sums for value in part}
+    return sums
+
+
+def durations_in_days(text: str, *, years_alone: bool = True) -> set[float]:
+    """Durations stated in ``text`` expressed in days.
 
     A month counts as any whole number of days from 28 to 31 times the
     number of months, a half month too, so ``4,5 mois`` and ``quatre mois
-    et demi`` ground 126 to 140 days; months followed by days or weeks add
-    them (« 4 mois et 15 jours »: 127 to 139 days).
+    et demi`` ground 126 to 140 days, a year as 365 days and its leap days;
+    the parts of one duration add up and none stands alone (« 4 mois et 15
+    jours »: 127 to 139 days, « un an et deux mois »: 421 to 428).
+
+    ``years_alone`` false leaves out the durations given in years only,
+    which are as often an age or a length of service.
     """
     days: set[float] = set()
-    found = find_durations(text)
-    for duration in found:
-        family = duration.unit
-        for value in duration.values:
-            if family == "day":
-                days.add(value)
-            elif family == "week":
-                days.add(round(value * 7, 2))
-            elif family == "month":
-                days |= _month_days(value)
-    folded = fold(text or "")
-    for months, rest in pairwise(found):
-        if months.unit != "month" or rest.unit not in ("day", "week"):
+    for parts in _compounds(text):
+        if not years_alone and all(part.unit == "year" for part in parts):
             continue
-        if not _DURATION_JOIN_RE.fullmatch(folded, months.end, rest.start):
-            continue
-        extra = {v * 7 if rest.unit == "week" else v for v in rest.values}
-        days |= {
-            round(n + more, 2)
-            for value in months.values
-            for n in _month_days(value)
-            for more in extra
-        }
+        days |= _sums(_part_days(part) for part in parts)
     return days
+
+
+def durations_in_months(text: str) -> set[float]:
+    """Durations stated in ``text`` in months or years, in months: « un an
+    et deux mois » is 14, « 2 mois et 15 jours » 2 and 15/28 to 15/31."""
+    months: set[float] = set()
+    for parts in _compounds(text):
+        if parts[0].unit not in ("year", "month"):
+            continue
+        months |= _sums(
+            {value * 12 for value in part.values}
+            if part.unit == "year"
+            else set(part.values)
+            if part.unit == "month"
+            else {day / n for day in _part_days(part) for n in range(28, 32)}
+            for part in parts
+        )
+    return months
 
 
 def summarize_values(values: list[float]) -> tuple[float, float, float]:

@@ -10,6 +10,7 @@ import numpy as np
 
 from django.core.cache import cache
 from django.db import transaction
+from django.db.models import F, Prefetch, prefetch_related_objects
 from django.db.models.query import QuerySet
 
 from literev.libs.data_files import get_es_scores, load_hdbscan_prob
@@ -49,6 +50,18 @@ TableChoiceRenderValue: TypeAlias = bool | date | float | int | str | None
 TableChoiceRenderRow: TypeAlias = dict[str, TableChoiceRenderValue]
 
 
+class IterationUnavailable(Exception):
+    """The next iteration of a selection cannot be prepared now."""
+
+
+# The decision texts a list of decisions does not need.
+HEAVY_TEXT_FIELDS = (
+    "document_html_text",
+    "prepared_for_ngrams",
+    "preprocessed_document",
+)
+
+
 def _text_value(value: object | None) -> str:
     return "" if value is None else str(value)
 
@@ -78,6 +91,11 @@ def render_table_choice(
     has_es_scores = False
     tablechoice_render: list[TableChoiceRenderRow] = []
     tablechoice_items = list(tablechoice)
+    # The shown decisions, in one query.
+    prefetch_related_objects(
+        tablechoice_items,
+        Prefetch("document", Document.objects.defer(*HEAVY_TEXT_FIELDS)),
+    )
 
     es_scores = get_es_scores(project)
     if es_scores:
@@ -119,7 +137,9 @@ def render_table_choice(
             "query-keywords-highlight",
         )
         render_e: TableChoiceRenderRow = {
-            "id": tablechoice_e.id,
+            # What the page sends its verdicts with: the decision, not the
+            # row, which is replaced when another selection is opened.
+            "id": tablechoice_e.document_id,
             "is_check": tablechoice_e.is_check,
             "document_pk": tablechoice_e.document.pk,
             "procedure_type": _text_value(
@@ -213,17 +233,26 @@ def sort_table_choice(
     list[TableChoice]
         List of sorted tablechoice objects.
     """
+    # Ties are broken by decision, so no decision changes page when verdicts
+    # are saved; undated decisions come last either way.
     if order_by == "decision_date":
-        return list(tablechoice.order_by("document__decision_date"))
-    elif order_by == "-decision_date":
-        return list(tablechoice.order_by("-document__decision_date"))
-    elif order_by == "es_score":
-        return sort_by_es_score(project, tablechoice)
-
-    # Disable for sorting by similar keyword score
-    # return sort_by_keyword_score(project, tablechoice, order_by)
-
-    return list(tablechoice)
+        return list(
+            tablechoice.order_by(
+                F("document__decision_date").asc(nulls_last=True),
+                "document_id",
+            )
+        )
+    if order_by == "-decision_date":
+        return list(
+            tablechoice.order_by(
+                F("document__decision_date").desc(nulls_last=True),
+                "document_id",
+            )
+        )
+    ordered = tablechoice.order_by("document_id")
+    if order_by == "es_score":
+        return sort_by_es_score(project, ordered)
+    return list(ordered)
 
 
 NEIGHBOURS_PER_DOCUMENT = 10
@@ -280,14 +309,29 @@ def neighbour_documents(
     return neighbours
 
 
+def lock_selection(user: User) -> None:
+    """Hold the user's open selections until the transaction ends.
+
+    Two requests of one user (two tabs) then replace or change them one
+    after the other.
+
+    Parameters
+    ----------
+    user : User
+        The user whose selections (``TableChoice``) are read or changed.
+    """
+    # NO KEY: rows referring to the user can still be written meanwhile.
+    User.objects.select_for_update(no_key=True).only("pk").get(pk=user.pk)
+
+
 def create_iteration(
     user: User,
     project: Project,
     refinement_id: int,
     parent_iteration: RefinementIteration | None = None,
 ) -> None:
-    """Save the actual state of all TableChoices objects in a iteration
-    object model database.
+    """Save the user's open selection as a new iteration, which it is then
+    the working copy of.
 
     Parameters
     ----------
@@ -317,18 +361,21 @@ def create_iteration(
     no_display = ids(table_choice.filter(to_display=False))
     new_neighbors_ids = ids(table_choice.filter(is_initial=False))
     checked_documents_ids = ids(table_choice.filter(is_check=True))
+    refused_documents_ids = ids(table_choice.filter(is_check=False))
 
     number_documents = table_choice.filter(to_display=True).count()
 
-    RefinementIteration.objects.create(
+    iteration = RefinementIteration.objects.create(
         refinement_id=refinement_id,
         parent_iteration=parent_iteration,
         number_documents=number_documents,
         checked_documents_ids=checked_documents_ids,
+        refused_documents_ids=refused_documents_ids,
         excluded_documents_ids=no_display,
         new_neighbors_ids=new_neighbors_ids,
         result_documents_ids=result_documents_ids,
     )
+    table_choice.update(iteration=iteration)
 
 
 def get_iterations_render(
@@ -404,9 +451,23 @@ def divide_in_chunks(
 
 
 def create_tablechoice_rag_iteration(user: User, project: Project) -> None:
-    # remove old tablechoices
-    TableChoice.objects.filter(user=user, project=project).delete()
-    all_documents = list(Document.objects.filter(project=project))
+    """Open the project's best decisions as the selection to question.
+
+    They belong to no refinement: the one open before keeps its verdicts in
+    its iteration.
+
+    Parameters
+    ----------
+    user : User
+        The user asking.
+    project : Project
+        The project.
+    """
+    all_documents = list(
+        Document.objects.filter(project=project)
+        .defer("raw_document_text", *HEAVY_TEXT_FIELDS)
+        .order_by("id")
+    )
 
     max_documents_number = min(10, len(all_documents))
 
@@ -417,33 +478,76 @@ def create_tablechoice_rag_iteration(user: User, project: Project) -> None:
         doc.id for doc in ranked_documents[:max_documents_number]
     ]
 
-    batch_size = 1000
-
-    for document_id_list in divide_in_chunks(all_documents_ids, batch_size):
-        table_choice_objs = []
-
-        for document_id in document_id_list:
-            table_choice_objs.append(
-                TableChoice(
-                    user=user,
-                    project=project,
-                    document_id=document_id,
-                    is_check=True,
-                )
+    with transaction.atomic():
+        lock_selection(user)
+        TableChoice.objects.filter(user=user, project=project).delete()
+        TableChoice.objects.bulk_create(
+            TableChoice(
+                user=user,
+                project=project,
+                document_id=document_id,
+                is_check=True,
             )
+            for document_id in all_documents_ids
+        )
 
-        TableChoice.objects.bulk_create(table_choice_objs)
+
+def open_selection(
+    user: User,
+    project: Project,
+    refinement_id: int,
+    iteration_id: int | None,
+) -> RefinementIteration | None:
+    """Open the iteration a request names, or its refinement's last one.
+
+    An iteration that is not (or no longer, deleted in another tab) of the
+    user's refinement opens the last one, so the verdicts sent with it are
+    kept, and never written to another refinement.
+
+    Parameters
+    ----------
+    user : User
+        The user.
+    project : Project
+        The project.
+    refinement_id : int
+        The user's refinement.
+    iteration_id : int | None
+        The iteration asked for.
+
+    Returns
+    -------
+    RefinementIteration | None
+        The iteration opened; ``None`` when the refinement has none.
+    """
+    iterations = RefinementIteration.objects.filter(
+        refinement_id=refinement_id,
+        refinement__project=project,
+        refinement__owner=user,
+    )
+    with transaction.atomic():
+        lock_selection(user)
+        wanted = None
+        if iteration_id is not None:
+            wanted = iterations.filter(pk=iteration_id).first()
+        wanted = wanted or iterations.order_by("id").last()
+        if wanted is None:
+            return None
+        return get_iteration(user, project, refinement_id, wanted.pk)
 
 
+@transaction.atomic
 def get_iteration(
     user: User,
     project: Project,
     refinement_id: int,
     iteration_id: int,
-) -> None:
-    """Recreates tablechoices objects using iter_id.
-    Removes old TableChoices object and recreates it again
-    using iteration_id and data from database.
+) -> RefinementIteration | None:
+    """Make an iteration the user's open selection, with its verdicts.
+
+    Nothing changes when it is open already. Every change of the open
+    selection is saved in its iteration (:func:`save_verdicts`), so
+    replacing its rows loses nothing.
 
     Parameters
     ----------
@@ -454,44 +558,59 @@ def get_iteration(
         search query, status and related data.
     refinement_id : int
         Refinement object id which is related with the iterations.
-    iter_id : int
-        iteration id which will be used to create TablChoice objs.
-    """
-    refinement = ProjectRefinement.objects.filter(
-        project=project, id=refinement_id
-    )
-    if not refinement:
-        return
-    iteration = RefinementIteration.objects.filter(
-        refinement_id=refinement_id, id=iteration_id
-    ).first()
+    iteration_id : int
+        The iteration to open.
 
-    if not iteration:
-        return
+    Returns
+    -------
+    RefinementIteration | None
+        The iteration; ``None`` when it is not of the user's refinement of
+        this project (nothing is opened then).
+    """
+    lock_selection(user)
+    iteration = RefinementIteration.objects.filter(
+        id=iteration_id,
+        refinement_id=refinement_id,
+        refinement__project=project,
+        refinement__owner=user,
+    ).first()
+    if iteration is None:
+        return None
+    rows = TableChoice.objects.filter(user=user, project=project)
+    if (
+        rows.filter(iteration=iteration).exists()
+        and not rows.exclude(iteration=iteration).exists()
+    ):
+        return iteration
 
     no_display_ids = set(iteration.excluded_documents_ids)
     no_initial_ids = set(iteration.new_neighbors_ids)
-    checked_ids = set(iteration.checked_documents_ids)
+    verdicts = {
+        **dict.fromkeys(iteration.checked_documents_ids, True),
+        **dict.fromkeys(iteration.refused_documents_ids, False),
+    }
 
     # Only the caller's rows: on a shared project every user keeps their own
     # selection (ADR 0011), so the iteration's flags are set on the rows built
     # here, never by an update over the project's documents.
-    TableChoice.objects.filter(user=user, project=project).delete()
+    rows.delete()
     TableChoice.objects.bulk_create(
         (
             TableChoice(
                 user=user,
                 project=project,
                 document_id=document_id,
+                iteration=iteration,
                 to_display=document_id not in no_display_ids,
                 is_initial=document_id not in no_initial_ids,
-                # Unchecked documents keep the default "maybe" (None).
-                is_check=True if document_id in checked_ids else None,
+                # A decision without a verdict is a "maybe" (None).
+                is_check=verdicts.get(document_id),
             )
-            for document_id in iteration.result_documents_ids
+            for document_id in dict.fromkeys(iteration.result_documents_ids)
         ),
         batch_size=1000,
     )
+    return iteration
 
 
 def remove_iteration_get_parent(
@@ -528,6 +647,7 @@ def remove_iteration_get_parent(
     return parent_iteration.id
 
 
+@transaction.atomic
 def update_new_table_choice(
     user: User, project: Project, document_ids_list: list[int]
 ) -> None:
@@ -544,6 +664,7 @@ def update_new_table_choice(
     document_id_list : list[int]
         New list of documents ids to create new TableChoice objects.
     """
+    lock_selection(user)
     # remove all row with this user
     TableChoice.objects.filter(user=user, project=project).delete()
     # add new rows
@@ -680,21 +801,26 @@ def update_checked_document_page(
     check_list_no: list[int],
     check_list_maybe: list[int],
 ) -> None:
+    """Write the verdicts of a page in the user's open selection.
+
+    Parameters
+    ----------
+    user : User
+        The user.
+    project : Project
+        The project.
+    check_list_yes, check_list_no, check_list_maybe : list[int]
+        The ids of the decisions (``Document``) kept, refused and left
+        undecided; one that is not in the selection is ignored.
     """
-    Updates tablechoice according to checked lists
-    """
-    all_table_ids = check_list_yes + check_list_no + check_list_maybe
-
-    table_choice = TableChoice.objects.filter(
-        user=user, project=project, id__in=all_table_ids
-    )
-
-    if not table_choice.count():
-        return
-
-    table_choice.filter(id__in=check_list_yes).update(is_check=True)
-    table_choice.filter(id__in=check_list_no).update(is_check=False)
-    table_choice.filter(id__in=check_list_maybe).update(is_check=None)
+    rows = TableChoice.objects.filter(user=user, project=project)
+    for document_ids, verdict in (
+        (check_list_yes, True),
+        (check_list_no, False),
+        (check_list_maybe, None),
+    ):
+        if document_ids:
+            rows.filter(document_id__in=document_ids).update(is_check=verdict)
 
 
 def update_document_is_check_table_choice(
@@ -807,11 +933,7 @@ def _iterate(
     refinement_id: int,
     parent_iteration_id: int,
 ) -> None:
-    update_document_to_display_table_choice(
-        user=user,
-        project=project,
-    )
-
+    lock_selection(user)
     if parent_iteration_id == -1:
         last_iteration = RefinementIteration.objects.filter(
             refinement_id=refinement_id
@@ -830,6 +952,13 @@ def _iterate(
     ).first()
     if parent_iteration is None:
         return
+
+    # Another selection may have been opened since the request.
+    get_iteration(user, project, refinement_id, parent_iteration.pk)
+    update_document_to_display_table_choice(
+        user=user,
+        project=project,
+    )
 
     # remove child iterations
     last_iteration = RefinementIteration.objects.filter(
@@ -866,43 +995,39 @@ def _iterate(
     )
 
 
-def update_check_list_iteration(
-    user: User, project: Project, iteration_id: int
+def save_verdicts(
+    user: User, project: Project, iteration: RefinementIteration
 ) -> None:
-    """Update all checked articles in iteration object.
+    """Save the verdicts of the user's open selection in its iteration.
 
     Parameters
     ----------
     user : User
-        research owner.
-    project : Project object Model database
-        The project object model where is used to store
-        search query, status and related data.
-    iteration_id : int
-        It is the iteration id from the current iteration showed in front end.
-
+        The user.
+    project : Project
+        The project.
+    iteration : RefinementIteration
+        The iteration the open selection is the working copy of
+        (:func:`open_selection`).
     """
-    # The id comes from the request: only an iteration of the user's own
-    # refinement of this project may be updated.
-    iteration = RefinementIteration.objects.filter(
-        id=iteration_id,
-        refinement__project=project,
-        refinement__owner=user,
-    ).first()
-    if iteration is None:
-        return
-
-    tablechoice = TableChoice.objects.filter(
-        user=user,
-        project=project,
-        is_check=True,
-    )
-
-    # update check list in iteration
+    rows = TableChoice.objects.filter(
+        user=user, project=project, iteration=iteration
+    ).order_by("document_id")
     iteration.checked_documents_ids = list(
-        set(tablechoice.values_list("document_id", flat=True))
+        rows.filter(is_check=True).values_list("document_id", flat=True)
     )
-    iteration.save()
+    iteration.refused_documents_ids = list(
+        rows.filter(is_check=False).values_list("document_id", flat=True)
+    )
+    iteration.save(
+        update_fields=["checked_documents_ids", "refused_documents_ids"]
+    )
+
+
+def can_iterate(project: Project) -> bool:
+    """Whether a selection's next iteration can be prepared: the project is
+    finished (its map gives the neighbours) and prepares no other one."""
+    return project.is_finish and project.step_number != ITERATE_STEP_NUMBER
 
 
 def iterate_check_list(
@@ -927,16 +1052,29 @@ def iterate_check_list(
         The user's refinement.
     active_iteration_id : int
         The iteration to continue, ``-1`` for the refinement's last one.
+
+    Raises
+    ------
+    IterationUnavailable
+        When the project is not finished, or already prepares an iteration.
     """
     from literev.tasks import task_iterate_selection
 
-    # TODO:  Check if the project has another step in progress,
-    # if there is any this do nothing
-    if project.step not in ["", "clustering", "plotting"]:
-        return
-
+    clear_stale_iteration(project)
+    # Before the state it belongs to: a state without its marker is stale.
     cache.set(_iterate_marker(project.pk), 1, ITERATE_MARKER_TTL_S)
-    _set_step_number(project, ITERATE_STEP_NUMBER)
+    started = (
+        Project.objects.filter(pk=project.pk, is_finish=True)
+        .exclude(step_number=ITERATE_STEP_NUMBER)
+        .update(step_number=ITERATE_STEP_NUMBER)
+    )
+    if not started:
+        raise IterationUnavailable(
+            "The project is not ready for a new iteration: its themes, or "
+            "another iteration, are still being prepared. Your choices are "
+            "saved; try again later."
+        )
+    project.step_number = ITERATE_STEP_NUMBER
     transaction.on_commit(
         lambda: task_iterate_selection.delay(
             user.pk, project.pk, refinement_id, active_iteration_id

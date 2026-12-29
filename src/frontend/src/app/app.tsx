@@ -14,6 +14,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { useAppContext } from "@/hooks/use-app-context";
 import { useT } from "@/i18n/use-t";
 import { routes } from "@/lib/routes";
+import { NotFoundPage } from "@/pages/not-found-page";
 
 /**
  * Route-level code splitting: each page is its own async chunk so the initial
@@ -214,7 +215,7 @@ export function App() {
             element={<Navigate to={routes.dossiers} replace />}
           />
 
-          <Route path="*" element={<Navigate to={routes.home} replace />} />
+          <Route path="*" element={<NotFoundPage />} />
         </Routes>
       </Suspense>
     </>

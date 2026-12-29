@@ -32,5 +32,6 @@ viewer's name, with the research's owner as its owner.
 ## Consequences
 
 - One row per owner and viewer; a share goes one way.
-- The viewer's selections in a corpus project (`TableChoice`) stay per user.
+- The viewer's refinements and selections in a corpus project
+  (`ProjectRefinement`, `TableChoice`) stay per user: another user's answer 404.
 - No share is made at sign-up: the admin adds them.

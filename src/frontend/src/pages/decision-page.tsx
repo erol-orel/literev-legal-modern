@@ -57,6 +57,7 @@ import { DecisionTextBody } from "@/components/decision/decision-text-body";
 import { SectionNav } from "@/components/decision/section-nav";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
+import { LoadError } from "@/components/common/load-error";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -180,9 +181,12 @@ function CopyCitationButton({ decision }: { decision: Decision }) {
 function DecisionHeader({
   decision,
   rulings,
+  historyFailed,
 }: {
   decision: Decision;
   rulings: SubsequentDecision[];
+  /** The appeals could not be checked: never to be read as « none ». */
+  historyFailed: { retrying: boolean; retry: () => void } | null;
 }) {
   const t = useT(decisionMessages);
   const labels = memoLabels(decision.language);
@@ -241,7 +245,18 @@ function DecisionHeader({
         )}
         <DecisionCredit decision={decision} />
       </div>
-      <SubsequentHistory rulings={rulings} />
+      {historyFailed ? (
+        <LoadError
+          variant="warning"
+          title={t("historyFailedTitle")}
+          retrying={historyFailed.retrying}
+          onRetry={historyFailed.retry}
+        >
+          {t("historyFailedBody")}
+        </LoadError>
+      ) : (
+        <SubsequentHistory rulings={rulings} />
+      )}
       <ProvenanceNotes decision={decision} />
       <div
         className="flex flex-wrap items-center gap-0.5 rounded-xl border bg-card/70 p-1.5 shadow-xs backdrop-blur print:hidden"
@@ -655,6 +670,7 @@ function DecisionView() {
       <>
         <BackButton />
         <EmptyState
+          heading="h1"
           icon={SearchX}
           title={t("invalidLink")}
           description={t("invalidLinkBody")}
@@ -703,6 +719,7 @@ function DecisionView() {
         <BackButton />
         {notFound ? (
           <EmptyState
+            heading="h1"
             icon={SearchX}
             title={t("notFound")}
             description={t("notFoundBody")}
@@ -710,7 +727,9 @@ function DecisionView() {
           />
         ) : (
           <Alert variant="destructive" className="mt-4">
-            <AlertTitle>{t("loadFailedTitle")}</AlertTitle>
+            <h1 className="mb-1 font-medium leading-none tracking-tight">
+              {t("loadFailedTitle")}
+            </h1>
             <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
               <span>
                 {errorMessage(decision.error, t("loadFailed"))}
@@ -738,6 +757,14 @@ function DecisionView() {
       <DecisionHeader
         decision={data}
         rulings={history.data?.subsequent_history ?? []}
+        historyFailed={
+          history.isError && !history.data
+            ? {
+                retrying: history.isFetching,
+                retry: () => void history.refetch(),
+              }
+            : null
+        }
       />
       <Tabs value={view} onValueChange={setView}>
         <TabsList className="print:hidden">

@@ -167,6 +167,8 @@ SUPPLEMENTS: tuple[Supplement, ...] = (
             ("CPP", "429"),
             ("CPP", "430"),
             ("CPP", "431"),
+            # The claims' own limitation: ten years.
+            ("CPP", "435"),
             ("LTF", "100"),
             ("LTF", "46"),
         ),
@@ -263,6 +265,23 @@ SUPPLEMENTS: tuple[Supplement, ...] = (
         only_if=_EMPLOYMENT_CLAIM_RE,
         bases_enough=2,
         weak_articles=_EMPLOYMENT_WEAK,
+    ),
+    # A lease: conciliation comes first and is free of costs (art. 113 al. 2
+    # let. c CPC), the authority may propose a judgment (art. 210), the
+    # simplified procedure applies (art. 243), and most cantons have a
+    # tenancy court of their own (LJB/VD, LOJ/GE), which « tribunal de
+    # première instance » does not find.
+    Supplement(
+        act="CO",
+        articles=range(253, 305),
+        provisions=(
+            ("CPC", "113"),
+            ("CPC", "200"),
+            ("CPC", "210"),
+            ("CPC", "243"),
+        ),
+        why="procedure.why.tenancy",
+        court_query="procedure.court.tenancy",
     ),
 )
 
@@ -878,6 +897,25 @@ def forum_court_queries(plan: Plan, language: str) -> list[str]:
             )
         ]
     return list(dict.fromkeys(queries))
+
+
+def forum_act_queries(plan: Plan, language: str) -> list[str]:
+    """Queries, in ``language``, for the forum canton's general act of
+    administrative procedure: the time limit of the remedy, the authority
+    that hears it, its suspensive effect.
+
+    For a plan of the administrative branch only: the canton's authorities
+    decide under the canton's own act, which the planner cannot name with
+    certainty, and one query on the competent court found the article that
+    refers to the time limit (§ 53 VRG/ZH: « gilt § 22 sinngemäss »), not
+    the one that states it.
+    """
+    if "administrative" not in plan_families(plan):
+        return []
+    return [
+        t(f"procedure.act.{name}", language)
+        for name in ("time_limit", "authority", "suspensive_effect")
+    ]
 
 
 def court_issue(plan: Plan) -> str:

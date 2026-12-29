@@ -18,6 +18,7 @@ from lr_contracts.research import (
 )
 
 from .llm import CallTrace, SchemaError, as_text, as_text_list, call_json
+from .markers import MARKER_RE
 from .text import number_values
 
 # The memo's output cap: at 10,000 the memos of the gold set filled 94 to
@@ -95,7 +96,9 @@ def _figure(value: object) -> int | float | None:
     return _days(value)
 
 
-MAX_COMPONENTS = 4
+# Lines of a calculation, one per head of claim. A longer one is never
+# summed in part: it is marked (``lines_cut``) and stays undetermined.
+MAX_COMPONENTS = 12
 # Characters of the name of a base a line is counted in (« salaire »).
 MAX_BASE_CHARS = 80
 
@@ -128,7 +131,10 @@ def _component(entry: dict[str, Any]) -> dict[str, Any] | None:
     # The base a line is counted in when the question does not give it
     # (« salaire »: « 2 à 4 mois de salaire »); a line with a rate has none.
     base = "" if rate else as_text(entry.get("base"), MAX_BASE_CHARS)
-    if quantity is None and rate is None and not base:
+    low, high = _figure(entry.get("low")), _figure(entry.get("high"))
+    # A sum without its quantity and rate is kept: it is part of the total,
+    # and the checks say it cannot be verified.
+    if all(v is None for v in (quantity, rate, low, high)) and not base:
         return None
     return {
         "label": as_text(entry.get("label"), 200),
@@ -139,8 +145,8 @@ def _component(entry: dict[str, Any]) -> dict[str, Any] | None:
         "base": base,
         "rate": rate,
         "low_rate": _rate(entry.get("low_rate"), unit),
-        "low": _figure(entry.get("low")),
-        "high": _figure(entry.get("high")),
+        "low": low,
+        "high": high,
         "citations": citation_ids(entry.get("citations")),
     }
 
@@ -164,11 +170,11 @@ def _calculation(value: object) -> dict[str, Any] | None:
         if isinstance(entry, dict)
         for component in [_component(entry)]
         if component is not None
-    ][:MAX_COMPONENTS]
-    calculation = {
+    ]
+    calculation: dict[str, Any] = {
         "text": as_text(value.get("text"), 1500),
         "basis": as_text(value.get("basis"), 120),
-        "components": components,
+        "components": components[:MAX_COMPONENTS],
         "low": _figure(value.get("low")),
         "high": _figure(value.get("high")),
         "currency": as_text(value.get("currency"), 10).upper() or "CHF",
@@ -181,18 +187,24 @@ def _calculation(value: object) -> dict[str, Any] | None:
     }
     if not (calculation["text"] or components or calculation["missing_bases"]):
         return None
+    if len(components) > MAX_COMPONENTS:
+        calculation["lines_cut"] = True
     return calculation
 
 
 STEP_FIELDS = ("action", "deadline", "trigger", "authority")
 
 
-def step_order(step: dict[str, Any]) -> int:
-    """Urgency rank of a next step: a deadline that forfeits a right
-    first, then any other deadline, then the rest."""
+def step_order(step: dict[str, Any], *, now: bool) -> tuple[bool, int]:
+    """Urgency rank of a next step: what the client can do at the present
+    stage before what a later act will open (``now`` false: the appeal
+    against a decision only announced); at one stage, a deadline that
+    forfeits a right first, then any other deadline, then the rest."""
     if step.get("forfeiture"):
-        return 0
-    return 1 if step.get("deadline") else 2
+        rank = 0
+    else:
+        rank = 1 if step.get("deadline") else 2
+    return not now, rank
 
 
 def _next_steps(value: object) -> list[dict[str, Any]]:
@@ -204,7 +216,7 @@ def _next_steps(value: object) -> list[dict[str, Any]]:
     """
     if isinstance(value, (dict, str)):
         value = [value]
-    steps: list[dict[str, Any]] = []
+    steps: list[tuple[tuple[bool, int], dict[str, Any]]] = []
     for entry in value if isinstance(value, list) else []:
         if isinstance(entry, str):
             entry = {"action": entry}
@@ -215,12 +227,16 @@ def _next_steps(value: object) -> list[dict[str, Any]]:
         }
         if not step["action"]:
             continue
-        step["deadline_short"] = as_text(entry.get("deadline_short"), 120)
+        # A label of a table cell: its sources are the step's.
+        step["deadline_short"] = MARKER_RE.sub(
+            "", as_text(entry.get("deadline_short"), 120)
+        ).strip()
         step["forfeiture"] = entry.get("forfeiture") is True
         step["citations"] = citation_ids(entry.get("citations"))
-        steps.append(step)
-    steps.sort(key=step_order)
-    return steps[:MEMO_MAX_NEXT_STEPS]
+        now = entry.get("open_now") is not False
+        steps.append((step_order(step, now=now), step))
+    steps.sort(key=lambda ranked: ranked[0])
+    return [step for _, step in steps[:MEMO_MAX_NEXT_STEPS]]
 
 
 # Themes of « À compléter » the writer may give.

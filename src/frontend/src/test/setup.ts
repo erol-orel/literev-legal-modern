@@ -1,9 +1,13 @@
 import "@testing-library/jest-dom/vitest";
 
 import { afterEach, beforeEach, vi } from "vitest";
-import { cleanup } from "@testing-library/react";
+import { cleanup, configure } from "@testing-library/react";
 
 import { setLocale } from "@/i18n/locale";
+
+// The first test of a file that opens a page waits for its lazy chunk to be
+// compiled, more than the default second on a busy machine.
+configure({ asyncUtilTimeout: 5000 });
 
 // Every test starts in French, the default language, whatever jsdom's
 // navigator says (`en-US`) and whatever an earlier test switched to.

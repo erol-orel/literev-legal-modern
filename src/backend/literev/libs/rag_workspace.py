@@ -101,23 +101,36 @@ def _serialize_history(project: Project, user: User) -> list[RagHistoryEntry]:
     return history
 
 
-def _resolve_references(value: Any) -> list[RagReference]:
-    if isinstance(value, list):
-        doc_ids = [int(num) for num in value]
-    else:
-        doc_ids = [int(num) for num in re.findall(r"\d+", str(value))]
+def _resolve_references(value: Any, project_id: int) -> list[RagReference]:
+    """The project's decisions a summary row refers to, in its order.
 
-    references: list[RagReference] = []
-    for doc_id in doc_ids:
-        document = Document.objects.filter(id=doc_id).first()
-        if document:
-            references.append(
-                {"id": document.id, "procedure_type": document.procedure_type}
-            )
-    return references
+    The model writes them as numbers or text (``12``, ``"[12]"``, ``"12,
+    15"``): every number is read, and one that is not a decision of the
+    project is left out.
+    """
+    items = value if isinstance(value, list) else [value]
+    doc_ids = list(
+        dict.fromkeys(
+            int(number)
+            for item in items
+            for number in re.findall(r"[0-9]+", str(item))
+        )
+    )
+    procedure_types = dict(
+        Document.objects.filter(
+            project_id=project_id, id__in=doc_ids
+        ).values_list("id", "procedure_type")
+    )
+    return [
+        {"id": doc_id, "procedure_type": procedure_types[doc_id]}
+        for doc_id in doc_ids
+        if doc_id in procedure_types
+    ]
 
 
-def _normalize_reference_table(rows: Any) -> list[dict[str, Any]]:
+def _normalize_reference_table(
+    rows: Any, project_id: int
+) -> list[dict[str, Any]]:
     if not isinstance(rows, list):
         return []
 
@@ -128,14 +141,16 @@ def _normalize_reference_table(rows: Any) -> list[dict[str, Any]]:
         cleaned: dict[str, Any] = {}
         for key, value in row.items():
             if key == "references":
-                cleaned[key] = _resolve_references(value)
+                cleaned[key] = _resolve_references(value, project_id)
             else:
                 cleaned[key] = value
         normalized.append(cleaned)
     return normalized
 
 
-def _enrich_law_articles(rows: Any, lang: str = "fr") -> list[dict[str, Any]]:
+def _enrich_law_articles(
+    rows: Any, project_id: int, lang: str = "fr"
+) -> list[dict[str, Any]]:
     """Normalize the law-article rows and attach a canonical statute URL.
 
     Each row's free-text ``article`` (e.g. ``art. 336c CO``) is resolved to a
@@ -143,7 +158,7 @@ def _enrich_law_articles(rows: Any, lang: str = "fr") -> list[dict[str, Any]]:
     any Geneva act; other citations keep the plain text (no ``article_url``
     key).
     """
-    normalized = _normalize_reference_table(rows)
+    normalized = _normalize_reference_table(rows, project_id)
     for row in normalized:
         article_text = row.get("article")
         if isinstance(article_text, str) and article_text.strip():
@@ -219,10 +234,10 @@ def _build_current_rag(
         "considerations": considerations,
         "regle_droit": summary_data.get("regle_droit", ""),
         "key_elements": _normalize_reference_table(
-            summary_data.get("key_elements", [])
+            summary_data.get("key_elements", []), project_rag.project_id
         ),
         "law_articles": _enrich_law_articles(
-            summary_data.get("law_articles", [])
+            summary_data.get("law_articles", []), project_rag.project_id
         ),
         "show_closed_stats": show_closed_stats,
         "counts": counts,
@@ -250,7 +265,7 @@ def build_rag_context(
     )
 
     last_refinement = (
-        ProjectRefinement.objects.filter(project=project)
+        ProjectRefinement.objects.filter(project=project, owner=user)
         .order_by("-id")
         .first()
     )

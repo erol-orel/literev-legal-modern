@@ -6,7 +6,7 @@ import logging
 from typing import TypedDict, cast
 
 from django.conf import settings
-from django.db.models import Q, QuerySet
+from django.db.models import Count, Q, QuerySet
 from django.urls import reverse
 from django.utils import timezone
 
@@ -117,21 +117,47 @@ def is_shared_project(project: Project) -> bool:
     return project.id in get_shared_projects_ids()
 
 
-def count_processed_documents(project: Project) -> int:
+class DocumentCounts(TypedDict):
+    """A project's decisions: collected, and placed on its map."""
+
+    collected: int
+    mapped: int
+
+
+def document_counts(projects: list[Project]) -> dict[int, DocumentCounts]:
+    """The decision counts of ``projects`` by id, in two queries."""
+    collected = dict(
+        Document.objects.filter(project__in=projects)
+        .values_list("project_id")
+        .annotate(Count("pk"))
+    )
+    mapped = dict(
+        ClusterElement.objects.filter(cluster__project__in=projects)
+        .values_list("cluster__project_id")
+        .annotate(Count("pk"))
+    )
+    return {
+        project.pk: {
+            "collected": collected.get(project.pk, 0),
+            "mapped": mapped.get(project.pk, 0),
+        }
+        for project in projects
+    }
+
+
+def processed_documents(project: Project, counts: DocumentCounts) -> int:
     """Count processed documents using the same semantics as the legacy UI."""
-    documents_count = Document.objects.filter(project=project).count()
-
-    if documents_count < project.total_documents:
-        return documents_count
-
-    if (
-        "chambre_penale" in project.selected_indices
-        or "chambre_civile" in project.selected_indices
-        or "chambre_administrative" in project.selected_indices
+    if counts["collected"] < project.total_documents or (
+        {"chambre_penale", "chambre_civile", "chambre_administrative"}
+        & set(project.selected_indices)
     ):
-        return documents_count
+        return counts["collected"]
+    return counts["mapped"]
 
-    return ClusterElement.objects.filter(cluster__project=project).count()
+
+def count_processed_documents(project: Project) -> int:
+    """:func:`processed_documents` of one project."""
+    return processed_documents(project, document_counts([project])[project.pk])
 
 
 def _percentage(current: int, total: int) -> int:
@@ -140,13 +166,17 @@ def _percentage(current: int, total: int) -> int:
     return int(current / total * 100)
 
 
-def build_project_progress(project: Project) -> ProjectProgress:
+def build_project_progress(
+    project: Project, counts: DocumentCounts | None = None
+) -> ProjectProgress:
     """Build a project's progress: counts, no words.
 
     Parameters
     ----------
     project : Project
         The project, running or not.
+    counts : DocumentCounts | None
+        Its decision counts, when known already.
 
     Returns
     -------
@@ -156,7 +186,8 @@ def build_project_progress(project: Project) -> ProjectProgress:
         is the interface's, in the user's language, from ``project.step``.
     """
     if project.step == "getting_documents":
-        current = Document.objects.filter(project=project).count()
+        counts = counts or document_counts([project])[project.pk]
+        current = counts["collected"]
         return {
             "kind": "progress",
             "current": current,
@@ -166,11 +197,27 @@ def build_project_progress(project: Project) -> ProjectProgress:
     return {"kind": "status"}
 
 
-def serialize_project(project: Project, user: User) -> ProjectListItem:
-    """Serialize one project for the running/historical React pages."""
-    shared = is_shared_project(project)
+def serialize_projects(
+    projects: QuerySet[Project], user: User
+) -> list[ProjectListItem]:
+    """The items of the running or finished project list, whose number of
+    queries does not grow with the projects."""
+    listed = list(projects.select_related("user"))
+    counts = document_counts(listed)
+    shared_ids = set(get_shared_projects_ids())
+    return [
+        _serialize_project(
+            project, user, counts[project.pk], project.pk in shared_ids
+        )
+        for project in listed
+    ]
+
+
+def _serialize_project(
+    project: Project, user: User, counts: DocumentCounts, shared: bool
+) -> ProjectListItem:
     owned = project.user_id == user.pk
-    progress = build_project_progress(project)
+    progress = build_project_progress(project, counts)
     return {
         "can_delete": owned and not shared,
         "can_open_project": project.step != "getting_documents",
@@ -181,7 +228,7 @@ def serialize_project(project: Project, user: User) -> ProjectListItem:
         "is_shared": shared,
         "shared_by": None if shared else shared_by(user, project.user),
         "name": project.name,
-        "processed_documents": count_processed_documents(project),
+        "processed_documents": processed_documents(project, counts),
         "progress": progress,
         "project_url": reverse("corpus-dossier-page", args=[project.id]),
         "query": project.query,
@@ -195,10 +242,7 @@ def serialize_project(project: Project, user: User) -> ProjectListItem:
 
 def list_running_projects(user: User) -> list[ProjectListItem]:
     """Serialize running projects for the current user."""
-    return [
-        serialize_project(project, user)
-        for project in get_running_projects(user)
-    ]
+    return serialize_projects(get_running_projects(user), user)
 
 
 def normalize_sort_type(sort_type: str) -> str:
@@ -225,7 +269,7 @@ def list_historical_projects(
     else:
         queryset = sort_all_projects(user, normalized_sort_type)
 
-    return [serialize_project(project, user) for project in queryset]
+    return serialize_projects(queryset, user)
 
 
 def delete_project(user: User, project_id: int) -> bool:

@@ -87,9 +87,9 @@ class TableSelectCheckButtons(TransactionTestCase):
             user=self.user, project=self.project
         )
 
-        yes_checked_ids = [int(tc.id) for tc in tablechoice[:3]]
-        no_checked_ids = [int(tc.id) for tc in tablechoice[3:6]]
-        maybe_checked_ids = [int(tc.id) for tc in tablechoice[6:9]]
+        yes_checked_ids = [int(tc.document_id) for tc in tablechoice[:3]]
+        no_checked_ids = [int(tc.document_id) for tc in tablechoice[3:6]]
+        maybe_checked_ids = [int(tc.document_id) for tc in tablechoice[6:9]]
 
         update_checked_document_page(
             self.user,

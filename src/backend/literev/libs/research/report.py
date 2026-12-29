@@ -45,6 +45,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any, Iterable, Sequence
 from urllib.parse import quote
+from zoneinfo import ZoneInfo
 
 from literev.libs.report_docx import (
     as_text,
@@ -366,7 +367,8 @@ def format_number(value: float, language: str) -> str:
 
 
 def format_date(value: Any, language: str) -> str:
-    """``1 mars 2021`` / ``1. März 2021``; the raw value when not a date."""
+    """``2 mars 2021``, ``1er mars 2021`` / ``1. März 2021``; the raw value
+    when not a date."""
     text = text_of(value)
     match = _ISO_DATE.match(text)
     if not match:
@@ -377,6 +379,8 @@ def format_date(value: Any, language: str) -> str:
     name = _MONTHS[language][month - 1]
     if language == "de":
         return f"{day}. {name} {year}"
+    if language == "fr" and day == 1:
+        return f"1er {name} {year}"
     return f"{day} {name} {year}"
 
 
@@ -1025,7 +1029,10 @@ def citation_is_redundant(target: dict[str, str], before: str) -> bool:
         )
         return re.search(pattern, window) is not None
     label = _normalize_reference(target["label"])
-    return bool(label) and label in window
+    # « ATF 142 IV 245 » does not name « ATF 142 IV 24 ».
+    return bool(label) and (
+        re.search(rf"(?<!\w){re.escape(label)}(?!\w)", window) is not None
+    )
 
 
 def citation_text(
@@ -1271,6 +1278,10 @@ def law_as_of(memo: Memo) -> str:
     return f"{latest[:4]}-{latest[4:6]}-{latest[6:]}"
 
 
+# The day of a research is the lawyer's, not the server's (UTC).
+SWISS_TIME = ZoneInfo("Europe/Zurich")
+
+
 def header_facts(memo: Memo, created_at: datetime | None) -> list[str]:
     """Forum canton, date of the research, law in force at."""
     language = memo_language(memo["language"])
@@ -1283,7 +1294,9 @@ def header_facts(memo: Memo, created_at: datetime | None) -> list[str]:
         else "",
         fill(
             labels["researchDate"],
-            date=format_date(created_at.date().isoformat(), language),
+            date=format_date(
+                created_at.astimezone(SWISS_TIME).date().isoformat(), language
+            ),
         )
         if created_at is not None
         else "",
@@ -1295,15 +1308,14 @@ def header_facts(memo: Memo, created_at: datetime | None) -> list[str]:
 
 
 def todo_rows(memo: Memo) -> list[dict[str, Any]]:
-    """« À faire »: the next steps (forfeiture first), else the next action.
+    """« À faire »: the next steps in the engine's order, else the next action.
 
     Older memos have a single next action: it comes first, followed by the
     procedure steps that carry a deadline, so a deadline that forfeits a
     right still shows on page 1.
     """
     if memo["next_steps"]:
-        # Stable: the engine's order within each group.
-        return sorted(memo["next_steps"], key=lambda s: not s["forfeiture"])
+        return memo["next_steps"]
     next_action = memo["assessment"]["next_action"]
     rows: list[dict[str, Any]] = (
         [{**next_action, "forfeiture": False}] if next_action else []
@@ -2547,6 +2559,70 @@ def words_of(*texts: str) -> set[str]:
     }
 
 
+_NUMBER_WORDS = {
+    word: value
+    for value, words in (
+        (2, "deux zwei zweier due two"),
+        (3, "trois drei dreier tre three"),
+        (4, "quatre vier quattro four"),
+        (5, "cinq fünf cinque five"),
+        (6, "six sechs sei"),
+        (7, "sept sieben sette seven"),
+        (8, "huit acht otto eight"),
+        (9, "neuf neun nove nine"),
+        (10, "dix zehn dieci ten"),
+        (12, "douze zwölf dodici twelve"),
+        (14, "quatorze vierzehn quattordici fourteen"),
+        (15, "quinze fünfzehn quindici fifteen"),
+        (20, "vingt zwanzig venti twenty"),
+        (30, "trente dreissig dreißig trenta thirty"),
+        (60, "soixante sechzig sessanta sixty"),
+        (90, "neunzig novanta ninety"),
+    )
+    for word in words.split()
+}
+# A number written in words, before a unit of time (« dix jours »).
+_WRITTEN_DURATION = re.compile(
+    r"([^\W\d_]+)\s+(?=(?:jours?|mois|semaines?|ans?|années?|tagen?|tage"
+    r"|monaten?|monate|wochen?|jahren?|jahre|giorn[oi]|mes[ei]"
+    r"|settiman[ae]|ann[oi]|days?|months?|weeks?|years?)(?![^\W\d_]))"
+)
+
+
+def _figures_of(*texts: str) -> set[str]:
+    """The figures of ``texts``, markers left out: digits, and durations
+    written in words."""
+    figures: set[str] = set()
+    for text in texts:
+        bare = strip_markers(str(text or "")).lower()
+        figures.update(re.findall(r"\d+", bare))
+        for word in _WRITTEN_DURATION.findall(bare):
+            if word in _NUMBER_WORDS:
+                figures.add(str(_NUMBER_WORDS[word]))
+    return figures
+
+
+def says_as_much(step: dict[str, Any], row: dict[str, Any]) -> bool:
+    """Whether a procedure step leaves out nothing a lawyer needs of a next
+    step: every figure of its action and time limit is among the step's
+    (« 30 jours » is never said by a step of « 10 jours »), and its starting
+    point and authority, when it has them, are given by the step too."""
+    figures = _figures_of(
+        row["action"], row["deadline"], row["deadline_short"]
+    )
+    return (
+        figures
+        <= _figures_of(
+            step["step"],
+            step["details"],
+            step["deadline"],
+            step["deadline_short"],
+        )
+        and (not row["trigger"] or bool(step["trigger"]))
+        and (not row["authority"] or bool(step["authority"]))
+    )
+
+
 COVERED_SHARE = 0.5
 COVERED_WORDS = 3
 
@@ -2557,9 +2633,13 @@ def covered_by_step(
     """Whether a procedure step already says what a next step says: at
     least half of the next step's words (action and deadline), and three
     of them or more, are among a step's (step, details and deadline). Two
-    words in common (« pièces », « délai ») say little of a short step."""
+    words in common (« pièces », « délai ») say little of a short step. A
+    step with another figure, or without the next step's starting point or
+    authority, never covers it (``says_as_much``)."""
     words = words_of(row["action"], row["deadline"], row["deadline_short"])
     for step in steps:
+        if not says_as_much(step, row):
+            continue
         shared = len(
             words
             & words_of(
@@ -2933,18 +3013,27 @@ def note_todo(
     Returns
     -------
     tuple[list[dict[str, Any]], list[dict[str, Any]]]
-        The first three rows of ``todo_rows`` (forfeiture first); then
-        every row whose action is not a procedure step's (same words as
-        ``dedupe``, list numbers removed) nor said by one
-        (``covered_by_step``), in the same order.
+        The first three rows of ``todo_rows`` (in the engine's order); then
+        every row that no procedure step says as fully, by the same action
+        (same words as ``dedupe``, list numbers removed) or most of its
+        words (``covered_by_step``), in the same order. A step that
+        forfeits a right and is not on page 1 always stays: nothing else
+        flags it.
     """
     rows = todo_rows(memo)
-    steps = {_step_key(step["step"]) for step in memo["procedure"]}
+    steps = memo["procedure"]
     others = [
         row
-        for row in rows
-        if _step_key(row["action"]) not in steps
-        and not covered_by_step(row, memo["procedure"])
+        for position, row in enumerate(rows)
+        if (row["forfeiture"] and position >= NOTE_TODO)
+        or not (
+            any(
+                _step_key(row["action"]) == _step_key(step["step"])
+                and says_as_much(step, row)
+                for step in steps
+            )
+            or covered_by_step(row, steps)
+        )
     ]
     return rows[:NOTE_TODO], others
 

@@ -17,6 +17,7 @@ from itertools import pairwise
 
 from lr_contracts.research import CaseLawHit
 
+from .dates import WRITTEN_DATE
 from .text import fold
 
 _ROMAN = r"(?:Ia|Ib|II|III|IV|VI|V|I)"
@@ -52,6 +53,27 @@ PINPOINT_RE = re.compile(
 )
 _DOCKET_RE = re.compile(
     r"\b(?P<chamber>\d{1,2}[A-Z]{1,2})[_.](?P<num>\d{1,5})/(?P<year>\d{4}|\d{2})\b"
+)
+# The same written with a space (« 6B 1234/2020 »): its year in full.
+_SPACED_DOCKET_RE = re.compile(
+    r"(?<![\w.])(?P<chamber>\d[A-Z])\s?_?\s?(?P<num>\d{1,5})\s?/\s?"
+    r"(?P<year>(?:19|20)\d{2})\b"
+)
+# The Federal Administrative Court's dockets, whose letter names the
+# division: « A-1234/2019 »; its record keys write « B-2835-2022 ».
+_TAF_DOCKET_RE = re.compile(
+    r"(?<![\w-])(?P<division>[A-F])[-\N{NON-BREAKING HYPHEN}\N{EN DASH}]"
+    r"(?P<num>\d{1,5})/(?P<year>(?:19|20)\d{2})\b"
+)
+_RECORD_TAF_RE = re.compile(
+    r"(?<![A-Za-z0-9])(?P<division>[A-F])-(?P<num>\d{1,5})-(?P<year>\d{4})"
+    r"(?!\d)"
+)
+# The date of a judgment, between its reference and its pinpoint (« 2C_1/2020
+# vom 3. März 2021 E. 2.1 », « ATF 143 IV 339 du 8 juin 2017 consid. 3 »).
+_JUDGMENT_DATE_RE = re.compile(
+    r"\s*,?\s*(?:(?:du|vom|del|dell['\N{RIGHT SINGLE QUOTATION MARK}]|of|dated)"
+    rf"\s*)?(?:{WRITTEN_DATE}|[0-3]?\d\.[01]?\d\.(?:19|20)\d{{2}})"
 )
 _RECORD_DOCKET_RE = re.compile(
     r"(?<![A-Za-z0-9])(?P<chamber>\d{1,2}[A-Z]{1,2})[-_.](?P<num>\d{1,5})"
@@ -308,8 +330,9 @@ class DecisionCitation:
     """A decision cited in prose.
 
     ``key`` identifies the decision (``atf:143:IV:339``,
-    ``docket:6B:1234:2020``, ``cant:ACPR1232021``, ``app:23755/07``,
-    ``echr:buzadji:md``); ``pinpoint`` is the considérant that follows it.
+    ``docket:6B:1234:2020``, ``taf:A:1234:2019``, ``cant:ACPR1232021``,
+    ``app:23755/07``, ``echr:buzadji:md``); ``pinpoint`` is the considérant
+    that follows it, after its date when one is written.
     """
 
     key: str
@@ -319,6 +342,8 @@ class DecisionCitation:
     pinpoint: str = ""
     pin_start: int = -1
     pin_end: int = -1
+    # Where the pinpoint's separator begins, after the judgment's date.
+    pin_cut: int = -1
 
     @property
     def stop(self) -> int:
@@ -336,6 +361,11 @@ def _with_pinpoint(
     text: str, key: str, start: int, end: int
 ) -> DecisionCitation:
     match = PINPOINT_RE.match(text, end)
+    if match is None:
+        # The date is read on folded text, as long as the text itself.
+        dated = _JUDGMENT_DATE_RE.match(fold(text[end : end + 40]))
+        if dated is not None:
+            match = PINPOINT_RE.match(text, end + dated.end())
     if match:
         return DecisionCitation(
             key,
@@ -345,6 +375,7 @@ def _with_pinpoint(
             match.group("pin"),
             match.start("pin"),
             match.end("pin"),
+            match.start(),
         )
     return DecisionCitation(key, text[start:end], start, end)
 
@@ -396,6 +427,12 @@ def find_decision_citations(text: str) -> list[DecisionCitation]:
                 f"{_year(match['year'])}"
             )
             found.append(_with_pinpoint(text, key, match.start(), match.end()))
+    for match in _SPACED_DOCKET_RE.finditer(text):
+        key = f"docket:{match['chamber']}:{int(match['num'])}:{match['year']}"
+        found.append(_with_pinpoint(text, key, match.start(), match.end()))
+    for match in _TAF_DOCKET_RE.finditer(text):
+        key = f"taf:{match['division']}:{int(match['num'])}:{match['year']}"
+        found.append(_with_pinpoint(text, key, match.start(), match.end()))
     for pattern in _CANTONAL_RES:
         for match in pattern.finditer(text):
             if match["pre"] in _NOT_CANTONAL:
@@ -487,6 +524,10 @@ def decision_keys(hit: CaseLawHit) -> set[str]:
         keys.add(
             f"docket:{match['chamber'].upper()}:{int(match['num'])}:"
             f"{match['year']}"
+        )
+    for match in _RECORD_TAF_RE.finditer(hit.record_key):
+        keys.add(
+            f"taf:{match['division']}:{int(match['num'])}:{match['year']}"
         )
     return keys
 

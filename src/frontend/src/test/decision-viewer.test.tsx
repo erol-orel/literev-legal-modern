@@ -570,7 +570,7 @@ describe("DecisionPage links", () => {
     const url = new URL(link.getAttribute("href") ?? "", "http://x");
     expect(url.pathname).toBe("/dossiers/new/");
     expect(url.searchParams.get("q")).toBe(
-      "Tribunal fédéral, 6B_1234/2020, 1 mars 2021 — Indemnisation pour détention injustifiée (fixture)\n\n",
+      "Tribunal fédéral, 6B_1234/2020, 1er mars 2021 — Indemnisation pour détention injustifiée (fixture)\n\n",
     );
   });
 });
@@ -672,7 +672,9 @@ describe("DecisionPage « Cited by »", () => {
     mockFetch(decisionBackend(decisionFixture, { citedByStatus: 503 }));
     renderDecision(`${PATH}?view=cited-by`);
     expect(
-      await screen.findByText("The case-law search service is unavailable."),
+      await screen.findByText(
+        "La recherche de jurisprudence est momentanément indisponible. Réessayez plus tard.",
+      ),
     ).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "Réessayer" }),

@@ -3,6 +3,8 @@ from __future__ import annotations
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from rest_framework import status
 from rest_framework.test import APITestCase
@@ -216,3 +218,23 @@ class ProjectListsApiTests(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.json()["deleted_count"], 2)
         mocked_remove_all_finished_projects.assert_called_once_with(self.user)
+
+    def test_a_longer_list_takes_no_more_queries(self) -> None:
+        for name in ("api-historical-projects", "api-running-projects"):
+            finished = name == "api-historical-projects"
+            with CaptureQueriesContext(connection) as before:
+                self.client.get(reverse(name))
+            for index in range(5):
+                Project.objects.create(
+                    user=self.user, name=f"p{index}", is_finish=finished
+                )
+            with CaptureQueriesContext(connection) as after:
+                self.client.get(reverse(name))
+            self.assertEqual(len(after), len(before))
+
+    def test_projects_are_searched_by_text_not_pattern(self) -> None:
+        response = self.client.get(
+            reverse("api-historical-projects"), {"search": "(water"}
+        )
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.json()["projects"], [])

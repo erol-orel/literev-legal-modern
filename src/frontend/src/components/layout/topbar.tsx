@@ -89,14 +89,18 @@ export function Topbar({
         type="button"
         onClick={onOpenCommand}
         aria-keyshortcuts="Control+K Meta+K"
-        aria-label={t("searchShort")}
         className="group ml-auto flex size-9 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring sm:mx-auto sm:h-10 sm:w-auto sm:min-w-0 sm:max-w-md sm:flex-1 sm:shrink sm:justify-start sm:gap-2.5 sm:rounded-xl sm:border sm:bg-card/80 sm:px-3.5 sm:text-sm sm:shadow-xs sm:hover:border-foreground/25 sm:hover:bg-card lg:max-w-xl"
       >
         <Search className="size-4 shrink-0" aria-hidden />
+        {/* The button's name is its text, on a narrow screen too. */}
+        <span className="sr-only sm:hidden">{t("searchPlaceholder")}</span>
         <span className="hidden min-w-0 flex-1 truncate text-left sm:block">
           {t("searchPlaceholder")}
         </span>
-        <kbd className="hidden shrink-0 rounded-md border bg-muted px-1.5 py-0.5 font-sans text-[0.7rem] font-medium text-muted-foreground lg:inline">
+        <kbd
+          aria-hidden="true"
+          className="hidden shrink-0 rounded-md border bg-muted px-1.5 py-0.5 font-sans text-[0.7rem] font-medium text-muted-foreground lg:inline"
+        >
           {IS_MAC ? "⌘K" : t("shortcutCtrlK")}
         </kbd>
       </button>

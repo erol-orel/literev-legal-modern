@@ -1,4 +1,4 @@
-"""Decision viewer API: « Cité par » and the subsequent history."""
+"""Decision viewer API: lookup by reference, « Cité par », later history."""
 
 from __future__ import annotations
 
@@ -14,9 +14,30 @@ from literev.libs.research.cited_by import (
     cited_by,
     decision_history,
 )
+from literev.libs.research.decision_lookup import lookup_decisions
 
 UNAVAILABLE = "The case-law search service is unavailable."
 NOT_FOUND = "Decision not found."
+
+
+class DecisionLookupAPIView(APIView):
+    """``GET /api/project/decisions/lookup/?q=ATF 143 IV 339``.
+
+    The decisions the reference names: ``{"results": [...]}``, empty when
+    nothing matches; 503 when Elasticsearch is unavailable.
+    """
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request: Request) -> Response:
+        try:
+            results = lookup_decisions(request.query_params.get("q", ""))
+        except CaseLawUnavailable:
+            return Response(
+                {"detail": UNAVAILABLE},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+        return Response({"results": results}, status=status.HTTP_200_OK)
 
 
 class DecisionCitedByAPIView(APIView):

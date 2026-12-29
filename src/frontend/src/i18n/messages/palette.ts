@@ -25,6 +25,30 @@ export const paletteMessages = defineMessages({
     it: "Vada a una pagina o a un dossier recente, ponga una nuova domanda o cambi tema.",
     en: "Jump to a page or to a recent matter, ask a new question, or change the theme.",
   },
+  paletteGroupOpen: {
+    fr: "Décisions et lois",
+    de: "Entscheide und Gesetze",
+    it: "Decisioni e leggi",
+    en: "Decisions and statutes",
+  },
+  paletteOpenDecision: {
+    fr: "Ouvrir {citation} — {details}",
+    de: "{citation} öffnen — {details}",
+    it: "Apri {citation} — {details}",
+    en: "Open {citation} — {details}",
+  },
+  paletteOpenStatute: {
+    fr: "Ouvrir l’art. {article} {act}",
+    de: "Art. {article} {act} öffnen",
+    it: "Apri l’art. {article} {act}",
+    en: "Open art. {article} {act}",
+  },
+  paletteOpenStatuteHint: {
+    fr: "Texte légal et décisions qui l’appliquent",
+    de: "Gesetzestext und Entscheide, die ihn anwenden",
+    it: "Testo di legge e decisioni che lo applicano",
+    en: "Statute text and the decisions applying it",
+  },
   paletteGroupPages: { fr: "Aller à", de: "Gehe zu", it: "Vai a", en: "Go to" },
   paletteGroupAsk: {
     fr: "Demander à l’assistant",

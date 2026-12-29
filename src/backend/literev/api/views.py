@@ -29,6 +29,7 @@ from literev.libs.rag_runs import (
     reusable_rag_run,
     start_rag_run,
 )
+from literev.libs.text_cleaning import clean_text
 from literev.libs.utils import get_shared_projects_ids
 from literev.models import Project, ProjectDocumentRAG, ProjectRAG, User
 
@@ -82,6 +83,9 @@ class ProjectRAGbyProjectIdAPIView(APIView):
         """
         data = request.data if isinstance(request.data, dict) else {}
         query = data.get("query", "")
+        if isinstance(query, str):
+            # Text pasted from a PDF can hold characters no database stores.
+            query = clean_text(query)
         document_ids = parse_document_ids(data.get("documents_ids"))
 
         if not isinstance(query, str) or not query.strip() or not document_ids:

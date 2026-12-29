@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { TableSelectionState } from "@/api/table-selection";
 import { __setAppContextForTests } from "@/lib/context";
+import { createQueryClient } from "@/lib/query";
 import { routes } from "@/lib/routes";
 import { SelectionPage } from "@/pages/selection-page";
 import { fetchCalls, mockFetch } from "@/test/mock-fetch";
@@ -171,5 +172,89 @@ describe("SelectionPage", () => {
     expect(screen.getByTestId("location")).toHaveTextContent(
       "/project/3/selection/5/?iteration=9&page=1&sort=-decision_date",
     );
+  });
+});
+
+describe("SelectionPage and the cache", () => {
+  const row = (id: number, check: unknown) => ({ id, is_check: check, is_initial: true, procedure_type: `DOC/${id}`, content_url: `/document/${id}/`, decision_type: "", decision_date: "2024-02-01", result: "", standards: "", sample_document: "x" });
+  const stateOf = (iteration: number, page: number, rows: unknown[], over = {}) => ({
+    canonical_url: routes.selection(3, 5, { iteration, page, sort: "es_score" }), processing_filters: false,
+    project: { name: "P", creation_date: "2026-11-01", query: "q", range_begin_date: "2020-01-01", range_end_date: "2026-01-01", processed_documents: 2, can_iterate: true },
+    counts: { initial: 2, neighbour: 0, chosen: 0 }, filters: { groups: [], excluded: [] }, current_iteration_id: iteration,
+    iterations: [{ id: iteration, step: iteration, documents: 2, is_active: true, is_parent: false, is_root: true }],
+    table: { rows, sort_by: "es_score", sort_options: [{ value: "es_score", label: "Score" }], current_page: page, total_pages: 2, has_es_scores: false, has_hdbscan_scores: false }, ...over,
+  });
+  const selection = (entry: string) =>
+    render(<TestProviders client={createQueryClient()} initialEntry={entry} path="/project/:projectId/selection/:refinementId/"><SelectionPage /></TestProviders>);
+
+  it("keeps a verdict when the lawyer comes back to the page", async () => {
+    const user = userEvent.setup();
+    let saved: unknown = null;
+    const bodies: string[] = [];
+    mockFetch((url, init) => {
+      if (init?.method && init.method !== "GET") {
+        const body = String(init.body); bodies.push(body);
+        const p = JSON.parse(body);
+        if (JSON.stringify(p).includes("70")) saved = JSON.stringify(p.selected_documents ?? p.selection?.selected_documents ?? "").includes("70");
+        return { body: { detail: "" } };
+      }
+      const page = Number(new URL(url, "http://x").searchParams.get("page"));
+      return { body: stateOf(9, page, [page === 2 ? row(71, null) : row(70, saved)]) };
+    });
+    selection("/project/3/selection/5/?iteration=9&page=1&sort=es_score");
+    await screen.findByText("DOC/70");
+    await user.click(screen.getAllByRole("radio")[0]);
+    expect(screen.getAllByRole("radio")[0]).toHaveAttribute("aria-checked", "true");
+    await user.click(screen.getAllByRole("button", { name: /Suivant/ })[0]);
+    await screen.findByText("DOC/71");
+    expect(bodies.length).toBe(1);
+    await user.click(screen.getAllByRole("button", { name: /Précédent/ })[0]);
+    await screen.findByText("DOC/70");
+    await new Promise((r) => setTimeout(r, 300));
+    // Leaving again then writes the old verdict over the saved one.
+    await user.click(screen.getAllByRole("button", { name: /Suivant/ })[0]);
+    await screen.findByText("DOC/71");
+    await user.click(screen.getAllByRole("button", { name: /Précédent/ })[0]);
+    await screen.findByText("DOC/70");
+    expect(screen.getAllByRole("radio")[0]).toHaveAttribute("aria-checked", "true");
+  }, 15000);
+
+  it("opens the new iteration after « Élargir »", async () => {
+    const user = userEvent.setup();
+    let iteration = 9;
+    mockFetch((url, init) => {
+      if (init?.method === "POST" && url.includes("iterate")) { iteration = 10; return { body: { detail: "", url: "/project/3/selection/5/" } }; }
+      const asked = Number(new URL(url, "http://x").searchParams.get("iteration_id")) || iteration;
+      return { body: stateOf(asked, 1, [row(asked === 10 ? 80 : 70, null)]) };
+    });
+    selection("/project/3/selection/5/");
+    await screen.findByText("DOC/70");
+    await waitFor(() => expect(screen.getByTestId("location")).toHaveTextContent("iteration=9"));
+    await user.click((await screen.findAllByRole("button", { name: /Élargir aux décisions proches/ }))[0]);
+    await waitFor(() =>
+      expect(screen.getByTestId("location")).toHaveTextContent("iteration=10"),
+    );
+    expect(await screen.findByText("DOC/80")).toBeInTheDocument();
+  }, 15000);
+
+  it("saves the verdicts before going back to the project", async () => {
+    const user = userEvent.setup();
+    const fetchMock = mockFetch((_url, init) =>
+      init?.method && init.method !== "GET"
+        ? { body: { detail: "" } }
+        : { body: stateOf(9, 1, [row(70, null)]) },
+    );
+    selection("/project/3/selection/5/?iteration=9&page=1&sort=es_score");
+    await screen.findByText("DOC/70");
+    await user.click(screen.getAllByRole("radio")[0]);
+    await user.click(screen.getAllByRole("link", { name: /Retour/ })[0]);
+    await waitFor(() =>
+      expect(screen.getByTestId("location")).toHaveTextContent(
+        "/dossiers/corpus/3/",
+      ),
+    );
+    expect(
+      fetchCalls(fetchMock).filter((call) => !call.startsWith("GET")),
+    ).toHaveLength(1);
   });
 });

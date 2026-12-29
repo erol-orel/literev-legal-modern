@@ -21,7 +21,8 @@ import {
 import { useAppContext } from "@/hooks/use-app-context";
 import { api } from "@/lib/api-client";
 import type { ApiUrls } from "@/lib/context";
-import { isSessionError, isTransientError } from "@/lib/errors";
+import { storeDraft } from "@/lib/composer-draft";
+import { isSessionError, retryDelay, retryTransient } from "@/lib/errors";
 import { redirectToLogin } from "@/lib/session";
 import { normalizeQuestion } from "@/lib/question";
 import { routes } from "@/lib/routes";
@@ -510,7 +511,19 @@ export interface LevelCoverage {
   retained: number | null;
 }
 
+/** What a run made of the lawyer's selection (« À lire », « Écarter »). */
+export interface LawyerTrace {
+  /** Citations of the decisions read first. */
+  read: string[];
+  /** Citations of the decisions to read that no search found. */
+  not_found: string[];
+  /** How many decisions were set aside. */
+  excluded: number;
+}
+
 export interface MemoSearchTrace {
+  /** Null when the research was run without a selection. */
+  lawyer: LawyerTrace | null;
   queries: SearchTraceQuery[];
   /** Searches the cap on the number of searches left out. */
   dropped: SearchTraceQuery[];
@@ -820,18 +833,6 @@ export const RESEARCH_LIST_POLL_INTERVAL_MS = 10_000;
 
 /** History entries fetched per page. */
 export const RESEARCH_LIST_PAGE_SIZE = 20;
-
-/** Failed requests from a poll are retried this many times, with backoff. */
-export const TRANSIENT_RETRIES = 5;
-
-/** Backoff between retries: 2 s, 4 s, 8 s, 16 s, then 30 s. */
-export function retryDelay(attempt: number): number {
-  return Math.min(RESEARCH_POLL_INTERVAL_MS * 2 ** attempt, 30_000);
-}
-
-function retryTransient(failureCount: number, error: unknown): boolean {
-  return isTransientError(error) && failureCount < TRANSIENT_RETRIES;
-}
 
 // ---------------------------------------------------------------------------
 // Normalization: never trust an LLM-written document to have every key.
@@ -1225,6 +1226,19 @@ function foundDecisions(trace: Loose): FoundDecision[] {
   return list(asRecord(trace.candidates).ranked, foundDecision).filter(usable);
 }
 
+/** The lawyer's selection as the run applied it; null without one. */
+function normalizeLawyerTrace(raw: unknown): LawyerTrace | null {
+  const trace = asRecord(raw);
+  const result = {
+    read: strList(trace.read),
+    not_found: strList(trace.not_found),
+    excluded: count(trace.excluded) ?? 0,
+  };
+  return result.read.length || result.not_found.length || result.excluded
+    ? result
+    : null;
+}
+
 /** The corpus analysis the server reports; null without one. */
 export function normalizeAnalysis(raw: unknown): ResearchAnalysis | null {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
@@ -1351,6 +1365,7 @@ export function normalizeMemo(raw: unknown): ResearchMemo {
       dropped: searchQueries(trace.dropped),
       similar: searchQueries(trace.similar),
       forum_canton: str(trace.forum_canton),
+      lawyer: normalizeLawyerTrace(trace.lawyer),
       regime_changes: list(trace.regime_changes, (change) => ({
         act: str(change.act),
         since: str(change.since),
@@ -1646,9 +1661,22 @@ export async function createResearch(
   if (facts.length) body.facts = facts;
   // After logging in again, come back to the composer with the question.
   const next = routes.newDossier(question);
-  return normalizeResearch(
-    await withSession(api.post<unknown>(apiUrls.researchBase, body), next),
-  );
+  try {
+    return normalizeResearch(
+      await withSession(api.post<unknown>(apiUrls.researchBase, body), next),
+    );
+  } catch (error) {
+    if (isSessionError(error)) {
+      storeDraft({
+        question,
+        facts,
+        sources: body.sources ?? [],
+        languages: body.languages ?? [],
+        parent: body.parent ?? null,
+      });
+    }
+    throw error;
+  }
 }
 
 /**
@@ -1918,7 +1946,14 @@ export function useResearchList(search = "") {
       (data) => data && withFreshHead(data, headData),
     );
   }, [headData, headUpdatedAt, listUpdatedAt, q, queryClient]);
-  return list;
+  const { refetch: refetchHead } = head;
+  return {
+    ...list,
+    /** Why the progress shown stopped refreshing, or null. */
+    pollError: head.error,
+    isPollRetrying: head.isFetching,
+    retryPoll: () => void refetchHead(),
+  };
 }
 
 /** A research summary from any history list already in the cache. */
@@ -1949,6 +1984,9 @@ export function useResearch(id: number | null) {
     retry: retryTransient,
     retryDelay,
     refetchInterval: researchRefetchInterval,
+    // Polled in a hidden tab too: its title shows the progress, and the end
+    // is notified there (`lib/notify.ts`).
+    refetchIntervalInBackground: true,
   });
 }
 

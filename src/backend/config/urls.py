@@ -74,3 +74,5 @@ if "debug_toolbar" in settings.INSTALLED_APPS:
         path("__debug__/", include(debug_toolbar.urls)),
         *urlpatterns,
     ]
+
+handler404 = "literev.views_public.page_not_found"

@@ -1777,6 +1777,37 @@ No paid run was needed; the effect on a new G1 run is not measured yet.
     split; 5 Neuchâtel acts are not RSN act pages. Done since: a project whose
     worker died is marked failed after `PROJECT_STALE_AFTER_S` without progress;
     the neighbours of a decision load no text and embed no whole project.
+90. **Backend audit (29 December 2026).** Fixed: refinement filters (a criterion
+    nothing meets keeps nothing, keywords searched in the text, plain texts
+    instead of patterns, projects whose themes failed), the source of Geneva
+    decisions on the map, selections tied to their iteration with every verdict
+    kept, pages by date, counts that fail (503), sign-in limits per visitor
+    behind Caddy, list and map queries (docs/services/django.md, « Selections
+    »). The word « None » the collector stored for a missing value is blanked by
+    migration 0043. **Owner:** deleting an account keeps its keyword projects,
+    with their questions, answers and decisions, without owner (`Project.user`
+    and `ProjectRAG.user` are `SET_NULL`).
+
+91. **Audit of answers, engine, server and interface (29 December 2026).** Four
+    strands: four real memos checked against their sources, the engine, the
+    Django app, the React app; each defect shown by a failing test before its
+    fix, then the merged build driven in a browser (desktop and phone, axe).
+    What weighed most on the answers: decisions were read by excerpts of 12,000
+    characters and the memo said « non précisé » of what they left out (now
+    whole up to 60,000); no date of the day was given to the model, so an
+    expired time limit was advised as open; the canton's own procedure act was
+    not searched; a fifth head of claim was dropped from the total; years,
+    German and Italian number words and « § 22 VRG/ZH » were not read. The
+    detail is in docs/legal-research.md and the pull request. Not covered: most
+    pinpoints of the memos, the importers, the two-factor and password-reset
+    flows in a browser, a native reading of the German and Italian interface,
+    the theme map's quality. Open: « SJ », « JdT » and « ZR » references are not
+    recognised as citations; « art. 12 OLT 1 » parses as « OLT »; a rate that is
+    a share of a salary (80 %) ends undetermined; the memo's chances and
+    confidence are nearly always « uncertain » and « medium », so they tell
+    little; selection toasts and sort options still come from the server in
+    English; one run per question, so gold differences within two decisions are
+    noise (item 44).
 
 ## Frontend contract (still applies)
 

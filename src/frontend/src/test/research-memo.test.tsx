@@ -1325,7 +1325,7 @@ describe("Citations", () => {
     expect(target).not.toBeVisible();
     const page = screen.getByRole("region", { name: "L'essentiel" });
     const [chip] = within(page).getAllByRole("button", {
-      name: "6B_1234/2020 — Tribunal fédéral, 1 mars 2021",
+      name: "6B_1234/2020 — Tribunal fédéral, 1er mars 2021",
     });
     fireEvent.click(chip);
     expect(toggle).toHaveAttribute("aria-expanded", "true");
@@ -1374,7 +1374,7 @@ describe("Citations", () => {
     renderMemo();
     const page = screen.getByRole("region", { name: "L'essentiel" });
     const [chip] = within(page).getAllByRole("button", {
-      name: "6B_1234/2020 — Tribunal fédéral, 1 mars 2021",
+      name: "6B_1234/2020 — Tribunal fédéral, 1er mars 2021",
     });
     fireEvent.click(chip);
     const target = document.getElementById("memo-ref-S1") as HTMLElement;
@@ -1411,11 +1411,11 @@ describe("Citations", () => {
     renderMemo();
     const page = screen.getByRole("region", { name: "L'essentiel" });
     const [chip] = within(page).getAllByRole("button", {
-      name: "6B_1234/2020 — Tribunal fédéral, 1 mars 2021",
+      name: "6B_1234/2020 — Tribunal fédéral, 1er mars 2021",
     });
     act(() => chip.focus());
     const card = await screen.findByRole("dialog", {
-      name: "6B_1234/2020 — Tribunal fédéral, 1 mars 2021",
+      name: "6B_1234/2020 — Tribunal fédéral, 1er mars 2021",
     });
     expect(card).toHaveTextContent(/CHF 200 par jour constituent la base/);
     await user.tab();
@@ -1439,7 +1439,7 @@ describe("Citations", () => {
     renderMemo();
     const page = screen.getByRole("region", { name: "L'essentiel" });
     const [chip] = within(page).getAllByRole("button", {
-      name: "6B_1234/2020 — Tribunal fédéral, 1 mars 2021",
+      name: "6B_1234/2020 — Tribunal fédéral, 1er mars 2021",
     });
     await user.click(chip);
     await user.click(screen.getByRole("button", { name: "Retour au texte" }));
@@ -1504,7 +1504,7 @@ describe("memoToText", () => {
     expect([...headings].sort((a, b) => a - b)).toEqual(headings);
 
     expect(text).toContain(
-      "Canton du for : Genève · Recherche du 30 novembre 2026 · Droit en vigueur au 1 janvier 2024",
+      "Canton du for : Genève · Recherche du 30 novembre 2026 · Droit en vigueur au 1er janvier 2024",
     );
     expect(text).toContain("détention (Art. 429 al. 1 let. c CPP).");
     expect(text).not.toMatch(/\[[LS]\d+\]|\bI\d\b|vd_tc|\*\*/);
@@ -1741,7 +1741,7 @@ describe("Nothing left out of the page, the print or the copy", () => {
   it("marks a step that forfeits a right even without a deadline", () => {
     const memo = v2Memo();
     const text = memoToText(
-      { ...memo, next_steps: [{ ...memo.next_steps[1], deadline: "" }] },
+      { ...memo, next_steps: [{ ...memo.next_steps[0], deadline: "" }] },
       FIXTURE_QUESTION,
     );
     expect(text).toMatch(

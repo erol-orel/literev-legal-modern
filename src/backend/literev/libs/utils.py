@@ -7,10 +7,24 @@ from typing import Any
 import joblib
 
 from django.conf import settings
+from elasticsearch import ApiError, TransportError
 
 from literev.libs.collectors import ElasticSearchCollector
+from literev.libs.sources import source_info
 from literev.models import Project
 from lr_query import process_search_query_elasticsearch
+
+
+class SearchUnavailable(Exception):
+    """The decisions of a source could not be counted (HTTP 503)."""
+
+    def __init__(self, index_name: str) -> None:
+        info = source_info(index_name)
+        super().__init__(
+            "The case-law search could not count the decisions of "
+            f"« {info.label if info else index_name} ». Try again in a "
+            "moment, or leave this source out."
+        )
 
 
 def is_corpus_project(project: Project) -> bool:
@@ -59,18 +73,30 @@ def get_number_documents(
     """Count the documents of ``index_name`` matching ``query``.
 
     ``client`` lets a caller that counts several indexes reuse one
-    Elasticsearch client; 0 when the count fails.
+    Elasticsearch client.
+
+    Raises
+    ------
+    SearchUnavailable
+        When Elasticsearch cannot count them.
     """
     es_collector = ElasticSearchCollector(index_name=index_name, client=client)
-    result = 0
     try:
-        result += es_collector.get_max_documents(
+        return es_collector.get_max_documents(
             query, range_begin_date, range_end_date
         )
-    except Exception as e:
-        logging.warning(e)
+    except (ApiError, TransportError) as error:
+        raise _count_failed(index_name, error) from error
 
-    return result
+
+def _count_failed(index_name: str, error: Exception) -> SearchUnavailable:
+    # The type only: the message of an API error can hold the query.
+    logging.warning(
+        "Counting the decisions of %s failed (%s).",
+        index_name,
+        type(error).__name__,
+    )
+    return SearchUnavailable(index_name)
 
 
 # Languages the project pipeline discards: preprocessing handles French,
@@ -103,23 +129,27 @@ def get_number_unsupported_language_documents(
     -------
     int
         Matching documents whose ``language`` is one of
-        :data:`UNSUPPORTED_PIPELINE_LANGUAGES`; 0 when the count fails.
+        :data:`UNSUPPORTED_PIPELINE_LANGUAGES`.
+
+    Raises
+    ------
+    SearchUnavailable
+        When Elasticsearch cannot count them.
     """
     es_collector = ElasticSearchCollector(index_name=index_name, client=client)
+    es_query = process_search_query_elasticsearch(
+        search_query=query,
+        start_date=range_begin_date,
+        end_date=range_end_date,
+    )
+    es_query["query"]["bool"]["filter"].append(
+        {"terms": {"language": list(UNSUPPORTED_PIPELINE_LANGUAGES)}}
+    )
     try:
-        es_query = process_search_query_elasticsearch(
-            search_query=query,
-            start_date=range_begin_date,
-            end_date=range_end_date,
-        )
-        es_query["query"]["bool"]["filter"].append(
-            {"terms": {"language": list(UNSUPPORTED_PIPELINE_LANGUAGES)}}
-        )
         response = es_collector.es.count(index=index_name, body=es_query)
-        return int(response["count"])
-    except Exception as e:
-        logging.warning(e)
-        return 0
+    except (ApiError, TransportError) as error:
+        raise _count_failed(index_name, error) from error
+    return int(response["count"])
 
 
 def get_es_scores_id(project_id: int) -> dict[int, str]:

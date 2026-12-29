@@ -91,18 +91,23 @@ export function formatPercent(
   return formatter(locale).format(value / 100);
 }
 
+/** French writes the first of a month « 1er », which `Intl` does not. */
+export function frenchFirst(date: string, locale: string): string {
+  return locale.startsWith("fr") ? date.replace(/^0?1(?=\s)/, "1er") : date;
+}
+
 const dateFormatter = perLocale(
   (locale) =>
     new Intl.DateTimeFormat(locale, {
-      day: "2-digit",
+      day: "numeric",
       month: "short",
       year: "numeric",
     }),
 );
 
 /**
- * Human-readable date in the interface language (`01 mars 2021`,
- * `01. März 2021`). Backend dates arrive either as plain `YYYY-MM-DD` or as
+ * Human-readable date in the interface language (`1er mars 2021`,
+ * `1. März 2021`). Backend dates arrive either as plain `YYYY-MM-DD` or as
  * full ISO timestamps; date-only strings are pinned to local midnight so they
  * never shift a day across time zones. Empty values render as an em dash and
  * unparseable ones fall back to the raw string.
@@ -119,7 +124,7 @@ export function formatDate(
   if (Number.isNaN(date.getTime())) {
     return value;
   }
-  return dateFormatter(locale).format(date);
+  return frenchFirst(dateFormatter(locale).format(date), locale);
 }
 
 /** Constrain a percentage to the [0, 100] range a progress bar can render. */

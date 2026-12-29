@@ -144,11 +144,7 @@ search), the
 table-selection workspace exposes dedicated DRF endpoints
 under `/api/project/tableselect/<project_id>/<refinement_id>/...` for state
 loading, iteration changes, selection persistence, bulk actions, export, and RAG
-hand-off (each user's selection, `TableChoice`, is theirs on a shared project:
-loading an iteration rewrites only the caller's rows, and the CSV export, built
-in memory, holds only the caller's ticked decisions; « Itérer » runs as the
-Celery task `task_iterate_selection`, and a project whose task was lost stops
-showing "being prepared" once its cache marker expires, 30 minutes), and the
+hand-off (see « Selections » below), and the
 RAG workspace uses `/api/project/rag/<project_id>/context/`,
 `/api/project-rags-by-project/<project_id>/`, and
 `/api/project/project-documents-rag/?project_rag=<id>` for status and answers.
@@ -159,6 +155,39 @@ pipeline's facts and subsumption context, else the generic pipeline's verbatim
 citation) in `<mark>`. The table-selection state describes the refinement's
 criteria as `filters: {groups: [[{label, value, hint?}]], excluded: [...]}` (any
 group matches, all criteria within one; the excluded criteria are removed).
+
+**Selections.** A refinement and its iterations are their user's own: another
+user of a shared project gets `404`. A user has one open selection per project,
+the rows of `TableChoice`: a working copy of one iteration
+(`TableChoice.iteration`, unique per user, project and decision). The iteration
+keeps every verdict (`checked_documents_ids`, `refused_documents_ids`, « non »;
+the others are undecided). Each request first opens the iteration it names
+(`table_choice.open_selection`; one that no longer exists opens the refinement's
+last one), under a lock on the user, then saves its verdicts there: two tabs
+never write to each other's selection. The rows' `id`, and the ids sent back as
+`selected_documents`, `deselected_documents` and `maybe_documents`, are decision
+ids (`Document`). Pages sorted by date break ties by decision and put undated
+decisions last. « Interroger les meilleures décisions » opens rows without an
+iteration. The CSV export (UTF-8 with a byte order mark, for Excel) holds the
+caller's ticked decisions only. « Itérer » runs as the Celery task
+`task_iterate_selection`; it answers `409`, the verdicts sent being saved, when
+the project is not finished or prepares another iteration (`can_iterate` in the
+state), and a project whose task was lost stops showing "being prepared" once
+its cache marker expires, 30 minutes.
+
+**Refinement filters** (`libs/select_functions.py`): `filter-union-<n>` groups
+(a decision meets every criterion of one group; a criterion nothing meets keeps
+nothing) and `filter-exclude`. Values are plain texts found anywhere in the
+decision's field, never patterns; `Keyword` searches the decision's text. A year
+is `YYYY` or `YYYY-YYYY`, spaces allowed; anything else, like filters of another
+shape, answers `400` under `filters`. The decisions are those on the map, or all
+of them when the project has none (its themes failed).
+
+**Source of a project's decision.** `Document.chamber` holds the importer's
+collection (`acjc`, `ata` in the three Geneva chambers, the source key
+elsewhere); the map and the neighbours answer the source key
+(`sources.collection_source`, from `lr_search`'s `GENEVA_COLLECTIONS`), which
+the search results and the decision page use.
 
 RAG runs follow these rules, kept in `libs/rag_runs.py`:
 
@@ -228,7 +257,8 @@ the query before searching.
 A project collects at most `PROJECT_MAX_DOCUMENTS` decisions (10,000; a staff
 corpus project of a whole source has no limit): the search preview answers
 `can_continue: false` with `max_documents` above it, the analysis API refuses
-the query (409), and `tasks.back_get_documents` stops collecting there. The
+the query (409), both answer `503` naming the source when Elasticsearch cannot
+count one (never an empty or partial count), and `tasks.back_get_documents` stops collecting there. The
 decisions are read one scroll page at a time
 (`ElasticSearchCollector.iter_document_pages`) and each page is saved in one
 insert before the next is read.
@@ -355,6 +385,7 @@ Django by:
 | GET    | `/api/project/research/<id>/report.docx/?mode=`                     | the memo as a Word file: `?mode=note` (the default, the note) or `?mode=full` (the full dossier, file name ending `-dossier-complet`); `400` for another mode, `409` until the research is completed |
 | GET    | `/api/project/research/<id>/report.pdf/?mode=`                      | the same memo as PDF (the Word file converted by LibreOffice); `400` and `409` as above, `503` when the converter is missing, fails or takes over 60 seconds, and `503` with `Retry-After: 10` when a conversion already runs |
 | GET    | `/api/project/decisions/<source>/<path:record_key>/`                | the decision object (metadata, full text, the `sections` offsets of its parts and its `links`); `404` for unregistered sources and missing decisions, `503` when ES is unreachable |
+| GET    | `/api/project/decisions/lookup/?q=`                                 | the decisions a typed reference names (« ATF 143 IV 339 », « 6b 1160/2022 », « CAPH/38/2022 »), at most 5, for the search box: `{"results": [{source, record_key, citation, court, decision_date, title}]}`, empty when nothing matches; `503` when ES is unreachable |
 | GET    | `/api/project/decisions/<source>/<path:record_key>/cited-by/?page=` | the decisions citing it, 20 per page (one `msearch`); `400` for a page outside 1–50, `404` as above, `503` when ES is unreachable                                                  |
 | GET    | `/api/project/decisions/<source>/<path:record_key>/history/`        | its subsequent history (appeal rulings) and how many decisions cite it (one `msearch`); `404` as above, `503` when ES is unreachable                                               |
 | GET    | `/api/project/statutes/<act>/<article>/cited-by/?lang=&page=`       | « Décisions qui appliquent cet article »: the decisions citing the article, 20 per page, with their outcome (one `msearch`); `?count=1` counts only; counts and pages cached an hour; `400` for a `lang` other than fr/de/it or a page outside 1–50, `404` for an article not in the statute index or a Geneva article, `503` when ES is unreachable |

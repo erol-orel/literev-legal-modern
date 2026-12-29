@@ -2,6 +2,7 @@ import type { AmountUnit, ResearchPipelineStage } from "@/api/research";
 import type { TextKey } from "@/i18n/catalog";
 import type { researchMessages } from "@/i18n/messages/research";
 import table from "@/lib/memo-labels.json";
+import { frenchFirst } from "@/lib/utils";
 
 /*
  * Memo section headings and field labels follow the memo's own language
@@ -62,6 +63,16 @@ export const VERIFIER_UNVERIFIED = table.verifierUnverified as Record<
   Record<string, Record<MemoLanguage, string>>
 >;
 
+/**
+ * The verifier's messages on the engine's own workings (lists cut to a
+ * limit, corrections made without anything to check), as in
+ * `lr_research.i18n`: shown apart from what a lawyer must act on.
+ */
+export const VERIFIER_TECHNICAL = table.verifierTechnical as Record<
+  string,
+  Record<string, Record<MemoLanguage, string>>
+>;
+
 /** Map any language code (`fr`, `fr-CH`, `DE`) onto a supported memo language. */
 export function memoLanguage(
   language: string | null | undefined,
@@ -114,11 +125,14 @@ export function formatMemoDate(
   const isDateOnly = /^\d{4}-\d{2}-\d{2}$/.test(value);
   const date = new Date(isDateOnly ? `${value}T00:00:00` : value);
   if (Number.isNaN(date.getTime())) return value;
-  return new Intl.DateTimeFormat(labels.locale, {
-    day: "numeric",
-    month: "long",
-    year: "numeric",
-  }).format(date);
+  return frenchFirst(
+    new Intl.DateTimeFormat(labels.locale, {
+      day: "numeric",
+      month: "long",
+      year: "numeric",
+    }).format(date),
+    labels.locale,
+  );
 }
 
 /*

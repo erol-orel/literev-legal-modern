@@ -299,7 +299,7 @@ def sort_by_es_score(
         return sort_items_by_score(
             tablechoice_list,
             scores,
-            lambda row: row.document.id,
+            lambda row: row.document_id,
         )
 
     logging.warning(f"There is no es scores for project : {project.id}")
@@ -356,12 +356,12 @@ def get_topic_and_hdbscan_score(
         settings.ARTICLE_DATA / f"id_list_project_{project.id}.pkl"
     )
 
-    selected_document_ids = [tc.document.id for tc in tablechoice]
+    selected_document_ids = [tc.document_id for tc in tablechoice]
     cluster_elements = ClusterElement.objects.filter(
         cluster__project=project, document_id__in=selected_document_ids
-    )
+    ).select_related("cluster")
     cluster_topics_by_document_id = {
-        cluster_element.document.id: (
+        cluster_element.document_id: (
             cluster_element.cluster.order,
             cluster_element.cluster.topic,
         )

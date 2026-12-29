@@ -17,6 +17,11 @@ from lr_query import process_search_query_elasticsearch
 MetaData = SearchDocumentMetadata
 
 
+def _text(value: Any) -> str:
+    """A field as text; one the decision lacks (``null``) is empty."""
+    return "" if value is None else str(value)
+
+
 class ElasticSearchCollector:
     es: SearchClientProtocol
     connection_config: ElasticsearchConnectionConfig
@@ -219,20 +224,20 @@ class ElasticSearchCollector:
             return None
         return MetaData(
             doc_id=str(document.get("id", "")),
-            chamber=str(document.get("collector_name", "")),
+            chamber=_text(document.get("collector_name")),
             document_text=str(document_text),
-            document_html_text=str(document.get("document", "")),
-            procedure_type=str(document.get("procedure_type", "")),
-            decision_type=str(document.get("decision_type", "")),
+            document_html_text=_text(document.get("document")),
+            procedure_type=_text(document.get("procedure_type")),
+            decision_type=_text(document.get("decision_type")),
             decision_date=document.get("decision_date"),
-            descriptors=str(document.get("descriptors", "")),
-            summary=str(document.get("summary", "")),
-            standards=str(document.get("standards", "")),
-            result=str(document.get("result", "")),
+            descriptors=_text(document.get("descriptors")),
+            summary=_text(document.get("summary")),
+            standards=_text(document.get("standards")),
+            result=_text(document.get("result")),
             es_score=float(document.get("es_score", 0) or 0),
-            record_key=str(document.get("record_key", "no record key")),
-            language=str(document.get("language", "")),
-            citation=str(document.get("citation", "") or ""),
+            record_key=_text(document.get("record_key")) or "no record key",
+            language=_text(document.get("language")),
+            citation=_text(document.get("citation")),
         )
 
     def collect_by_record_keys(

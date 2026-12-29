@@ -20,7 +20,7 @@ from config.security import (
 )
 from config.sentry import env_rate, sentry_options
 from config.settings.base import *  # noqa: F403  # noqa: F403
-from config.settings.base import ALLOWED_HOSTS, env
+from config.settings.base import ALLOWED_HOSTS, _env_int, env
 
 DEBUG = False
 
@@ -129,6 +129,11 @@ CORS_ORIGINS_WHITELIST = [
 ]
 
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+# Reverse proxies in front of gunicorn (Caddy): allauth's per-address limits
+# (sign-in, password reset) read the visitor's address that many places from
+# the end of X-Forwarded-For. With 0 every visitor has the proxy's address and
+# ten failed sign-ins a minute, by anyone, refuse everyone's.
+ALLAUTH_TRUSTED_PROXY_COUNT = _env_int("ALLAUTH_TRUSTED_PROXY_COUNT", 1)
 
 # LOGGING
 

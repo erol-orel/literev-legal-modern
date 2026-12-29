@@ -363,9 +363,9 @@ Memo JSON (docs/legal-research.md) → /research/<id>/ page, Word export, follow
 | `Document`            | One decision: source/chamber, record key, decision type and date, procedure type, language, raw and preprocessed text |
 | `Cluster`             | Document grouping: TF-IDF keywords (`topic`), LLM-written short `label` and `summary`                                 |
 | `ClusterElement`      | 2D PaCMAP coordinates per document, per cluster                                                                       |
-| `TableChoice`         | User selection/exclusion flags per document                                                                           |
+| `TableChoice`         | A user's open selection in a project: one row per decision, a working copy of its `iteration`                         |
 | `ProjectRefinement`   | Iterative filter chain on a Project                                                                                   |
-| `RefinementIteration` | One iteration: included/excluded document lists                                                                       |
+| `RefinementIteration` | One iteration: the decisions listed, kept, refused and excluded                                                       |
 | `ProjectRAG`          | A RAG query execution: its asker (`user`) and status (`in_progress` / `completed` / `failed`)                         |
 | `ProjectDocumentRAG`  | LLM answer for one document — includes citations and confidence score                                                 |
 | `ProjectRAGStats`     | Classification statistics for closed-ended questions                                                                  |
@@ -453,7 +453,8 @@ All models live in
   dossier; `report.pdf` answers 503 when LibreOffice cannot convert, with
   `Retry-After` when a conversion already runs), plus
   `/api/project/decisions/<source>/<record_key>/` (any case-law document, with
-  the sections and links of its text),
+  the sections and links of its text), `/api/project/decisions/lookup/?q=` (the
+  decision a typed reference names, for the search box),
   `/api/project/decisions/<source>/<record_key>/cited-by/` (« Cited by »: the
   decisions citing it, paginated),
   `/api/project/decisions/<source>/<record_key>/history/` (its appeal rulings
@@ -609,6 +610,7 @@ Select via `DJANGO_SETTINGS_MODULE`:
 | `RESEARCH_ACCESS_LOG_RETENTION_DAYS`                                          | Days `purge_research` keeps research access-log entries (default 730; 0 = forever)          |
 | `EMAIL_HOST` / `PORT` / `HOST_USER` / `HOST_PASSWORD` / `USE_TLS`             | Production SMTP relay for account e-mails (default `smtp.unige.ch:25`, no TLS)              |
 | `EMAIL_BACKEND` / `EMAIL_TIMEOUT` / `DEFAULT_FROM_EMAIL`                      | Production e-mail backend (SMTP default; console logs instead of sending), timeout 10 s     |
+| `ALLAUTH_TRUSTED_PROXY_COUNT`                                                 | Reverse proxies in front of gunicorn, for the sign-in limits per visitor (prod, default 1)  |
 | `SESSION_COOKIE_AGE`                                                          | Session lifetime in seconds after its last save (default 28800, 8 hours)                    |
 | `FEDLEX_INDEX`                                                                | Statute index **alias** over versioned indexes (default `fedlex_articles`)                  |
 | `RSGE_INDEX`                                                                  | Geneva statute index **alias** (silgeneve.ch, default `rsge_articles`)                      |

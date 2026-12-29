@@ -446,7 +446,7 @@ describe("DossierPage", () => {
     const row = within(caseLaw)
       .getByRole("heading", { name: /6B_1234\/2020/ })
       .closest("li") as HTMLElement;
-    expect(row).toHaveTextContent("Tribunal fédéral · 1 mars 2021");
+    expect(row).toHaveTextContent("Tribunal fédéral · 1er mars 2021");
     expect(row).toHaveTextContent("arrêt de principe");
     expect(row).toHaveTextContent(
       "un montant de 200 francs par jour en cas de détention injustifiée de courte durée",
@@ -464,7 +464,7 @@ describe("DossierPage", () => {
     );
     expect(
       within(row).getByRole("link", {
-        name: "Décisions qui citent 6B_1234/2020",
+        name: "Cité par : 6B_1234/2020",
       }),
     ).toHaveAttribute(
       "href",

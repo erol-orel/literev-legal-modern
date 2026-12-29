@@ -11,6 +11,8 @@ from __future__ import annotations
 
 import dataclasses
 
+from datetime import date
+
 from research_fixtures import ART_429, QUESTION, french_corpus, plan_response
 
 from lr_research.model import (
@@ -25,6 +27,7 @@ from lr_research.planning import validate_plan
 from lr_research.prompts import (
     DETAIL_LEVELS,
     fit_writing_messages,
+    planning_messages,
     writing_messages,
 )
 from lr_research.quantum import build_comparables
@@ -158,3 +161,18 @@ def test_default_context_trims_the_brief() -> None:
     assert sum(map(len, full)) > writing_budget(32768)[1]
     assert sum(map(len, fitted)) <= writing_budget(32768)[1]
     assert fitted != full
+
+
+def test_the_planner_and_the_writer_know_the_day() -> None:
+    # Without it, a time limit that ran out weeks ago was presented as open.
+    today = f"TODAY: {date.today().isoformat()}"
+    assert (
+        today
+        in planning_messages(
+            QUESTION,
+            languages=["fr"],
+            include_international=False,
+            parent_context="",
+        )[1]
+    )
+    assert today in _brief(128000)[0][1]

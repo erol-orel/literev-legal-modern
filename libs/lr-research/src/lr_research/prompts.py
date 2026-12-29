@@ -15,6 +15,7 @@ import re
 
 from collections.abc import Sequence
 from dataclasses import dataclass
+from datetime import date
 from typing import Any
 
 from .case_law import Search, canton_of
@@ -259,6 +260,12 @@ def _planning_schema(languages: list[str], international: bool) -> str:
     return json.dumps(example, ensure_ascii=False, indent=2)
 
 
+def today_line() -> str:
+    """The day of the research, for the planner and the writer: without it
+    a time limit that ran out weeks ago was presented as still open."""
+    return f"TODAY: {date.today().isoformat()}"
+
+
 def planning_messages(
     question: str,
     *,
@@ -290,7 +297,7 @@ def planning_messages(
         international=PLANNING_INTERNATIONAL if include_international else "",
         schema=_planning_schema(list(languages), include_international),
     )
-    parts = ["CLIENT MATTER", question.strip()]
+    parts = ["CLIENT MATTER", question.strip(), "", today_line()]
     if parent_context.strip():
         parts += [
             "",
@@ -660,7 +667,11 @@ which considérant, and does it help or hurt the client?
 
 Rules:
 - Rely only on the excerpts. Do not complete them from memory or from what \
-such decisions usually say. If the excerpts do not show what the court \
+such decisions usually say. An excerpt labelled "Full text" is the whole \
+decision: look for the reason, the sum and its basis in all of it, also away \
+from the passage on our issue (the facts state what the lower court awarded, \
+the last considérants what the court fixed), before you write that it does \
+not give them. If the excerpts do not show what the court \
 decided on the issue, say so in "holding".
 - When the decision's level is ADMINISTRATIVE PRACTICE or ARBITRATION, no \
 court decided it: name the body that did (the Federal Council, the \
@@ -924,8 +935,20 @@ how; never give a figure from memory.
 - Dates: compute each time limit and protection period you state from the \
 dates the question gives (its trigger, plus its length; a length that \
 depends on seniority or on the incapacity, with the client's) and say \
-whether it is still open, expired or unknown; a date the question does not \
-give is a missing fact. Never state a period the facts contradict.
+whether it is still open, expired or unknown today (the date under TODAY); \
+a date the question does not \
+give is a missing fact. A date given without its year is, for an event that \
+happened (a notice received), its latest occurrence before today, and for a \
+term that event sets (the end of the lease, of the contract), the next one \
+after the event: say once that you assume it, and compute with it. When \
+a time limit so computed has run out, say so first, then what remains (a \
+defence no time limit bars, restitution, another claim): never advise to \
+act "immediately" within a time limit that is over. The date you give is \
+the earliest the texts allow: the trigger plus the length. An extension \
+(court or enforcement holidays, a weekend, a public holiday) is a \
+reservation to check, said after it and never as the date to keep: a day \
+too early costs nothing, a day too late the right. Never state a period \
+the facts contradict.
 - Each head of claim rests on its own provision, to the paragraph (the \
 protection of personality, art. 328 al. 1 CO, is not the duty to prevent \
 harm, al. 2), and gets its own competent court and procedure.
@@ -986,7 +1009,10 @@ first: the answer under the facts given (per scenario only for an open \
 fact), the figure of "amounts.calculation" with its rule, and the decisive \
 levers and risks (a claim forfeited if not raised in time, a reduction \
 factor such as the client's own fault or domicile, a decisive delay, \
-interest that must be requested).
+interest that must be requested). When the question asks about time limits \
+("délais", "Fristen", "termini"), give in it the length of each decisive \
+one with its marker (« 30 jours dès la réception »), even when its dates \
+are unknown.
 - "assessment": {"scenarios": [one per scenario of the brief, at most three: \
 {"id", "condition", "outcome", "amount_range" (e.g. "CHF 13'700 \N{EN DASH} \
 20'550", or "" when the sources give no figure), "citations"}], "chances": \
@@ -994,15 +1020,19 @@ interest that must be requested).
 {"level": "high" | "medium" | "low", "reason": how far the sources answer \
 the question, e.g. whether the forum canton's practice was found}}. \
 "chances" rates the client's case; "confidence" rates the research.
-- "next_steps": [at most five steps, most urgent first, a step whose missed \
-deadline forfeits a right first: {"action", "deadline" (the time limit with \
+- "next_steps": [at most five steps, in the order the client can take them \
+from the stage the facts state: what is open now (a hearing announced: the \
+file and the written submission) before what a later act will open (the \
+appeal against a decision not yet taken), and at one stage the step whose \
+missed deadline forfeits a right first: {"action", "deadline" (the time limit with \
 the article that sets it, or that it must be confirmed and how; "" for a \
 step no time limit binds, whose urgency the action states), \
 "deadline_short" (the time limit alone, in at most six words, e.g. "10 \
 jours"; "" when "deadline" is ""), "trigger" \
 (the event the time limit runs from, e.g. the notification of the \
 decision; never "" beside a time limit), \
-"authority" (the court or authority, named in full), "forfeiture" (true if \
+"authority" (the court or authority, named in full), "open_now" (false \
+when a later act must first open the step), "forfeiture" (true if \
 missing it can lose the right; "action" says on which conditions: the \
 omission and the decision triggering the loss), \
 "citations" (the statute or decision the step \
@@ -1011,7 +1041,7 @@ the right it exercises)}]. A time limit names the decision it runs \
 against.
 - "facts": {"established": [at most five facts the question states, in \
 its words — keep its own terms, even where another term seems more \
-fitting —, without computation or legal qualification], "summary": only \
+fitting —, without computation, today's date or legal qualification], "summary": only \
 facts the question does not state, "assumptions": [...]}.
 - "to_complete": [what the lawyer must still obtain, by theme, at most six \
 themes in the order the lawyer works them (e.g. the proceedings, the \
@@ -1036,9 +1066,12 @@ conclusion: "high" when a statute and an on-point decision support it, \
 "medium" when its application depends on facts still to be established, \
 "low" when the sources are thin, indirect or conflicting.
 - "amounts": {"summary": what courts award in comparable cases on each \
-basis and how they compute it, "calculation": the client's figure, or null \
+basis and how they compute it, head by head: the sums the forum's own courts \
+awarded first, from the lowest to the highest and the refusals too (a lawyer \
+settles on them), then the other courts', each with the fact that explains \
+it; never call a head unquantifiable when the brief lists awards on it, "calculation": the client's figure, or null \
 when the question is not about money: {"text" (one or two sentences with \
-the arithmetic and markers), "components": [one per head of claim: \
+the arithmetic and markers), "components": [one per head of claim, at most twelve: \
 {"label", "basis" (the provision), "quantity" (days or months, from the \
 question, its dates or a cited statute; never a decision's, which is \
 another person's), "quantity_high" (or null; grounded the same way, or \
@@ -1130,8 +1163,8 @@ WRITING_SCHEMA = """\
     "confidence": {"level": "high | medium | low", "reason": ""}
   },
   "next_steps": [{"action": "", "deadline": "", "deadline_short": "",
-                  "trigger": "", "authority": "", "forfeiture": false,
-                  "citations": ["L2"]}],
+                  "trigger": "", "authority": "", "open_now": true,
+                  "forfeiture": false, "citations": ["L2"]}],
   "facts": {"established": [""], "summary": "", "assumptions": [""]},
   "to_complete": [{"theme": "", "stakes": "", "questions": [""],
                    "documents": [""]}],
@@ -1466,6 +1499,8 @@ def writing_messages(
         "",
         "CLIENT MATTER",
         question.strip(),
+        "",
+        today_line(),
         "",
     ]
     context = sanitize_context(parent_context, detail.parent)

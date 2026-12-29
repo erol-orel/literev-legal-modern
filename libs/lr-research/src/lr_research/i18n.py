@@ -713,14 +713,16 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "directly in the sources listed.",
     },
     "gap.cantonal_law": {
-        "fr": "Le droit cantonal (lois, règlements, tarifs) n'est pas couvert "
-        "par la base légale consultée : à vérifier séparément.",
-        "de": "Kantonales Recht (Gesetze, Verordnungen, Tarife) ist in der "
-        "abgefragten Gesetzesdatenbank nicht enthalten: separat zu prüfen.",
-        "it": "Il diritto cantonale (leggi, regolamenti, tariffe) non è "
-        "coperto dalla banca dati consultata: da verificare separatamente.",
-        "en": "Cantonal law (statutes, regulations, tariffs) is not covered "
-        "by the statute database: check it separately.",
+        "fr": "Aucune disposition de droit cantonal (lois, règlements, "
+        "tarifs) n'a été retenue pour cette question : à vérifier "
+        "séparément.",
+        "de": "Für diese Frage wurde keine Bestimmung des kantonalen Rechts "
+        "(Gesetze, Verordnungen, Tarife) berücksichtigt: separat zu prüfen.",
+        "it": "Per questa domanda non è stata considerata alcuna "
+        "disposizione di diritto cantonale (leggi, regolamenti, tariffe): "
+        "da verificare separatamente.",
+        "en": "No provision of cantonal law (statutes, regulations, tariffs) "
+        "was used for this question: check it separately.",
     },
     # No quotation marks around the question: the verifier would take it
     # for a quotation of a source.
@@ -827,6 +829,16 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "it": "il calcolo non indica la durata e la tariffa su cui si fonda",
         "en": "the computation does not give the duration and the rate it "
         "rests on",
+    },
+    "calculation.lines_cut": {
+        "fr": "le calcul compte plus de {count} postes : leur total n'est pas "
+        "vérifié",
+        "de": "Die Berechnung umfasst mehr als {count} Posten: Ihre Summe ist "
+        "nicht geprüft",
+        "it": "il calcolo comprende più di {count} voci: il loro totale non è "
+        "verificato",
+        "en": "the computation has more than {count} heads: their total is not "
+        "verified",
     },
     "calculation.missing_base": {
         "fr": "la question ne donne pas le montant de base ({base}) sur "
@@ -1008,6 +1020,19 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "low end is the base rate of {low} per day {sources} state, not an "
         "amount awarded: these decisions awarded {awarded}.",
     },
+    "warn.calculation_base_reserved": {
+        "fr": "Bas de la fourchette sous réserve : selon {sources}, plus "
+        "récent, un taux de {rate} par jour a été jugé contraire au droit.",
+        "de": "Unteres Ende der Spanne unter Vorbehalt: Laut {sources}, "
+        "jünger, wurde ein Ansatz von {rate} pro Tag als rechtswidrig "
+        "beurteilt.",
+        "it": "Limite inferiore della forchetta con riserva: secondo "
+        "{sources}, più recente, una tariffa di {rate} al giorno è stata "
+        "giudicata contraria al diritto.",
+        "en": "Low end of the range subject to a reservation: according to "
+        "{sources}, more recent, a rate of {rate} per day was held contrary "
+        "to the law.",
+    },
     "warn.calculation_range_lowered": {
         "fr": "Le taux bas de {given} par jour devient {low} : pour des "
         "durées comparables, la jurisprudence lue retient {low} par jour "
@@ -1041,40 +1066,69 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "en": "Mitigation:",
     },
     "calculation.range_note_base": {
-        "fr": "Les décisions lues partent en règle générale de {rate} par "
+        "fr": "Des décisions lues partent de {rate} par "
         "jour {markers}, puis adaptent ce taux de base aux circonstances du "
         "cas ({awarded}) : pris comme hypothèse basse, il donne une "
         "fourchette de {result}. Les deux bornes sont des hypothèses de "
         "calcul, non une prévision de l'indemnité.",
-        "de": "Die gelesenen Entscheide gehen in der Regel von {rate} pro "
+        "de": "Gelesene Entscheide gehen von {rate} pro "
         "Tag aus {markers} und passen diesen Basisansatz den Umständen des "
         "Falls an ({awarded}): Als untere Annahme ergibt er eine Spanne von "
         "{result}. Beide Enden sind Rechenannahmen, keine Prognose der "
         "Entschädigung.",
-        "it": "Le decisioni lette partono di regola da {rate} al giorno "
+        "it": "Alcune decisioni lette partono da {rate} al giorno "
         "{markers}, poi adattano questa tariffa di base alle circostanze del "
         "caso ({awarded}): presa come ipotesi inferiore, dà una forchetta di "
         "{result}. Entrambi i limiti sono ipotesi di calcolo, non una "
         "previsione dell'indennità.",
-        "en": "The decisions read generally start from {rate} per day "
+        "en": "Some decisions read start from {rate} per day "
         "{markers}, then adapt this base rate to the circumstances of the "
         "case ({awarded}): taken as the low assumption, it gives a range of "
         "{result}. Both ends are working assumptions, not a forecast of the "
         "award.",
     },
+    # The last sentence of the note above, which cites nothing: the engine's
+    # own statement, never listed as an unsupported one.
+    "calculation.range_note_bounds": {
+        "fr": "Les deux bornes sont des hypothèses de calcul, non une "
+        "prévision de l'indemnité.",
+        "de": "Beide Enden sind Rechenannahmen, keine Prognose der "
+        "Entschädigung.",
+        "it": "Entrambi i limiti sono ipotesi di calcolo, non una previsione "
+        "dell'indennità.",
+        "en": "Both ends are working assumptions, not a forecast of the "
+        "award.",
+    },
     "calculation.range_note_base_rate": {
-        "fr": "Les décisions lues partent en règle générale de {rate} par "
+        "fr": "Des décisions lues partent de {rate} par "
         "jour {markers}, puis adaptent ce taux de base aux circonstances du "
         "cas ({awarded}).",
-        "de": "Die gelesenen Entscheide gehen in der Regel von {rate} pro "
+        "de": "Gelesene Entscheide gehen von {rate} pro "
         "Tag aus {markers} und passen diesen Basisansatz den Umständen des "
         "Falls an ({awarded}).",
-        "it": "Le decisioni lette partono di regola da {rate} al giorno "
+        "it": "Alcune decisioni lette partono da {rate} al giorno "
         "{markers}, poi adattano questa tariffa di base alle circostanze del "
         "caso ({awarded}).",
-        "en": "The decisions read generally start from {rate} per day "
+        "en": "Some decisions read start from {rate} per day "
         "{markers}, then adapt this base rate to the circumstances of the "
         "case ({awarded}).",
+    },
+    "calculation.base_reserved": {
+        "fr": "Réserve : la jurisprudence lue plus récente {markers} rapporte "
+        "qu'un taux de {rate} par jour ainsi fixé a été jugé contraire au "
+        "droit ; le bas de la fourchette est une hypothèse prudente, non la "
+        "règle.",
+        "de": "Vorbehalt: Die jüngere gelesene Rechtsprechung {markers} "
+        "berichtet, dass ein so festgesetzter Ansatz von {rate} pro Tag als "
+        "rechtswidrig beurteilt wurde; das untere Ende der Spanne ist eine "
+        "vorsichtige Annahme, nicht die Regel.",
+        "it": "Riserva: la giurisprudenza letta più recente {markers} "
+        "riferisce che una tariffa di {rate} al giorno così fissata è stata "
+        "giudicata contraria al diritto; il limite inferiore della forchetta "
+        "è un'ipotesi prudente, non la regola.",
+        "en": "Reservation: the more recent case law read {markers} reports "
+        "that a rate of {rate} per day so fixed was held contrary to the law; "
+        "the low end of the range is a cautious assumption, not the rule.",
     },
     "calculation.base_rate": {
         "fr": "taux de base",
@@ -1466,6 +1520,49 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "termini e ferie, ricorso al Tribunale federale.",
         "en": "Administrative procedure: appealable decision, appeal, time "
         "limits and holidays, appeal to the Federal Court.",
+    },
+    "procedure.court.tenancy": {
+        "fr": "compétence tribunal des baux contrat de bail à loyer",
+        "de": "Zuständigkeit Mietgericht Streitigkeiten Miete Pacht",
+        "it": "competenza controversie locazione affitto",
+        "en": "competence tenancy court lease disputes",
+    },
+    "procedure.why.tenancy": {
+        "fr": "Procédure des litiges de bail : conciliation préalable et "
+        "gratuite, proposition de jugement, procédure simplifiée.",
+        "de": "Verfahren in Mietsachen: vorgängige und kostenlose "
+        "Schlichtung, Urteilsvorschlag, vereinfachtes Verfahren.",
+        "it": "Procedura delle controversie di locazione: conciliazione "
+        "preliminare e gratuita, proposta di giudizio, procedura "
+        "semplificata.",
+        "en": "Procedure of lease disputes: prior conciliation free of "
+        "costs, proposed judgment, simplified procedure.",
+    },
+    "procedure.act.time_limit": {
+        "fr": "délai de recours trente jours dès la notification de la "
+        "décision",
+        "de": "Rekurs Beschwerde innert 30 Tagen seit Mitteilung schriftlich "
+        "einzureichen Frist Form",
+        "it": "termine di ricorso trenta giorni dalla notificazione della "
+        "decisione",
+        "en": "time limit for appeal thirty days from notification of the "
+        "decision",
+    },
+    "procedure.act.authority": {
+        "fr": "autorité de recours compétente recours contre les décisions "
+        "tribunal cantonal",
+        "de": "Rekursinstanz Beschwerdeinstanz Zuständigkeit Anordnungen "
+        "Verfügungen unteren Behörde",
+        "it": "autorità di ricorso competente Consiglio di Stato Tribunale "
+        "cantonale amministrativo",
+        "en": "competent appeal authority appeals against decisions cantonal "
+        "court",
+    },
+    "procedure.act.suspensive_effect": {
+        "fr": "effet suspensif recours",
+        "de": "aufschiebende Wirkung Rekurs Beschwerde",
+        "it": "effetto sospensivo ricorso",
+        "en": "suspensive effect appeal",
     },
     "procedure.court.civil": {
         "fr": "compétence tribunal de première instance juridiction civile "

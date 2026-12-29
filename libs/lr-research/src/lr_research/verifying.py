@@ -35,7 +35,7 @@ from __future__ import annotations
 
 import re
 
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import dataclass, field, replace
 from typing import Any
 
@@ -53,7 +53,6 @@ from .citations import (
 )
 from .content_rules import (
     CLIENT_RE,
-    EURO_RE,
     NEGATION_RE,
     AwardedMultiple,
     CalculationSources,
@@ -61,17 +60,17 @@ from .content_rules import (
     base_multiples,
     check_calculation,
     complete_triggers,
-    date_day_spans,
     is_base_rate,
-    month_fractions,
     one_stance,
     per_day_rates,
     per_day_values,
+    rejected_rates,
     scrub_issue_ids,
     settle_confidence,
     specific_rate,
     states_length_reduction,
 )
+from .dates import date_day_spans, month_fractions
 from .i18n import t
 from .markers import (
     DROPPED,
@@ -82,6 +81,7 @@ from .markers import (
     tidy_removed,
 )
 from .model import ReadDecision
+from .numerals import NUMBER_WORDS
 from .quantum import (
     RATE_TOLERANCE,
     basis_key,
@@ -102,14 +102,17 @@ from .text import (
     MIN_SEGMENT_WORDS,
     NUMBER_PATTERN,
     QUOTE_MIN_SCORE,
+    Duration,
     apply_edits,
     best_quote_match,
     contains_normalized,
+    currency_of,
     day_values,
     durations_by_unit,
     durations_in_days,
     extract_numbers,
     find_days,
+    find_durations,
     find_money,
     fold,
     format_number,
@@ -303,9 +306,11 @@ _PROCEDURE_RE = re.compile(
     re.IGNORECASE,
 )
 _DEADLINE_RE = re.compile(
-    r"\b(?:d[ée]lais?|frist(?:en)?|termin[ei]|time[- ]limits?|deadlines?|"
-    r"dans\s+les|within|innert|binnen|entro|au\s+plus\s+tard|"
-    r"sp[äa]testens)\b",
+    r"\b(?:d[ée]lais?|\w*frist(?:en)?|termin[ei]|time[- ]limits?|deadlines?|"
+    r"innert|binnen|entro|au\s+plus\s+tard|sp[äa]testens)\b"
+    # « dans les dix jours », "within 30 days"; not « dans les affaires
+    # comparables, 137 jours … », "within the meaning of".
+    rf"|\b(?:dans\s+les|within)\s+(?:\d|(?:an?|one|{NUMBER_WORDS})\b)",
     re.IGNORECASE,
 )
 # The acts of procedure (canonical abbreviations, a cantonal suffix such as
@@ -585,7 +590,9 @@ def _same_act(reference: ArticleReference, article: StatuteArticle) -> bool:
             )
         # « art. 62 LPA » read where the canton was not known.
         return not reference.sr and same_cantonal_act(
-            reference.written_act or reference.act, article.act_abbr
+            reference.written_act or reference.act,
+            article.act_abbr,
+            article.canton,
         )
     act = reference.act
     if same_act(act, article.sr or article.act_abbr) or same_act(
@@ -1008,7 +1015,7 @@ def check_text(
         if citation.pinpoint and not pinpoint_found(
             citation.pinpoint, index.text(found)
         ):
-            edits.append((citation.end, citation.pin_end, ""))
+            edits.append((citation.pin_cut, citation.pin_end, ""))
             log.add(
                 "warn.pinpoint_dropped",
                 pinpoint=citation.pinpoint,
@@ -1531,9 +1538,11 @@ _UNKNOWN_RE = re.compile(
 # même si les pièces manquent ».
 _FILE_DATA = (
     r"(?:dates?|ann[ée]es?|informations?|indications?|pi[èe]ces?"
-    r"|donn[ée]es?|d[ée]tails?|clauses?|documents?|[ée]l[ée]ments?"
+    r"|donn[ée]es?|d[ée]tails?|clauses?|documents?"
+    r"|[ée]l[ée]ments?\s+(?:de\s+(?:fait|preuve)|du\s+dossier)"
     r"|\w*(?:angaben|daten|datum|unterlagen)|informationen|dokumente"
-    r"|dat[ae]|informazioni|indicazioni|documenti|elementi"
+    r"|dat[ae]|informazioni|indicazioni|documenti"
+    r"|elementi\s+(?:di\s+(?:fatto|prova)|del\s+fascicolo)"
     r"|data|details|documents|information|facts)"
 )
 _MISSING_DATA_RE = re.compile(
@@ -1753,6 +1762,60 @@ def _is_label(clause: str, titles: frozenset[str]) -> bool:
     )
 
 
+# What follows from a missing datum (« …, de sorte que l'indemnité est
+# exclue », « …, weshalb die Kündigung nichtig ist »): an assertion of its
+# own.
+_CONSEQUENCE_RE = re.compile(
+    r",?\s*\b(?:de\s+(?:telle\s+)?sorte\s+qu|si\s+bien\s+qu|ce\s+qui"
+    r"|c['\N{RIGHT SINGLE QUOTATION MARK}]est\s+pourquoi|par\s+cons[ée]quent"
+    r"|weshalb|weswegen|sodass|so\s+dass|deshalb|folglich"
+    r"|sicch[ée]|cosicch[ée]|di\s+modo\s+che|pertanto|per\s+cui"
+    r"|so\s+that|therefore|hence|which\s+means)"
+    r"(?:e\b|['\N{RIGHT SINGLE QUOTATION MARK}]|\b)",
+    re.IGNORECASE,
+)
+# A condition before the main clause (« Si la date manque, … », « Fehlt das
+# Datum, … », "If the document is missing, …"): a rule, the main clause
+# tells what it provides.
+_CONDITIONAL_RE = re.compile(
+    r"^\W*(?:(?:si|lorsque|quand|d[èe]s\s+lors\s+que|en\s+cas|wenn|falls"
+    r"|sofern|soweit|fehl(?:t|en)|se|qualora|quando|ove|in\s+caso|if|when"
+    r"|where|unless)\b|(?:s|lorsqu)['\N{RIGHT SINGLE QUOTATION MARK}])"
+    r"[^,]*,\s*",
+    re.IGNORECASE,
+)
+# What the law makes of a case: no fact still unknown.
+_LEGAL_EFFECT_RE = re.compile(
+    r"\b(?:nul(?:le)?s?|nullit[ée]|exclue?s?|class[ée]e?s?|rejet\w*"
+    r"|d[ée]bout\w*|d[ée]chu\w*|d[ée]ch[ée]ance|perd(?:ent)?|prescrite?s?"
+    r"|p[ée]rim[ée]e?s?|irrecevables?|caducs?|caduques?"
+    r"|nichtig\w*|ausgeschlossen|abgewiesen|abweisung|abzuweisen|verwirkt"
+    r"|verj[äa]hrt|entf[äa]llt|erlischt|ung[üu]ltig"
+    r"|null[oaie]|esclus[oaie]|respint[oaie]|decad\w+|prescritt[oaie]"
+    r"|inammissibil\w*|perde|perdono"
+    r"|void|barred|dismissed|forfeit\w*|invalid|inadmissible)\b",
+    re.IGNORECASE,
+)
+
+
+def _still_unknown(clause: str) -> bool:
+    """Whether ``clause`` only says that data of the matter lack, or what
+    stays unknown for want of them: every part of it, what it draws from
+    the lack included (:data:`_CONSEQUENCE_RE`), and neither a rule on a
+    condition (:data:`_CONDITIONAL_RE`) nor a legal effect
+    (:data:`_LEGAL_EFFECT_RE`)."""
+    if _LEGAL_EFFECT_RE.search(clause):
+        return False
+    return all(
+        any(
+            pattern.search(main)
+            for pattern in (_UNKNOWN_RE, _MISSING_DATA_RE, _OPEN_UNKNOWN_RE)
+        )
+        for part in _CONSEQUENCE_RE.split(clause)
+        if (main := _CONDITIONAL_RE.sub("", part)).strip()
+    )
+
+
 def _clause_needs_no_source(clause: str) -> bool:
     """Whether ``clause`` asserts no rule: advice, a sentence about the
     sources, a pointer to another part of the memo, a fact still unknown, a
@@ -1763,9 +1826,7 @@ def _clause_needs_no_source(clause: str) -> bool:
         return False
     if (
         _CROSS_REFERENCE_RE.search(clause)
-        or _UNKNOWN_RE.search(clause)
-        or _MISSING_DATA_RE.search(clause)
-        or _OPEN_UNKNOWN_RE.search(clause)
+        or _still_unknown(clause)
         or _NOT_HERE_RE.search(clause)
         or _NEEDS_REVIEW_RE.search(clause)
         or _TO_CHECK_RE.search(clause)
@@ -2007,7 +2068,10 @@ class Grounds:
     decisions awarded, so an estimated range ("CHF 13'500 - 27'000") is
     grounded even when its computation is not written out; ``factors`` the
     other multipliers a written computation may use: the months the
-    statutes state and the parts of a month the question's dates leave.
+    statutes state and the parts of a month the question's dates leave;
+    ``foreign`` the sums the sources write in another currency than the
+    franc, by currency: a sum in euros is grounded by a sum in euros or a
+    number of the question, never by one in francs.
     """
 
     money: frozenset[float]
@@ -2015,6 +2079,15 @@ class Grounds:
     question: frozenset[float]
     estimates: frozenset[float] = frozenset()
     factors: frozenset[float] = frozenset()
+    foreign: frozenset[tuple[str, float]] = frozenset()
+
+    def sums(self, currency: str) -> frozenset[float]:
+        """The sums that may ground one in ``currency``."""
+        if currency == "CHF":
+            return self.money
+        return self.question | {
+            value for code, value in self.foreign if code == currency
+        }
 
 
 def _is_estimate(value: float, estimates: frozenset[float]) -> bool:
@@ -2064,33 +2137,73 @@ def _figure_texts(
             yield item, [decision["id"]], "", True
 
 
+def _length(duration: Duration) -> tuple[str, list[set[float]]]:
+    """A duration's ends in days or months: two weeks are 14 days, a year
+    12 months."""
+    unit, factor = {"week": ("day", 7), "year": ("month", 12)}.get(
+        duration.unit, (duration.unit, 1)
+    )
+    return unit, [{value * factor for value in end} for end in duration.ends]
+
+
+def _lengths(texts: Iterable[str]) -> set[tuple[str, float]]:
+    """Every duration of ``texts`` (:func:`_length`), with its unit."""
+    return {
+        (unit, value)
+        for text in texts
+        for unit, ends in map(_length, find_durations(text))
+        for end in ends
+        for value in end
+    }
+
+
 def _check_deadline(
     sentence: str,
-    statute_ids: list[str],
+    ids: list[str],
     index: SourceIndex,
+    grounds: Grounds,
     log: _Log,
     label: str,
 ) -> bool:
     """A time limit must cite the statute whose text states it.
 
-    Returns whether it does; a warning is logged when not.
+    Every duration of the sentence must be written in a statute among
+    ``ids``, one of them at least; the others may also be the question's
+    (« après 14 ans de séjour, dans les 30 jours ») or a cited decision's.
+
+    Returns whether it is so; a warning is logged when not.
     """
+    statute_ids = [i for i in ids if i in index.statutes]
     if not statute_ids:
         log.add("warn.deadline_unsourced", step=label)
         return False
-    allowed: dict[str, set[float]] = {}
-    for source_id in statute_ids:
-        for unit, values in durations_by_unit(index.text(source_id)).items():
-            allowed.setdefault(unit, set()).update(values)
-    for unit, values in durations_by_unit(sentence).items():
-        if not values & allowed.get(unit, set()):
-            log.add(
-                "warn.deadline_figure",
-                excerpt=label,
-                ids=", ".join(statute_ids),
-            )
-            return False
-    return True
+
+    stated = _lengths(index.text(i) for i in statute_ids)
+    told: set[tuple[str, float]] | None = None
+    grounded = False
+    for duration in find_durations(sentence):
+        unit, ends = _length(duration)
+        for end, own in zip(ends, duration.ends, strict=True):
+            values = {(unit, value) for value in end}
+            if values & stated:
+                grounded = True
+                continue
+            if told is None:
+                told = _lengths(
+                    index.text(i) for i in ids if i in index.decisions
+                )
+            if not (own & grounds.question or values & told):
+                log.add(
+                    "warn.deadline_figure",
+                    excerpt=label,
+                    ids=", ".join(statute_ids),
+                )
+                return False
+    if not grounded:
+        log.add(
+            "warn.deadline_figure", excerpt=label, ids=", ".join(statute_ids)
+        )
+    return grounded
 
 
 def check_figures(
@@ -2134,7 +2247,6 @@ def _check_field_figures(
         ids = marker_ids(sentence) or [
             i for i in unit_citations if _VALID_ID_RE.match(i)
         ]
-        statute_ids = [i for i in ids if i in index.statutes]
         deadline = (
             not reader
             and bool(durations_by_unit(sentence))
@@ -2142,8 +2254,9 @@ def _check_field_figures(
         )
         if deadline and not _check_deadline(
             sentence,
-            statute_ids,
+            ids,
             index,
+            grounds,
             log,
             _excerpt(f"{step} : {sentence}" if step else sentence),
         ):
@@ -2157,7 +2270,6 @@ def _check_field_figures(
         # numbers of a citation (« al. 3 », « consid. 2 ») are no operands.
         plain = without_citations(MARKER_RE.sub(" ", sentence))
         written = extract_numbers(plain) | number_word_values(plain)
-        operands = written & grounds.money
         # A computation written out (« 5'600 x 2 », « 2 mois et 28/31 »):
         # its small whole factors are visible to the reader.
         factors = (
@@ -2165,11 +2277,16 @@ def _check_field_figures(
             & (grounds.days | cited_days | grounds.question | grounds.factors)
         ) | {v for v in written if v.is_integer() and 1 <= v <= 12}
         for figure in find_money(sentence):
+            currency = currency_of(figure.label)
+            known = grounds.sums(currency)
+            estimates = grounds.estimates if currency == "CHF" else frozenset()
             if all(
-                values & grounds.money
+                values & known
                 or 0.0 in values
-                or any(_is_product(v, operands, factors) for v in values)
-                or any(_is_estimate(v, grounds.estimates) for v in values)
+                or any(
+                    _is_product(v, written & known, factors) for v in values
+                )
+                or any(_is_estimate(v, estimates) for v in values)
                 for values in figure.values
             ):
                 continue
@@ -2614,7 +2731,12 @@ def _state_gaps(
     known = data.index.known
     no_decision = t("statement.no_decision_issue", language)
     not_read = t("statement.decisions_not_read", language)
-    statements = [*data.statements, no_decision, not_read]
+    statements = [
+        *data.statements,
+        no_decision,
+        not_read,
+        t("calculation.range_note_bounds", language),
+    ]
     statute_sums = frozenset(
         money_values(
             "\n".join(s.article.text for s in data.index.statutes.values())
@@ -2971,7 +3093,7 @@ def calculation_sources(
         own += [point["quote"] for point in decision.get("points", [])]
         stated = {pair for text in own for pair in base_multiples(text)}
         for text in own:
-            if EURO_RE.search(text):
+            if currency_of(text) != "CHF":
                 continue
             written: dict[float, bool] = {}
             for value, specific in per_day_rates(text):
@@ -3033,6 +3155,15 @@ def calculation_sources(
         multiples=multiples,
         awarded_multiples=tuple(awarded),
         forum=forum,
+        dates={
+            decision["id"]: str(decision.get("decision_date") or "")[:10]
+            for decision in memo["case_law"]
+        },
+        rejected=tuple(
+            (decision["id"], rate)
+            for decision in memo["case_law"]
+            for rate in sorted(rejected_rates(index.text(decision["id"])))
+        ),
     )
 
 
@@ -3168,10 +3299,22 @@ def figure_grounds(
         )
         | asked
     )
+    foreign = {
+        (currency, value)
+        for text in statute_texts + [d.source_text for d in decisions]
+        for figure in find_money(text)
+        if (currency := currency_of(figure.label)) != "CHF"
+        for end in figure.values
+        for value in end
+    }
     for decision in decisions:
-        money |= {
-            round(a.amount, 2) for a in decision.amounts if a.unit != "percent"
+        read = {
+            (a.currency, round(a.amount, 2))
+            for a in decision.amounts
+            if a.unit != "percent"
         }
+        money |= {value for _, value in read}
+        foreign |= {pair for pair in read if pair[0] != "CHF"}
     rates = {
         float(row["daily_rate"])
         for row in comparables
@@ -3196,6 +3339,7 @@ def figure_grounds(
             for rate in rates
         ),
         factors=frozenset(factors),
+        foreign=frozenset(foreign),
     )
 
 

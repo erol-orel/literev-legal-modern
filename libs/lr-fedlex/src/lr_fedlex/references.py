@@ -99,9 +99,14 @@ _ARTNUM = (
 )
 _ARTICLE_KEYWORD_RE = re.compile(
     r"(?<![\wÀ-ÿ])(?:art(?:icles?|icoli|icolo|ikel|ikeln|t)?)"
-    rf"\.?\s*(?=\d|(?:{_FIRST_WORDS}){_WORD_END})",
+    rf"\.?\s*(?=\d|(?:{_FIRST_WORDS}){_WORD_END})"
+    # « § 22 VRG/ZH »: how several cantons number their articles. Read only
+    # before an act naming its canton: elsewhere « § » marks a paragraph.
+    r"|(?P<sign>§§?)\s*(?=\d)",
     _FLAGS,
 )
+# An act written with its canton: « VRG/ZH ».
+_CANTONAL_ACT_RE = re.compile(r"/[A-Z]{2}$")
 _NUMBER_RE = re.compile(_ARTNUM, _FLAGS)
 _FIRST_RE = re.compile(rf"(?:{_FIRST_WORDS}){_WORD_END}", _FLAGS)
 _RANGE_RE = re.compile(
@@ -892,6 +897,11 @@ def extract_references(
             continue
         items[0].start = keyword.start()
         _propagate_acts(items)
+        if keyword["sign"] and not all(
+            _CANTONAL_ACT_RE.search(item.act or "") for item in items
+        ):
+            pos = keyword.end()
+            continue
         references.extend(
             _resolve(item, text, grammar.catalogue, context) for item in items
         )

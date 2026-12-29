@@ -66,7 +66,7 @@ class ProjectOverviewApiTests(APITestCase):
             result="ADMIS",
             standards="CEDH.6",
             descriptors="Housing",
-            prepared_for_ngrams="housing rights contract",
+            raw_document_text="housing rights contract",
             decision_date="2020-03-10",
         )
         ClusterElement.objects.create(
@@ -457,3 +457,16 @@ class ProjectOverviewApiTests(APITestCase):
             self.user,
             self.project,
         )
+
+    def test_filters_that_cannot_be_read_are_a_bad_request(self) -> None:
+        for filters in (
+            {"filter-union-0": {"year_range": ["mai 2020"]}},
+            {"filter-union-0": ["housing"]},
+        ):
+            response = self.client.post(
+                reverse("api-project-filter-preview", args=[self.project.id]),
+                {"filters": filters},
+                format="json",
+            )
+            self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+            self.assertIn("filters", response.json())

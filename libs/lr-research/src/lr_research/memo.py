@@ -801,6 +801,7 @@ def engine_gaps(
     *,
     decisions: Sequence[ReadDecision] = (),
     written: Sequence[str] = (),
+    statutes: Sequence[StatuteEntry] = (),
 ) -> list[str]:
     """What the research could not cover, stated by the engine itself.
 
@@ -809,16 +810,16 @@ def engine_gaps(
     nothing are not listed (most sources answer nothing on most questions;
     ``search_trace.sources_without_results`` keeps them). The gap on
     cantonal law is left out when the writer already stated one
-    (``written``); a forum canton none of whose courts' decisions was read
+    (``written``) or the forum's own acts were read (``statutes``); a forum canton none of whose courts' decisions was read
     gets its own gap.
     """
     language = plan.language
     gaps: list[str] = []
+    forum = plan.forum_canton
     if not any(
         word in fold(gap) for gap in written for word in _CANTONAL_LAW_WORDS
-    ):
+    ) and not any(s.article.canton for s in statutes):
         gaps.append(t("gap.cantonal_law", language))
-    forum = plan.forum_canton
     if forum and not any(
         d.candidate.hit.level == "cantonal"
         and canton_of(d.candidate.hit) == forum
@@ -895,6 +896,7 @@ def assemble_memo(
         case_law,
         decisions=decisions,
         written=gaps,
+        statutes=statutes,
     ):
         if gap not in gaps:
             gaps.append(gap)

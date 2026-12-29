@@ -4,7 +4,7 @@ from typing import Any
 
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.contrib.messages import get_messages
-from django.http import HttpRequest
+from django.http import HttpRequest, HttpResponse, JsonResponse
 from django.shortcuts import redirect
 from django.urls import reverse
 from django.views.generic import RedirectView, TemplateView
@@ -127,6 +127,16 @@ class FrontendView(TemplateView):
         context["context"] = build_frontend_context(self.request)
         context["frontend_bundle_available"] = frontend_bundle_available()
         return context
+
+
+def page_not_found(request: HttpRequest, exception: Exception) -> HttpResponse:
+    """Answer an unknown address: JSON under ``/api/``, else the app's own
+    « Page introuvable » in the reader's language, with status 404."""
+    if request.path.startswith(("/api/", "/_allauth/", "/static/")):
+        return JsonResponse({"detail": "Not found."}, status=404)
+    response = FrontendView.as_view()(request)
+    response.status_code = 404
+    return response
 
 
 class HomeFrontendView(FrontendView):
