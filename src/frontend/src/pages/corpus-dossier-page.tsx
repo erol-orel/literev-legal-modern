@@ -9,6 +9,7 @@ import {
 } from "react-router";
 
 import { isOverviewRedirect } from "@/api/project-overview";
+import { LoadError } from "@/components/common/load-error";
 import { PageHeader } from "@/components/common/page-header";
 import { AnalysisWorkspace } from "@/components/dossier/analysis-workspace";
 import {
@@ -25,6 +26,7 @@ import {
 import { useOpenAsk } from "@/hooks/use-open-ask";
 import { useProjectOverview } from "@/hooks/use-project-overview";
 import { useQuestionsAsked } from "@/hooks/use-questions-asked";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -34,7 +36,7 @@ import { corpusMessages } from "@/i18n/messages/corpus";
 import { dossierMessages } from "@/i18n/messages/dossier";
 import { useT } from "@/i18n/use-t";
 import { corpusStep, routes, type CorpusStep } from "@/lib/routes";
-import { projectStepKey } from "@/lib/project-steps";
+import { projectFailed, projectStepKey } from "@/lib/project-steps";
 
 function BackLink() {
   const t = useT(corpusMessages);
@@ -95,7 +97,21 @@ export function CorpusDossierPage() {
     );
   }
 
-  if (overview.isError || !loaded) {
+  if (!loaded && overview.isError) {
+    return (
+      <>
+        <PageHeader breadcrumb={<BackLink />} title={t("project")} />
+        <LoadError
+          title={t("projectLoadFailed")}
+          error={overview.error}
+          retrying={overview.isFetching}
+          onRetry={() => void overview.refetch()}
+        />
+      </>
+    );
+  }
+
+  if (!loaded) {
     return (
       <>
         <PageHeader breadcrumb={<BackLink />} title={t("project")} />
@@ -130,6 +146,7 @@ export function CorpusDossierPage() {
     if (value !== "themes") next.set("tab", value);
     setSearchParams(next, { replace: true });
   };
+  const failed = projectFailed(project);
   const themeCount = loaded.no_clusters ? 0 : loaded.cluster_summaries.length;
   const steps: DossierStepItem<CorpusStep>[] = [
     {
@@ -137,7 +154,9 @@ export function CorpusDossierPage() {
       label: td("stepThemes"),
       ...(finished
         ? { state: "done", note: td("stateThemes", { count: themeCount }) }
-        : { state: "running", note: td("statePreparing") }),
+        : failed
+          ? { state: "failed", note: td("stateFailed") }
+          : { state: "running", note: td("statePreparing") }),
     },
     {
       id: "ask",
@@ -146,7 +165,9 @@ export function CorpusDossierPage() {
         ? {
             state: "unavailable",
             note: td("stateNotYet"),
-            reason: td("reasonThemesPreparing"),
+            reason: failed
+              ? t("projectFailedTitle")
+              : td("reasonThemesPreparing"),
           }
         : questions
         ? {
@@ -165,7 +186,15 @@ export function CorpusDossierPage() {
         description={project.natural_language_query || project.query}
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <Badge variant={project.is_finish ? "success" : "secondary"}>
+            <Badge
+              variant={
+                project.is_finish
+                  ? "success"
+                  : failed
+                    ? "destructive"
+                    : "secondary"
+              }
+            >
               {t(projectStepKey(project))}
             </Badge>
             {project.is_finish && (
@@ -180,6 +209,23 @@ export function CorpusDossierPage() {
           </div>
         }
       />
+      {failed ? (
+        <Alert variant="destructive" className="mb-6">
+          <AlertTitle>{t("projectFailedTitle")}</AlertTitle>
+          <AlertDescription>{t("projectFailedBody")}</AlertDescription>
+        </Alert>
+      ) : (
+        overview.isError && (
+          <LoadError
+            className="mb-6"
+            variant="warning"
+            title={t("projectStale")}
+            error={overview.error}
+            retrying={overview.isFetching}
+            onRetry={() => void overview.refetch()}
+          />
+        )
+      )}
       <DossierStepper
         label={td("dossierSteps")}
         steps={steps}

@@ -821,18 +821,6 @@ export const RESEARCH_LIST_POLL_INTERVAL_MS = 10_000;
 /** History entries fetched per page. */
 export const RESEARCH_LIST_PAGE_SIZE = 20;
 
-/** Failed requests from a poll are retried this many times, with backoff. */
-export const TRANSIENT_RETRIES = 5;
-
-/** Backoff between retries: 2 s, 4 s, 8 s, 16 s, then 30 s. */
-export function retryDelay(attempt: number): number {
-  return Math.min(RESEARCH_POLL_INTERVAL_MS * 2 ** attempt, 30_000);
-}
-
-function retryTransient(failureCount: number, error: unknown): boolean {
-  return isTransientError(error) && failureCount < TRANSIENT_RETRIES;
-}
-
 // ---------------------------------------------------------------------------
 // Normalization: never trust an LLM-written document to have every key.
 // ---------------------------------------------------------------------------
@@ -1918,7 +1906,14 @@ export function useResearchList(search = "") {
       (data) => data && withFreshHead(data, headData),
     );
   }, [headData, headUpdatedAt, listUpdatedAt, q, queryClient]);
-  return list;
+  const { refetch: refetchHead } = head;
+  return {
+    ...list,
+    /** Why the progress shown stopped refreshing, or null. */
+    pollError: head.error,
+    isPollRetrying: head.isFetching,
+    retryPoll: () => void refetchHead(),
+  };
 }
 
 /** A research summary from any history list already in the cache. */
@@ -1949,6 +1944,9 @@ export function useResearch(id: number | null) {
     retry: retryTransient,
     retryDelay,
     refetchInterval: researchRefetchInterval,
+    // Polled in a hidden tab too: its title shows the progress, and the end
+    // is notified there (`lib/notify.ts`).
+    refetchIntervalInBackground: true,
   });
 }
 

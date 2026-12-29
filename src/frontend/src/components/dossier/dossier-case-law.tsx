@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import {
   Ban,
   BookOpenCheck,
@@ -17,6 +18,7 @@ import {
   decisionPath,
   isResearchActive,
   useRerunWithSelection,
+  researchKeys,
   useStartAnalysis,
   type CourtLevel,
   type Research,
@@ -219,6 +221,9 @@ function AnalysisOverview({
   projectId: string;
   research: Research;
 }) {
+  const t = useT(dossierMessages);
+  const queryClient = useQueryClient();
+  const restart = useStartAnalysis(research.id);
   const overview = useProjectOverview(projectId);
   const openAsk = useOpenAsk("answer");
   const choices = useDecisionChoices(research.id, research.options);
@@ -232,6 +237,37 @@ function AnalysisOverview({
   };
   const data =
     overview.data && !isOverviewRedirect(overview.data) ? overview.data : null;
+  if (data && projectFailed(data.project)) {
+    // Started again, the analysis is another project, which the research in
+    // the cache then names.
+    return (
+      <LoadError
+        title={t("themesFailedTitle")}
+        error={restart.error}
+        retryLabel={t("themesRestart")}
+        retrying={restart.isPending}
+        onRetry={() => restart.mutate({})}
+      >
+        {restart.error == null ? t("themesFailedBody") : undefined}
+      </LoadError>
+    );
+  }
+  const loadError = overview.isError && (
+    <LoadError
+      title={t(data ? "progressStaleTitle" : "themesLoadFailed")}
+      variant={data ? "warning" : "destructive"}
+      error={overview.error}
+      retrying={overview.isFetching}
+      onRetry={() => {
+        // The project may have been replaced: the research says by which.
+        void queryClient.invalidateQueries({
+          queryKey: researchKeys.detail(research.id),
+        });
+        void overview.refetch();
+      }}
+    />
+  );
+  if (loadError && !data) return loadError;
   if (data?.project.is_finish) {
     return (
       <div className="space-y-6">
@@ -248,7 +284,7 @@ function AnalysisOverview({
   }
   return (
     <div className="space-y-6">
-      <ThemesPreparing />
+      {loadError || <ThemesPreparing />}
       {data ? (
         <ProjectOverviewPanel projectId={projectId} overview={data} />
       ) : (

@@ -463,6 +463,9 @@ function useResearchSteps(research: Research): DossierStepItem<DossierStep>[] {
     ? themes.project.is_finish
     : analysis?.is_finish ?? false;
   const failed = research.status === "failed";
+  const themesFailed = themes
+    ? projectFailed(themes.project)
+    : analysis != null && (projectFailed(analysis) || overview.isError);
 
   const notYet = (reason: string) =>
     ({ state: "unavailable", note: t("stateNotYet"), reason }) as const;
@@ -504,6 +507,8 @@ function useResearchSteps(research: Research): DossierStepItem<DossierStep>[] {
         ? afterResearch
         : !analysis
         ? { state: "ready", note: t("stateToStart") }
+        : themesFailed
+        ? { state: "failed", note: t("stateFailed") }
         : !themesReady
         ? { state: "running", note: t("statePreparing") }
         : {

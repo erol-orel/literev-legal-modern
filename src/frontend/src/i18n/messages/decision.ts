@@ -20,6 +20,18 @@ export const decisionMessages = defineMessages({
     it: "Cantonale",
     en: "Cantonal",
   },
+  historyFailedTitle: {
+    fr: "Suites de cette décision non vérifiées",
+    de: "Weiterzug dieses Entscheids nicht geprüft",
+    it: "Seguito di questa decisione non verificato",
+    en: "Later history of this decision not checked",
+  },
+  historyFailedBody: {
+    fr: "La recherche d’un recours n’a pas abouti : cette décision a pu être annulée ou modifiée. Vérifiez avant de la citer.",
+    de: "Die Suche nach einem Rechtsmittelentscheid ist fehlgeschlagen: Dieser Entscheid kann aufgehoben oder geändert worden sein. Prüfen Sie dies, bevor Sie ihn zitieren.",
+    it: "La ricerca di un ricorso non è riuscita: questa decisione può essere stata annullata o modificata. Verifichi prima di citarla.",
+    en: "The search for an appeal did not go through: this decision may have been set aside or amended. Check before citing it.",
+  },
   levelInternational: {
     fr: "International",
     de: "International",

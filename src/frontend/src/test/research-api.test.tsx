@@ -25,11 +25,9 @@ import {
   researchKeys,
   researchReportUrl,
   rerunResearch,
-  retryDelay,
   saveFeedback,
   stageIndex,
   stageStates,
-  TRANSIENT_RETRIES,
   useCreateResearch,
   useResearch,
   useResearchList,
@@ -40,6 +38,7 @@ import {
   type ResearchSummary,
 } from "@/api/research";
 import { __setAppContextForTests, getAppContext } from "@/lib/context";
+import { retryDelay, TRANSIENT_RETRIES } from "@/lib/errors";
 import { assignLocation } from "@/lib/navigation";
 import { fetchBody, fetchCalls, mockFetch } from "@/test/mock-fetch";
 import {
@@ -261,6 +260,7 @@ describe("research API types", () => {
       similar: [],
       forum_canton: "",
       regime_changes: [],
+      lawyer: null,
       sources_searched: [],
       sources_without_results: [],
       levels: {},
@@ -826,6 +826,28 @@ describe("research hooks", () => {
     await act(() => vi.advanceTimersByTimeAsync(RESEARCH_POLL_INTERVAL_MS * 5));
     expect(fetch).toHaveBeenCalledTimes(3);
     expect(result.current.data?.result?.title).toBe(researchMemoFixture.title);
+  });
+
+  it("goes on polling in a hidden tab, for the notification at the end", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const visibility = vi
+      .spyOn(document, "visibilityState", "get")
+      .mockReturnValue("hidden");
+    let calls = 0;
+    mockFetch(() => {
+      calls += 1;
+      return {
+        body:
+          calls > 1
+            ? researchFixture()
+            : researchFixture({ status: "running", result: null }),
+      };
+    });
+    const { result } = renderHook(() => useResearch(12), { wrapper });
+    await waitFor(() => expect(result.current.data?.status).toBe("running"));
+    await act(() => vi.advanceTimersByTimeAsync(RESEARCH_POLL_INTERVAL_MS + 10));
+    await waitFor(() => expect(result.current.data?.status).toBe("completed"));
+    visibility.mockRestore();
   });
 
   it("stops polling when the research no longer exists", async () => {

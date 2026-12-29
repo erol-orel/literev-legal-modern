@@ -1,10 +1,10 @@
-import { Loader2 } from "lucide-react";
+import { CircleAlert, Loader2 } from "lucide-react";
 
 import { Progress } from "@/components/ui/progress";
 import type { ProjectProgress } from "@/api/projects";
 import { corpusMessages } from "@/i18n/messages/corpus";
 import { useT } from "@/i18n/use-t";
-import { projectStepKey } from "@/lib/project-steps";
+import { projectFailed, projectStepKey } from "@/lib/project-steps";
 import { clampPercent } from "@/lib/utils";
 
 /**
@@ -19,6 +19,14 @@ export function ProgressDisplay({
   const t = useT(corpusMessages);
   const { progress } = project;
   const message = t(projectStepKey(project));
+  if (projectFailed(project)) {
+    return (
+      <p className="flex items-center gap-2 text-xs font-medium text-destructive-text">
+        <CircleAlert className="size-3.5" aria-hidden />
+        {message}
+      </p>
+    );
+  }
   if (progress.kind === "progress") {
     const pct = clampPercent(progress.percentage);
     return (

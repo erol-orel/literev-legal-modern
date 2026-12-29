@@ -122,6 +122,30 @@ export const corpusMessages = defineMessages({
     it: "In corso",
     en: "In progress",
   },
+  stepFailed: {
+    fr: "Échec",
+    de: "Fehlgeschlagen",
+    it: "Non riuscito",
+    en: "Failed",
+  },
+  projectFailedTitle: {
+    fr: "La préparation de ce projet a échoué",
+    de: "Die Vorbereitung dieses Projekts ist fehlgeschlagen",
+    it: "La preparazione di questo progetto non è riuscita",
+    en: "This project could not be prepared",
+  },
+  projectFailedBody: {
+    fr: "Relancez-le depuis la liste de vos dossiers.",
+    de: "Starten Sie es in der Liste Ihrer Dossiers neu.",
+    it: "Lo riavvii dall’elenco dei suoi dossier.",
+    en: "Restart it from the list of your matters.",
+  },
+  projectStale: {
+    fr: "Les données ci-dessous ne sont peut-être plus à jour",
+    de: "Die Angaben unten sind möglicherweise nicht mehr aktuell",
+    it: "I dati qui sotto potrebbero non essere aggiornati",
+    en: "The information below may be out of date",
+  },
   stillCollecting: {
     fr: "Ce projet collecte encore des documents…",
     de: "Dieses Projekt sammelt noch Dokumente…",

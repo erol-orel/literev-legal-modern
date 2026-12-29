@@ -25,6 +25,7 @@ import {
   type ResearchSummary,
 } from "@/api/research";
 import { ConfirmDialog } from "@/components/common/confirm-dialog";
+import { LoadError } from "@/components/common/load-error";
 import { ProgressDisplay } from "@/components/common/progress-display";
 import { ResearchStatusBadge } from "@/components/research/research-status-badge";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -42,6 +43,7 @@ import { dossierMessages } from "@/i18n/messages/dossier";
 import { useT } from "@/i18n/use-t";
 import { analysisMatches, mergeDossiers, type DossierRow } from "@/lib/dossiers";
 import { errorMessage } from "@/lib/errors";
+import { projectFailed } from "@/lib/project-steps";
 import { RESEARCH_STAGE_INFO } from "@/lib/research-labels";
 import { routes } from "@/lib/routes";
 import { formatRelativeTime } from "@/lib/relative-time";
@@ -293,7 +295,13 @@ function AnalysisRow({
         )}
         <div className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-muted-foreground">
           <ResearchStatusBadge
-            status={project.is_finish ? "completed" : "running"}
+            status={
+              project.is_finish
+                ? "completed"
+                : projectFailed(project)
+                  ? "failed"
+                  : "running"
+            }
           />
           <Badge variant="outline" className="shrink-0">
             <FolderOpen className="size-3" aria-hidden />
@@ -459,6 +467,16 @@ export function DossierList() {
             </Button>
           </AlertDescription>
         </Alert>
+      )}
+
+      {list.pollError != null && list.data && (
+        <LoadError
+          variant="warning"
+          title={t("progressStaleTitle")}
+          error={list.pollError}
+          retrying={list.isPollRetrying}
+          onRetry={list.retryPoll}
+        />
       )}
 
       {loading ? (

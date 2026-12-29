@@ -17,6 +17,19 @@ export function isTransientError(error: unknown): boolean {
   return error instanceof TypeError;
 }
 
+/** Failed requests are retried this many times, with backoff. */
+export const TRANSIENT_RETRIES = 5;
+
+/** Backoff between retries: 2 s, 4 s, 8 s, 16 s, then 30 s. */
+export function retryDelay(attempt: number): number {
+  return Math.min(2000 * 2 ** attempt, 30_000);
+}
+
+/** A query's `retry`: transient failures only, a bounded number of times. */
+export function retryTransient(failureCount: number, error: unknown): boolean {
+  return isTransientError(error) && failureCount < TRANSIENT_RETRIES;
+}
+
 function looksLikeHtml(text: string): boolean {
   return /<\s*(!doctype|html|head|body|h1|p|div|title)\b/i.test(text);
 }
