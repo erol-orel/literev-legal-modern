@@ -161,3 +161,42 @@ def test_the_collection_stops_at_the_limit_and_clears_the_scroll() -> None:
     assert [len(page) for page in pages] == [2, 1]
     assert client.scrolls == 1
     assert client.cleared == ["s"]
+
+
+def test_a_field_the_decision_lacks_is_empty_text() -> None:
+    collector = ElasticSearchCollector(
+        index_name="chambre_civile",
+        connection_config=ElasticsearchConnectionConfig(
+            host_url="http://example.test"
+        ),
+        client=FakeClient(),
+    )
+    # The Geneva export writes ``null`` for what the court left out.
+    fields = (
+        "procedure_type",
+        "decision_type",
+        "descriptors",
+        "summary",
+        "standards",
+        "result",
+        "language",
+        "citation",
+        "document",
+        "collector_name",
+    )
+    metadata = collector.extract_document_metadata(
+        {"document_text": "Texte", **dict.fromkeys(fields)}
+    )
+    assert metadata is not None
+    assert {
+        metadata.procedure_type,
+        metadata.decision_type,
+        metadata.descriptors,
+        metadata.summary,
+        metadata.standards,
+        metadata.result,
+        metadata.language,
+        metadata.citation,
+        metadata.document_html_text,
+        metadata.chamber,
+    } == {""}
