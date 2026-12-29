@@ -21,6 +21,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 
 from lr_contracts.research import CourtLevel
+from lr_search.geneva_export import GENEVA_COLLECTIONS
 
 # The levels of the court system (``lr_contracts.research.COURT_LEVELS``)
 # and those of decisions no state court took (``PRACTICE_LEVELS``).
@@ -509,6 +510,25 @@ SOURCES_BY_KEY: dict[str, SourceInfo] = {
 def source_info(key: str) -> SourceInfo | None:
     """Return the registry entry for ``key``, or ``None`` if unknown."""
     return SOURCES_BY_KEY.get(key)
+
+
+def collection_source(collection: str) -> str:
+    """The source holding the decisions of a collection.
+
+    Parameters
+    ----------
+    collection
+        A decision's ``collector_name`` (``Document.chamber``): in the three
+        Geneva chambers, the court's collection (``acjc``, ``ata``); in
+        every other source, the source key itself.
+
+    Returns
+    -------
+    str
+        The source key (``chambre_civile``), which the decision's page and
+        the search results name it by.
+    """
+    return GENEVA_COLLECTIONS.get(collection.strip().lower(), collection)
 
 
 def sources_languages(keys: Iterable[str]) -> tuple[str, ...]:
