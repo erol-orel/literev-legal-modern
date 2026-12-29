@@ -536,6 +536,16 @@ class TestPageOne:
         )
         assert document.paragraphs[3].text == "Question : Indemnisation ?"
 
+    def test_the_date_is_the_swiss_day(self) -> None:
+        # 23:30 UTC: half past midnight in Switzerland.
+        document = _document(
+            _v2(),
+            created_at=datetime.datetime(
+                2026, 11, 30, 23, 30, tzinfo=datetime.timezone.utc
+            ),
+        )
+        assert "Recherche du 1 décembre 2026" in document.paragraphs[2].text
+
     def test_old_memo_falls_back_to_amount_items_and_procedure(self) -> None:
         page = _page_one(_document(MEMO))
         assert "Tort moral : CHF 27'000 (6B_1234/2020)" in page

@@ -67,62 +67,42 @@ def create_final_file(project: Project, user: User) -> str:
     documents_count = Document.objects.filter(project=project).count()
     exist_clusters = documents_count >= CLUSTERING_MIN_DOCUMENTS
 
-    # get the documents
-    list_tablechoice = TableChoice.objects.filter(
-        project=project, user=user, is_check=True
-    ).select_related("document")
+    documents = [
+        row.document
+        for row in TableChoice.objects.filter(
+            project=project, user=user, is_check=True
+        )
+        .select_related("document")
+        .order_by("document_id")
+    ]
+    # Theme of each decision; one off the map (e.g. an English ECtHR text)
+    # has empty cells.
+    themes = {
+        document_id: (order, ", ".join(topic.split(", ")[:10]), label)
+        for document_id, order, topic, label in ClusterElement.objects.filter(
+            cluster__project=project, document__in=documents
+        ).values_list(
+            "document_id", "cluster__order", "cluster__topic", "cluster__label"
+        )
+    }
+    placed = [themes.get(d.pk, ("", "", "")) for d in documents]
 
-    # create the csv file from a dictionary
-    metadata: dict[str, list[int | str | datetime.date | None]] = {}
-
+    columns: dict[str, list[Any]] = {}
     if exist_clusters:
-        metadata["number_cluster"] = []
-        metadata["topic"] = []
-    metadata["decision_type"] = []
-    metadata["procedure_type"] = []
-    metadata["decision_date"] = []
-    metadata["standards"] = []
-    metadata["result"] = []
-    metadata["summary"] = []
+        columns["number_cluster"] = [order for order, _, _ in placed]
+        columns["topic"] = [topic for _, topic, _ in placed]
+    columns["decision_type"] = [d.decision_type for d in documents]
+    columns["procedure_type"] = [d.procedure_type for d in documents]
+    columns["decision_date"] = [d.decision_date for d in documents]
+    columns["standards"] = [d.standards for d in documents]
+    columns["result"] = [d.result for d in documents]
+    columns["summary"] = [d.descriptors for d in documents]
     if exist_clusters:
         # Last, so readers of the older columns by position find them in
         # place.
-        metadata["topic_label"] = []
-    # metadata["raw_document"] = []
+        columns["topic_label"] = [label for _, _, label in placed]
 
-    for tablechoice in list_tablechoice:
-        document = tablechoice.document
-        # get the cluster object of this project and document
-        metadata["decision_type"].append(document.decision_type)
-        metadata["procedure_type"].append(document.procedure_type)
-        metadata["decision_date"].append(document.decision_date)
-        metadata["standards"].append(document.standards)
-        metadata["result"].append(document.result)
-        metadata["summary"].append(document.descriptors)
-        # metadata["raw_document"].append(document.raw_document_text)
-
-        if exist_clusters:
-            cluster_element = (
-                ClusterElement.objects.filter(
-                    cluster__project=project, document=document
-                )
-                .select_related("cluster")
-                .first()
-            )
-            if cluster_element is None:
-                # Not clustered (e.g. an English ECtHR text): empty cells keep
-                # every column the same length.
-                metadata["number_cluster"].append("")
-                metadata["topic_label"].append("")
-                metadata["topic"].append("")
-                continue
-
-            topic = cluster_element.cluster.topic
-            metadata["number_cluster"].append(cluster_element.cluster.order)
-            metadata["topic_label"].append(cluster_element.cluster.label)
-            metadata["topic"].append(", ".join(topic.split(", ")[:10]))
-
-    return str(pd.DataFrame(metadata).to_csv())
+    return str(pd.DataFrame(columns).to_csv())
 
 
 def download_finalcsv(project: Project, user: User) -> HttpResponse:
@@ -141,8 +121,10 @@ def download_finalcsv(project: Project, user: User) -> HttpResponse:
         The CSV file as an attachment.
     """
     reader = create_final_file(project, user)
-    # Set the return value of the HttpResponse
-    response = HttpResponse(reader, content_type="text/csv")
+    # The byte order mark tells Excel the file is UTF-8 (« congé »).
+    response = HttpResponse(
+        "\ufeff" + reader, content_type="text/csv; charset=utf-8"
+    )
     # Set the HTTP header for sending to browser
     response["Content-Disposition"] = (
         "attachment; filename={name_file}".format(

@@ -148,3 +148,15 @@ class ClusterLabelDisplayTests(TestCase):
         self.assertEqual(
             list(self._export(viewer)["decision_type"]), ["ACJC/2/2024"]
         )
+
+    def test_csv_export_opens_with_its_accents_in_excel(self) -> None:
+        user = User.objects.create_user("excel", password="pw")
+        TableChoice.objects.create(
+            project=self.project,
+            user=user,
+            document=self.clustered,
+            is_check=True,
+        )
+        response = select_functions.download_finalcsv(self.project, user)
+        self.assertEqual(response["Content-Type"], "text/csv; charset=utf-8")
+        self.assertTrue(response.content.startswith(b"\xef\xbb\xbf"))
