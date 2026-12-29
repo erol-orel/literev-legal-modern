@@ -2170,6 +2170,7 @@ for decisions; the frontend turns them into links to the corresponding item.
         "id": "A",
         "condition": "Condamnation à une peine plus courte que la détention",
         "outcome": "Markdown with citations",
+        "rating": "good | uncertain | poor",
         "amount_range": "CHF 13'700 – 20'550",
         "citations": ["L1", "S1"]
       }
@@ -2864,12 +2865,26 @@ call of a few thousand prompt tokens and a short reply, about 1 % of a memo.
 Memos written since the v2 engine carry the fields below; all are optional,
 and a memo stored before has none of them (see "Older memos" below).
 
+- `assessment.chances` and `assessment.scenarios[].rating`: the client's
+  chances, of the case and once each scenario's condition is met (`""` in
+  older memos). The writer rates `uncertain` only when the decisions are
+  divided on the decisive point or one open fact decides, never for a missing
+  document, date or sum; the engine takes the scenarios' rating for the case
+  when they all agree. Until December 2026 13 memos out of 13 said
+  « uncertain ».
 - `assessment.confidence`: how far the research answers the question
   (`high`, `medium`, `low`) and why, as opposed to `chances`, which rates the
-  client's case. The writer proposes it; the engine lowers `high` to `medium`
-  and says why in `reason` when the question names a forum canton and no
-  decision of that canton's courts was read, and sets `low` when no
-  decision was retained at all.
+  client's case. The engine counts it from the sources
+  (`content_rules.settle_confidence`), whatever the writer says (it said
+  `medium` 13 times out of 13). An issue is `high` when it cites a decision
+  the reading found directly relevant (`relevance_level` `high`), `medium`
+  with another source, `low` with none or when a check lowered it. The memo is
+  `high` when two thirds of the issues are (`RELIABLE_SHARE`), a decision of
+  the forum's courts was read (when the question names a forum) and a decision
+  cited is less than ten years old (`PRACTICE_YEARS`); `low` without any
+  decision or below a third (`WEAK_SHARE`); else `medium`. `reason` starts
+  with these counts and names the issues to consolidate; the writer's one
+  sentence on what the sources leave open follows.
 - `next_steps`: what to do now, at most five, written by the model and
   ordered by the engine: what the client can do at the stage the facts state
   before what a later act must first open (the writer's `open_now`, false for
@@ -3711,7 +3726,7 @@ The engine also enforces these content rules deterministically:
   or time limits (« recours », « délai », « compétent », « recevable »,
   « Frist », « Klagefrist », « zuständig », « innert », « entro »…).
   Citing an article does not make a holding procedural;
-- `assessment.confidence` is lowered as described above;
+- `assessment.confidence` is counted as described above;
 - every statute article the memo does not cite is dropped, whoever found
   it, but for the forum's procedural articles (below);
 - the procedure steps the listed articles govern are stated

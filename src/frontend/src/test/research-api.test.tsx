@@ -108,6 +108,7 @@ describe("research API types", () => {
           id: "B",
           condition: "Classement",
           outcome: "",
+          rating: "",
           amount_range: "",
           citations: [],
         },

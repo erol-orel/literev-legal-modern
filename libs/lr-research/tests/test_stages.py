@@ -724,6 +724,7 @@ def test_written_memo_optional_parts_are_normalized() -> None:
             "id": "A",
             "condition": "Acquittement",
             "outcome": "",
+            "rating": "",
             "amount_range": "",
             "citations": [],
         }

@@ -1936,6 +1936,17 @@ class TestNote:
         assert citation_is_redundant(target, "selon l'ATF 142 IV 24")
         assert not citation_is_redundant(target, "selon l'ATF 142 IV 245")
 
+    def test_a_scenario_shows_the_chances_it_gives(self) -> None:
+        memo = _v2()
+        memo["assessment"]["scenarios"] = [
+            {"id": "A", "outcome": "Indemnité due", "rating": "poor"},
+            {"id": "B", "outcome": "Rien à attendre", "rating": "sûr"},
+        ]
+        for document in (_note(memo), _document(memo)):
+            page = _page_one(document)
+            assert "Faibles chances : Indemnité due" in page
+            assert "chances : Rien" not in page
+
     def test_the_first_of_a_month_in_french(self) -> None:
         assert format_date("2026-10-01", "fr") == "1er octobre 2026"
         assert format_date("2026-10-11", "fr") == "11 octobre 2026"

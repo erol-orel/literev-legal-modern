@@ -267,6 +267,7 @@ def test_full_pipeline_matches_memo_schema(llm, corpus, statutes) -> None:
             "condition",
             "outcome",
             "amount_range",
+            "rating",
             "citations",
         }
     assert assessment["chances"]["rating"] in {"good", "uncertain", "poor"}

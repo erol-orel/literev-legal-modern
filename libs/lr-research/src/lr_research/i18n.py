@@ -779,6 +779,42 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "en": "The practice of the courts of the forum ({canton}) was not "
         "found.",
     },
+    "confidence.issues": {
+        "fr": "Questions appuyées par une décision directement pertinente : "
+        "{direct} sur {total}.",
+        "de": "Durch einen unmittelbar einschlägigen Entscheid gestützte "
+        "Fragen: {direct} von {total}.",
+        "it": "Questioni sostenute da una decisione direttamente pertinente: "
+        "{direct} su {total}.",
+        "en": "Issues supported by a directly relevant decision: {direct} of "
+        "{total}.",
+    },
+    "confidence.forum_practice": {
+        "fr": "Décisions lues des tribunaux du for ({canton}) : {count}, la "
+        "plus récente de {year}.",
+        "de": "Gelesene Entscheide der Gerichte am Gerichtsstand ({canton}): "
+        "{count}, der jüngste von {year}.",
+        "it": "Decisioni lette dei tribunali del foro ({canton}): {count}, la "
+        "più recente del {year}.",
+        "en": "Decisions read of the courts of the forum ({canton}): {count}, "
+        "the latest of {year}.",
+    },
+    "confidence.old_practice": {
+        "fr": "La décision citée la plus récente date de {year} : vérifier la "
+        "pratique actuelle.",
+        "de": "Der jüngste zitierte Entscheid stammt von {year}: Die aktuelle "
+        "Praxis ist zu prüfen.",
+        "it": "La decisione citata più recente è del {year}: verificare la "
+        "prassi attuale.",
+        "en": "The latest decision cited dates from {year}: check the current "
+        "practice.",
+    },
+    "confidence.to_consolidate": {
+        "fr": "À consolider : {issues}.",
+        "de": "Zu vertiefen: {issues}.",
+        "it": "Da approfondire: {issues}.",
+        "en": "To consolidate: {issues}.",
+    },
     "confidence.no_decision": {
         "fr": "Aucune décision n'a été retenue : l'analyse repose sur les "
         "seules dispositions légales.",

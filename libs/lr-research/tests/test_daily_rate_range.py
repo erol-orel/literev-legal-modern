@@ -1651,6 +1651,40 @@ def test_the_daily_rates_of_the_prose_follow_the_calculation(
 
 
 @pytest.mark.parametrize(
+    ("language", "written", "corrected"),
+    [
+        (
+            "fr",
+            "Une base de CHF 24'660 à 27'400 résulte des taux genevois de "
+            "CHF 180 et 200 par jour [S3] [S4].",
+            "Une base de CHF 13'700 à 27'400 résulte des taux genevois de "
+            "CHF 100 et 200 par jour [S3] [S4].",
+        ),
+        (
+            "de",
+            "Die Ansätze von CHF 180 und CHF 200 pro Tag ergeben CHF 24'660 "
+            "bis 27'400.",
+            "Die Ansätze von CHF 100 und CHF 200 pro Tag ergeben CHF 13'700 "
+            "bis 27'400.",
+        ),
+        # What two decisions awarded, without the client's figures.
+        (
+            "fr",
+            "Genève a alloué CHF 180 et 200 par jour [S3] [S4].",
+            "Genève a alloué CHF 180 et 200 par jour [S3] [S4].",
+        ),
+    ],
+)
+def test_two_rates_written_as_a_list_follow_the_calculation(
+    language: str, written: str, corrected: str
+) -> None:
+    memo = _low_line("")
+    memo["risks"] = [written]
+    check_calculation(memo, _low_sources(), lambda key, **v: None, language)
+    assert memo["risks"] == [corrected]
+
+
+@pytest.mark.parametrize(
     "award",
     [
         "Dans un cas de 262 jours, la Chambre a alloué CHF 180 par jour [S4].",

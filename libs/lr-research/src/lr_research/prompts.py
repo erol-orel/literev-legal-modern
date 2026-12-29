@@ -981,8 +981,8 @@ quotes, which the memo shows elsewhere. The conclusion answers the question \
 "arguments.against", with how to answer or distinguish them; never cite the \
 same decision as an argument for and against the client.
 - Practice of the forum canton first: when the brief has decisions of the \
-forum canton's courts, lead with them; when it has none, say so in \
-"assessment.confidence.reason".
+forum canton's courts, lead with them; when it has none, \
+the app says so.
 - Procedure as a litigator sees it: what to file, before which authority, in \
 what form, by when, and what remedy lies against the decision.
 - Each part holds what it is for. An issue's analysis, the amounts summary \
@@ -1014,12 +1014,23 @@ interest that must be requested). When the question asks about time limits \
 one with its marker (« 30 jours dès la réception »), even when its dates \
 are unknown.
 - "assessment": {"scenarios": [one per scenario of the brief, at most three: \
-{"id", "condition", "outcome", "amount_range" (e.g. "CHF 13'700 \N{EN DASH} \
+{"id", "condition", "outcome", "rating" (the client's chances once that \
+condition is met: "good" | "uncertain" | "poor"), "amount_range" (e.g. "CHF 13'700 \N{EN DASH} \
 20'550", or "" when the sources give no figure), "citations"}], "chances": \
 {"rating": "good" | "uncertain" | "poor", "reason"}, "confidence": \
-{"level": "high" | "medium" | "low", "reason": how far the sources answer \
-the question, e.g. whether the forum canton's practice was found}}. \
-"chances" rates the client's case; "confidence" rates the research.
+{"level": "high" | "medium" | "low", "reason": in one sentence, the point \
+of the question the sources do not settle (the app adds the count of the \
+decisions itself)}}. \
+"chances" rates the client's case as you would tell the client, on the facts \
+as stated: "good" when the rule and the closest decisions carry the claim or \
+the defence on those facts, "poor" when a condition fails on them, a time \
+limit has run out or the closest decisions refused, "uncertain" only when \
+the decisions are divided on the decisive point or the answer turns on one \
+fact the question leaves open. A document to obtain, a date to confirm or a \
+sum to compute never makes the chances uncertain. "reason" names the \
+decisive point first (the rule, the closest decision, or the one open fact \
+and what each state of it gives), never a list of what is unknown. \
+"confidence" rates the research.
 - "next_steps": [at most five steps, in the order the client can take them \
 from the stage the facts state: what is open now (a hearing announced: the \
 file and the written submission) before what a later act will open (the \
@@ -1158,6 +1169,7 @@ WRITING_SCHEMA = """\
   "short_answer": "",
   "assessment": {
     "scenarios": [{"id": "A", "condition": "", "outcome": "",
+                   "rating": "good | uncertain | poor",
                    "amount_range": "", "citations": ["L1", "S1"]}],
     "chances": {"rating": "good | uncertain | poor", "reason": ""},
     "confidence": {"level": "high | medium | low", "reason": ""}
@@ -1537,11 +1549,7 @@ def writing_messages(
         parts += [
             "",
             f"FORUM CANTON: {plan.forum_canton} — decisions of its courts: "
-            + (
-                ", ".join(forum)
-                if forum
-                else "none read (say so in assessment.confidence.reason)"
-            ),
+            + (", ".join(forum) if forum else "none read (the app says so)"),
         ]
     if plan.regime_changes:
         parts += ["", "CHANGES OF THE GOVERNING LAW"]

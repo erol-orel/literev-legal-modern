@@ -2347,7 +2347,7 @@ export function memoToText(
         assessment.scenarios.map((s: AssessmentScenario) =>
           [
             md(s.condition),
-            `→ ${withRefs(s.outcome, s.citations)}`,
+            `→ ${s.rating ? `${labels.chancesRatings[s.rating]}${c}` : ""}${withRefs(s.outcome, s.citations)}`,
             s.amount_range && `(${md(s.amount_range)})`,
           ]
             .filter(Boolean)

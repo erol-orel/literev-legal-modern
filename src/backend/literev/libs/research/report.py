@@ -681,6 +681,9 @@ def _assessment(raw: Any) -> dict[str, Any]:
                     "id": text_of(item.get("id")),
                     "condition": text_of(item.get("condition")),
                     "outcome": text_of(item.get("outcome")),
+                    "rating": _one_of(
+                        item.get("rating"), ("good", "uncertain", "poor"), ""
+                    ),
                     "amount_range": text_of(item.get("amount_range")),
                     "citations": _strings(item.get("citations")),
                 }
@@ -3507,7 +3510,7 @@ class _Writer:
                     ),
                     (
                         labels["columnResult"],
-                        lambda s: self.bare(s["outcome"]),
+                        self.scenario_outcome,
                     ),
                     (
                         labels["columnRange"],
@@ -3549,6 +3552,15 @@ class _Writer:
             )
         self.note(line)
 
+    def scenario_outcome(self, scenario: dict[str, Any]) -> str:
+        """« **Bonnes chances** : outcome », without sources."""
+        outcome = self.bare(scenario["outcome"])
+        rating = scenario.get("rating")
+        if not rating:
+            return outcome
+        words = f"**{self.labels['chancesRatings'][rating]}**"
+        return self.labels["colon"].join(p for p in (words, outcome) if p)
+
     def scenario_list(self, scenarios: list[dict[str, Any]]) -> None:
         """The note's scenarios: one paragraph each, « **A. condition** —
         outcome (range) », without sources."""
@@ -3565,7 +3577,7 @@ class _Writer:
                 part
                 for part in (
                     f"**{lead}**" if lead else "",
-                    self.bare(scenario["outcome"]),
+                    self.scenario_outcome(scenario),
                 )
                 if part
             )

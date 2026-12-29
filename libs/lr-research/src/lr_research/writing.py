@@ -288,6 +288,21 @@ def _scenarios(value: object) -> list[object]:
     return value if isinstance(value, list) else []
 
 
+def _rating(value: object) -> str:
+    """A rating of the client's chances, ``""`` when the writer gave none."""
+    rating = as_text(value, 20).lower()
+    return rating if rating in RATINGS else ""
+
+
+def _overall_rating(value: object, scenarios: list[dict[str, Any]]) -> str:
+    """The rating of the case: the one every scenario has, else the
+    writer's, else ``uncertain``."""
+    ratings = {scenario["rating"] for scenario in scenarios}
+    if len(ratings) == 1 and "" not in ratings:
+        return str(ratings.pop())
+    return _rating(value) or "uncertain"
+
+
 def _assessment(value: dict[str, Any]) -> dict[str, Any]:
     scenarios = []
     for entry in _scenarios(value.get("scenarios")):
@@ -297,6 +312,7 @@ def _assessment(value: dict[str, Any]) -> dict[str, Any]:
             "id": as_text(entry.get("id"), 3).upper(),
             "condition": as_text(entry.get("condition"), 600),
             "outcome": as_text(entry.get("outcome"), 3000),
+            "rating": _rating(entry.get("rating")),
             "amount_range": as_text(entry.get("amount_range"), 200),
             "citations": citation_ids(entry.get("citations")),
         }
@@ -304,7 +320,6 @@ def _assessment(value: dict[str, Any]) -> dict[str, Any]:
             scenarios.append(scenario)
     chances = value.get("chances")
     chances = chances if isinstance(chances, dict) else {}
-    rating = as_text(chances.get("rating"), 20).lower()
     action = value.get("next_action")
     if isinstance(action, str):
         action = {"action": action}
@@ -317,7 +332,7 @@ def _assessment(value: dict[str, Any]) -> dict[str, Any]:
     return {
         "scenarios": scenarios[:MEMO_MAX_SCENARIOS],
         "chances": {
-            "rating": rating if rating in RATINGS else "uncertain",
+            "rating": _overall_rating(chances.get("rating"), scenarios),
             "reason": as_text(chances.get("reason"), 1500),
         },
         "confidence": {

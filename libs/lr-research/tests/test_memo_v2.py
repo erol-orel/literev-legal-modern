@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import copy
 
+from datetime import date
 from typing import Any
 
 import pytest
@@ -79,7 +80,7 @@ from lr_research.verifying import (
     remove_case_law_sentences,
     without_citations,
 )
-from lr_research.writing import validate_written
+from lr_research.writing import _assessment, validate_written
 
 # Figures and pinpoints -----------------------------------------------------
 
@@ -1962,18 +1963,97 @@ def test_an_urgency_is_no_deadline() -> None:
     assert step["details"] == "Réunir les justificatifs. (Sans attendre)"
 
 
-def test_confidence_follows_what_was_found() -> None:
-    memo = {
-        "assessment": {"confidence": {"level": "high", "reason": "Clair."}},
-        "case_law": [{"level": "federal", "canton": "CH"}],
+def _supported_memo(
+    relevances: list[str], *, year: int, canton: str = "GE"
+) -> dict[str, Any]:
+    """One issue per relevance, each citing a decision of its own."""
+    return {
+        "assessment": {"confidence": {"level": "medium", "reason": "Reste."}},
+        "issues": [
+            {
+                "question": f"Question {n} ?",
+                "confidence": "medium",
+                "citations": [f"S{n}"] if relevance else ["L1"],
+            }
+            for n, relevance in enumerate(relevances, start=1)
+        ],
+        "case_law": [
+            {
+                "id": f"S{n}",
+                "level": "cantonal",
+                "canton": canton,
+                "decision_date": f"{year}-12-31",
+                "relevance_level": relevance,
+            }
+            for n, relevance in enumerate(relevances, start=1)
+            if relevance
+        ],
     }
+
+
+@pytest.mark.parametrize(
+    ("relevances", "age", "canton", "level"),
+    [
+        (["high", "high", "medium"], 1, "GE", "high"),
+        # Old practice, another canton's courts only, or half the issues.
+        (["high", "high", "medium"], 15, "GE", "medium"),
+        (["high", "high", "medium"], 1, "VD", "medium"),
+        (["high", "medium"], 1, "GE", "medium"),
+        # A statute alone, or a decision on another point, for most issues.
+        (["high", "", "medium", ""], 1, "GE", "low"),
+        ([], 1, "GE", "low"),
+    ],
+)
+def test_the_reliability_is_counted_from_the_sources(
+    relevances: list[str], age: int, canton: str, level: str
+) -> None:
+    memo = _supported_memo(
+        relevances, year=date.today().year - age, canton=canton
+    )
     settle_confidence(memo, "GE", "fr")
-    confidence = memo["assessment"]["confidence"]
-    assert confidence["level"] == "medium"
-    assert "Genève" in confidence["reason"]
-    memo["case_law"] = []
+    assert memo["assessment"]["confidence"]["level"] == level
+
+
+def test_the_reliability_says_what_it_rests_on() -> None:
+    memo = _supported_memo(["high", "medium"], year=date.today().year - 1)
+    settle_confidence(memo, "GE", "fr")
+    assert [i["confidence"] for i in memo["issues"]] == ["high", "medium"]
+    reason = memo["assessment"]["confidence"]["reason"]
+    assert reason == (
+        "Questions appuyées par une décision directement pertinente : 1 sur "
+        "2. Décisions lues des tribunaux du for (Genève) : 2, la plus "
+        f"récente de {date.today().year - 1}. À consolider : Question 2. "
+        "Reste."
+    )
+    # Settled twice, it says it once.
+    settle_confidence(memo, "GE", "fr")
+    assert memo["assessment"]["confidence"]["reason"] == reason
+
+
+def test_an_issue_a_check_lowered_stays_low() -> None:
+    memo = _supported_memo(["high"], year=date.today().year)
+    memo["issues"][0]["confidence"] = "low"
     settle_confidence(memo, "", "fr")
-    assert confidence["level"] == "low"
+    assert memo["issues"][0]["confidence"] == "low"
+
+
+def test_the_chances_are_rated_per_scenario() -> None:
+    def assess(chances: str, *ratings: str) -> dict[str, Any]:
+        return _assessment(
+            {
+                "chances": {"rating": chances, "reason": "r"},
+                "scenarios": [
+                    {"id": "A", "outcome": "o", "rating": r} for r in ratings
+                ],
+            }
+        )
+
+    mixed = assess("uncertain", "good", "poor", "n'importe quoi")
+    assert [s["rating"] for s in mixed["scenarios"]] == ["good", "poor", ""]
+    assert mixed["chances"]["rating"] == "uncertain"
+    # Good on every branch is good, whatever the writer's caution.
+    assert assess("uncertain", "good", "good")["chances"]["rating"] == "good"
+    assert assess("", "good", "")["chances"]["rating"] == "uncertain"
 
 
 def test_issue_ids_become_the_issue_question() -> None:

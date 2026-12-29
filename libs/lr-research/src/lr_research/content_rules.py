@@ -28,6 +28,7 @@ import re
 
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field, replace
+from datetime import date
 from typing import Any
 
 from .citations import find_decision_citations
@@ -3093,6 +3094,43 @@ def _is_daily(text: str, figure: Figure) -> bool:
     )
 
 
+# The two rates of a range written as a list: « des taux de CHF 180 et 200
+# par jour », which no range reads.
+_RATE_LIST_RE = re.compile(
+    r"(?P<low>\d[\d'\N{RIGHT SINGLE QUOTATION MARK}]*(?:\.\d+)?)"
+    r"(?=\s*(?:et|ou|und|oder|e|o|and|or)\s+(?:(?:CHF|Fr\.?)\s*)?"
+    r"(?P<high>\d[\d'\N{RIGHT SINGLE QUOTATION MARK}]*(?:\.\d+)?)\b(?P<rest>.{0,24}))",
+    re.IGNORECASE,
+)
+
+
+def _listed_rates(
+    sentence: str, ranges: dict[Pair, Pair]
+) -> list[tuple[int, int, str]]:
+    """The edits that write the low rate the engine kept in a sentence
+    giving both rates of a range as a list (:data:`_RATE_LIST_RE`)."""
+    edits = []
+    for match in _RATE_LIST_RE.finditer(sentence):
+        values = [
+            next(iter(number_values(match[k])), 0.0) for k in ("low", "high")
+        ]
+        if not (
+            _PER_DAY_RE.match(fold(match["rest"]))
+            or _DAILY_BEFORE_RE.search(
+                fold(sentence[max(0, match.start() - 60) : match.start()])
+            )
+        ):
+            continue
+        for before, after in ranges.items():
+            if (
+                _equal(values[0], before[0])
+                and _equal(values[1], before[1])
+                and after[0] < after[1]
+            ):
+                edits.append((*match.span("low"), format_number(after[0])))
+    return edits
+
+
 def _rewrite_rates(
     memo: dict[str, Any],
     changes: list[tuple[Pair, Pair]],
@@ -3159,6 +3197,22 @@ def _rewrite_rates(
             ):
                 continue
             edits += new
+        for start, end in sentence_spans(text):
+            # Beside the client's own figures only: elsewhere the list gives
+            # what two decisions awarded.
+            if any(
+                _among(value, totals)
+                for figure in money_ranges(text[start:end])
+                for found in figure.values
+                for value in found
+            ):
+                edits += [
+                    (start + a, start + b, new)
+                    for a, b, new in _listed_rates(text[start:end], ranges)
+                    if not any(
+                        a + start < y and x < b + start for x, y, _ in edits
+                    )
+                ]
         return apply_edits(text, edits) if edits else text
 
     calculation = memo["amounts"]["calculation"]
@@ -4260,37 +4314,121 @@ def complete_triggers(memo: dict[str, Any], language: str) -> None:
         step["trigger"] = unknown
 
 
+# The memo's reliability is counted from its sources, not declared by the
+# writer: over 13 memos the model answered « medium » 13 times.
+# Share of the issues a directly relevant decision supports, for « high » and
+# below which it is « low ».
+RELIABLE_SHARE = 2 / 3
+WEAK_SHARE = 1 / 3
+# Years after which the newest decision cited no longer shows the practice.
+PRACTICE_YEARS = 10
+
+
+def issue_support(issue: dict[str, Any], decisions: dict[str, Any]) -> str:
+    """How well its sources support an issue: ``high`` with a decision cited
+    that the reading found directly relevant, ``medium`` with another source,
+    ``low`` with none (or when a check already lowered it)."""
+    cited = issue.get("citations") or []
+    if issue.get("confidence") == "low" or not cited:
+        return "low"
+    if any(
+        decisions[i].get("relevance_level") == "high"
+        for i in cited
+        if i in decisions
+    ):
+        return "high"
+    return "medium"
+
+
 def settle_confidence(
     memo: dict[str, Any], forum_canton: str, language: str
 ) -> None:
-    """``assessment.confidence`` agrees with what was found: ``low`` when no
-    decision was retained; at most ``medium`` when the question names a
-    forum canton and no decision of its courts was read; the reason says
-    why."""
-    assessment = memo.get("assessment") or {}
-    confidence = assessment.get("confidence")
+    """Set the reliability of each issue and of the memo from its sources.
+
+    An issue's ``confidence`` is :func:`issue_support`. The memo's
+    ``assessment.confidence`` is ``high`` when a directly relevant decision
+    supports :data:`RELIABLE_SHARE` of the issues, the practice of the forum's
+    courts was read (when the question names a forum) and a decision cited is
+    less than :data:`PRACTICE_YEARS` old; ``low`` without any decision or
+    below :data:`WEAK_SHARE`; else ``medium``. The reason starts with these
+    counts and names the issues to consolidate; the writer's own follows.
+    """
+    decisions = {d["id"]: d for d in memo["case_law"]}
+    supports = [issue_support(i, decisions) for i in memo["issues"]]
+    for issue, support in zip(memo["issues"], supports, strict=True):
+        issue["confidence"] = support
+    confidence = (memo.get("assessment") or {}).get("confidence")
     if not confidence:
         return
-    notes = []
-    if not memo["case_law"]:
-        confidence["level"] = "low"
-        notes.append(t("confidence.no_decision", language))
-    elif forum_canton and not any(
-        d.get("level") == "cantonal" and d.get("canton") == forum_canton
-        for d in memo["case_law"]
-    ):
-        if confidence["level"] == "high":
-            confidence["level"] = "medium"
+    reason = str(confidence.get("reason") or "")
+
+    def settle(level: str, notes: list[str]) -> None:
+        confidence["level"] = level
+        confidence["reason"] = " ".join(
+            part
+            for part in (*(n for n in notes if n not in reason), reason)
+            if part
+        )
+
+    if not decisions:
+        settle("low", [t("confidence.no_decision", language)])
+        return
+    total = len(supports)
+    direct = supports.count("high")
+    share = direct / total if total else 0.0
+    notes = [
+        t("confidence.issues", language, direct=str(direct), total=str(total))
+    ]
+    local = [
+        d
+        for d in decisions.values()
+        if d.get("level") == "cantonal" and d.get("canton") == forum_canton
+    ]
+    canton = canton_name(forum_canton, language) if forum_canton else ""
+    if forum_canton and local:
         notes.append(
             t(
-                "confidence.no_forum_practice",
+                "confidence.forum_practice",
                 language,
-                canton=canton_name(forum_canton, language),
+                canton=canton,
+                count=str(len(local)),
+                year=max(str(d.get("decision_date") or "")[:4] for d in local)
+                or "?",
             )
         )
-    for note in notes:
-        if fold(note) not in fold(confidence["reason"]):
-            confidence["reason"] = f"{confidence['reason']} {note}".strip()
+    elif forum_canton:
+        notes.append(
+            t("confidence.no_forum_practice", language, canton=canton)
+        )
+    cited = {i for issue in memo["issues"] for i in issue["citations"]}
+    newest = max(
+        (
+            str(d.get("decision_date") or "")
+            for i, d in decisions.items()
+            if i in cited
+        ),
+        default="",
+    )
+    today = date.today()
+    recent = newest[:10] >= f"{today.year - PRACTICE_YEARS}{today:-%m-%d}"
+    if newest and not recent:
+        notes.append(t("confidence.old_practice", language, year=newest[:4]))
+    weak = [
+        str(issue.get("question") or "").strip().rstrip(" ?.")
+        for issue, support in zip(memo["issues"], supports, strict=True)
+        if support != "high" and issue.get("question")
+    ]
+    if weak and direct:
+        notes.append(
+            t("confidence.to_consolidate", language, issues=" ; ".join(weak))
+        )
+    if share < WEAK_SHARE:
+        level = "low"
+    elif share >= RELIABLE_SHARE and recent and (local or not forum_canton):
+        level = "high"
+    else:
+        level = "medium"
+    settle(level, notes)
 
 
 _ISSUE_ID_RE = re.compile(r"\bI(\d{1,2})\b")
