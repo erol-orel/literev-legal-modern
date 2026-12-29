@@ -2780,7 +2780,8 @@ analyses.
 Before an amount counts as unsupported, the Swiss ways of writing it are all
 read as the same number: `69'795`, `69 795`, `69’795.–`, `CHF 69'795.00`,
 `Fr. 5'000.–`, `CHF 5'000.-`, `5000 francs`, `5 000 fr.`, « 27 mille
-francs », and the centimes of older decisions (`12'021 fr. 40` and
+francs », and the centimes after the currency (`699 euros 95`, « dès le 1er
+juin 2000 et 117'652 fr. 50 », `12'021 fr. 40` and
 `12'021 fr.40` are 12'021.40; two digits followed by a group of thousands or
 a month are the next sum or a date: « 5'000 fr. 10 000 fr. » is two sums,
 « 1'000 fr. 12 décembre » one); a product of a supported amount and a factor

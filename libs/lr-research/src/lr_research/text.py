@@ -911,10 +911,12 @@ _MULTIPLIER = (
 _RANGE_WORDS = r"(?:[-\N{EN DASH}\N{EM DASH}]|\bà\b|\ba\b|\bbis\b|\bto\b|\bet\b|\bund\b|\be\b|\band\b)"
 _DASH_SUFFIX = r"(?:\s*\.[-\N{EN DASH}\N{EM DASH}]{1,2})?"
 _OF = r"(?:\s*(?:de|d'|di)\s*)?"
-# The centimes older decisions write after « fr. »: « 12'021 fr. 40 » is
-# 12'021.40 (two digits that are not a number of days or a percentage).
+# The centimes written after the currency: « 12'021 fr. 40 » is 12'021.40,
+# « 699 euros 95 » 699.95 (two digits that are not a number of days or a
+# percentage).
 _CENTIMES = (
-    r"(?:(?<=[fF]r\.)\s?(?P<c>\d{2})(?![\d'\N{RIGHT SINGLE QUOTATION MARK}]"
+    r"(?:(?:(?<=[fF]r\.)|(?<=[fF]rs\.)|(?<=francs)|(?<=euros))\s?"
+    r"(?P<CENTIMES>\d{2})(?![\d'\N{RIGHT SINGLE QUOTATION MARK}]"
     r"|[.,]\d|[ \N{NO-BREAK SPACE}\N{NARROW NO-BREAK SPACE}]\d"
     r"|\s*(?:%|jours?\b|tagen?\b|giorn[io]\b|days?\b|mois\b|monat"
     r"|mes[ei]\b|ans?\b|jahr|ann[io]\b|semaines?\b|wochen?\b"
@@ -940,7 +942,7 @@ def _money_re() -> re.Pattern[str]:
     range_after = (
         rf"(?P<lo>{number}){_MULTIPLIER.format(name='m1')}\s*{_RANGE_WORDS}\s*"
         rf"(?P<hi>{number}){_MULTIPLIER.format(name='m2')}{_DASH_SUFFIX}"
-        rf"\s*{_OF}{_CURRENCY_AFTER}"
+        rf"\s*{_OF}{_CURRENCY_AFTER}{_CENTIMES.replace('CENTIMES', 'c2')}"
     )
     range_before = (
         rf"{_CURRENCY_BEFORE}\s*(?P<lo2>{number}){_MULTIPLIER.format(name='m3')}"
@@ -953,7 +955,7 @@ def _money_re() -> re.Pattern[str]:
     )
     after = (
         rf"(?P<b>{number}){_MULTIPLIER.format(name='m6')}{_DASH_SUFFIX}\s*"
-        rf"{_OF}{_CURRENCY_AFTER}{_CENTIMES}"
+        rf"{_OF}{_CURRENCY_AFTER}{_CENTIMES.replace('CENTIMES', 'c')}"
     )
     # « 30 000.- », « 30'000.-- »: the dash alone writes Swiss francs (a
     # hundred or more: « 1.- » numbers a list).
@@ -994,6 +996,13 @@ def _scaled(token: str, multiplier: str | None) -> frozenset[float]:
     return frozenset(values)
 
 
+def _with_centimes(francs: Iterable[float], cents: str) -> frozenset[float]:
+    """``francs``, and with their centimes: the francs alone stay a
+    candidate, « CHF 12'021 » rounds « 12'021 fr. 40 »."""
+    whole = set(francs)
+    return frozenset(whole | {round(v + int(cents) / 100, 2) for v in whole})
+
+
 def find_money(text: str) -> list[Figure]:
     """Find the sums of money written in ``text``, ranges included.
 
@@ -1018,6 +1027,10 @@ def find_money(text: str) -> list[Figure]:
                 _scaled(groups["hi"], groups["m2"]),
             )
             spans = (span("lo", "m1"), span("hi", "m2"))
+            if groups["c2"] is not None:
+                # « 2000 et 117'652 fr. 50 »: its centimes too.
+                ends = (ends[0], _with_centimes(ends[1], groups["c2"]))
+                spans = ()
         elif groups["lo2"] is not None:
             ends = (
                 _scaled(groups["lo2"], groups["m3"] or groups["m4"]),
@@ -1050,10 +1063,7 @@ def find_money(text: str) -> list[Figure]:
             ends = (_scaled(groups["k"], "k"),)
             spans = ((match.start("k"), match.end()),)
         elif groups["c"] is not None:
-            # The francs alone stay a candidate: « CHF 12'021 » rounds it.
-            cents = int(groups["c"]) / 100
-            whole = number_values(groups["b"])
-            ends = (frozenset(whole | {round(v + cents, 2) for v in whole}),)
+            ends = (_with_centimes(number_values(groups["b"]), groups["c"]),)
         else:
             ends = (_scaled(groups["b"], groups["m6"]),)
             spans = (span("b", "m6"),)

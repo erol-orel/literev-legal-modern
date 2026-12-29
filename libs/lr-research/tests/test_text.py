@@ -17,6 +17,7 @@ from lr_research.text import (
     heading_before,
     heading_found,
     match_quote,
+    money_values,
     normalize,
     number_word_values,
     percent_values,
@@ -346,3 +347,18 @@ def test_a_sum_keeps_its_currency() -> None:
         "GBP",
     ]
     assert currency_of("CHF 200") == "CHF"
+
+
+@pytest.mark.parametrize(
+    ("text", "value"),
+    [
+        ("dès le 1er juin 2000 et 117'652 fr. 50 avec intérêt", 117652.5),
+        ("en juillet 2005 et 982 fr. 55 de solde", 982.55),
+        ("les sommes de 699 euros 95 avec intérêts", 699.95),
+        ("1'197 francs 95 à titre d'indemnité", 1197.95),
+    ],
+)
+def test_the_centimes_after_the_currency_are_read(
+    text: str, value: float
+) -> None:
+    assert value in money_values(text)
