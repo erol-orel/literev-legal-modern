@@ -38,7 +38,7 @@ from lr_research.citations import (
 from lr_research.model import Candidate, Plan, PlannedIssue, ReadDecision
 from lr_research.planning import validate_plan
 from lr_research.reading import (
-    LEADING_READ_CHARS,
+    MAX_READ_CHARS,
     TWIN_READ_CHARS,
     read_budget,
     read_one,
@@ -420,7 +420,7 @@ def test_the_judgment_is_read_within_the_atfs_budget(
     published, docket = _twins()
     search = Search("fr", "429 CPP frais de défense", None, ("I1",), False)
     [candidate] = merge_hits([search], [[published.hit, docket.hit]])
-    assert read_budget(candidate) == LEADING_READ_CHARS - TWIN_READ_CHARS
+    assert read_budget(candidate) == MAX_READ_CHARS - TWIN_READ_CHARS
 
     # A judgment too long for its share: the passage, then the facts (from
     # their heading) and the operative part, where the costs are.

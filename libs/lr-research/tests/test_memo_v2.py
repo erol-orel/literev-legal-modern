@@ -2140,7 +2140,7 @@ def test_criminal_compensation_gets_its_procedure() -> None:
         "fr", "art. 429 al. 1 let. c CPP", procedure="Procédure et délais"
     )
     added = add_procedural_bases(plan)
-    assert added[:11] == [
+    assert added[:12] == [
         "art. 318 CPP",
         "art. 393 CPP",
         "art. 396 CPP",
@@ -2148,13 +2148,14 @@ def test_criminal_compensation_gets_its_procedure() -> None:
         "art. 89 CPP",
         "art. 430 CPP",
         "art. 431 CPP",
+        "art. 435 CPP",
         "art. 100 LTF",
         "art. 46 LTF",
         "art. 426 CPP",
         "art. 442 CPP",
     ]
     # And the criminal procedure every criminal case gets.
-    assert added[11:] == ["art. 382 CPP", "art. 398 CPP", "art. 78 LTF"]
+    assert added[12:] == ["art. 382 CPP", "art. 398 CPP", "art. 78 LTF"]
     assert [b.reference for b in plan.issues[1].bases] == added
     assert all(b.added for b in plan.issues[1].bases)
 
@@ -2260,10 +2261,20 @@ def test_compensation_without_detention_gets_no_detention_period() -> None:
     assert "art. 220 CPP" not in add_procedural_bases(plan)
 
 
-def test_unrelated_plans_get_their_branch_s_procedure_only() -> None:
-    # A lease (art. 271 CO) gets no area supplement, but the civil
-    # procedure: how the claim is brought, the remedies, their time limits.
+def test_a_lease_gets_its_conciliation_and_procedure() -> None:
     added = add_procedural_bases(_plan("fr", "art. 271 CO"))
+    assert without_families(added, "fr") == [
+        "art. 113 CPC",
+        "art. 200 CPC",
+        "art. 210 CPC",
+        "art. 243 CPC",
+    ]
+
+
+def test_unrelated_plans_get_their_branch_s_procedure_only() -> None:
+    # A sale (art. 197 CO) gets no area supplement, but the civil
+    # procedure: how the claim is brought, the remedies, their time limits.
+    added = add_procedural_bases(_plan("fr", "art. 197 CO"))
     assert without_families(added, "fr") == []
     assert {"art. 62 CPC", "art. 311 CPC", "art. 100 LTF"} <= set(added)
 
@@ -3106,3 +3117,18 @@ def test_a_cantonal_administrative_case_gets_the_federal_court_only() -> None:
     added = add_procedural_bases(plan)
     assert not any(reference.endswith(" PA") for reference in added)
     assert "art. 82 LTF" in added
+
+
+@pytest.mark.parametrize(
+    ("context", "kind"),
+    [
+        ("Indemnité pour détention injustifiée, taux confirmé", "awarded"),
+        ("Genugtuung pro Hafttag, vom Bundesgericht bestätigt", "awarded"),
+        ("Indennità per ingiusta carcerazione, confermata", "awarded"),
+        # A usual rate the court confirms as the rule is no award.
+        ("Indemnité de base généralement admise, confirmée", "other"),
+        ("Indemnité mentionnée dans un autre arrêt", "other"),
+    ],
+)
+def test_an_upheld_indemnity_is_an_award(context: str, kind: str) -> None:
+    assert amount_kind("other", context) == kind

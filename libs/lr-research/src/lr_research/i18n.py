@@ -1467,6 +1467,49 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "en": "Administrative procedure: appealable decision, appeal, time "
         "limits and holidays, appeal to the Federal Court.",
     },
+    "procedure.court.tenancy": {
+        "fr": "compétence tribunal des baux contrat de bail à loyer",
+        "de": "Zuständigkeit Mietgericht Streitigkeiten Miete Pacht",
+        "it": "competenza controversie locazione affitto",
+        "en": "competence tenancy court lease disputes",
+    },
+    "procedure.why.tenancy": {
+        "fr": "Procédure des litiges de bail : conciliation préalable et "
+        "gratuite, proposition de jugement, procédure simplifiée.",
+        "de": "Verfahren in Mietsachen: vorgängige und kostenlose "
+        "Schlichtung, Urteilsvorschlag, vereinfachtes Verfahren.",
+        "it": "Procedura delle controversie di locazione: conciliazione "
+        "preliminare e gratuita, proposta di giudizio, procedura "
+        "semplificata.",
+        "en": "Procedure of lease disputes: prior conciliation free of "
+        "costs, proposed judgment, simplified procedure.",
+    },
+    "procedure.act.time_limit": {
+        "fr": "délai de recours trente jours dès la notification de la "
+        "décision",
+        "de": "Rekurs Beschwerde innert 30 Tagen seit Mitteilung schriftlich "
+        "einzureichen Frist Form",
+        "it": "termine di ricorso trenta giorni dalla notificazione della "
+        "decisione",
+        "en": "time limit for appeal thirty days from notification of the "
+        "decision",
+    },
+    "procedure.act.authority": {
+        "fr": "autorité de recours compétente recours contre les décisions "
+        "tribunal cantonal",
+        "de": "Rekursinstanz Beschwerdeinstanz Zuständigkeit Anordnungen "
+        "Verfügungen unteren Behörde",
+        "it": "autorità di ricorso competente Consiglio di Stato Tribunale "
+        "cantonale amministrativo",
+        "en": "competent appeal authority appeals against decisions cantonal "
+        "court",
+    },
+    "procedure.act.suspensive_effect": {
+        "fr": "effet suspensif recours",
+        "de": "aufschiebende Wirkung Rekurs Beschwerde",
+        "it": "effetto sospensivo ricorso",
+        "en": "suspensive effect appeal",
+    },
     "procedure.court.civil": {
         "fr": "compétence tribunal de première instance juridiction civile "
         "appel cour",

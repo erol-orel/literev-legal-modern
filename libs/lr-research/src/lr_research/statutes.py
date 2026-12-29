@@ -35,6 +35,17 @@ STATUTE_SEARCH_SIZE = 5
 # from searches this large (federal law fills most of a result list).
 FORUM_COURT_ARTICLES = 3
 FORUM_COURT_SEARCH_SIZE = 30
+# The articles of the canton's general act of administrative procedure kept
+# for each of its queries (:func:`lr_research.procedure.forum_act_queries`).
+FORUM_ACT_ARTICLES = 2
+FORUM_ACT_SEARCH_SIZE = 60
+# That act, by its title, whatever the canton: « Verwaltungsrechtspflege-
+# gesetz », « Loi sur la procédure administrative », « Code de procédure et
+# de juridiction administrative », « Legge sulla procedura amministrativa ».
+_ADMINISTRATIVE_ACT_RE = re.compile(
+    r"\bprocedure\b.{0,25}\badministratives?\b|\bverwaltungsrechtspflege"
+    r"|\bverwaltungsverfahren|\bprocedura\s+amministrativa\b"
+)
 # What an article on a court's competence says, on folded text: its
 # heading (« Compétence », « Zuständigkeit ») or its rule (« Le Tribunal …
 # connaît : »).
@@ -45,6 +56,15 @@ _COMPETENCE_RE = re.compile(
     # procedure act: « Délai de recours », « Beschwerdefrist »).
     r"|\bdelais?\s+de\s+recours\b|\bbeschwerdefrist\w*|\brekursfrist\w*"
     r"|\btermine\s+di\s+ricorso\b|\btime\s+limit\s+for\s+appeal"
+)
+# A body that hears claims, on folded text: « L'autorité compétente » of an
+# act on lease framework contracts is the Conseil d'Etat, and took the place
+# of the article naming the Tribunal des baux (Vaud).
+_COURT_RE = re.compile(
+    r"\btribuna\w*|gericht|\bchambres?\b|kammer\b|\bcour\b|\bcorte\b"
+    r"|\bcamera\b|\bpret(?:or[ei]|ur[ae])\b|\bjuges?\b|richter|\bgiudic[ei]\b"
+    r"|\bconciliation\b|schlichtung|\bconciliazione\b|rekurs|\bcourts?\b"
+    r"|\bministere\s+public\b|staatsanwalt|\bministero\s+pubblico\b"
 )
 # The words every court-competence query shares (the court, its competence,
 # the remedy), on folded text: what is left of a query names the area of
@@ -395,6 +415,9 @@ def resolve_statutes(
     for key in _forum_court_articles(plan, lookup, entries, language):
         if key not in requested:
             requested.append(key)
+    for key in _forum_act_articles(plan, lookup, entries, language):
+        if key not in requested:
+            requested.append(key)
 
     if lookup.failures:
         warn(t("warn.statutes_unavailable", language))
@@ -449,7 +472,6 @@ def _forum_court_articles(
     """
     if not lookup.canton:
         return []
-    issue = procedure.court_issue(plan)
     keys: list[tuple[str, str]] = []
     for lang in dict.fromkeys(lookup.languages):
         for query in procedure.forum_court_queries(plan, lang):
@@ -462,19 +484,70 @@ def _forum_court_articles(
                     key in keys
                     or not article.canton
                     or not _COMPETENCE_RE.search(fold(opening))
+                    or not _COURT_RE.search(
+                        fold(f"{article.heading} {article.text}")
+                    )
                     or not _covers_area(article, query)
                 ):
                     continue
-                if key not in entries:
-                    entries[key] = StatuteEntry(
-                        article=article,
-                        paragraph="",
-                        letter="",
-                        relevance=t("statute.forum_court", language),
-                        issues=[issue],
-                        from_plan=False,
-                    )
+                _add_forum_article(plan, entries, article, language)
                 keys.append(key)
+    return keys
+
+
+def _add_forum_article(
+    plan: Plan,
+    entries: dict[tuple[str, str], StatuteEntry],
+    article: StatuteArticle,
+    language: str,
+) -> None:
+    """Add an article of the forum canton to ``entries``, for the procedure
+    issue, unless it is there already."""
+    entries.setdefault(
+        _key(article),
+        StatuteEntry(
+            article=article,
+            paragraph="",
+            letter="",
+            relevance=t("statute.forum_court", language),
+            issues=[procedure.court_issue(plan)],
+            from_plan=False,
+        ),
+    )
+
+
+def _forum_act_articles(
+    plan: Plan,
+    lookup: _Lookup,
+    entries: dict[tuple[str, str], StatuteEntry],
+    language: str,
+) -> list[tuple[str, str]]:
+    """Add the time limit, the authority and the suspensive effect of the
+    remedy under the forum canton's general act of administrative procedure
+    (:func:`lr_research.procedure.forum_act_queries`) to ``entries`` and
+    return their keys, kept on top of the cap: at most
+    :data:`FORUM_ACT_ARTICLES` per query, special acts (public procurement,
+    tax) left out by the act's title."""
+    if not lookup.canton:
+        return []
+    keys: list[tuple[str, str]] = []
+    for lang in dict.fromkeys(lookup.languages):
+        for query in procedure.forum_act_queries(plan, lang):
+            found = [
+                article
+                for article in lookup.search(
+                    query, lang, FORUM_ACT_SEARCH_SIZE
+                )
+                if article.canton
+                and _ADMINISTRATIVE_ACT_RE.search(fold(article.act_title))
+            ]
+            for article in found[:FORUM_ACT_ARTICLES]:
+                key = _key(article)
+                _add_forum_article(plan, entries, article, language)
+                if key not in keys:
+                    keys.append(key)
+        if keys:
+            break
     return keys
 
 
@@ -486,7 +559,8 @@ def _covers_area(article: StatuteArticle, query: str) -> bool:
     under an employment contract. The query's words other than the court
     vocabulary (:data:`_COURT_WORDS`) name the area; at least
     :data:`FORUM_COURT_AREA_SHARE` of them (by their first five letters)
-    must be in the article's heading or text: the appeals chamber's article
+    must be in the act's title (« Loi sur la juridiction en matière de
+    bail »), the article's heading or its text: the appeals chamber's article
     naming « prud'hommes » stays, the tenancy court's naming only
     « contrat » goes. A query of court words only
     keeps every article.
@@ -500,7 +574,9 @@ def _covers_area(article: StatuteArticle, query: str) -> bool:
         return True
     present = {
         word[:5]
-        for word in _WORD_RE.findall(fold(f"{article.heading} {article.text}"))
+        for word in _WORD_RE.findall(
+            fold(f"{article.act_title} {article.heading} {article.text}")
+        )
     }
     return len(area & present) >= FORUM_COURT_AREA_SHARE * len(area)
 
