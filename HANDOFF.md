@@ -1829,12 +1829,12 @@ No paid run was needed; the effect on a new G1 run is not measured yet.
     second model call writing other queries for each issue: 17 stored runs, 86
     gold decisions, 76 found against 73, 61 in the pools either way.
     `RESEARCH_MAX_DECISIONS` 20 against 12, on the same searches: the model
-    picks 54 gold decisions against 47 (16: 52). In whole memos the gain did
-    not show: six runs at 20 read and cited 28 gold decisions of 43, six at 12
-    also 28, key points no better, for 15 to 32 % more input tokens on the
-    three paired runs (three of the runs at 12 date from the days before). The default stays 12. The runs found a real defect:
-    sums written « 12‘000 » were dropped as invented in half the sources, now
-    read (`text.plain_separators`).
+    picks 54 gold decisions against 47 (16: 52). In whole memos the gain did not
+    show: six runs at 20 read and cited 28 gold decisions of 43, six at 12 also
+    28, key points no better, for 15 to 32 % more input tokens on the three
+    paired runs (three of the runs at 12 date from the days before). The default
+    stays 12. The runs found a real defect: sums written « 12‘000 » were dropped
+    as invented in half the sources, now read (`text.plain_separators`).
 
 ## Frontend contract (still applies)
 
