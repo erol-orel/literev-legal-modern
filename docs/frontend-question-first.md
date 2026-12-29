@@ -262,6 +262,11 @@ question.
   question mark, or several words) puts "Ask" first. It is a Radix dialog with a
   WAI-ARIA combobox and listbox: the focus stays in the box, the arrow keys move
   the active option (`aria-activedescendant`), Enter runs it, Escape closes.
+  Text that is the citation of a decision (`lib/legal-reference.ts`: ATF / BGE /
+  DTF, a docket, a cantonal reference) is looked up once typing pauses
+  (`GET /api/project/decisions/lookup/?q=`) and « Ouvrir ATF 143 IV 339 —
+  Tribunal fédéral, … » comes first; a statute reference (« art. 336a CO »)
+  offers its page.
 - **Landing page** (`pages/landing-page.tsx`, signed-out visitors): the research
   assistant first — "Ask a legal question. Get a verified research memo." — with
   an HTML/CSS illustration of a memo (a decorative mock, hidden from assistive
@@ -291,21 +296,48 @@ question.
   landing page and on the sign-in pages (the command palette lists the languages
   too); the choice is kept in `localStorage` and set on `<html lang>`, and a
   first visit starts from the browser's language among the four, else French.
-  Memos, their labels and their Word export keep the memo's language; messages
-  written by the backend are shown as sent, except a corpus project's step and
-  progress: the API sends the step's code (`Project.step`) and counts, which
-  `lib/project-steps.ts` and `components/common/progress-display.tsx` word.
+  Memos, their labels and their Word export keep the memo's language. A corpus
+  project's step comes as a code (`Project.step`) and counts, which
+  `lib/project-steps.ts` and `components/common/progress-display.tsx` word. The
+  messages the backend writes in English (a failed research's `error`, the
+  `detail` of a refused request) and the engine's progress messages are
+  recognised whole, by their template, in `lib/server-messages.ts` and said in
+  the interface language (`i18n/messages/server.ts`,
+  `i18n/messages/research-progress.ts`): what happened, then what to do. A new
+  message of the backend needs an entry there; `src/test/server-messages.test.ts`
+  reads the backend's constants and fails without one.
 - **Failed requests and session expiry.** Error toasts and alerts go through
-  `errorMessage()` (`lib/errors.ts`): the API's own message for client errors,
-  a plain sentence for server and network failures, never an HTML error page.
+  `errorMessage()` (`lib/errors.ts`): the API's known messages in the interface
+  language, else a sentence for the status (an unknown English message shows in
+  the English interface only), never an HTML error page. When the user's own
+  running research keeps another from starting, the alert links to it
+  (`components/research/start-error.tsx`).
   A query or mutation refused with 401 or 403 asks allauth's session endpoint
   whether the user is still signed in (`lib/session.ts`, wired into the query
   client's caches in `lib/query.ts`): signed out, the browser goes to the
   sign-in page with `next=` back to the page; signed in, it was a refusal and
-  the page shows it. Every poll (project overview, running projects,
-  selection, a question's status, research) stops once a request fails; a
+  the page shows it. A new question refused that way comes back, after signing
+  in, with its facts, courts, languages and parent (`lib/composer-draft.ts`,
+  `sessionStorage`); « Modifier la question » carries them in the link's state.
+  The polls of a research and of a project's overview retry server errors and
+  lost connections five times with backoff, the others stop at the first
+  failure; a poll that stopped says so with « Réessayer »
+  (`components/common/load-error.tsx`), beside what was last read. A research is
+  polled in a hidden tab too, for its title and the notification at the end. A
   question deleted while its status was polled says so, with the way back to
-  the questions, and any other failure shows its message and « Réessayer ».
+  the questions. Themes that failed say so with « Relancer les thèmes ». A
+  decision whose appeals could not be searched says « Suites de cette décision
+  non vérifiées », never nothing. Exports are fetched, not linked
+  (`hooks/use-download.ts`): a busy PDF converter is asked again after its
+  `Retry-After`, a failure is a toast. Mutations never wait for the network
+  (`networkMode: "always"`): offline, they fail at once.
+- **Verification remarks.** In the memo's method appendix, the verifier's
+  remarks a lawyer acts on come first (figures and deadlines without a source,
+  then the others, then what was removed); the engine's own workings (lists cut
+  to a limit, a figure recomputed) are collapsed under their own heading. They
+  are told apart by the engine's templates, listed under `verifierTechnical` in
+  `lib/memo-labels.json` and kept equal to `lr_research.i18n` by a backend test;
+  a message no template matches is one to act on.
 - **Design tokens** (`src/index.css`, Tailwind 4 `@theme`). The gold brand
   primary stays `42 91% 61%`, with `text-primary-text` for gold text. Red text
   uses `text-destructive-text` (the red fill stays `destructive`), which reads
