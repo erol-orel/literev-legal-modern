@@ -22,6 +22,7 @@ import {
   useSearchParams,
 } from "react-router";
 
+import { LoadError } from "@/components/common/load-error";
 import { PageHeader } from "@/components/common/page-header";
 import { DocumentTopic } from "@/components/project/document-topic";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -44,6 +45,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { useAppContext } from "@/hooks/use-app-context";
 import { useDocumentTitle } from "@/hooks/use-document-title";
+import { saveFile } from "@/hooks/use-download";
 import { useToast } from "@/hooks/use-toast";
 import {
   activateTableSelectionIteration,
@@ -51,7 +53,6 @@ import {
   deleteTableSelectionIteration,
   exportTableSelection,
   fetchTableSelectionState,
-  filenameFromDisposition,
   iterateTableSelection,
   resetTableSelection,
   selectionPayloadFrom,
@@ -133,6 +134,11 @@ export function SelectionPage() {
         orderBy,
       }),
     enabled: Boolean(projectId && refinementId),
+    // Verdicts are saved as each page is left, and iterations change on the
+    // server: a page kept in the cache would come back with its old verdicts
+    // (and save them again on leaving), or reopen the old iteration.
+    staleTime: 0,
+    gcTime: 0,
     // Poll while the backend recomputes results for a new filter/iteration,
     // until a request fails.
     refetchInterval: (query) =>
@@ -186,8 +192,15 @@ export function SelectionPage() {
       description: errorMessage(error, t("unexpectedError")),
     });
 
-  const invalidate = () =>
-    queryClient.invalidateQueries({ queryKey: ["tableselect"] });
+  /** Read this page again and show its verdicts as the server has them. */
+  const reload = async () => {
+    await queryClient.invalidateQueries({ queryKey: ["tableselect"] });
+    setSeededRows(null);
+  };
+  /** Verdicts chosen on this page that the server does not have yet. */
+  const unsaved = rows.some(
+    (row) => (verdicts[row.id] ?? "maybe") !== verdictFromRow(row),
+  );
 
   function buildPath(nextPage: number, nextOrderBy: string): string {
     const selection = routes.selection(projectId as string, refinementId as string);
@@ -219,6 +232,12 @@ export function SelectionPage() {
     onError: notifyError("pageUpdateFailed"),
   });
 
+  const leave = useMutation({
+    mutationFn: syncCurrentPage,
+    onSuccess: () => navigate(routes.project(projectId as string)),
+    onError: notifyError("pageUpdateFailed"),
+  });
+
   const checkAll = useMutation({
     // check-all only supports bulk "yes"/"maybe" (no bulk "no").
     mutationFn: (mode: Exclude<Verdict, "no">) =>
@@ -233,19 +252,21 @@ export function SelectionPage() {
         variant: "success",
         title: t("selectionUpdated"),
       });
-      invalidate();
+      return reload();
     },
     onError: notifyError("selectionUpdateFailed"),
   });
 
   const activate = useMutation({
-    mutationFn: (target: number) =>
-      activateTableSelectionIteration(apiUrls, {
+    mutationFn: async (target: number) => {
+      if (unsaved) await syncCurrentPage();
+      return activateTableSelectionIteration(apiUrls, {
         projectId: projectId as string,
         refinementId: refinementId as string,
         iterationId: target,
         orderBy: data?.table.sort_by,
-      }),
+      });
+    },
     onSuccess: (result) => navigate(result.url),
     onError: notifyError("iterationOpenFailed"),
   });
@@ -298,7 +319,11 @@ export function SelectionPage() {
         iterationId: data?.current_iteration_id ?? null,
         selection: currentSelection,
       }),
-    onSuccess: (result) => navigate(result.url),
+    onSuccess: (result) => {
+      // The question goes to this selection, never to the one before.
+      queryClient.removeQueries({ queryKey: ["rag-context", projectId] });
+      navigate(result.url);
+    },
     onError: notifyError("prepareQuestionsFailed"),
   });
 
@@ -310,21 +335,13 @@ export function SelectionPage() {
         iterationId: data?.current_iteration_id ?? null,
         selection: currentSelection,
       }),
-    onSuccess: ({ blob, filename }) => {
-      const objectUrl = window.URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = objectUrl;
-      link.download = filenameFromDisposition(filename);
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      window.URL.revokeObjectURL(objectUrl);
-    },
+    onSuccess: (file) => saveFile(file, "selected_documents_literev.csv"),
     onError: notifyError("exportFailed"),
   });
 
   const busy =
     navigatePage.isPending ||
+    leave.isPending ||
     checkAll.isPending ||
     activate.isPending ||
     removeIteration.isPending ||
@@ -359,16 +376,19 @@ export function SelectionPage() {
     );
   }
 
-  if (stateQuery.isError || !data) {
+  const loadError = stateQuery.isError && (
+    <LoadError
+      title={t("resultsLoadFailed")}
+      error={stateQuery.error}
+      retrying={stateQuery.isFetching}
+      onRetry={() => void stateQuery.refetch()}
+    />
+  );
+  if (!data) {
     return (
       <>
         <PageHeader title={t("resultsTable")} />
-        <Alert variant="destructive">
-          <AlertTitle>{t("resultsLoadFailed")}</AlertTitle>
-          <AlertDescription>
-            {errorMessage(stateQuery.error, t("pleaseRetry"))}
-          </AlertDescription>
-        </Alert>
+        {loadError}
       </>
     );
   }
@@ -378,7 +398,16 @@ export function SelectionPage() {
   const actionBar = (
     <div className="flex flex-wrap items-center gap-2">
       <Button asChild variant="outline" size="sm">
-        <Link to={routes.project(projectId)}>
+        <Link
+          to={routes.project(projectId)}
+          onClick={(event) => {
+            // The verdicts are saved first; a new tab leaves this one open.
+            if (!unsaved || event.ctrlKey || event.metaKey || event.shiftKey)
+              return;
+            event.preventDefault();
+            if (!leave.isPending) leave.mutate();
+          }}
+        >
           <ArrowLeft className="size-4" /> {t("backToProject")}
         </Link>
       </Button>
@@ -429,6 +458,8 @@ export function SelectionPage() {
         description={t("resultsDescription")}
         actions={actionBar}
       />
+
+      {loadError && <div className="mb-6">{loadError}</div>}
 
       {data.processing_filters ? (
         <Card>

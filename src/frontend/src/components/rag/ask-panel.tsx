@@ -7,7 +7,7 @@ import {
   Send,
   Trash2,
 } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 
 import { ConfirmDialog } from "@/components/common/confirm-dialog";
@@ -46,6 +46,7 @@ import {
   type RagContext,
   type RagHistoryEntry,
 } from "@/api/rag";
+import { LoadError } from "@/components/common/load-error";
 import { corpusMessages } from "@/i18n/messages/corpus";
 import { useT } from "@/i18n/use-t";
 import { ApiError } from "@/lib/api-client";
@@ -129,6 +130,15 @@ export function AskPanel({
         : false,
   });
 
+  // The context was read while the question ran: once it ends, its summary,
+  // tables and the history are read again.
+  const ended = status.data != null && !isProcessing(status.data.status);
+  const contextEnded = !isProcessing(context.data?.current?.status);
+  useEffect(() => {
+    if (!ended) return;
+    void queryClient.invalidateQueries({ queryKey: ["rag-context", projectId] });
+  }, [ended, projectId, queryClient, ragId]);
+
   const answersEnabled = status.data?.status === "completed";
   const answers = useQuery({
     queryKey: ["rag-answers", ragId],
@@ -150,6 +160,9 @@ export function AskPanel({
         documents_ids: documentsIds,
       }),
     onSuccess: (rag) => {
+      void queryClient.invalidateQueries({
+        queryKey: ["rag-context", projectId],
+      });
       setComposerOpen(false);
       onOpenRag(rag.id);
     },
@@ -182,15 +195,15 @@ export function AskPanel({
 
   if (context.isLoading) return <AskSkeleton />;
 
-  if (context.isError || !context.data) {
-    return (
-      <Card>
-        <CardContent className="py-10 text-center text-sm text-muted-foreground">
-          {t("workspaceFailed")}
-        </CardContent>
-      </Card>
-    );
-  }
+  const contextError = context.isError && (
+    <LoadError
+      title={t("workspaceFailed")}
+      error={context.error}
+      retrying={context.isFetching}
+      onRetry={() => void context.refetch()}
+    />
+  );
+  if (!context.data) return contextError || null;
 
   const data = context.data;
   const statusError = status.isError ? status.error : null;
@@ -241,6 +254,7 @@ export function AskPanel({
           if ((e.metaKey || e.ctrlKey) && e.key === "Enter") submit();
         }}
         placeholder={t("askPlaceholder")}
+        aria-label={t("yourQuestion")}
         autoFocus={viewingResult}
       />
       <div className="flex items-center justify-between gap-3">
@@ -356,7 +370,9 @@ export function AskPanel({
           {viewingResult && processing && (
             <AnalyzingState
               statusDisplay={current!.status_display}
-              numDocuments={data.number_documents}
+              numDocuments={
+                status.data?.num_documents || current!.num_documents || null
+              }
             />
           )}
 
@@ -369,13 +385,29 @@ export function AskPanel({
             />
           )}
 
-          {viewingResult && completed && (
-            <RagResult
-              context={data}
-              answers={answers.data ?? []}
-              answersLoading={answers.isLoading}
+          {data && contextError}
+
+          {answers.isError && (
+            <LoadError
+              title={t("answersFailed")}
+              error={answers.error}
+              retrying={answers.isFetching}
+              onRetry={() => void answers.refetch()}
             />
           )}
+
+          {viewingResult &&
+            completed &&
+            !answers.isError &&
+            (contextEnded ? (
+              <RagResult
+                context={data}
+                answers={answers.data ?? []}
+                answersLoading={answers.isLoading}
+              />
+            ) : (
+              !contextError && <Skeleton className="h-64 w-full" />
+            ))}
 
           {!ragId && (
             <EmptyState
@@ -419,7 +451,8 @@ function AnalyzingState({
   numDocuments,
 }: {
   statusDisplay: string;
-  numDocuments: number;
+  /** How many decisions it is asked to; null until the run has counted them. */
+  numDocuments: number | null;
 }) {
   const t = useT(corpusMessages);
   return (
@@ -429,7 +462,9 @@ function AnalyzingState({
           <Loader2 className="size-5 shrink-0 animate-spin text-primary-text" />
           <div>
             <p className="text-sm font-medium text-foreground">
-              {t("analyzing", { count: numDocuments })}
+              {numDocuments === null
+                ? t("analyzingStarted")
+                : t("analyzing", { count: numDocuments })}
             </p>
             <p className="text-xs text-muted-foreground">
               {t("analyzingHint", { status: statusDisplay })}
@@ -562,7 +597,7 @@ function HistoryList({
                       type="button"
                       onClick={() => onDelete(entry)}
                       aria-label={t("removeNamed", { name: entry.query })}
-                      className="rounded p-1 text-muted-foreground opacity-0 transition-opacity hover:text-destructive-text group-hover:opacity-100"
+                      className="rounded p-1 text-muted-foreground transition-opacity hover:text-destructive-text focus-visible:opacity-100 group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:hover)]:opacity-0"
                     >
                       <Trash2 className="size-3.5" />
                     </button>

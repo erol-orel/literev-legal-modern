@@ -287,11 +287,3 @@ export function selectionPayloadFrom(
   }
   return payload;
 }
-
-/** Pull a download filename out of a Content-Disposition header. */
-export function filenameFromDisposition(disposition: string | null): string {
-  const fallback = "selected_documents_literev.csv";
-  if (!disposition) return fallback;
-  const match = disposition.match(/filename=([^;]+)/i);
-  return match ? match[1].replaceAll('"', "").trim() : fallback;
-}

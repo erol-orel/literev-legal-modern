@@ -989,6 +989,18 @@ export const corpusMessages = defineMessages({
     it: "La domanda «{query}» sarà rimossa.",
     en: "“{query}” will be removed.",
   },
+  analyzingStarted: {
+    fr: "Analyse des décisions…",
+    de: "Die Entscheide werden analysiert…",
+    it: "Analisi delle decisioni…",
+    en: "Analysing the decisions…",
+  },
+  answersFailed: {
+    fr: "Les réponses par décision n’ont pas pu être chargées",
+    de: "Die Antworten pro Entscheid konnten nicht geladen werden",
+    it: "Non è stato possibile caricare le risposte per decisione",
+    en: "The answers per decision could not be loaded",
+  },
   analyzing: {
     fr: {
       one: "Analyse de {count} document…",
