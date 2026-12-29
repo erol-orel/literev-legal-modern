@@ -51,7 +51,10 @@ import {
 import { Spinner } from "@/components/ui/spinner";
 import { dossierMessages } from "@/i18n/messages/dossier";
 import { useT } from "@/i18n/use-t";
-import { ApiError } from "@/lib/api-client";
+import { LoadError } from "@/components/common/load-error";
+import { SelectionNotFound } from "@/components/dossier/lawyer-selection";
+import { StartError } from "@/components/research/start-error";
+import { projectFailed } from "@/lib/project-steps";
 import { errorMessage } from "@/lib/errors";
 import { routes } from "@/lib/routes";
 import { themeColours } from "@/lib/theme-colours";
@@ -504,6 +507,7 @@ function DecisionList({
 
   return (
     <section aria-labelledby="case-law-heading" className="space-y-4">
+      <SelectionNotFound research={research} />
       <div className="space-y-1">
         <h2
           id="case-law-heading"

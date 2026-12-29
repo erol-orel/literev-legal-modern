@@ -511,7 +511,19 @@ export interface LevelCoverage {
   retained: number | null;
 }
 
+/** What a run made of the lawyer's selection (« À lire », « Écarter »). */
+export interface LawyerTrace {
+  /** Citations of the decisions read first. */
+  read: string[];
+  /** Citations of the decisions to read that no search found. */
+  not_found: string[];
+  /** How many decisions were set aside. */
+  excluded: number;
+}
+
 export interface MemoSearchTrace {
+  /** Null when the research was run without a selection. */
+  lawyer: LawyerTrace | null;
   queries: SearchTraceQuery[];
   /** Searches the cap on the number of searches left out. */
   dropped: SearchTraceQuery[];
@@ -1214,6 +1226,19 @@ function foundDecisions(trace: Loose): FoundDecision[] {
   return list(asRecord(trace.candidates).ranked, foundDecision).filter(usable);
 }
 
+/** The lawyer's selection as the run applied it; null without one. */
+function normalizeLawyerTrace(raw: unknown): LawyerTrace | null {
+  const trace = asRecord(raw);
+  const result = {
+    read: strList(trace.read),
+    not_found: strList(trace.not_found),
+    excluded: count(trace.excluded) ?? 0,
+  };
+  return result.read.length || result.not_found.length || result.excluded
+    ? result
+    : null;
+}
+
 /** The corpus analysis the server reports; null without one. */
 export function normalizeAnalysis(raw: unknown): ResearchAnalysis | null {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
@@ -1340,6 +1365,7 @@ export function normalizeMemo(raw: unknown): ResearchMemo {
       dropped: searchQueries(trace.dropped),
       similar: searchQueries(trace.similar),
       forum_canton: str(trace.forum_canton),
+      lawyer: normalizeLawyerTrace(trace.lawyer),
       regime_changes: list(trace.regime_changes, (change) => ({
         act: str(change.act),
         since: str(change.since),

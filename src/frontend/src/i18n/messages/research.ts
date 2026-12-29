@@ -544,6 +544,12 @@ export const researchMessages = defineMessages({
     en: "Memo copied as text",
   },
   exportMemo: { fr: "Exporter", de: "Exportieren", it: "Esporta", en: "Export" },
+  exporting: {
+    fr: "Préparation du fichier…",
+    de: "Datei wird erstellt…",
+    it: "Preparazione del file…",
+    en: "Preparing the file…",
+  },
   exportNoteWord: {
     fr: "Note (Word)",
     de: "Notiz (Word)",

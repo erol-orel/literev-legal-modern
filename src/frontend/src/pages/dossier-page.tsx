@@ -32,6 +32,7 @@ import {
   DossierDecisions,
   DossierThemes,
 } from "@/components/dossier/dossier-case-law";
+import { SelectionNotFound } from "@/components/dossier/lawyer-selection";
 import { DossierSources } from "@/components/dossier/dossier-sources";
 import {
   DossierStepper,
@@ -69,6 +70,7 @@ import { useScrollReset } from "@/hooks/use-scroll-reset";
 import { ApiError } from "@/lib/api-client";
 import { editDraftState } from "@/lib/composer-draft";
 import { errorMessage, isSessionError } from "@/lib/errors";
+import { caseLawRows } from "@/lib/found-decisions";
 import { memoLabels } from "@/lib/research-labels";
 import { headerFacts } from "@/lib/research-memo";
 import {
@@ -539,9 +541,9 @@ function useResearchSteps(research: Research): DossierStepItem<DossierStep>[] {
   ];
 }
 
-/** Every decision found: those the searches returned, or those cited. */
+/** Every decision « Décisions » lists: those found, then the others read. */
 function foundCount(memo: ResearchMemo): number {
-  return Math.max(memo.search_trace.found.length, memo.case_law.length);
+  return caseLawRows(memo).length;
 }
 
 /** The step after each, named by the hint under it. */
@@ -636,6 +638,7 @@ function QuestionStep({ research }: { research: Research }) {
   );
   return (
     <section className="max-w-3xl space-y-6">
+      <SelectionNotFound research={research} />
       <div className="space-y-2">
         <h2 className="text-[0.7rem] font-semibold uppercase tracking-wide text-muted-foreground">
           {t("question")}

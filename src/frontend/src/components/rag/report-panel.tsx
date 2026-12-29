@@ -10,8 +10,10 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { Spinner } from "@/components/ui/spinner";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAppContext } from "@/hooks/use-app-context";
+import { useDownload } from "@/hooks/use-download";
 import { corpusMessages } from "@/i18n/messages/corpus";
 import { useT } from "@/i18n/use-t";
 
@@ -23,11 +25,11 @@ import { useT } from "@/i18n/use-t";
 export function ReportPanel({ context }: { context: RagContext }) {
   const t = useT(corpusMessages);
   const { api: apiUrls } = useAppContext();
+  const download = useDownload();
   const current = context.current;
   if (!current) return null;
 
-  // Server-rendered Word memo (see `api-rag-report-docx`); session-cookie auth,
-  // so a plain download link works.
+  // Server-rendered Word memo (see `api-rag-report-docx`).
   const docxUrl = `${apiUrls.ragReportBase}${context.project.id}/${current.id}/report.docx/`;
 
   const showKeyElements =
@@ -44,10 +46,23 @@ export function ReportPanel({ context }: { context: RagContext }) {
             <CardTitle className="text-base">{t("report")}</CardTitle>
             <CardDescription>{t("reportDescription")}</CardDescription>
           </div>
-          <Button asChild variant="default" size="sm">
-            <a href={docxUrl} download>
-              <FileText className="size-3.5" /> Word
-            </a>
+          <Button
+            variant="default"
+            size="sm"
+            disabled={download.isPending}
+            onClick={() =>
+              download.mutate({
+                url: docxUrl,
+                fallback: `literev-${current.id}.docx`,
+              })
+            }
+          >
+            {download.isPending ? (
+              <Spinner className="size-3.5 text-primary-foreground" />
+            ) : (
+              <FileText className="size-3.5" aria-hidden />
+            )}{" "}
+            Word
           </Button>
         </div>
       </CardHeader>

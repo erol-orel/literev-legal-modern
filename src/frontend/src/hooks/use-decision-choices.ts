@@ -30,6 +30,14 @@ function seeded(selection: LawyerSelection | undefined): Stored {
   return stored;
 }
 
+/** The choices as one string, to compare two sets of them. */
+function signature(stored: Stored): string {
+  return Object.entries(stored)
+    .map(([key, value]) => `${key}=${value.choice}`)
+    .sort()
+    .join(";");
+}
+
 function load(researchId: number, initial?: LawyerSelection): Stored {
   try {
     const raw = window.localStorage.getItem(storageKey(researchId));
@@ -59,7 +67,8 @@ export function useDecisionChoices(
     (next: Stored) => {
       setChoices(next);
       try {
-        if (Object.keys(next).length === 0)
+        // None at all is a choice too when the dossier started from some.
+        if (signature(next) === signature(seeded(initial)))
           window.localStorage.removeItem(storageKey(researchId));
         else
           window.localStorage.setItem(
@@ -70,7 +79,7 @@ export function useDecisionChoices(
         // Private mode or full storage: the choices live in memory only.
       }
     },
-    [researchId],
+    [researchId, initial],
   );
 
   const choiceOf = (source: string, recordKey: string) =>
@@ -91,12 +100,10 @@ export function useDecisionChoices(
   }
 
   // Whether the choices differ from those the dossier was updated with.
-  const signature = (stored: Stored) =>
-    Object.entries(stored)
-      .map(([key, value]) => `${key}=${value.choice}`)
-      .sort()
-      .join(";");
   const changed = signature(choices) !== signature(seeded(initial));
 
-  return { choiceOf, toggle, selection, changed, clear: () => save({}) };
+  // Back to the selection the dossier was updated with (none, usually).
+  const clear = () => save(seeded(initial));
+
+  return { choiceOf, toggle, selection, changed, clear };
 }
