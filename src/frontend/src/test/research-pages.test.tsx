@@ -393,8 +393,8 @@ describe("research routes", () => {
         .getAllByRole("menuitem")
         .map((item) => item.textContent),
     ).toEqual([
-      "Note (Word)",
-      "Note (PDF)",
+      "Mémo (Word)",
+      "Mémo (PDF)",
       "Dossier complet (Word)",
       "Dossier complet (PDF)",
     ]);

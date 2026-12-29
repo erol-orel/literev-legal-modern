@@ -135,7 +135,7 @@ class DossierShareTestCase(SharedDossierBase):
         self.assertNotEqual(response.status_code, status.HTTP_403_FORBIDDEN)
 
 
-@patch("literev.libs.rag_workspace.revoke_rag_task")
+@patch("literev.libs.project_cleanup.revoke_rag_task")
 class SharedRagDeletionTestCase(SharedDossierBase):
     """A question asked on a project is deleted by its asker or by the
     project's owner, nobody else (ADR 0011)."""

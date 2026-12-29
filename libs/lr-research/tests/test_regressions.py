@@ -854,7 +854,7 @@ def test_writing_brief_fits_the_context_budget() -> None:
     # and again for the rules on comparable decisions, unquantified heads,
     # dates and one provision per head of claim; then for today's date, the
     # length of the time limits asked for and the steps in their order.
-    budget = 65800
+    budget = 67500
     system, user = fit_writing_messages(
         QUESTION,
         budget_chars=budget,

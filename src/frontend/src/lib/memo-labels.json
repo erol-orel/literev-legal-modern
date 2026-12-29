@@ -123,8 +123,8 @@
     "rate": {
       "warn.rate_mismatch": {
         "fr": "Taux journalier à vérifier : {written} par jour est attribué à {decision}, qui a alloué {awarded} par jour (« {excerpt} »).",
-        "de": "Tagessatz überprüfen: {written} pro Tag wird {decision} zugeschrieben, das {awarded} pro Tag zugesprochen hat («{excerpt}»).",
-        "it": "Tariffa giornaliera da verificare: {written} al giorno è attribuita a {decision}, che ha riconosciuto {awarded} al giorno («{excerpt}»).",
+        "de": "Tagesansatz überprüfen: {written} pro Tag wird {decision} zugeschrieben; dieser Entscheid hat jedoch {awarded} pro Tag zugesprochen («{excerpt}»).",
+        "it": "Importo giornaliero da verificare: {written} al giorno è attribuito a {decision}, che ha riconosciuto {awarded} al giorno («{excerpt}»).",
         "en": "Daily rate to check: {written} per day is attributed to {decision}, which awarded {awarded} per day (\"{excerpt}\")."
       }
     }
@@ -190,7 +190,7 @@
       "warn.calculation_rate_recited": {
         "fr": "Le taux de {rate} n'est pas écrit dans la source citée pour lui ; il est rattaché aux sources citées qui l'écrivent : {sources}.",
         "de": "Der Ansatz von {rate} steht nicht in der dafür zitierten Quelle; er wird den zitierten Quellen zugeordnet, in denen er steht: {sources}.",
-        "it": "La tariffa di {rate} non figura nella fonte citata per essa; è ricondotta alle fonti citate che la riportano: {sources}.",
+        "it": "L'importo giornaliero di {rate} non figura nella fonte citata a suo sostegno; è ricondotto alle fonti citate che lo riportano: {sources}.",
         "en": "The rate of {rate} is not written in the source cited for it; it is cited to the cited sources that write it: {sources}."
       },
       "warn.marker_corrected": {
@@ -539,8 +539,8 @@
       "sources": "Sources",
       "comparables": "Décisions comparables",
       "comparablesInAnnex": {
-        "one": "{count} montant extrait des décisions, sans distinction entre montant alloué, demandé ou frais : voir l'annexe.",
-        "other": "{count} montants extraits des décisions, sans distinction entre montants alloués, demandés ou frais : voir l'annexe."
+        "one": "{count} montant extrait des décisions, sans distinction entre montants alloués, montants demandés et frais : voir l'annexe.",
+        "other": "{count} montants extraits des décisions, sans distinction entre montants alloués, montants demandés et frais : voir l'annexe."
       },
       "formerLawBecause": "ancien droit : {note}",
       "moreAmountsInAnnex": {
@@ -674,7 +674,7 @@
         "leading": "Arrêts de principe",
         "rule": "Règle",
         "adverse": "Contraire",
-        "echr": "CEDH",
+        "echr": "CourEDH",
         "after_reading": "Après lecture",
         "similar": "Sémantique"
       },
@@ -695,7 +695,7 @@
       "otherActions": "Autres actions",
       "questionsLabel": "Questions au client",
       "documentsLabel": "Pièces",
-      "exportNote": "Note de recherche",
+      "exportNote": "Mémo de recherche",
       "exportFull": "Dossier complet",
       "amountsInApp": {
         "one": "{count} montant relevé dans les décisions : tableau complet dans l’application.",
@@ -779,7 +779,7 @@
       "lawAsOf": "Rechtsstand {date}",
       "sections": {
         "essentials": "Das Wichtigste",
-        "client": "Beim Mandanten abzuklären",
+        "client": "Bei der Klientschaft abzuklären",
         "amounts": "Bezifferung",
         "analysis": "Rechtliche Würdigung",
         "risks": "Risiken und Gegenargumente",
@@ -805,7 +805,7 @@
       "scenarios": "Szenarien",
       "columnScenario": "Annahme",
       "columnResult": "Folge",
-      "columnRange": "Bandbreite",
+      "columnRange": "Spanne",
       "amount": "Betrag",
       "amountUndetermined": "Betrag nicht bestimmt",
       "amountUnreduced": "{amount} vor Kürzung",
@@ -890,8 +890,8 @@
           "other": "{count} Beträge"
         },
         "duration": {
-          "one": "{count} Dauer",
-          "other": "{count} Dauern"
+          "one": "{count} Zeitangabe",
+          "other": "{count} Zeitangaben"
         },
         "deadline": {
           "one": "{count} Frist",
@@ -902,8 +902,8 @@
           "other": "{count} Zahlen ohne Quelle"
         },
         "rate": {
-          "one": "{count} einem Entscheid zugeschriebener Tagessatz",
-          "other": "{count} Entscheiden zugeschriebene Tagessätze"
+          "one": "{count} einem Entscheid zugeschriebener Tagesansatz",
+          "other": "{count} Entscheiden zugeschriebene Tagesansätze"
         },
         "citation": {
           "one": "{count} nicht gefundener Verweis",
@@ -940,8 +940,8 @@
       "sources": "Quellen",
       "comparables": "Vergleichbare Entscheide",
       "comparablesInAnnex": {
-        "one": "{count} aus den Entscheiden entnommener Betrag, ohne Unterscheidung zwischen zugesprochen, gefordert oder Kosten: siehe Anhang.",
-        "other": "{count} aus den Entscheiden entnommene Beträge, ohne Unterscheidung zwischen zugesprochen, gefordert oder Kosten: siehe Anhang."
+        "one": "{count} aus den Entscheiden entnommener Betrag, ohne Unterscheidung zwischen zugesprochenen Beträgen, geforderten Beträgen und Kosten: siehe Anhang.",
+        "other": "{count} aus den Entscheiden entnommene Beträge, ohne Unterscheidung zwischen zugesprochenen Beträgen, geforderten Beträgen und Kosten: siehe Anhang."
       },
       "formerLawBecause": "altes Recht: {note}",
       "moreAmountsInAnnex": {
@@ -996,7 +996,7 @@
       "otherDecisions": "Weitere geprüfte Entscheide",
       "noCaseLaw": "In den durchsuchten Quellen wurden keine einschlägigen Entscheide gefunden.",
       "levels": {
-        "federal": "Bundesrechtsprechung",
+        "federal": "Rechtsprechung des Bundes",
         "cantonal": "Kantonale Rechtsprechung",
         "international": "Internationale Rechtsprechung",
         "administrative": "Verwaltungspraxis (Behörden, keine Gerichte)",
@@ -1043,7 +1043,7 @@
       "notRelevant": "Nicht einschlägig",
       "notRelevantHint": "Diesen Entscheid als nicht einschlägig für die Frage markieren",
       "inertCitation": "Dieser Verweis gehört nicht zu den Quellen des Memos",
-      "newTab": " (öffnet in neuem Tab)",
+      "newTab": " (öffnet sich in einem neuen Tab)",
       "fullArticle": "Ganzer Artikel",
       "uncitedStatutes": "Weitere gefundene, nicht zitierte Bestimmungen",
       "classifiedNumber": "SR {sr}",
@@ -1062,7 +1062,7 @@
       "regimeChanges": "Anwendbares Recht seit",
       "citationsChecked": "Verweise: {verified} von {total} führen zu einer gefundenen Quelle.",
       "quotesChecked": "Zitate: {verified} von {total} wörtlich in den Entscheiden gefunden.",
-      "verificationExplain": "Die automatische Prüfung bestätigt, dass die Verweise zu gefundenen Quellen führen und die Zitate dort wörtlich stehen; sie sagt nicht, dass die Analyse richtig ist.",
+      "verificationExplain": "Die automatische Prüfung bestätigt, dass die Verweise zu gefundenen Quellen führen und die Zitate dort wörtlich stehen; sie besagt nicht, dass die Analyse richtig ist.",
       "unsupportedStatements": "Aussagen ohne zitierte Quelle, zu prüfen",
       "warnings": "Hinweise der automatischen Prüfung",
       "warningsTechnical": "Technische Hinweise des Systems, zur Information",
@@ -1094,9 +1094,9 @@
       "provisionsInAnnex": "Text in Anhang {letter}",
       "allDeadlinesIn": "Alle Fristen, Behörden und Fristbeginne: siehe «{section}».",
       "otherActions": "Weitere Schritte",
-      "questionsLabel": "Fragen an die Mandantschaft",
+      "questionsLabel": "Fragen an die Klientschaft",
       "documentsLabel": "Unterlagen",
-      "exportNote": "Recherchenotiz",
+      "exportNote": "Recherche-Memo",
       "exportFull": "Vollständiges Dossier",
       "amountsInApp": {
         "one": "{count} in den Entscheiden erfasster Betrag: vollständige Tabelle in der App.",
@@ -1106,7 +1106,7 @@
         "one": "{count} vergleichbarer Betrag: Anhang {letter}.",
         "other": "{count} vergleichbare Beträge: Anhang {letter}."
       },
-      "comparableAmountsRule": "Zugesprochene Beträge auf der Rechtsgrundlage einer Zeile der Berechnung, für eine Dauer zwischen der Hälfte und dem Doppelten der ihren.",
+      "comparableAmountsRule": "Beträge, die auf der Rechtsgrundlage einer Zeile der Berechnung zugesprochen wurden, für eine Dauer zwischen der Hälfte und dem Doppelten der dort angesetzten.",
       "registerProposition": "Aussage",
       "registerSource": "Quelle",
       "registerExtract": "Auszug",
@@ -1114,14 +1114,14 @@
       "registerUse": "Frage",
       "registerVerified": "Auszug im Volltext gefunden",
       "registerUnverified": "Auszug im Volltext nicht gefunden",
-      "registerNoExtract": "Kein Auszug: Entscheid für seine Regel zitiert",
+      "registerNoExtract": "Kein Auszug: Entscheid wegen der darin aufgestellten Regel zitiert",
       "registerRule": "Für jede Frage die erste Aussage der Analyse, die sich auf jeden Entscheid stützt, mit der tragenden Passage des Entscheids und ihrer Überprüfung im Volltext.",
       "caseLawGroups": {
         "comparable": "Direkt vergleichbar",
         "principle": "Für einen Grundsatz nützlich",
         "adverse": "Ungünstig oder einschränkend"
       },
-      "clientContribution": "Nutzen für die Mandantschaft",
+      "clientContribution": "Nutzen für die Klientschaft",
       "transpositionLimits": "Grenzen der Übertragbarkeit",
       "limitKinds": {
         "duration": "andere Dauer: {duration} gegenüber {client} im vorliegenden Fall",
@@ -1206,7 +1206,7 @@
       "scenarios": "Scenari",
       "columnScenario": "Ipotesi",
       "columnResult": "Esito",
-      "columnRange": "Forchetta",
+      "columnRange": "Intervallo",
       "amount": "Importo",
       "amountUndetermined": "Importo non determinato",
       "amountUnreduced": "{amount} prima della riduzione",
@@ -1303,8 +1303,8 @@
           "other": "{count} cifre senza fonte"
         },
         "rate": {
-          "one": "{count} tariffa attribuita a una decisione",
-          "other": "{count} tariffe attribuite a decisioni"
+          "one": "{count} importo giornaliero attribuito a una decisione",
+          "other": "{count} importi giornalieri attribuiti a decisioni"
         },
         "citation": {
           "one": "{count} riferimento non reperito",
@@ -1325,7 +1325,7 @@
       },
       "verificationDetails": "dettagli negli allegati",
       "verificationLead": "Controllo automatico, non una validazione giuridica:",
-      "verificationUnavailable": "Rapporto di verifica mancante: controllate ogni riferimento ed estratto prima di farvi affidamento.",
+      "verificationUnavailable": "Rapporto di verifica mancante: controlli ogni riferimento e ogni estratto prima di farvi affidamento.",
       "unverifiedMarkers": {
         "amount": "(importo non verificato)",
         "duration": "(durata non verificata)",
@@ -1341,8 +1341,8 @@
       "sources": "Fonti",
       "comparables": "Decisioni comparabili",
       "comparablesInAnnex": {
-        "one": "{count} importo tratto dalle decisioni, senza distinzione tra importo accordato, richiesto o spese: vedi l'allegato.",
-        "other": "{count} importi tratti dalle decisioni, senza distinzione tra importi accordati, richiesti o spese: vedi l'allegato."
+        "one": "{count} importo tratto dalle decisioni, senza distinzione tra importi accordati, importi richiesti e spese: vedi l'allegato.",
+        "other": "{count} importi tratti dalle decisioni, senza distinzione tra importi accordati, importi richiesti e spese: vedi l'allegato."
       },
       "formerLawBecause": "diritto previgente: {note}",
       "moreAmountsInAnnex": {
@@ -1424,7 +1424,7 @@
         "medium": "pertinenza media",
         "low": "pertinenza bassa"
       },
-      "leading": "decisione di principio",
+      "leading": "sentenza di principio",
       "formerLaw": "diritto previgente",
       "otherCanton": "altro Cantone",
       "issueRef": {
@@ -1463,7 +1463,7 @@
       "regimeChanges": "Diritto applicabile dal",
       "citationsChecked": "Riferimenti: {verified} su {total} rinviano a una fonte reperita.",
       "quotesChecked": "Estratti: {verified} su {total} ritrovati alla lettera nelle decisioni.",
-      "verificationExplain": "Il controllo automatico conferma che i riferimenti rinviano alle fonti reperite e che gli estratti vi figurano alla lettera; non dice che l'analisi è corretta.",
+      "verificationExplain": "Il controllo automatico conferma che i riferimenti rinviano alle fonti reperite e che gli estratti vi figurano alla lettera; non garantisce che l'analisi sia corretta.",
       "unsupportedStatements": "Affermazioni senza fonte citata, da controllare",
       "warnings": "Osservazioni del controllo automatico",
       "warningsTechnical": "Osservazioni tecniche del sistema, a titolo informativo",
@@ -1476,7 +1476,7 @@
         "leading": "Sentenze di principio",
         "rule": "Regola",
         "adverse": "Contraria",
-        "echr": "CEDU",
+        "echr": "Corte EDU",
         "after_reading": "Dopo la lettura",
         "similar": "Semantica"
       },
@@ -1497,7 +1497,7 @@
       "otherActions": "Altre azioni",
       "questionsLabel": "Domande al cliente",
       "documentsLabel": "Documenti",
-      "exportNote": "Nota di ricerca",
+      "exportNote": "Memo di ricerca",
       "exportFull": "Dossier completo",
       "amountsInApp": {
         "one": "{count} importo rilevato nelle decisioni: tabella completa nell'app.",
@@ -1507,7 +1507,7 @@
         "one": "{count} importo comparabile: allegato {letter}.",
         "other": "{count} importi comparabili: allegato {letter}."
       },
-      "comparableAmountsRule": "Importi accordati sulla base legale di una riga del calcolo, per una durata tra la metà e il doppio della sua.",
+      "comparableAmountsRule": "Importi accordati sulla base legale di una riga del calcolo, per una durata compresa tra la metà e il doppio di quella della riga.",
       "registerProposition": "Affermazione",
       "registerSource": "Fonte",
       "registerExtract": "Estratto",
@@ -1552,7 +1552,7 @@
           },
           "net": {
             "item": "Reddito netto",
-            "gather": "Redditi meno oneri: la base del guadagno perso"
+            "gather": "Redditi meno oneri: la base della perdita di guadagno"
           },
           "period": {
             "item": "Periodo",
@@ -1564,7 +1564,7 @@
           },
           "evidence": {
             "item": "Giustificativi",
-            "gather": "Dichiarazioni fiscali, estratti bancari, contabilità, contratti, attestazioni di terzi"
+            "gather": "Dichiarazioni fiscali, estratti conto bancari, contabilità, contratti, attestazioni di terzi"
           }
         }
       }
@@ -1877,7 +1877,7 @@
         "leading": "Leading cases",
         "rule": "Rule",
         "adverse": "Adverse",
-        "echr": "ECHR",
+        "echr": "ECtHR",
         "after_reading": "After reading",
         "similar": "Semantic"
       },
@@ -1898,7 +1898,7 @@
       "otherActions": "Other actions",
       "questionsLabel": "Questions for the client",
       "documentsLabel": "Documents",
-      "exportNote": "Research note",
+      "exportNote": "Research memo",
       "exportFull": "Full dossier",
       "amountsInApp": {
         "one": "{count} amount taken from the decisions: full table in the app.",

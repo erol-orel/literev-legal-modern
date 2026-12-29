@@ -1784,9 +1784,11 @@ No paid run was needed; the effect on a new G1 run is not measured yet.
     kept, pages by date, counts that fail (503), sign-in limits per visitor
     behind Caddy, list and map queries (docs/services/django.md, « Selections
     »). The word « None » the collector stored for a missing value is blanked by
-    migration 0043. **Owner:** deleting an account keeps its keyword projects,
-    with their questions, answers and decisions, without owner (`Project.user`
-    and `ProjectRAG.user` are `SET_NULL`).
+    migration 0043. Deleting an account now deletes its keyword projects,
+    questions and answers too, and the files of every deleted project (the
+    owner's decision, `libs/project_cleanup.py`). What stays: the research
+    access log (username and ids, no question) and the model-answer cache in
+    `LITEREV_CACHE_DIR/rago`, whose hashed names tie nothing to an account.
 
 91. **Audit of answers, engine, server and interface (29 December 2026).** Four
     strands: four real memos checked against their sources, the engine, the
@@ -1794,20 +1796,34 @@ No paid run was needed; the effect on a new G1 run is not measured yet.
     fix, then the merged build driven in a browser (desktop and phone, axe).
     What weighed most on the answers: decisions were read by excerpts of 12,000
     characters and the memo said « non précisé » of what they left out (now
-    whole up to 60,000); no date of the day was given to the model, so an
-    expired time limit was advised as open; the canton's own procedure act was
-    not searched; a fifth head of claim was dropped from the total; years,
-    German and Italian number words and « § 22 VRG/ZH » were not read. The
-    detail is in docs/legal-research.md and the pull request. Not covered: most
-    pinpoints of the memos, the importers, the two-factor and password-reset
-    flows in a browser, a native reading of the German and Italian interface,
-    the theme map's quality. Open: « SJ », « JdT » and « ZR » references are not
-    recognised as citations; « art. 12 OLT 1 » parses as « OLT »; a rate that is
-    a share of a salary (80 %) ends undetermined; the memo's chances and
-    confidence are nearly always « uncertain » and « medium », so they tell
-    little; selection toasts and sort options still come from the server in
-    English; one run per question, so gold differences within two decisions are
-    noise (item 44).
+    whole, bounded by the model's context only); no date of the day was given to
+    the model, so an expired time limit was advised as open; the canton's own
+    procedure act was not searched; a fifth head of claim was dropped from the
+    total; years, German and Italian number words and « § 22 VRG/ZH » were not
+    read. The detail is in docs/legal-research.md and the pull request. Not
+    covered: most pinpoints of the memos, the importers, the two-factor and
+    password-reset flows in a browser, a native reading of the German and
+    Italian interface, the theme map's quality. Open: « SJ », « JdT » and « ZR »
+    references are not recognised as citations; « art. 12 OLT 1 » parses as «
+    OLT »; a rate that is a share of a salary (80 %) ends undetermined; the
+    memo's chances and confidence are nearly always « uncertain » and « medium
+    », so they tell little; selection toasts and sort options still come from
+    the server in English; one run per question, so gold differences within two
+    decisions are noise (item 44).
+
+92. **After the audit (29 December 2026).** Decisions are read whole, bounded by
+    the model's context only. Pinpoints measured on 8 memos: 844 claims checked
+    mechanically, 150 read (seed 20261229): 94 % right in the memo, 97 % in the
+    reader's texts, none invented; the wrong ones named a neighbouring
+    considérant, and the engine now computes the considérant of each quote and
+    sum (`lr_research.pinpoints`). Reliability is counted from the sources,
+    chances are rated per scenario. Account messages and e-mails are in the
+    interface's language, a two-factor code is accepted 30 seconds early or
+    late; password reset and the whole two-factor flow were driven in a browser.
+    German and Italian texts proofread by a model against the statutes' terms,
+    not by a native lawyer. Where gold decisions are lost (13 runs, 74 gold
+    decisions): 49 read (48 cited), 13 found but not chosen, 12 not in the first
+    300 found: the next gains are in the search and the choice, not the writing.
 
 ## Frontend contract (still applies)
 

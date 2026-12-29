@@ -284,7 +284,7 @@ describe("the exports", () => {
     });
     renderApp("/dossiers/12/");
     await user.click(await screen.findByRole("button", { name: "Exporter" }));
-    await user.click(await screen.findByRole("menuitem", { name: "Note (PDF)" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Mémo (PDF)" }));
     await waitFor(() => expect(exports).toBe(1));
     await act(() => vi.advanceTimersByTimeAsync(10_100));
     await act(() => vi.advanceTimersByTimeAsync(10_100));

@@ -48,7 +48,7 @@ from .planning import plan_research
 from .preview import Preview, SnapshotCallback
 from .prompts import fit_writing_messages
 from .quantum import build_comparables
-from .reading import read_decisions
+from .reading import READ_MAX_TOKENS, read_decisions
 from .statutes import resolve_statutes
 from .text import clear_caches
 from .verifying import (
@@ -93,6 +93,30 @@ def writing_budget(context_tokens: int) -> tuple[int, int]:
         (context_tokens - output_tokens - _TOKEN_MARGIN) * CHARS_PER_TOKEN
     )
     return output_tokens, brief_chars
+
+
+# What a reading call holds besides the decision: the instructions, the
+# question, the issues and the database summary, in characters; and what the
+# model may think before it answers, in tokens.
+READ_PROMPT_CHARS = 12000
+READ_REASONING_TOKENS = 16384
+MIN_READING_ROOM = 12000
+
+
+def reading_room(context_tokens: int) -> int:
+    """Characters of a decision one reading call holds: the model's context
+    less the answer, the thinking and the rest of the prompt. The only bound
+    on what is read of a decision (some 310,000 characters in a context of
+    128,000 tokens; the longest of 307 decisions read had 172,000)."""
+    tokens = (
+        context_tokens
+        - READ_MAX_TOKENS
+        - READ_REASONING_TOKENS
+        - _TOKEN_MARGIN
+    )
+    return max(
+        MIN_READING_ROOM, int(tokens * CHARS_PER_TOKEN) - READ_PROMPT_CHARS
+    )
 
 
 class _ProgressError(Exception):
@@ -437,6 +461,7 @@ def _run(
             max_workers=max_workers,
             on_step=progress.steps("reading", 55, 15, reading_message),
             on_read=preview.read,
+            max_chars=reading_room(options.context_tokens),
         ),
     )
 
@@ -467,6 +492,7 @@ def _run(
             max_workers=max_workers,
             on_step=progress.steps("reading", start, span, reading_message),
             on_read=preview.read,
+            max_chars=reading_room(options.context_tokens),
         )
 
     def follow_citations() -> list[ReadDecision]:
@@ -554,6 +580,7 @@ def _run(
             max_workers=max_workers,
             on_step=progress.steps("reading", 76, 3, reading_message),
             on_read=preview.read,
+            max_chars=reading_room(options.context_tokens),
         )
 
     after_reading, read_after = _stage("reading", lang, search_again)
@@ -594,6 +621,7 @@ def _run(
             max_workers=max_workers,
             on_step=progress.steps("reading", 79, 1, reading_message),
             on_read=preview.read,
+            max_chars=reading_room(options.context_tokens),
         )
 
     forum_rates, read_rates = _stage("reading", lang, read_forum_rates)

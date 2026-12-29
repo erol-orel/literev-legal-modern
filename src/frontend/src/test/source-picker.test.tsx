@@ -249,7 +249,7 @@ describe("SourcePicker", () => {
     expect(summary()).toBe("0 sur 7 sources sélectionnées");
     expect(
       screen.getByText(
-        "2 sources enregistrées ne sont pas importées dans ce déploiement et ne sont pas affichées.",
+        "2 sources enregistrées ne sont pas importées sur cette installation et ne sont pas affichées.",
       ),
     ).toBeInTheDocument();
     expect(screen.queryByText(/Verwaltungsgericht/)).not.toBeInTheDocument();

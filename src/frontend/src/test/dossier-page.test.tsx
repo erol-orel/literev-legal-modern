@@ -464,7 +464,7 @@ describe("DossierPage", () => {
     );
     expect(
       within(row).getByRole("link", {
-        name: "Cité par : 6B_1234/2020",
+        name: "Citée par : 6B_1234/2020",
       }),
     ).toHaveAttribute(
       "href",

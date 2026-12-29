@@ -7,7 +7,7 @@ export const searchMessages = defineMessages({
   filterPlaceholder: {
     fr: "Filtrer par tribunal ou canton…",
     de: "Nach Gericht oder Kanton filtern…",
-    it: "Filtra per tribunale o cantone…",
+    it: "Filtra per tribunale o Cantone…",
     en: "Filter by court or canton…",
   },
   selectMatching: {
@@ -32,8 +32,8 @@ export const searchMessages = defineMessages({
   },
   hiddenSources: {
     fr: {
-      one: "{count} source enregistrée n’est pas importée dans ce déploiement et n’est pas affichée.",
-      other: "{count} sources enregistrées ne sont pas importées dans ce déploiement et ne sont pas affichées.",
+      one: "{count} source enregistrée n’est pas importée sur cette installation et n’est pas affichée.",
+      other: "{count} sources enregistrées ne sont pas importées sur cette installation et ne sont pas affichées.",
     },
     de: {
       one: "{count} erfasste Quelle ist in dieser Installation nicht importiert und wird nicht angezeigt.",
@@ -76,13 +76,13 @@ export const searchMessages = defineMessages({
   groupFederal: { fr: "Fédéral", de: "Bund", it: "Federale", en: "Federal" },
   groupFederalLabel: {
     fr: "Tribunaux fédéraux",
-    de: "Bundesgerichte",
+    de: "Eidgenössische Gerichte",
     it: "Tribunali federali",
     en: "Federal courts",
   },
   groupFederalSelect: {
     fr: "Sélectionner tous les tribunaux fédéraux",
-    de: "Alle Bundesgerichte auswählen",
+    de: "Alle eidgenössischen Gerichte auswählen",
     it: "Seleziona tutti i tribunali federali",
     en: "Select all federal courts",
   },
@@ -167,8 +167,8 @@ export const searchMessages = defineMessages({
       other: "{count} décisions indexées",
     },
     de: {
-      one: "{count} Entscheid erfasst",
-      other: "{count} Entscheide erfasst",
+      one: "{count} Entscheid indexiert",
+      other: "{count} Entscheide indexiert",
     },
     it: {
       one: "{count} decisione indicizzata",
@@ -232,20 +232,20 @@ export const searchMessages = defineMessages({
     en: "Below clustering minimum ({count})",
   },
   englishLeftOut: {
-    fr: "Parmi elles, {count} sont en anglais et seront exclues de l’analyse.",
-    de: "Davon sind {count} auf Englisch und werden von der Analyse ausgenommen.",
-    it: "Di queste, {count} sono in inglese e saranno escluse dall’analisi.",
-    en: "{count} of these are in English and will be left out of the analysis.",
+    fr: "Dont en anglais, exclues de l’analyse : {count}.",
+    de: "Davon auf Englisch und von der Analyse ausgenommen: {count}.",
+    it: "Di cui in inglese, escluse dall’analisi: {count}.",
+    en: "Of these, in English and left out of the analysis: {count}.",
   },
   tooManyDocuments: {
     fr: "{count} décisions correspondent, plus que les {max} qu’une analyse peut réunir. Resserrez la requête, les tribunaux ou les dates.",
-    de: "{count} Entscheide passen, mehr als die {max}, die eine Analyse sammeln kann. Grenzen Sie die Abfrage, die Gerichte oder die Daten ein.",
-    it: "{count} decisioni corrispondono, più delle {max} che un’analisi può raccogliere. Restringa la query, i tribunali o le date.",
+    de: "{count} Entscheide entsprechen der Abfrage, mehr als die {max}, die eine Analyse aufnehmen kann. Grenzen Sie die Abfrage, die Gerichte oder den Zeitraum ein.",
+    it: "{count} decisioni corrispondono, più delle {max} che un’analisi può riunire. Restringa la query, i tribunali o le date.",
     en: "{count} decisions match, more than the {max} an analysis can collect. Narrow the query, the courts or the dates.",
   },
   largeSelectionBody: {
     fr: "{count} décisions correspondent. Les collecter et les regrouper prend du temps et donne des groupes très larges ; resserrez d’abord la requête, les tribunaux ou les dates.",
-    de: "{count} Entscheide passen. Sie zu sammeln und zu gruppieren dauert lange und ergibt sehr breite Gruppen; grenzen Sie zuerst die Abfrage, die Gerichte oder die Daten ein.",
+    de: "{count} Entscheide entsprechen der Abfrage. Sie zu sammeln und zu gruppieren dauert lange und ergibt sehr breite Gruppen; grenzen Sie zuerst die Abfrage, die Gerichte oder den Zeitraum ein.",
     it: "{count} decisioni corrispondono. Raccoglierle e raggrupparle richiede tempo e dà gruppi molto ampi; restringa prima la query, i tribunali o le date.",
     en: "{count} decisions match. Collecting and clustering that many takes long and gives broad clusters; narrow the query, the courts or the dates first.",
   },

@@ -92,7 +92,11 @@ scenario per possible state of that fact under "scenarios" — for example, \
 for compensation after pre-trial detention whose outcome the question does \
 not give: acquittal or dismissal; conviction with a shorter sentence than \
 the detention. At most three scenarios, only for open facts that change the \
-result; none when the question states the decisive facts. Do not assume anything about the client as a person — nationality, \
+result; none when the question states the decisive facts. Never branch on \
+what the ordinary reading of the question settles (the tenant of a flat \
+holds a residential lease, a shop is bound by private law): take that \
+reading, state it under the assumptions, and do not make an issue of the \
+unlikely one. Do not assume anything about the client as a person — nationality, \
 residence status, criminal record, health, family, tax situation —: list \
 these as missing facts and say how each would change the answer. Order \
 the missing facts by impact: first those that decide whether a claim \
@@ -715,7 +719,9 @@ considérant it belongs to is read from the text, so do not give one.
 - "points": up to three rules of practice the court states for our issues — \
 a rate, the start date of interest, a tariff, a time limit, a waiver, a \
 burden of proof —, each as {"rule": the rule in one sentence, "quote": the \
-passage stating it, copied character for character}.
+passage stating it, copied character for character}. The instructions on \
+appeal against the decision itself, after its operative part, are no rule \
+of practice.
 - "cited": the leading decisions (ATF / BGE / DTF, Federal Supreme Court \
 judgments, ECtHR judgments) the court relies on for the point that matters \
 to our issues, written exactly as in the excerpts, with their considérant \
@@ -893,7 +899,10 @@ condition, amount, time limit, competent authority and case outcome: \
 else inside the brackets.
 - Cite decisions precisely: name a decision by its citation exactly as \
 listed, add the pinpoint the brief gives for the point you rely on, then its \
-marker: "ATF 143 IV 339 consid. 3.1 [S1]". When several sources make the \
+marker: "ATF 143 IV 339 consid. 3.1 [S1]". A pinpoint belongs to the rule, \
+the quote or the sum it is given beside, and to nothing else: for a sum use \
+its own, and for a holding, an outcome or a sum the brief gives none for, \
+write the citation and the marker without any. When several sources make the \
 same point, lead with the leading decisions (ATF / BGE / DTF, Grand Chamber \
 judgments). A decision marked "FORMER LAW" applied law that no longer \
 governs: rely on it only for what still holds, and say so.
@@ -981,8 +990,8 @@ quotes, which the memo shows elsewhere. The conclusion answers the question \
 "arguments.against", with how to answer or distinguish them; never cite the \
 same decision as an argument for and against the client.
 - Practice of the forum canton first: when the brief has decisions of the \
-forum canton's courts, lead with them; when it has none, say so in \
-"assessment.confidence.reason".
+forum canton's courts, lead with them; when it has none, \
+the app says so.
 - Procedure as a litigator sees it: what to file, before which authority, in \
 what form, by when, and what remedy lies against the decision.
 - Each part holds what it is for. An issue's analysis, the amounts summary \
@@ -1014,12 +1023,23 @@ interest that must be requested). When the question asks about time limits \
 one with its marker (« 30 jours dès la réception »), even when its dates \
 are unknown.
 - "assessment": {"scenarios": [one per scenario of the brief, at most three: \
-{"id", "condition", "outcome", "amount_range" (e.g. "CHF 13'700 \N{EN DASH} \
+{"id", "condition", "outcome", "rating" (the client's chances once that \
+condition is met: "good" | "uncertain" | "poor"), "amount_range" (e.g. "CHF 13'700 \N{EN DASH} \
 20'550", or "" when the sources give no figure), "citations"}], "chances": \
 {"rating": "good" | "uncertain" | "poor", "reason"}, "confidence": \
-{"level": "high" | "medium" | "low", "reason": how far the sources answer \
-the question, e.g. whether the forum canton's practice was found}}. \
-"chances" rates the client's case; "confidence" rates the research.
+{"level": "high" | "medium" | "low", "reason": in one sentence, the point \
+of the question the sources do not settle (the app adds the count of the \
+decisions itself)}}. \
+"chances" rates the client's case as you would tell the client, on the facts \
+as stated: "good" when the rule and the closest decisions carry the claim or \
+the defence on those facts, "poor" when a condition fails on them, a time \
+limit has run out or the closest decisions refused, "uncertain" only when \
+the decisions are divided on the decisive point or the answer turns on one \
+fact the question leaves open. A document to obtain, a date to confirm or a \
+sum to compute never makes the chances uncertain. "reason" names the \
+decisive point first (the rule, the closest decision, or the one open fact \
+and what each state of it gives), never a list of what is unknown. \
+"confidence" rates the research.
 - "next_steps": [at most five steps, in the order the client can take them \
 from the stage the facts state: what is open now (a hearing announced: the \
 file and the written submission) before what a later act will open (the \
@@ -1158,6 +1178,7 @@ WRITING_SCHEMA = """\
   "short_answer": "",
   "assessment": {
     "scenarios": [{"id": "A", "condition": "", "outcome": "",
+                   "rating": "good | uncertain | poor",
                    "amount_range": "", "citations": ["L1", "S1"]}],
     "chances": {"rating": "good | uncertain | poor", "reason": ""},
     "confidence": {"level": "high | medium | low", "reason": ""}
@@ -1357,6 +1378,7 @@ def _decision_block(decision: ReadDecision, detail: _Detail) -> list[str]:
             extra.append(f"{format_number(amount.months)} months' wages")
         if amount.basis:
             extra.append(amount.basis)
+        extra.append(amount.pinpoint or "no considérant: marker alone")
         suffix = f" ({', '.join(extra)})" if extra else ""
         lines.append(
             f"{_KIND_LABELS.get(amount.kind, 'Amount awarded')}: "
@@ -1537,11 +1559,7 @@ def writing_messages(
         parts += [
             "",
             f"FORUM CANTON: {plan.forum_canton} — decisions of its courts: "
-            + (
-                ", ".join(forum)
-                if forum
-                else "none read (say so in assessment.confidence.reason)"
-            ),
+            + (", ".join(forum) if forum else "none read (the app says so)"),
         ]
     if plan.regime_changes:
         parts += ["", "CHANGES OF THE GOVERNING LAW"]

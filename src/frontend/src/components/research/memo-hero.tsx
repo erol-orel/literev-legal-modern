@@ -380,7 +380,15 @@ export function EssentialsSection({
                   header: labels.columnResult,
                   // No sources on page 1: the answer and the body cite them.
                   cell: (row) => (
-                    <Markdown source={bareText(row.outcome, labels)} inline />
+                    <span>
+                      {row.rating && (
+                        <strong className="font-semibold">
+                          {labels.chancesRatings[row.rating]}
+                          {row.outcome && labels.colon}
+                        </strong>
+                      )}
+                      <Markdown source={bareText(row.outcome, labels)} inline />
+                    </span>
                   ),
                 },
                 {

@@ -1709,7 +1709,7 @@ class TestNote:
     def test_the_note_follows_the_page_order(self) -> None:
         document = _note(_v2(), question="Indemnisation ?")
         assert document.paragraphs[1].text == (
-            "Note de recherche · LiteRev \u2014 Recherche juridique"
+            "Mémo de recherche · LiteRev \u2014 Recherche juridique"
         )
         assert _headings(document) == [
             "L'essentiel",
@@ -1935,6 +1935,17 @@ class TestNote:
         }
         assert citation_is_redundant(target, "selon l'ATF 142 IV 24")
         assert not citation_is_redundant(target, "selon l'ATF 142 IV 245")
+
+    def test_a_scenario_shows_the_chances_it_gives(self) -> None:
+        memo = _v2()
+        memo["assessment"]["scenarios"] = [
+            {"id": "A", "outcome": "Indemnité due", "rating": "poor"},
+            {"id": "B", "outcome": "Rien à attendre", "rating": "sûr"},
+        ]
+        for document in (_note(memo), _document(memo)):
+            page = _page_one(document)
+            assert "Faibles chances : Indemnité due" in page
+            assert "chances : Rien" not in page
 
     def test_the_first_of_a_month_in_french(self) -> None:
         assert format_date("2026-10-01", "fr") == "1er octobre 2026"
@@ -2571,7 +2582,7 @@ class TestPdf:
         reader = PdfReader(BytesIO(pdf))
         assert len(reader.pages) >= 1
         first = reader.pages[0].extract_text()
-        assert "Note de recherche" in first
+        assert "Mémo de recherche" in first
 
 
 @pytest.mark.parametrize("mode", ["note", "full"])

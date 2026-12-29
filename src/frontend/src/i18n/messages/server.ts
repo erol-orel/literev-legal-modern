@@ -22,7 +22,7 @@ export const serverMessages = defineMessages({
   assistantOverloaded: {
     fr: "L’assistant est très sollicité en ce moment. Relancez la recherche dans quelques minutes.",
     de: "Der Assistent ist zurzeit stark ausgelastet. Starten Sie die Recherche in einigen Minuten neu.",
-    it: "L’assistente è molto sollecitato in questo momento. Riavvii la ricerca tra qualche minuto.",
+    it: "L’assistente è sovraccarico in questo momento. Riavvii la ricerca tra qualche minuto.",
     en: "The assistant is very busy at the moment. Run the research again in a few minutes.",
   },
   assistantUnavailable: {
@@ -39,7 +39,7 @@ export const serverMessages = defineMessages({
   },
   researchTooLarge: {
     fr: "Cette recherche réunit trop de textes à la fois. Posez une question plus précise ou choisissez moins de sources.",
-    de: "Diese Recherche umfasst zu viele Texte auf einmal. Stellen Sie eine engere Frage oder wählen Sie weniger Quellen.",
+    de: "Diese Recherche umfasst zu viele Texte auf einmal. Stellen Sie eine präzisere Frage oder wählen Sie weniger Quellen.",
     it: "Questa ricerca riunisce troppi testi insieme. Ponga una domanda più precisa o scelga meno fonti.",
     en: "This research brings together too much text at once. Ask a narrower question or choose fewer sources.",
   },
@@ -70,13 +70,13 @@ export const serverMessages = defineMessages({
   searchUnavailable: {
     fr: "La recherche de jurisprudence est momentanément indisponible. Réessayez plus tard.",
     de: "Die Rechtsprechungssuche ist vorübergehend nicht verfügbar. Versuchen Sie es später erneut.",
-    it: "La ricerca della giurisprudenza è momentaneamente indisponibile. Riprovi più tardi.",
+    it: "La ricerca della giurisprudenza è momentaneamente non disponibile. Riprovi più tardi.",
     en: "The case-law search is temporarily unavailable. Try again later.",
   },
   statutesUnavailable: {
     fr: "Les textes légaux sont momentanément indisponibles. Réessayez plus tard.",
     de: "Die Gesetzestexte sind vorübergehend nicht verfügbar. Versuchen Sie es später erneut.",
-    it: "I testi di legge sono momentaneamente indisponibili. Riprovi più tardi.",
+    it: "I testi di legge sono momentaneamente non disponibili. Riprovi più tardi.",
     en: "The statutes are temporarily unavailable. Try again later.",
   },
 
@@ -172,15 +172,15 @@ export const serverMessages = defineMessages({
   pdfBusy: {
     fr: "L’export PDF est occupé. Réessayez dans un instant, ou utilisez l’export Word.",
     de: "Der PDF-Export ist ausgelastet. Versuchen Sie es gleich nochmals oder verwenden Sie den Word-Export.",
-    it: "L’esportazione PDF è occupata. Riprovi tra un momento o usi l’esportazione Word.",
+    it: "Il servizio di esportazione PDF è occupato. Riprovi tra un momento o usi l’esportazione Word.",
     en: "The PDF export is busy. Try again in a moment, or use the Word export.",
   },
 
   // Keyword search
   draftFailed: {
     fr: "Les mots-clés n’ont pas pu être proposés à partir de votre question. Réessayez, ou écrivez-les vous-même.",
-    de: "Aus Ihrer Frage konnten keine Stichwörter vorgeschlagen werden. Versuchen Sie es erneut oder schreiben Sie sie selbst.",
-    it: "Non è stato possibile proporre parole chiave dalla sua domanda. Riprovi o le scriva lei.",
+    de: "Aus Ihrer Frage konnten keine Stichwörter vorgeschlagen werden. Versuchen Sie es erneut oder geben Sie sie selbst ein.",
+    it: "Non è stato possibile proporre parole chiave dalla sua domanda. Riprovi o le scriva Lei.",
     en: "Keywords could not be drafted from your question. Try again, or write them yourself.",
   },
   chooseSources: {
@@ -209,26 +209,26 @@ export const serverMessages = defineMessages({
   },
   queryReserved: {
     fr: "Cette recherche est réservée. Écrivez d’autres mots-clés.",
-    de: "Diese Suche ist reserviert. Schreiben Sie andere Stichwörter.",
+    de: "Diese Suche ist reserviert. Geben Sie andere Stichwörter ein.",
     it: "Questa ricerca è riservata. Scriva altre parole chiave.",
     en: "This search is reserved. Write other keywords.",
   },
   queryQuotes: {
-    fr: "Il manque un guillemet dans la recherche : ouvrez et fermez chaque expression.",
-    de: "In der Suche fehlt ein Anführungszeichen: Öffnen und schliessen Sie jeden Ausdruck.",
-    it: "Nella ricerca manca una virgoletta: apra e chiuda ogni espressione.",
+    fr: "Il manque un guillemet dans la recherche : ouvrez et fermez les guillemets de chaque expression.",
+    de: "In der Suche fehlt ein Anführungszeichen: Setzen Sie vor und nach jedem Ausdruck eines.",
+    it: "Nella ricerca manca una virgoletta: apra e chiuda le virgolette per ogni espressione.",
     en: "A quotation mark is missing in the search: open and close every phrase.",
   },
   queryParentheses: {
     fr: "Les parenthèses de la recherche ne sont pas équilibrées, ou sont vides.",
-    de: "Die Klammern der Suche sind nicht ausgeglichen oder leer.",
+    de: "In der Suche fehlt eine Klammer, oder ein Klammerpaar ist leer.",
     it: "Le parentesi della ricerca non sono bilanciate o sono vuote.",
     en: "The parentheses of the search are unbalanced or empty.",
   },
   queryConnector: {
     fr: "La recherche est mal formée près de « {operator} » : placez AND, OR ou NOT entre deux expressions.",
     de: "Die Suche ist bei «{operator}» fehlerhaft: Setzen Sie AND, OR oder NOT zwischen zwei Ausdrücke.",
-    it: "La ricerca non è corretta vicino a «{operator}»: metta AND, OR o NOT tra due espressioni.",
+    it: "La ricerca non è corretta vicino a «{operator}»: inserisca AND, OR o NOT tra due espressioni.",
     en: "The search is malformed near “{operator}”: put AND, OR or NOT between two phrases.",
   },
   queryTwoSubjects: {
@@ -247,7 +247,7 @@ export const serverMessages = defineMessages({
   },
   questionIncomplete: {
     fr: "Écrivez une question et sélectionnez au moins une décision.",
-    de: "Schreiben Sie eine Frage und wählen Sie mindestens einen Entscheid.",
+    de: "Geben Sie eine Frage ein und wählen Sie mindestens einen Entscheid.",
     it: "Scriva una domanda e selezioni almeno una decisione.",
     en: "Write a question and select at least one decision.",
   },
@@ -277,8 +277,8 @@ export const serverMessages = defineMessages({
   },
   iterationsLimit: {
     fr: "Vous avez atteint le nombre maximal d’étapes. Supprimez-en une ou réinitialisez.",
-    de: "Sie haben die Höchstzahl an Schritten erreicht. Löschen Sie einen oder setzen Sie zurück.",
-    it: "Ha raggiunto il numero massimo di fasi. Ne elimini una o reimposti.",
+    de: "Sie haben die Höchstzahl an Schritten erreicht. Löschen Sie einen oder setzen Sie die Schritte zurück.",
+    it: "Ha raggiunto il numero massimo di fasi. Ne elimini una o le reimposti.",
     en: "You have reached the maximum number of steps. Delete one or reset.",
   },
   iterationNeeded: {
@@ -288,7 +288,7 @@ export const serverMessages = defineMessages({
     en: "Open a step of the selection first.",
   },
   notAllowed: {
-    fr: "Vous n’avez pas le droit de faire cette action.",
+    fr: "Vous n’avez pas le droit d’effectuer cette action.",
     de: "Sie sind zu dieser Aktion nicht berechtigt.",
     it: "Non è autorizzato a eseguire questa azione.",
     en: "You are not allowed to do this.",
@@ -301,7 +301,7 @@ export const serverMessages = defineMessages({
   },
   notFoundAnymore: {
     fr: "Cet élément n’existe pas ou plus.",
-    de: "Dieses Element besteht nicht oder nicht mehr.",
+    de: "Dieses Element gibt es nicht oder nicht mehr.",
     it: "Questo elemento non esiste o non esiste più.",
     en: "This item does not exist, or no longer does.",
   },
@@ -322,7 +322,7 @@ export const serverMessages = defineMessages({
   statusUnavailable: {
     fr: "Ce service est momentanément indisponible. Réessayez plus tard.",
     de: "Dieser Dienst ist vorübergehend nicht verfügbar. Versuchen Sie es später erneut.",
-    it: "Questo servizio è momentaneamente indisponibile. Riprovi più tardi.",
+    it: "Questo servizio è momentaneamente non disponibile. Riprovi più tardi.",
     en: "This service is temporarily unavailable. Try again later.",
   },
   openRunning: {

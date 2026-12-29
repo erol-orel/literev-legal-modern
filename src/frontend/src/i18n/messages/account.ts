@@ -114,7 +114,7 @@ export const accountMessages = defineMessages({
   },
   linkSentRecently: {
     fr: "Un lien a été envoyé à cette adresse il y a un instant. Attendez quelques minutes avant d’en demander un autre.",
-    de: "Vor einem Moment wurde ein Link an diese Adresse gesendet. Warten Sie einige Minuten, bevor Sie einen weiteren anfordern.",
+    de: "An diese Adresse wurde soeben ein Link gesendet. Warten Sie einige Minuten, bevor Sie einen weiteren anfordern.",
     it: "Un link è stato inviato a questo indirizzo poco fa. Attenda qualche minuto prima di chiederne un altro.",
     en: "A link went to this address a moment ago. Wait a few minutes before asking for another.",
   },
@@ -159,7 +159,7 @@ export const accountMessages = defineMessages({
   passwordDescription: {
     fr: "Au moins 8 caractères, pas uniquement des chiffres, pas un mot de passe courant. Le modifier vous déconnecte de vos autres navigateurs et appareils.",
     de: "Mindestens 8 Zeichen, nicht nur Ziffern, kein gängiges Passwort. Eine Änderung meldet Sie in Ihren anderen Browsern und auf Ihren anderen Geräten ab.",
-    it: "Almeno 8 caratteri, non solo cifre, non una password comune. Modificarla La disconnette dagli altri browser e dispositivi.",
+    it: "Almeno 8 caratteri, non solo cifre, non una password comune. La modifica comporta la disconnessione dagli altri browser e dispositivi.",
     en: "At least 8 characters, not only digits, not a common password. Changing it signs you out of your other browsers and devices.",
   },
   currentPassword: {

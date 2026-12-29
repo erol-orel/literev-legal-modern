@@ -1226,7 +1226,7 @@ class ResearchDeleteAndReportTests(ResearchApiTestCase):
         )
         text = _word_text(response.content)
         self.assertIn(MEMO["title"], text)
-        self.assertIn("Note de recherche", text)
+        self.assertIn("Mémo de recherche", text)
         self.assertNotIn("Dossier complet", text)
         self.assertIn("6B_1234/2020", text)
         self.assertIn("(Art. 429 al. 1 let. c CPP)", text)
@@ -1270,7 +1270,7 @@ class ResearchDeleteAndReportTests(ResearchApiTestCase):
         )
         text = _word_text(response.content)
         self.assertIn("Dossier complet", text)
-        self.assertNotIn("Note de recherche", text)
+        self.assertNotIn("Mémo de recherche", text)
 
     def test_an_unknown_mode_answers_400(self) -> None:
         research = self._completed()
@@ -1306,7 +1306,7 @@ class ResearchDeleteAndReportTests(ResearchApiTestCase):
             self.assertEqual(response.content, b"%PDF-1.7 memo")
             # The converter receives the Word file of the same mode.
             (content,), _ = to_pdf.call_args
-            subtitle = "Dossier complet" if mode == "full" else "Note de"
+            subtitle = "Dossier complet" if mode == "full" else "Mémo de"
             self.assertIn(subtitle, _word_text(content))
 
     def test_pdf_answers_503_when_the_conversion_fails(self) -> None:

@@ -355,6 +355,7 @@ describe("Page 1, « L'essentiel »", () => {
             id: "A",
             condition: "Acquittement [L1]",
             outcome: "Indemnité pleine [S1], réduite si faute [S2].",
+            rating: "" as const,
             amount_range: "CHF 13'700 – 27'400",
             citations: ["S3"],
           },
@@ -564,6 +565,29 @@ describe("Page 1, « L'essentiel »", () => {
     expect(bodyText()).not.toMatch(
       /ancien droit(?! : art\. 429 CPP, modifié le 1\.1\.2024)/,
     );
+  });
+});
+
+describe("A scenario's chances", () => {
+  it("shows them before its outcome, and nothing for an older memo", () => {
+    const memo = v2Memo();
+    const first = { condition: "Hypothèse", amount_range: "", citations: [] };
+    renderMemo({
+      ...memo,
+      assessment: {
+        ...memo.assessment!,
+        scenarios: [
+          { ...first, id: "A", outcome: "Indemnité due", rating: "poor" },
+          { ...first, id: "B", outcome: "Rien à attendre", rating: "" },
+        ],
+      },
+    });
+    const [rated, older] = [
+      screen.getByRole("row", { name: /Indemnité due/ }),
+      screen.getByRole("row", { name: /Rien à attendre/ }),
+    ];
+    expect(rated).toHaveTextContent("Faibles chances : Indemnité due");
+    expect(older).not.toHaveTextContent(/chances/i);
   });
 });
 
@@ -1723,13 +1747,13 @@ describe("Nothing left out of the page, the print or the copy", () => {
     expect(memoToText(memo, "Q")).not.toContain("[object Object]");
   });
 
-  it("keeps a table a table on a phone, and does not announce the checklist count", () => {
+  it("keeps a table a table once stacked, and does not announce the checklist count", () => {
     renderMemo(v2Memo());
     const table = screen.getByRole("table", { name: "Chiffrage" });
     const [cell] = within(table).getAllByRole("cell");
-    // The column name, shown on a phone where the header row is hidden.
+    // The column name, shown once stacked, when the header row is hidden.
     expect(cell.firstElementChild).toHaveTextContent("Poste");
-    expect(cell.firstElementChild).toHaveClass("sm:hidden");
+    expect(cell.firstElementChild).toHaveClass("hidden", "stack:inline");
     const evidence = screen.getByRole("region", {
       name: "Faits : établi et à démontrer",
     });
@@ -1760,6 +1784,7 @@ describe("Nothing left out of the page, the print or the copy", () => {
             id: "A",
             condition: "Acquittement",
             outcome: "Indemnité",
+            rating: "" as const,
             amount_range: "CHF 13'700 – 27'400 [S1]",
             citations: [],
           },

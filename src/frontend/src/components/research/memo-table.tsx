@@ -17,8 +17,8 @@ export interface MemoColumn<T> {
 }
 
 /**
- * A memo table. On a phone each row becomes a small block whose cells carry
- * their column name, so nothing scrolls sideways; explicit roles keep it a
+ * A memo table. Without the room its columns need, each row becomes a small
+ * block whose cells carry their column name, so nothing scrolls sideways; explicit roles keep it a
  * table for screen readers, whose cells then read their column name as
  * text. With `limit`, rows past it are collapsed behind « Tout afficher
  * (n) » — on screen only: the printed page shows them all.
@@ -51,18 +51,27 @@ export function MemoTable<T>({
   if (rows.length === 0 || shown.length === 0) return null;
 
   return (
-    <div className={cn("space-y-2", className)}>
-      <div className="rounded-md border max-sm:border-0">
-        {/* On a phone the table, its body and rows are blocks: a wide cell
-            must wrap, never widen the page. */}
+    <div
+      className={cn(
+        "space-y-2",
+        shown.length > 3
+          ? "[container:memo-table-wide/inline-size]"
+          : "[container:memo-table/inline-size]",
+        className,
+      )}
+    >
+      <div className="rounded-md border stack:border-0">
+        {/* Too narrow for its columns, the table, its body and rows are
+            blocks (`stack`, index.css): a wide cell must wrap, never widen
+            the page. */}
         <table
           role="table"
-          className="w-full border-collapse text-left text-sm max-sm:block"
+          className="w-full border-collapse text-left text-sm stack:block"
         >
           <caption className="sr-only">{caption}</caption>
           <thead
             role="rowgroup"
-            className="bg-muted/40 text-xs text-muted-foreground max-sm:hidden"
+            className="bg-muted/40 text-xs text-muted-foreground stack:hidden"
           >
             <tr role="row">
               {shown.map((column) => (
@@ -83,7 +92,7 @@ export function MemoTable<T>({
           <tbody
             id={bodyId}
             role="rowgroup"
-            className="divide-y max-sm:block max-sm:divide-y-0"
+            className="divide-y stack:block stack:divide-y-0"
           >
             {rows.map((row, index) => {
               const collapsed = overflow && !all && index >= (limit ?? 0);
@@ -98,7 +107,7 @@ export function MemoTable<T>({
                     "align-top outline-hidden transition-shadow duration-300 data-[highlighted=true]:bg-primary/5 data-[highlighted=true]:ring-2 data-[highlighted=true]:ring-primary/40 print:break-inside-avoid",
                     collapsed
                       ? "print:table-row!"
-                      : "max-sm:block max-sm:space-y-1 max-sm:rounded-md max-sm:border max-sm:p-3 max-sm:not-last:mb-2",
+                      : "stack:block stack:space-y-1 stack:rounded-md stack:border stack:p-3 stack:not-last:mb-2",
                   )}
                 >
                   {shown.map((column) => (
@@ -106,19 +115,19 @@ export function MemoTable<T>({
                       key={column.key}
                       role="cell"
                       className={cn(
-                        "px-3 py-2 max-sm:flex max-sm:gap-3 max-sm:p-0",
-                        column.has && !column.has(row) && "max-sm:hidden",
+                        "px-3 py-2 stack:flex stack:gap-3 stack:p-0",
+                        column.has && !column.has(row) && "stack:hidden",
                         column.numeric &&
-                          "text-right tabular-nums max-sm:text-left",
+                          "text-right tabular-nums stack:text-left",
                         column.className,
                       )}
                     >
-                      {/* The column name on a phone, where the header row
-                          is hidden. */}
-                      <span className="w-28 shrink-0 text-xs font-medium text-muted-foreground sm:hidden">
+                      {/* The column name once stacked, when the header row is
+                          hidden. */}
+                      <span className="hidden w-28 shrink-0 text-xs font-medium text-muted-foreground stack:inline">
                         {column.header}
                       </span>
-                      <div className="min-w-0 break-words max-sm:flex-1 max-sm:hyphens-auto">
+                      <div className="min-w-0 break-words stack:flex-1 stack:hyphens-auto">
                         {column.cell(row)}
                       </div>
                     </td>

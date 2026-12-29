@@ -219,6 +219,8 @@ export interface AssessmentScenario {
   id: string;
   condition: string;
   outcome: string;
+  /** The client's chances in that scenario; "" in older memos. */
+  rating: ChancesRating | "";
   amount_range: string;
   citations: string[];
 }
@@ -942,6 +944,7 @@ function normalizeAssessment(raw: unknown): MemoAssessment | null {
       id: str(scenario.id),
       condition: str(scenario.condition),
       outcome: str(scenario.outcome),
+      rating: RATINGS.find((rating) => rating === scenario.rating) ?? ("" as const),
       amount_range: str(scenario.amount_range),
       citations: strList(scenario.citations),
     })).filter((scenario) => scenario.condition || scenario.outcome),

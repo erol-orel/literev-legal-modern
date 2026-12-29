@@ -132,7 +132,7 @@ export const common = defineMessages({
     fr: "Votre session a expiré. Redirection vers la page de connexion…",
     de: "Ihre Sitzung ist abgelaufen. Weiterleitung zur Anmeldeseite…",
     it: "La sua sessione è scaduta. Reindirizzamento alla pagina di accesso…",
-    en: "Your session has expired. Redirecting to the login page…",
+    en: "Your session has expired. Redirecting to the sign-in page…",
   },
 });
 

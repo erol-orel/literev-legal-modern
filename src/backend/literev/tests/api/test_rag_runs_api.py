@@ -278,7 +278,10 @@ class RagRunApiTests(APITestCase):
         run = ProjectRAG.objects.create(
             project=self.project, query="Q", status="questioning_documents"
         )
-        with mock.patch("config.celery.app.control.revoke") as revoke:
+        with (
+            mock.patch("config.celery.app.control.revoke") as revoke,
+            self.captureOnCommitCallbacks(execute=True),
+        ):
             response = self.client.delete(
                 reverse("api-rag-delete", args=[self.project.id, run.id])
             )
@@ -289,9 +292,12 @@ class RagRunApiTests(APITestCase):
 
     def test_a_deletion_stands_when_the_broker_is_down(self) -> None:
         run = ProjectRAG.objects.create(project=self.project, query="Q")
-        with mock.patch(
-            "config.celery.app.control.revoke",
-            side_effect=ConnectionError("broker down"),
+        with (
+            mock.patch(
+                "config.celery.app.control.revoke",
+                side_effect=ConnectionError("broker down"),
+            ),
+            self.captureOnCommitCallbacks(execute=True),
         ):
             response = self.client.delete(
                 reverse("api-rag-delete", args=[self.project.id, run.id])

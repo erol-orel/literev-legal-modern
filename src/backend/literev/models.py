@@ -6,8 +6,10 @@ from django.utils import timezone
 
 
 class Project(models.Model):
+    # Deleted with its user's account, like the research: its name and its
+    # question tell about their clients.
     user = models.ForeignKey(
-        User, on_delete=models.SET_NULL, null=True, blank=True, default=None
+        User, on_delete=models.CASCADE, null=True, blank=True, default=None
     )
     name = models.CharField(max_length=256, default="No name")
     creation_date = models.DateField(default=datetime.date(1900, 1, 1))
@@ -196,9 +198,11 @@ class ProjectRAG(models.Model):
     project = models.ForeignKey(
         "Project", on_delete=models.CASCADE, related_name="project_rags"
     )
+    # Who asked: the question goes with their account, also when asked on a
+    # dossier shared with them.
     user = models.ForeignKey(
         User,
-        on_delete=models.SET_NULL,
+        on_delete=models.CASCADE,
         null=True,
         blank=True,
         related_name="project_rags",
@@ -267,7 +271,7 @@ class ProjectRAGStats(models.Model):
     classification_stats = models.JSONField(default=dict)
 
     user = models.ForeignKey(
-        User, on_delete=models.SET_NULL, null=True, blank=True, default=None
+        User, on_delete=models.CASCADE, null=True, blank=True, default=None
     )
 
     created_at = models.DateTimeField(auto_now_add=True)
