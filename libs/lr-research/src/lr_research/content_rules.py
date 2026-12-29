@@ -3078,6 +3078,11 @@ def check_calculation(
             if bases
             else t("calculation.incomplete", language)
         )
+    if calculation.pop("lines_cut", False):
+        # Heads were left out (:data:`~lr_research.writing.MAX_COMPONENTS`):
+        # the sum of the others is not the client's figure.
+        reason = t("calculation.lines_cut", language, count=len(components))
+        partial = False
     if reason:
         # The decisions making a line a ceiling are for a determined sum.
         calculation.pop("ceiling", None)

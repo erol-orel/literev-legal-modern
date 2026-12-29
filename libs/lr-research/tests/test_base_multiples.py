@@ -551,3 +551,106 @@ def test_the_practice_sentence_is_no_time_limit(language: str) -> None:
         markers="[S1] [S2]",
     )
     assert not _DEADLINE_RE.search(text)
+
+
+# Art. 336a CO as Fedlex publishes it: six months at most, two in one case.
+ART_336A = {
+    "fr": (
+        "L'indemnité est fixée par le juge, compte tenu de toutes les "
+        "circonstances; toutefois, elle ne peut dépasser le montant "
+        "correspondant à six mois de salaire du travailleur.\n3 En cas de "
+        "congé abusif au sens de l'art. 336, al. 2, let. c, l'indemnité "
+        "ne peut s'élever au maximum qu'au montant correspondant à deux "
+        "mois de salaire du travailleur."
+    ),
+    "de": (
+        "Die Entschädigung wird vom Richter unter Würdigung aller Umstände "
+        "festgesetzt, darf aber den Betrag nicht übersteigen, der dem Lohn "
+        "des Arbeitnehmers für sechs Monate entspricht.\n3 Ist die Kündigung "
+        "nach Artikel 336 Absatz 2 Buchstabe c missbräuchlich, so darf die "
+        "Entschädigung nicht mehr als den Lohn des Arbeitnehmers für zwei "
+        "Monate betragen."
+    ),
+    "it": (
+        "L'indennità è stabilita dal giudice, tenuto conto di tutte le "
+        "circostanze, ma non può superare l'equivalente di sei mesi di "
+        "salario del lavoratore.\n3 Se la disdetta è abusiva perché data nel "
+        "quadro di un licenziamento collettivo (art. 336 cpv. 2 lett. c), "
+        "l'indennità non può superare l'equivalente di due mesi di "
+        "salario del lavoratore."
+    ),
+}
+
+
+@pytest.mark.parametrize("language", ["fr", "de", "it"])
+def test_a_statutes_maximum_is_read_in_its_three_languages(
+    language: str,
+) -> None:
+    for high, kept in ((6, 6), (8, 6)):
+        memo = _memo([_line(0, high, ["L1"])])
+        check_calculation(
+            memo,
+            CalculationSources({"L1": [ART_336A[language]]}, QUESTION),
+            lambda key, **values: None,
+            language,
+        )
+        line = memo["amounts"]["calculation"]["components"][0]
+        assert line["quantity_high"] == kept
+
+
+def _wages(count: int) -> dict[str, Any]:
+    return {
+        "components": [
+            {
+                "label": f"Poste {n}",
+                "quantity": 1,
+                "unit": "month",
+                "rate": {"amount": 6000},
+                "citations": ["L1"],
+            }
+            for n in range(count)
+        ],
+        "low": count * 6000,
+        "high": count * 6000,
+        "text": "Total.",
+    }
+
+
+def _checked(raw: dict[str, Any], short: str) -> dict[str, Any]:
+    calculation = _calculation(raw)
+    memo = _memo([])
+    memo["short_answer"] = short
+    memo["amounts"]["calculation"] = calculation
+    check_calculation(
+        memo,
+        CalculationSources(
+            {"L1": [""]}, "Salaire de CHF 6'000 ; un mois par poste."
+        ),
+        lambda key, **values: None,
+        "fr",
+    )
+    return memo
+
+
+def test_every_head_of_claim_is_in_the_total() -> None:
+    memo = _checked(_wages(6), "Il peut réclamer CHF 36'000.")
+    assert memo["short_answer"] == "Il peut réclamer CHF 36'000."
+    assert memo["amounts"]["calculation"]["high"] == 36000
+
+
+def test_a_calculation_cut_short_is_never_summed() -> None:
+    memo = _checked(_wages(13), "Il peut réclamer CHF 78'000.")
+    calculation = memo["amounts"]["calculation"]
+    assert calculation["determined"] is False
+    assert calculation["reason"] == t("calculation.lines_cut", "fr", count=12)
+    assert "CHF" not in memo["short_answer"]
+    assert "lines_cut" not in calculation
+
+
+def test_a_lump_sum_among_the_heads_is_not_left_out_in_silence() -> None:
+    raw = _wages(2)
+    raw["components"].append({"label": "Frais", "low": 500, "high": 500})
+    raw.update(low=12500, high=12500)
+    memo = _checked(raw, "Il peut réclamer CHF 12'500.")
+    assert memo["amounts"]["calculation"]["determined"] is False
+    assert "12'000" not in memo["short_answer"]

@@ -828,6 +828,16 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "en": "the computation does not give the duration and the rate it "
         "rests on",
     },
+    "calculation.lines_cut": {
+        "fr": "le calcul compte plus de {count} postes : leur total n'est pas "
+        "vérifié",
+        "de": "Die Berechnung umfasst mehr als {count} Posten: Ihre Summe ist "
+        "nicht geprüft",
+        "it": "il calcolo comprende più di {count} voci: il loro totale non è "
+        "verificato",
+        "en": "the computation has more than {count} heads: their total is not "
+        "verified",
+    },
     "calculation.missing_base": {
         "fr": "la question ne donne pas le montant de base ({base}) sur "
         "lequel il se calcule",

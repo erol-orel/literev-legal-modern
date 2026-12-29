@@ -95,7 +95,9 @@ def _figure(value: object) -> int | float | None:
     return _days(value)
 
 
-MAX_COMPONENTS = 4
+# Lines of a calculation, one per head of claim. A longer one is never
+# summed in part: it is marked (``lines_cut``) and stays undetermined.
+MAX_COMPONENTS = 12
 # Characters of the name of a base a line is counted in (« salaire »).
 MAX_BASE_CHARS = 80
 
@@ -128,7 +130,10 @@ def _component(entry: dict[str, Any]) -> dict[str, Any] | None:
     # The base a line is counted in when the question does not give it
     # (« salaire »: « 2 à 4 mois de salaire »); a line with a rate has none.
     base = "" if rate else as_text(entry.get("base"), MAX_BASE_CHARS)
-    if quantity is None and rate is None and not base:
+    low, high = _figure(entry.get("low")), _figure(entry.get("high"))
+    # A sum without its quantity and rate is kept: it is part of the total,
+    # and the checks say it cannot be verified.
+    if all(v is None for v in (quantity, rate, low, high)) and not base:
         return None
     return {
         "label": as_text(entry.get("label"), 200),
@@ -139,8 +144,8 @@ def _component(entry: dict[str, Any]) -> dict[str, Any] | None:
         "base": base,
         "rate": rate,
         "low_rate": _rate(entry.get("low_rate"), unit),
-        "low": _figure(entry.get("low")),
-        "high": _figure(entry.get("high")),
+        "low": low,
+        "high": high,
         "citations": citation_ids(entry.get("citations")),
     }
 
@@ -164,11 +169,11 @@ def _calculation(value: object) -> dict[str, Any] | None:
         if isinstance(entry, dict)
         for component in [_component(entry)]
         if component is not None
-    ][:MAX_COMPONENTS]
-    calculation = {
+    ]
+    calculation: dict[str, Any] = {
         "text": as_text(value.get("text"), 1500),
         "basis": as_text(value.get("basis"), 120),
-        "components": components,
+        "components": components[:MAX_COMPONENTS],
         "low": _figure(value.get("low")),
         "high": _figure(value.get("high")),
         "currency": as_text(value.get("currency"), 10).upper() or "CHF",
@@ -181,6 +186,8 @@ def _calculation(value: object) -> dict[str, Any] | None:
     }
     if not (calculation["text"] or components or calculation["missing_bases"]):
         return None
+    if len(components) > MAX_COMPONENTS:
+        calculation["lines_cut"] = True
     return calculation
 
 

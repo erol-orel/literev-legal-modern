@@ -2882,7 +2882,9 @@ and a memo stored before has none of them (see "Older memos" below).
   the unlawful conditions.
 - `amounts.calculation`: the client's figure, proposed by the model and
   checked by the engine (`content_rules.check_calculation`). It has one
-  `components` entry per head of claim (at most four): a `quantity` in
+  `components` entry per head of claim (at most `MAX_COMPONENTS`, 12;
+  a longer calculation is never summed in part: it stays undetermined, and
+  so does one with a sum given without its quantity and rate): a `quantity` in
   `unit` `day` or `month` (137 days of detention; 2.9 months of wages until
   the end of the notice period), an optional `quantity_high`, a `rate` (per
   day or per month) with the sources it comes from, an optional lower rate
