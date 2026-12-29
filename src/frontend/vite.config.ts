@@ -88,6 +88,8 @@ export default defineConfig({
     environment: "jsdom",
     setupFiles: ["./src/test/setup.ts"],
     css: false,
+    // Longer than one wait of Testing Library (`asyncUtilTimeout`, setup.ts).
+    testTimeout: 15_000,
     coverage: {
       provider: "v8",
       reportsDirectory: "coverage",
