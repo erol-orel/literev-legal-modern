@@ -512,8 +512,8 @@ class TestPageOne:
             "Chiffrer et documenter les prétentions | dans le délai fixé par "
             "le Ministère public — droit pouvant être perdu si le délai est manqué"
         ) in page
-        assert page.index("Recourir contre une indemnité") < page.index(
-            "Chiffrer et documenter"
+        assert page.index("Chiffrer et documenter") < page.index(
+            "Recourir contre une indemnité"
         )
         assert "Risque principal : Prétention perdue" in page
         assert "Appréciation : Bonnes chances" in page
@@ -1977,7 +1977,7 @@ class TestNote:
         procedure = _between(document, "Procédure et délais", "Limites")
         assert procedure.startswith(
             "Procédure et délais\nAutres actions\n"
-            "Recourir contre une indemnité insuffisante — "
+            "Chiffrer et documenter les prétentions — "
         )
 
     def test_without_steps_page_one_points_nowhere(self) -> None:
