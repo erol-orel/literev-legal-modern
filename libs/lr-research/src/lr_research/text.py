@@ -488,6 +488,34 @@ def _rstrip_blanks(text: str) -> str:
 
 
 _LEADING_NUMBER_RE = re.compile(r"\d+(?:\.\d+)*")
+# A line that ends on what announces a number: the number opening the next
+# line belongs to a citation wrapped there (« 26 agosto 2020 consid.\n2.1
+# con rinvii », « Erw.\n5a hiervor »).
+_REFERENCE_END_RE = re.compile(
+    r"(?:\b(?:consid[ée]rants?|considerand[oi]|Erw[äa]gung(?:en)?|consid|cons"
+    r"|Erw|art|cifr[ae]|Ziff(?:er)?)\.?"
+    r"|\b(?:al|Abs|cpv|let|lit|ch|nn?|nos?|Nr|pp?|pagg?|Rz|Rn|para?|vgl|cfr?"
+    r"|vol)\.|§)$",
+    re.IGNORECASE,
+)
+# « E. » and « S. » also end a line as a party's initial: the number is a
+# reference's when its line goes on in lower case or with a punctuation mark.
+_INITIAL_END_RE = re.compile(r"(?<![\w.])[ES]\.$")
+_REFERENCE_GOES_ON_RE = re.compile(
+    r"\d+(?:\.\d+)*[a-z]?(?:/[a-z]{2})?[^\S\n]*(?:[;,()]|[a-zà-ÿ])"
+)
+
+
+def _wrapped_reference(text: str, start: int) -> bool:
+    """Whether the number at ``start``, which opens a line, belongs to a
+    reference the line above ends on."""
+    previous = _line_before(text, start)
+    if _REFERENCE_END_RE.search(previous):
+        return True
+    return (
+        _INITIAL_END_RE.search(previous) is not None
+        and _REFERENCE_GOES_ON_RE.match(text, start) is not None
+    )
 
 
 def _heads_here(text: str, start: int) -> bool:
@@ -495,13 +523,17 @@ def _heads_here(text: str, start: int) -> bool:
 
     Blanks include no-break spaces. A number right after its own parent
     heading opens a line too: Geneva writes a considérant's first part on
-    the parent's line (« 3.   3.1. À teneur … », « 2. 2.1.1. »).
+    the parent's line (« 3.   3.1. À teneur … », « 2. 2.1.1. »). A number
+    that ends a reference wrapped onto the line (« consid.\n2.1 con
+    rinvii ») opens nothing.
     """
     stripped = _rstrip_blanks(text[:start])
     if stripped.endswith("§"):
         stripped = _rstrip_blanks(stripped[:-1])
-    if not stripped or stripped.endswith("\n"):
+    if not stripped:
         return True
+    if stripped.endswith("\n"):
+        return not _wrapped_reference(text, start)
     if stripped[-1] in ".:;!?»)]" and not _is_abbreviation(stripped[:-1]):
         previous = stripped[:-1].rsplit(None, 1)
         word = previous[-1] if previous else ""
@@ -521,7 +553,7 @@ def _heads_here(text: str, start: int) -> bool:
 
 
 _HEADING_NUMBER_RE = re.compile(
-    r"(?<![\w.])(\d{1,3}(?:\.\d{1,2})*[a-z]?)"
+    r"(?<![\w.])(\d{1,3}(?:\.\d{1,2})*[a-z]?)(?:/[a-z]{2}(?=[.)]))?"
     r"(?:\.\s?[-\N{EN DASH}\N{EM DASH}]{1,2}|\.|\))?(?=\s)"
 )
 # The running number of a published leading decision in its volume, which
@@ -614,7 +646,8 @@ def heading_before(text: str, position: int, *, paragraphs: bool) -> str:
     Returns
     -------
     str
-        For example ``"3.1"``, or ``""`` when no heading precedes.
+        For example ``"3.1"``, ``"2b"`` under the sub-heading ``b)`` of an
+        older decision's considérant 2, or ``""`` when no heading precedes.
 
     Notes
     -----
@@ -631,11 +664,18 @@ def heading_before(text: str, position: int, *, paragraphs: bool) -> str:
     skips considérants: ``4.1`` then ``11.``). A number after a sentence on
     the same line (« … 70 jours. 10. Le tribunal ») must be the expected
     next heading. A heading never falls back to an earlier one: the nearest
-    number that looks like a heading is taken.
+    number that looks like a heading is taken. A passage that opens with its
+    own heading (« 3.1.5 Conformément à … ») is under that heading.
     """
+    position = max(0, position)
+    opening = _HEADING_NUMBER_RE.match(
+        text, position
+    ) or _LETTER_HEADING_RE.match(text, position)
+    stop = opening.end() + 1 if opening else position
     found = ""
+    found_at = 0
     divided = False
-    for match in _HEADING_NUMBER_RE.finditer(text, 0, max(0, position)):
+    for match in _HEADING_NUMBER_RE.finditer(text, 0, stop):
         number = match.group(1)
         closed = len(match.group(0)) > len(number)
         if paragraphs:
@@ -657,9 +697,32 @@ def heading_before(text: str, position: int, *, paragraphs: bool) -> str:
             text, match, found, divided
         ):
             continue
-        found = number
+        found, found_at = number, match.start()
         divided = "." in number
-    return found
+    if paragraphs or not found or divided:
+        return found
+    digits = found.rstrip(_LETTERS)
+    if any(True for _ in _heading_positions(f"{digits}.1", text)):
+        return found
+    letter = ""
+    for sub, at in _letter_headings(text, digits, found_at, stop):
+        # Sub-headings follow each other, from a) or from the one that
+        # opens the considérant (« 1. b) » in an extract). Any other order
+        # is a list or an extract with gaps: the considérant alone is sure.
+        if letter:
+            # « b/bb. » after « b/aa. » is still under b.
+            follows = ord(sub) == ord(letter) + 1 or (
+                sub == letter and text[at + 1 : at + 2] == "/"
+            )
+        else:
+            between = text[found_at + len(digits) : at]
+            follows = sub == "a" or not re.search(r"\w", between)
+        if not follows:
+            return digits
+        letter = sub
+    if letter and _letter_heading_found(digits + letter, text):
+        return digits + letter
+    return digits
 
 
 def _plausible_heading(
@@ -704,13 +767,15 @@ def heading_found(number: str, text: str) -> bool:
     The running number of a published decision (``28. Extrait de l'arrêt
     … dans la cause …``) is not a considérant either. A considérant whose
     own heading is not written but whose parts are (``4.6`` when the text
-    heads ``4.6.1`` and ``4.6.2``) is found too.
+    heads ``4.6.1`` and ``4.6.2``, ``4`` when it heads ``4a.``) is found
+    too.
     """
     text = text or ""
     if any(True for _ in _heading_positions(number, text)):
         return True
-    if _CONSIDERANT_NUMBER_RE.fullmatch(number) and any(
-        True for _ in _heading_positions(number, text, parts=True)
+    if _CONSIDERANT_NUMBER_RE.fullmatch(number) and (
+        any(True for _ in _heading_positions(number, text, parts=True))
+        or any(True for _ in _heading_positions(f"{number}a", text))
     ):
         return True
     return _letter_heading_found(number, text)
@@ -727,7 +792,7 @@ def _heading_positions(
     parts does (``3.1.2`` for ``3.1``)."""
     part = r"(?:\.\d{1,2})+" if parts else ""
     pattern = re.compile(
-        rf"(?<![\w.]){re.escape(number)}{part}"
+        rf"(?<![\w.]){re.escape(number)}{part}(?:/[a-z]{{2}}(?=[.)]))?"
         r"(?:\.\s?[-\N{EN DASH}\N{EM DASH}]{1,2}|\.|\))?(?=\s|$)",
         re.IGNORECASE,
     )
@@ -738,10 +803,57 @@ def _heading_positions(
             yield match.start()
 
 
-# The next numbered heading of an older decision (« 3.- », « 3. »).
+# The next numbered heading of an older decision (« 3.- », « 3. », « 3a. »).
 _NEXT_HEADING_RE = re.compile(
-    r"(?<![\w.])\d{1,2}(?:\.\s?[-\N{EN DASH}\N{EM DASH}]{1,2}|\.)(?=\s)"
+    r"(?<![\w.])\d{1,2}(?:[a-z](?:/[a-z]{2})?)?"
+    r"(?:\.\s?[-\N{EN DASH}\N{EM DASH}]{1,2}|\.)(?=\s)"
 )
+_LETTERS = "abcdefghijklmnopqrstuvwxyz"
+# A sub-heading of an older decision: « b) », and « b. » or « b/aa. » where
+# the considérant itself is headed « 4a. » (Graubünden).
+_LETTER_HEADING_RE = re.compile(
+    r"(?<![\w.])(?P<letter>[a-z])(?:/[a-z]{2})?(?P<close>[.)])(?=\s)"
+)
+
+
+def _letter_headings(
+    text: str, digits: str, start: int, stop: int
+) -> Iterator[tuple[str, int]]:
+    """The lettered sub-headings of the considérant ``digits`` headed at
+    ``start``, before ``stop``: each letter and where it stands.
+
+    The letter follows the considérant's number (``2.- a)``, ``4a.``) or
+    opens a line; see :func:`_letter_heading_found` for the lists left out.
+    """
+    own = re.compile(
+        rf"{re.escape(digits)}(?P<letter>[a-z])(?:/[a-z]{{2}})?(?P<close>[.)])"
+    ).match(text, start)
+    if own:
+        yield own["letter"], start
+    dotted = own is not None and own["close"] == "."
+    opening = re.compile(
+        rf"{re.escape(digits)}\.?\s?[-\N{{EN DASH}}\N{{EM DASH}}]*"
+    )
+    begin = own.end() if own else start
+    for found in _LETTER_HEADING_RE.finditer(text, begin, stop):
+        letter = found["letter"]
+        if found["close"] == "." and not dotted:
+            continue
+        if not own and opening.fullmatch(text[start : found.start()].rstrip()):
+            yield letter, found.start()
+            continue
+        line_start = _rstrip_blanks(text[: found.start()])
+        if line_start and not line_start.endswith("\n"):
+            continue
+        # A list under a line ending « : » or « ; » (« les conditions
+        # suivantes :\na) une détention »), or going on in lower case, is no
+        # sub-heading; a sub-letter (« c) aa) ») is no word.
+        if _line_before(text, found.start()).endswith((":", ";", ",")) or (
+            _LOWER_WORD_RE.match(text, found.end())
+            and not _SUB_LETTER_RE.match(text, found.end())
+        ):
+            continue
+        yield letter, found.start()
 
 
 def _letter_heading_found(number: str, text: str) -> bool:
@@ -763,31 +875,19 @@ def _letter_heading_found(number: str, text: str) -> bool:
     digits, letter = match.groups()
     if any(True for _ in _heading_positions(f"{digits}.1", text)):
         return False
-    letter_re = re.compile(rf"(?<![\w.]){letter}\)(?=\s)")
-    opening = re.compile(
-        rf"{re.escape(digits)}\.?\s?[-\N{{EN DASH}}\N{{EM DASH}}]*"
-    )
-    for start in _heading_positions(digits, text):
+    for start in (
+        *_heading_positions(digits, text),
+        *_heading_positions(f"{digits}a", text),
+    ):
         stop = len(text)
         for following in _NEXT_HEADING_RE.finditer(text, start + len(digits)):
             if _heads_here(text, following.start()):
                 stop = following.start()
                 break
-        for found in letter_re.finditer(text, start, stop):
-            before = text[start : found.start()].rstrip()
-            if opening.fullmatch(before):
-                return True
-            line_start = _rstrip_blanks(text[: found.start()])
-            if line_start and not line_start.endswith("\n"):
-                continue
-            # A list under a line ending « : » or « ; » (« les conditions
-            # suivantes :\na) une détention »), or going on in lower case,
-            # is no sub-heading; a sub-letter (« c) aa) ») is no word.
-            if _line_before(text, found.start()).endswith((":", ";", ",")) or (
-                _LOWER_WORD_RE.match(text, found.end())
-                and not _SUB_LETTER_RE.match(text, found.end())
-            ):
-                continue
+        if any(
+            found == letter
+            for found, _ in _letter_headings(text, digits, start, stop)
+        ):
             return True
     return False
 

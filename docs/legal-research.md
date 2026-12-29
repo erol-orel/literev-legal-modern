@@ -496,7 +496,8 @@ of what is left, read as in the excerpts below), or its last characters when
 Quotes, amounts and bases are accepted from either version, and the verifier
 checks the memo against both texts. A quote found in the ATF is pinpointed in
 it (`consid. 3.1`); one found only in the judgment carries its docket
-(`6B_478/2016 consid. 4.1`).
+(`consid. 4.1 (6B_478/2016, non publié)`), and so does every pinpoint of the
+memo's texts to a considérant the ATF leaves out ("Pinpoints" below).
 
 One decision held by two sources is one candidate too. The Geneva ATAS are in
 `chambre_administrative` (the court's export) and in `ge_cj_014`
@@ -2831,6 +2832,43 @@ pinpoint is the nearest heading before it, never an earlier one (a quote in
 judgment an ATF was published from keeps the ATF reference; its pinpoint is
 the ATF's considérant when the ATF has it, else « consid. 4 (6B_1234/2020,
 non publié) ».
+
+**Pinpoints.** Every pinpoint of 8 memos was checked against its decision
+(29 December 2026); what the errors taught is in `lr_research.text` and
+`lr_research.pinpoints`:
+
+- A number that opens a line under a line ending on « consid. », « Erw. »,
+  « art. », « n. » … is the end of a citation wrapped there, no heading
+  (« consid.\n2.1 con rinvii » had pinned the quotes after it to « 2.1 »);
+  under « E. » or « S. », also a party's initial, when the line goes on in
+  lower case or with a punctuation mark.
+- A quote that opens with its own heading (« 3.1.5 Conformément à … ») is under
+  it, not under the one before.
+- In a considérant with lettered sub-headings and no `2.1`, the pinpoint has
+  the letter (« consid. 2b », « consid. 8d »; Graubünden's « 4a. », « b/bb. »
+  give « 4b »). The letters must follow each other from a) or from the one
+  opening the considérant; otherwise the considérant alone is given.
+- A quote from the operative part or the appeal instructions under it (« Le
+  recours doit être formé dans les trente jours … ») has no pinpoint.
+- The whole list is the pinpoint (« consid. 4.7.6, 4.7.9 e 4.9.4 », « E. 2.2.1
+  und 3.1–3.2 », « consid. 3b/aa und 5b », « 3.1 à 3.4 »). Each number is
+  checked and only the wrong one goes.
+- A considérant that is only in the full judgment is written with its docket,
+  after the published ones: « ATF 139 IV 243 consid. 3.2 (6B_53/2013, non
+  publié) », « (consid. 4.3, 2C_468/2019, nicht publiziert) » between
+  parentheses. The rules (`points[].rule`) are left as they are: their
+  `pinpoint` beside them says it.
+- The pinpoints the reader writes without a reference (« (consid. 3.2) », « Au
+  consid. 3.2, … ») and those after a marker (« [S1], consid. 3.2 ») are checked
+  too. One the decision does not have goes, unless the next considérant is
+  headed: the text may leave it out (« (...) ») or have lost its heading (a
+  scan).
+- When what the memo says right after the citation (to the next citation, « ; »
+  or the end of the sentence) has a sum, the considérant cited has none of its
+  figures (sums, durations), and exactly one other considérant has all of its
+  sums, one of them there only, the pinpoint is corrected to it
+  (`warn.pinpoint_moved`). A sum stated only in the facts or as the value in
+  dispute moves nothing: the considérant cited may be why it was confirmed.
 
 ### Grounding the sentences without a source
 

@@ -40,16 +40,35 @@ _ATF_NEXT_RE = re.compile(
     rf"{_ATF_GAP}\s*(?:[;,]|\b(?:et|und|e)\b)\s*(?:(?:ATF|BGE|DTF)\s+)?"
     rf"(?P<vol>\d{{1,3}})\s+(?P<part>{_ROMAN})\s+(?P<page>\d{{1,4}})\b"
 )
-# A range of lettered sub-headings (« E. 3b-c », « consid. 2a-b ») ends in a
-# bare letter: it belongs to the pinpoint, so dropping a wrong pinpoint does
-# not leave « -c » behind. « c. » and « n. » are words (not « inc. », « Fn. »),
-# and the end of a range is no docket (« consid. 1.3 et 6B_472/2012 ») nor
-# the next ATF (« consid. 4.1 et 142 IV 129 »).
+# One number of a pinpoint, with the letter and sub-letter of an older
+# decision (« 2b », « 3b/aa ») or the end of its range (« 3.1-3.2 », « 3b-c »).
+# The end of a range or of a list is no docket (« consid. 1.3 et
+# 6B_472/2012 », « consid. 3, 12.2015.178 ») nor the next ATF (« consid. 4.1
+# et 142 IV 129 »).
+_PIN_NUMBER = r"\d+(?:\.\d+)*[a-z]?(?:/[a-z]{2}\b)?"
+_PIN_NEXT = (
+    r"\d+(?:\.\d{1,2})*[a-z]?(?:/[a-z]{2}\b)?(?![\w/]|\.\d)"
+    rf"(?!\s+{_ROMAN}\s+\d)(?!\s*%)"
+)
+PINPOINT_ITEM = (
+    rf"{_PIN_NUMBER}(?:\s*[-\N{{EN DASH}}]\s*{_PIN_NEXT}"
+    r"|(?<=[a-z])[-\N{EN DASH}][a-z]\b)?"
+)
+# What joins the numbers. After a comma, « à », « a » or « bis », a bare
+# number is one only when the list goes on or ends there: « consid. 3, 5 et
+# 7 », not « consid. 3, 30 jours ».
+_PIN_LIST_GOES_ON = (
+    r"(?=\d+(?:\.\d|[a-z]\b)|\d+\s*(?:[,;.)\]\[]|$|(?:et|und|e|and)\b))"
+)
+PINPOINT_SEPARATOR = (
+    r"(?:\s*\b(?:et|und|e|and)\b\s*|\s*,\s*(?:(?:et|und|e|and)\s+)?"
+    rf"{_PIN_LIST_GOES_ON}|\s+(?:à|a|bis)\s+{_PIN_LIST_GOES_ON})(?=\d)"
+)
+# « c. » and « n. » are words (not « inc. », « Fn. »).
 PINPOINT_RE = re.compile(
     r"\s*,?\s*(?P<pin>(?:consid(?:érants?)?\.?|cons\.|\bc\.|E\.|Erw\.|§|"
-    r"para\.?|par\.|\bn\.)\s*\d+(?:\.\d+)*[a-z]?(?:\s*(?:et|und|e|and|-|"
-    r"\N{EN DASH})\s*\d+(?:\.\d+)*[a-z]?(?![\w/])"
-    rf"(?!\s+{_ROMAN}\s+\d)|(?<=[a-z])[-\N{{EN DASH}}][a-z]\b)?)",
+    rf"para\.?|par\.|\bn\.)\s*{PINPOINT_ITEM}"
+    rf"(?:{PINPOINT_SEPARATOR}(?={_PIN_NEXT}){PINPOINT_ITEM})*)",
 )
 _DOCKET_RE = re.compile(
     r"\b(?P<chamber>\d{1,2}[A-Z]{1,2})[_.](?P<num>\d{1,5})/(?P<year>\d{4}|\d{2})\b"

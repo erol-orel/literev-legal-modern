@@ -975,7 +975,10 @@ class _Evidence:
         extract keeps the judgment's numbering), else the judgment's
         considérant marked unpublished, with the docket in brackets
         (« consid. 2.6 (6B_1160/2022, non publié) »). The docket never
-        stands where the ATF reference is expected.
+        stands where the ATF reference is expected. A quote from the
+        operative part or the appeal instructions under it (« Le recours
+        doit être formé dans les trente jours … ») is in no considérant and
+        has no pinpoint.
         """
         if not quote:
             return "", ""
@@ -989,6 +992,9 @@ class _Evidence:
         if match.score < QUOTE_MIN_SCORE or not match.text:
             return "", ""
         paragraphs = hit.level == "international"
+        parts = split_decision(text)
+        if parts and parts.operative and match.start >= parts.operative[0]:
+            return match.text, ""
         number = heading_before(text, match.start, paragraphs=paragraphs)
         own = self.candidate.hit
         prefix = (
@@ -1244,6 +1250,7 @@ def _read(
         facts=data["facts"],
         dropped=dropped,
         amounts_found=data["amounts_found"],
+        published_text=own_text if twin_text else "",
     )
 
 
