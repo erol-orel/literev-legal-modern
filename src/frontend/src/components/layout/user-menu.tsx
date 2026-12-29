@@ -65,7 +65,10 @@ export function UserMenu() {
           className="size-9 rounded-full p-1"
           aria-label={t("accountMenu")}
         >
-          <span className="flex size-7 items-center justify-center rounded-full bg-linear-to-br from-primary/30 to-primary/10 text-[0.7rem] font-semibold text-primary-text ring-1 ring-inset ring-primary/30">
+          <span
+            aria-hidden="true"
+            className="flex size-7 items-center justify-center rounded-full bg-linear-to-br from-primary/30 to-primary/10 text-[0.7rem] font-semibold text-primary-text ring-1 ring-inset ring-primary/30"
+          >
             {user.email ? initials(user.email) : <User className="size-4" />}
           </span>
         </Button>

@@ -133,7 +133,8 @@ export function ResearchProgress({ research }: { research: Research }) {
                 className={cn(
                   "flex h-19 items-start gap-3 rounded-lg border px-3 py-2.5 transition-colors",
                   state === "current" && "border-primary/50 bg-primary/5",
-                  state === "upcoming" && "opacity-60",
+                  // Dashed, not faded: its text keeps its contrast.
+                  state === "upcoming" && "border-dashed",
                 )}
               >
                 <span
@@ -153,7 +154,12 @@ export function ResearchProgress({ research }: { research: Research }) {
                   )}
                 </span>
                 <span className="min-w-0">
-                  <span className="block text-sm font-medium leading-tight text-foreground">
+                  <span className={cn(
+                      "block text-sm font-medium leading-tight",
+                      state === "upcoming"
+                        ? "text-muted-foreground"
+                        : "text-foreground",
+                    )}>
                     {t(info.label)}
                     <span className="sr-only">
                       {t(

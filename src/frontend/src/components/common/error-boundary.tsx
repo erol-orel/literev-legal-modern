@@ -27,9 +27,9 @@ function CrashNotice({ onRetry }: { onRetry: () => void }) {
         className="mx-auto mb-3 size-8 text-destructive-text"
         aria-hidden
       />
-      <h2 className="text-lg font-semibold text-foreground">
+      <h1 className="text-lg font-semibold text-foreground">
         {t("crashTitle")}
-      </h2>
+      </h1>
       <p className="mt-1 text-sm text-muted-foreground">{t("crashBody")}</p>
       <div className="mt-5 flex flex-wrap justify-center gap-2">
         <Button onClick={onRetry}>

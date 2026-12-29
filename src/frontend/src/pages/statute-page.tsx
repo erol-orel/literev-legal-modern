@@ -100,6 +100,7 @@ function StatuteView() {
   if (!parsed) {
     return (
       <EmptyState
+        heading="h1"
         icon={SearchX}
         title={t("invalidLink")}
         description={t("invalidStatuteLinkBody")}
@@ -112,6 +113,7 @@ function StatuteView() {
     if (statute.error instanceof ApiError && statute.error.status === 404) {
       return (
         <EmptyState
+          heading="h1"
           icon={SearchX}
           title={`Art. ${article} ${act}`}
           description={t("articleNotIndexed")}
@@ -121,6 +123,7 @@ function StatuteView() {
     }
     return (
       <Alert variant="destructive" className="mt-4">
+        <h1 className="sr-only">{`Art. ${article} ${act}`}</h1>
         <AlertTitle>{t("articleFailed")}</AlertTitle>
         <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
           <span>{errorMessage(statute.error, t("articleFailed"))}</span>

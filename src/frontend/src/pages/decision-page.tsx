@@ -670,6 +670,7 @@ function DecisionView() {
       <>
         <BackButton />
         <EmptyState
+          heading="h1"
           icon={SearchX}
           title={t("invalidLink")}
           description={t("invalidLinkBody")}
@@ -718,6 +719,7 @@ function DecisionView() {
         <BackButton />
         {notFound ? (
           <EmptyState
+            heading="h1"
             icon={SearchX}
             title={t("notFound")}
             description={t("notFoundBody")}
@@ -725,7 +727,9 @@ function DecisionView() {
           />
         ) : (
           <Alert variant="destructive" className="mt-4">
-            <AlertTitle>{t("loadFailedTitle")}</AlertTitle>
+            <h1 className="mb-1 font-medium leading-none tracking-tight">
+              {t("loadFailedTitle")}
+            </h1>
             <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
               <span>
                 {errorMessage(decision.error, t("loadFailed"))}

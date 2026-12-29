@@ -224,7 +224,7 @@ function DecisionRow({
                   decision.record_key,
                 )}?view=cited-by`}
                 state={DECISION_LINK_STATE}
-                aria-label={t("citedByNamed", { title: name })}
+                aria-label={t("labelled", { label: t("citedBy"), text: name })}
               >
                 <BookOpen aria-hidden />
                 {t("citedBy")}

@@ -380,12 +380,6 @@ export const dossierMessages = defineMessages({
     it: "Citata da",
     en: "Cited by",
   },
-  citedByNamed: {
-    fr: "Décisions qui citent {title}",
-    de: "Entscheide, die {title} zitieren",
-    it: "Decisioni che citano {title}",
-    en: "Decisions citing {title}",
-  },
   // « Décisions »: every decision found
   decisionsHeading: {
     fr: "Décisions trouvées",
