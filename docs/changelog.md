@@ -2,6 +2,12 @@ Release Notes
 ---
 
 
+## [1.23.1](https://github.com/erol-orel/literev-legal-modern/compare/1.23.0...1.23.1) (2026-12-29)
+
+### Bug Fixes
+
+* **accounts:** answer in the interface's language, accept a code 30 seconds off ([#222](https://github.com/erol-orel/literev-legal-modern/issues/222)) ([55055fd](https://github.com/erol-orel/literev-legal-modern/commit/55055fd46fdfa6ad17ca52db47b6b46cc33c37c7))
+
 ## [1.23.0](https://github.com/erol-orel/literev-legal-modern/compare/1.22.0...1.23.0) (2026-12-29)
 
 ### Features
