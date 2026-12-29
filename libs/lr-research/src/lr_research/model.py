@@ -227,7 +227,8 @@ class Amount:
     ``costs`` (court or party costs, fees, VAT) or ``other`` (a day-fine
     rate, a restitution…: :data:`~lr_contracts.research.AMOUNT_KINDS`);
     ``months`` the number of monthly wages it amounts to when the decision
-    says so (« trois mois de salaire »).
+    says so (« trois mois de salaire »); ``pinpoint`` the considérant that
+    holds the sum, found by the engine when there is exactly one.
     """
 
     amount: float
@@ -238,6 +239,7 @@ class Amount:
     basis: str = ""
     kind: str = "awarded"
     months: float | None = None
+    pinpoint: str = ""
 
 
 @dataclass(frozen=True, slots=True)

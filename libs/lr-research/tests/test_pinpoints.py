@@ -12,6 +12,7 @@ from lr_research.model import Candidate
 from lr_research.pinpoints import (
     check_pinpoint,
     cites_considerant,
+    considerant_of_amount,
     considerant_of_sums,
     split_pinpoint,
 )
@@ -327,3 +328,29 @@ def test_cites_considerant() -> None:
     assert cites_considerant(f"consid. 9{DASH}13", "11a")
     assert not cites_considerant(f"consid. 3.1{DASH}3.4", "3.5")
     assert not cites_considerant("consid. 3", "31")
+
+
+AWARDS = (
+    "EN DROIT\n\n1. Le recours est recevable, la valeur litigieuse étant de "
+    "15'000 fr.\n\n3.2. L'employée réclame 40'000 fr. Le premier juge a "
+    "alloué 8'000 fr.\n\n3.3. Au vu de la gravité de l'atteinte, un montant "
+    "de 15'000 fr. est équitable. Les 8'000 fr. alloués sont insuffisants."
+    "\n\nPAR CES MOTIFS,\n\nCondamne l'intimée à verser 15'000 fr. et 1'200 "
+    "fr. de dépens."
+)
+
+
+@pytest.mark.parametrize(
+    ("amount", "number"),
+    [
+        (15000, "3.3"),  # not the value in dispute nor the operative part
+        (40000, "3.2"),
+        (8000, ""),  # two considérants hold it
+        (1200, ""),  # the operative part only
+        (999, ""),
+    ],
+)
+def test_a_sum_has_the_one_considerant_that_holds_it(
+    amount: float, number: str
+) -> None:
+    assert considerant_of_amount(amount, AWARDS) == number

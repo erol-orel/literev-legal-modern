@@ -55,6 +55,7 @@ from .model import (
     ReadDecision,
     RegimeChange,
 )
+from .pinpoints import considerant_of_amount
 from .prompts import reading_messages
 from .quantum import basis_key, basis_members, calculation_steps
 from .references import (
@@ -1015,6 +1016,15 @@ class _Evidence:
             pinpoint = f"{pinpoint} ({docket}, {unpublished})"
         return match.text, pinpoint
 
+    def amount_pinpoint(self, amount: float, unit: str) -> str:
+        """The considérant of the decision's own text that holds a sum."""
+        hit = self.candidate.hit
+        if unit == "percent" or hit.level == "international":
+            return ""
+        number = considerant_of_amount(amount, self.own)
+        prefix = _PINPOINT_PREFIX.get(hit.language, "consid.")
+        return f"{prefix} {number}" if number else ""
+
     def basis(self, basis: str) -> str:
         """``basis`` when it names an article the decision itself cites.
 
@@ -1215,6 +1225,7 @@ def _read(
                 if entry["months"] is not None
                 and entry["months"] in _month_values(evidence.text)
                 else None,
+                pinpoint=evidence.amount_pinpoint(value, entry["unit"]),
             )
         )
     # A rate the court reduced before awarding a total is no award.

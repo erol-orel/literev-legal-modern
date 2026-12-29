@@ -715,7 +715,9 @@ considérant it belongs to is read from the text, so do not give one.
 - "points": up to three rules of practice the court states for our issues — \
 a rate, the start date of interest, a tariff, a time limit, a waiver, a \
 burden of proof —, each as {"rule": the rule in one sentence, "quote": the \
-passage stating it, copied character for character}.
+passage stating it, copied character for character}. The instructions on \
+appeal against the decision itself, after its operative part, are no rule \
+of practice.
 - "cited": the leading decisions (ATF / BGE / DTF, Federal Supreme Court \
 judgments, ECtHR judgments) the court relies on for the point that matters \
 to our issues, written exactly as in the excerpts, with their considérant \
@@ -893,7 +895,10 @@ condition, amount, time limit, competent authority and case outcome: \
 else inside the brackets.
 - Cite decisions precisely: name a decision by its citation exactly as \
 listed, add the pinpoint the brief gives for the point you rely on, then its \
-marker: "ATF 143 IV 339 consid. 3.1 [S1]". When several sources make the \
+marker: "ATF 143 IV 339 consid. 3.1 [S1]". A pinpoint belongs to the rule, \
+the quote or the sum it is given beside, and to nothing else: for a sum use \
+its own, and for a holding, an outcome or a sum the brief gives none for, \
+write the citation and the marker without any. When several sources make the \
 same point, lead with the leading decisions (ATF / BGE / DTF, Grand Chamber \
 judgments). A decision marked "FORMER LAW" applied law that no longer \
 governs: rely on it only for what still holds, and say so.
@@ -1369,6 +1374,7 @@ def _decision_block(decision: ReadDecision, detail: _Detail) -> list[str]:
             extra.append(f"{format_number(amount.months)} months' wages")
         if amount.basis:
             extra.append(amount.basis)
+        extra.append(amount.pinpoint or "no considérant: marker alone")
         suffix = f" ({', '.join(extra)})" if extra else ""
         lines.append(
             f"{_KIND_LABELS.get(amount.kind, 'Amount awarded')}: "

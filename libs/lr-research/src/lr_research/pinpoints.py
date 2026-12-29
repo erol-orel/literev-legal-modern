@@ -228,6 +228,15 @@ def _considerants(texts: list[str], wanted: Figure, find: Finder) -> set[str]:
     return found
 
 
+def considerant_of_amount(amount: float, text: str) -> str:
+    """The one considérant of ``text`` in which the sum ``amount`` is
+    written, the operative part and the value in dispute left out; ``""``
+    when none or several hold it (stated, then discussed again)."""
+    wanted = Figure("", (frozenset({amount}),), 0, 0)
+    found = _considerants([text], wanted, find_money)
+    return found.pop() if len(found) == 1 else ""
+
+
 def considerant_of_sums(clause: str, pinpoint: str, texts: list[str]) -> str:
     """Where the sums of ``clause`` are when ``pinpoint`` has no figure of it.
 
