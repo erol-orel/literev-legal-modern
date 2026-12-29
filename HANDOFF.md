@@ -1833,8 +1833,11 @@ No paid run was needed; the effect on a new G1 run is not measured yet.
     show: six runs at 20 read and cited 28 gold decisions of 43, six at 12 also
     28, key points no better, for 15 to 32 % more input tokens on the three
     paired runs (three of the runs at 12 date from the days before). The default
-    stays 12. The runs found a real defect: sums written « 12‘000 » were dropped
-    as invented in half the sources, now read (`text.plain_separators`).
+    stays 12. Choosing in three passes merged by vote (11 plans, three draws
+    each): 34.7 gold decisions a draw against 35.0, the draws overlapping by
+    0.888 against 0.886: not adopted. The runs found a real defect: sums written
+    « 12‘000 » were dropped as invented in half the sources, now read
+    (`text.plain_separators`).
 
 ## Frontend contract (still applies)
 
