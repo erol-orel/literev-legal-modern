@@ -1012,7 +1012,7 @@ def check_text(
         if citation.pinpoint and not pinpoint_found(
             citation.pinpoint, index.text(found)
         ):
-            edits.append((citation.end, citation.pin_end, ""))
+            edits.append((citation.pin_cut, citation.pin_end, ""))
             log.add(
                 "warn.pinpoint_dropped",
                 pinpoint=citation.pinpoint,

@@ -2590,6 +2590,19 @@ is one warning and two removals (memos verified before December 2026 counted
 the distinct warnings). Renderers show both counts in the verification
 banner.
 
+**Sentences.** The checks work sentence by sentence (`text.sentence_spans`).
+A period before a capital ends none after an abbreviation (« Art. »,
+« gem. », « i.V.m. », « z.B. »), a German ordinal before its noun (« die
+2. Kammer ») or its month (« 15. Mai »); after an abbreviation that also
+ends sentences (« fr. », « etc. », « usw. », « ss »), the next word tells:
+« 200 fr. Le juge … » is two sentences, « 200 Fr. Genugtuung » one.
+
+**Decisions named in prose.** A docket is recognised with an underscore, a
+point or a space (`6B_1234/2020`, `6B 1234/2020`), and so are the Federal
+Administrative Court's (`A-1234/2019`). A pinpoint written after the
+judgment's date (« 2C_1/2020 vom 3. März 2021 E. 2.1 ») is checked like one
+right after the reference; one not found goes and the date stays.
+
 **Quotations and the source they are attributed to.** A quotation in the
 memo's texts is checked against the sources its sentence cites: its markers
 and the decisions it names in prose (« Dans l'ATF 143 IV 339, le Tribunal
