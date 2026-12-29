@@ -907,6 +907,33 @@ NUMBER_PATTERN = (
     r"|\d+(?:[.,]\d+)?"
 )
 _NUMBER_RE = re.compile(rf"(?<![\d.,'\u2019])(?:{NUMBER_PATTERN})")
+# The other marks decisions write as a thousands separator: « Fr. 12‘000.-- »
+# (an opening quotation mark), « 12´000 », « 12`000 », « 12′000 ».
+_ODD_SEPARATOR_RE = re.compile(
+    r"(?<=\d)[\u2018\u201b\u02bc\u2032\u00b4`](?=\d{3}(?!\d))"
+)
+
+
+def plain_separators(text: str) -> str:
+    """Write every thousands separator of ``text`` as an apostrophe.
+
+    Half the sources hold decisions that write « 12‘000 » with an opening
+    quotation mark (three to five in ten in Solothurn, Schwyz, Basel-Landschaft
+    or Bern): read as « 12 » and « 000 », their sums were taken for invented
+    ones and dropped. One character replaces one, so positions in the text
+    do not move.
+
+    Parameters
+    ----------
+    text
+        A decision's text.
+
+    Returns
+    -------
+    str
+        The text, of the same length.
+    """
+    return _ODD_SEPARATOR_RE.sub("'", text)
 
 
 def number_values(token: str) -> set[float]:

@@ -21,6 +21,7 @@ from lr_research.text import (
     normalize,
     number_word_values,
     percent_values,
+    plain_separators,
     query_terms,
     sentence_spans,
     window_spans,
@@ -362,3 +363,17 @@ def test_the_centimes_after_the_currency_are_read(
     text: str, value: float
 ) -> None:
     assert value in money_values(text)
+
+
+@pytest.mark.parametrize("mark", ["\u2018", "\u201b", "\u00b4", "`", "\u2032"])
+def test_odd_thousands_separators_are_read_as_apostrophes(mark: str) -> None:
+    # Bundesstrafgericht SK.2017.35 writes « Fr. 12\u2018000.-- ».
+    text = f"Genugtuung von Fr. 12{mark}000.-- und Fr. 1{mark}644{mark}640.10"
+    plain = plain_separators(text)
+    assert len(plain) == len(text)
+    assert set(money_values(plain)) == {12000.0, 1644640.1}
+
+
+def test_other_opening_quotes_are_left_alone() -> None:
+    text = "Ziff. 3 \u2018200 Tage\u2019, 5\u20181234, \u201812\u2019"
+    assert plain_separators(text) == text
