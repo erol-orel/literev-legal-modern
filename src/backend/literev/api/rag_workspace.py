@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import unicodedata
 
 from typing import Any, cast
 
@@ -24,8 +25,13 @@ _DOCX_CONTENT_TYPE = (
 
 def _report_filename(question: str) -> str:
     """A safe ASCII ``.docx`` filename derived from the question."""
-    slug = re.sub(r"[^a-z0-9]+", "-", (question or "").lower()).strip("-")
-    return f"{slug[:60] or 'literev-report'}.docx"
+    letters = (
+        unicodedata.normalize("NFKD", question or "")
+        .encode("ascii", "ignore")
+        .decode("ascii")
+    )
+    slug = re.sub(r"[^a-z0-9]+", "-", letters.lower()).strip("-")
+    return f"{slug[:60].rstrip('-') or 'literev-report'}.docx"
 
 
 class RagContextAPIView(APIView):

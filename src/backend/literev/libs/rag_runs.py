@@ -47,6 +47,7 @@ ANSWER_ERROR = "Error generating response"
 # document's answer or the summary): the run is shown, never reused.
 INCOMPLETE_KEY = "incomplete"
 _TASK_ID_PREFIX = "project-rag-"
+_DIGITS = re.compile(r"[0-9]+")
 _SPACES = re.compile(r"\s+")
 _TRAILING_PUNCTUATION = re.compile(r"[\s?!.…;:]+$")
 
@@ -135,7 +136,7 @@ def parse_document_ids(raw: object) -> list[int] | None:
             return None
         if isinstance(value, int):
             number = value
-        elif isinstance(value, str) and value.strip().isdigit():
+        elif isinstance(value, str) and _DIGITS.fullmatch(value.strip()):
             number = int(value.strip())
         else:
             return None

@@ -7,8 +7,10 @@ from django.urls import reverse
 from rest_framework import status
 from rest_framework.test import APITestCase
 
+from literev.api.rag_workspace import _report_filename
 from literev.models import (
     Document,
+    DossierShare,
     Project,
     ProjectDocumentRAG,
     ProjectRAG,
@@ -128,4 +130,52 @@ class RagWorkspaceApiTests(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertFalse(
             ProjectRAG.objects.filter(id=self.project_rag.id).exists()
+        )
+
+    def test_references_are_read_however_the_model_wrote_them(self) -> None:
+        elsewhere = Document.objects.create(
+            project=Project.objects.create(name="Someone else's"),
+            procedure_type="Secret",
+        )
+        self.project_rag.summary_answer = json.dumps(
+            {
+                "summary": "s",
+                "key_elements": [
+                    {"element": "e", "references": references}
+                    for references in (
+                        [f"[{self.document.id}]", "none", None, elsewhere.id],
+                        str(self.document.id),
+                    )
+                ],
+            }
+        )
+        self.project_rag.save()
+        args = [self.project.id, self.project_rag.id]
+        response = self.client.get(
+            reverse("api-rag-context-detail", args=args)
+        )
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        for row in response.json()["current"]["key_elements"]:
+            self.assertEqual(
+                row["references"],
+                [{"id": self.document.id, "procedure_type": "Appeal"}],
+            )
+        response = self.client.get(reverse("api-rag-report-docx", args=args))
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+    def test_the_selection_linked_is_the_users_own(self) -> None:
+        viewer = get_user_model().objects.create_user("viewer", password="pw")
+        DossierShare.objects.create(owner=self.user, viewer=viewer)
+        self.client.force_authenticate(user=viewer)
+        response = self.client.get(
+            reverse("api-rag-context", args=[self.project.id])
+        )
+        self.assertEqual(
+            response.json()["refinement"], {"id": None, "iteration_id": None}
+        )
+
+    def test_the_word_file_is_named_after_the_question(self) -> None:
+        self.assertEqual(
+            _report_filename("Résiliation immédiate ?"),
+            "resiliation-immediate.docx",
         )
