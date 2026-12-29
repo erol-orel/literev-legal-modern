@@ -6,6 +6,22 @@
 @import "@fontsource-variable/lora";
 @import "@fontsource-variable/lora/wght-italic.css";
 
+/*
+ * A memo table narrower than its columns need stacks: each row becomes a
+ * card. The room it has decides, not the window: beside the sidebar a
+ * 1024-pixel window leaves 700. Never on paper.
+ */
+@custom-variant stack {
+  @media screen {
+    @container memo-table (max-width: 32rem) {
+      @slot;
+    }
+    @container memo-table-wide (max-width: 52rem) {
+      @slot;
+    }
+  }
+}
+
 @custom-variant dark (&:where(.dark, .dark *));
 
 @utility container {

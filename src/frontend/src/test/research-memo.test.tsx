@@ -1747,13 +1747,13 @@ describe("Nothing left out of the page, the print or the copy", () => {
     expect(memoToText(memo, "Q")).not.toContain("[object Object]");
   });
 
-  it("keeps a table a table on a phone, and does not announce the checklist count", () => {
+  it("keeps a table a table once stacked, and does not announce the checklist count", () => {
     renderMemo(v2Memo());
     const table = screen.getByRole("table", { name: "Chiffrage" });
     const [cell] = within(table).getAllByRole("cell");
-    // The column name, shown on a phone where the header row is hidden.
+    // The column name, shown once stacked, when the header row is hidden.
     expect(cell.firstElementChild).toHaveTextContent("Poste");
-    expect(cell.firstElementChild).toHaveClass("sm:hidden");
+    expect(cell.firstElementChild).toHaveClass("hidden", "stack:inline");
     const evidence = screen.getByRole("region", {
       name: "Faits : établi et à démontrer",
     });
