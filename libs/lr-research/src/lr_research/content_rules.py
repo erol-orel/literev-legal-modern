@@ -24,15 +24,14 @@ See docs/legal-research.md, "Memo v2 fields".
 
 from __future__ import annotations
 
-import calendar
 import re
 
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field, replace
-from datetime import date
 from typing import Any
 
 from .citations import find_decision_citations
+from .dates import date_day_spans, month_fractions
 from .i18n import canton_name, t
 from .markers import MARKER_RE, marker_ids
 from .quantum import basis_key, basis_members
@@ -42,8 +41,9 @@ from .text import (
     Duration,
     Figure,
     apply_edits,
-    durations_by_unit,
+    currency_of,
     durations_in_days,
+    durations_in_months,
     extract_numbers,
     find_durations,
     find_money,
@@ -69,134 +69,6 @@ def _close(a: float, b: float, tolerance: float = TOLERANCE) -> bool:
 def _number(value: float) -> int | float:
     value = round(value, 2)
     return int(value) if float(value).is_integer() else value
-
-
-# Dates in the question -----------------------------------------------------
-
-_MONTHS = {
-    **dict.fromkeys(("janvier", "januar", "gennaio", "january", "jan"), 1),
-    **dict.fromkeys(("fevrier", "februar", "febbraio", "february", "feb"), 2),
-    **dict.fromkeys(("mars", "marz", "marzo", "march", "mar"), 3),
-    **dict.fromkeys(("avril", "april", "aprile", "apr"), 4),
-    **dict.fromkeys(("mai", "maggio", "may"), 5),
-    **dict.fromkeys(("juin", "juni", "giugno", "june", "jun"), 6),
-    **dict.fromkeys(("juillet", "juli", "luglio", "july", "jul"), 7),
-    **dict.fromkeys(("aout", "august", "agosto", "aug"), 8),
-    **dict.fromkeys(("septembre", "september", "settembre", "sep"), 9),
-    **dict.fromkeys(("octobre", "oktober", "ottobre", "october", "oct"), 10),
-    **dict.fromkeys(("novembre", "november", "nov"), 11),
-    **dict.fromkeys(
-        ("decembre", "dezember", "dicembre", "december", "dec"), 12
-    ),
-}
-_DATE_RE = re.compile(
-    r"\b(?P<day>[1-3]?\d)(?:\.|er|er\.)?\s*(?P<month>"
-    + "|".join(sorted(_MONTHS, key=len, reverse=True))
-    + r")\b\.?(?:\s+(?P<year>(?:19|20)\d{2})\b)?"
-)
-# « 15.11.2023 », « 3.3.2024 »: a numeric date needs its year.
-_NUMERIC_DATE_RE = re.compile(
-    r"(?<![\d.])(?P<day>[0-3]?\d)\.(?P<month>[01]?\d)\."
-    r"(?P<year>(?:19|20)\d{2})(?![\d])"
-)
-
-# A date of the question: day, month and, when written, year.
-Date = tuple[int, int, int | None]
-
-
-def question_dates(text: str) -> list[Date]:
-    """The dates written in ``text`` (« 3. März », « 12 février 2024 »,
-    « le 1er mai », « 15.11.2023 »), in order, with their year when it is
-    written."""
-    folded = fold(text or "")
-    found: list[tuple[int, Date]] = []
-    for match in _DATE_RE.finditer(folded):
-        year = int(match.group("year")) if match.group("year") else None
-        found.append(
-            (
-                match.start(),
-                (int(match.group("day")), _MONTHS[match.group("month")], year),
-            )
-        )
-    for match in _NUMERIC_DATE_RE.finditer(folded):
-        found.append(
-            (
-                match.start(),
-                (
-                    int(match.group("day")),
-                    int(match.group("month")),
-                    int(match.group("year")),
-                ),
-            )
-        )
-    dates = []
-    for _, (day, month, year) in sorted(found):
-        if 1 <= month <= 12 and 1 <= day <= _month_length(month, year):
-            dates.append((day, month, year))
-    return dates
-
-
-def _month_length(month: int, year: int | None) -> int:
-    # Without a year, February may have 29 days.
-    return calendar.monthrange(2024 if year is None else year, month)[1]
-
-
-def _days_between(first: Date, second: Date, base: int) -> int | None:
-    """Days between two dates; a missing year is the one (around the
-    written year, or ``base``) that makes the span shortest, so « du 15
-    novembre au 30 mars » is 136 days, not 230."""
-    one_year, two_year = first[2], second[2]
-    pairs: list[tuple[int, int]]
-    if one_year and two_year:
-        pairs = [(one_year, two_year)]
-    elif one_year:
-        pairs = [(one_year, one_year + shift) for shift in (-1, 0, 1)]
-    elif two_year:
-        pairs = [(two_year + shift, two_year) for shift in (-1, 0, 1)]
-    else:
-        pairs = [(base, base + shift) for shift in (-1, 0, 1)]
-    spans = []
-    for year_one, year_two in pairs:
-        try:
-            one = date(year_one, first[1], first[0])
-            two = date(year_two, second[1], second[0])
-        except ValueError:
-            continue
-        spans.append(abs((two - one).days))
-    return min(spans) if spans else None
-
-
-def date_day_spans(text: str) -> set[float]:
-    """Days between two dates of ``text``, counted both ways (without the
-    first day, and with it: detention days are counted inclusively), in a
-    common and a leap year when the year is not written (« 12. Februar » to
-    « 3. März »: 19 to 21 days; « du 15 novembre 2023 au 30 mars 2024 »:
-    136 or 137 days)."""
-    dates = question_dates(text)
-    spans: set[float] = set()
-    for i, first in enumerate(dates):
-        for second in dates[i + 1 :]:
-            for base in (2023, 2024):
-                days = _days_between(first, second, base)
-                if days:
-                    spans |= {float(days), float(days + 1)}
-    return spans
-
-
-def month_fractions(text: str) -> set[float]:
-    """The rest of the month after each date of ``text``, as a fraction of
-    that month, counted from the date or from the day after (« 3. März »:
-    29/31 or 28/31 of March)."""
-    fractions: set[float] = set()
-    for day, month, year in question_dates(text):
-        lengths = (
-            {_month_length(month, year)} if year or month != 2 else {28, 29}
-        )
-        for length in lengths:
-            for rest in (length - day, length - day + 1):
-                if 0 < rest <= length:
-                    fractions.add(round(rest / length, 4))
-    return fractions
 
 
 # The calculation ------------------------------------------------------------
@@ -232,7 +104,10 @@ class CalculationSources:
     awarded, each with its legal basis and whether a court of the forum
     canton awarded it (:class:`AwardedMultiple`): the practice a line
     counted in an unknown base is set against (:func:`practice_range`).
-    ``forum`` is the forum canton's code, or ``""``.
+    ``forum`` is the forum canton's code, or ``""``. ``dates`` gives the
+    decisions' dates, and ``rejected`` the daily rates a decision read says
+    were quashed or held contrary to the law (:func:`rejected_rates`), as
+    ``(decision id, rate)`` pairs.
     """
 
     rate_texts: dict[str, list[str]]
@@ -247,6 +122,8 @@ class CalculationSources:
     )
     awarded_multiples: tuple[AwardedMultiple, ...] = ()
     forum: str = ""
+    dates: dict[str, str] = field(default_factory=dict)
+    rejected: tuple[tuple[str, float], ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -662,16 +539,95 @@ def states_length_reduction(text: str) -> bool:
     return False
 
 
-# A sum in euros: « EUR » or « euro(s) » as a word, « € » (not « inférieur »,
-# « plusieurs », « leur », « européenne »).
-EURO_RE = re.compile(
-    r"(?<![^\W\d_])(?:eur|euros?)(?![^\W\d_])|€", re.IGNORECASE
+# A rate held contrary to the law, on folded text (« avait donc violé le
+# droit fédéral », « contraire au droit fédéral », « verletzt Bundesrecht »,
+# « bundesrechtswidrig », « viola il diritto federale », « violates federal
+# law »).
+_LAW = (
+    r"(?:(?:le |the |il )?(?:droit|diritto) feder\w+|(?:le |la )?(?:droit|loi)\b"
+    r"|bundesrecht\w*|federal law|la legge)"
+)
+_HELD_UNLAWFUL_RE = re.compile(
+    rf"\bviol\w*\s+(?:\w+\s+)?{_LAW}|\bcontrai?re?i?\w*\s+(?:au|al|a la|alla)\s+"
+    rf"{_LAW}|\bcontrary to\s+{_LAW}"
+    r"|\bbundesrechtswidrig\w*|\bverletz\w*\s+(?:\w+\s+){0,3}bundesrecht\w*"
+    r"|\bbundesrecht\w*\s+(?:\w+\s+)?verletz\w*"
+)
+# The denial of it (« n'a pas violé le droit fédéral », « verletzt kein
+# Bundesrecht »), in the words just before or within it.
+_NOT_UNLAWFUL_RE = re.compile(
+    r"(?:\b(?:ne|pas|aucun\w*|nicht|kein\w*|non|not|nor|sans|ohne|senza"
+    r"|without)\b|\bn['\N{RIGHT SINGLE QUOTATION MARK}])"
+)
+# What a party argues, not what a court held.
+_ARGUED_RE = re.compile(
+    r"\b(?:soutien\w*|fait valoir|font valoir|reproch\w*|invoqu\w*"
+    r"|se plain\w*|allegu\w*|pretend\w*|grief\w*|selon l[ae] recourant\w*"
+    r"|rug\w*|macht\w* geltend|behaupt\w*|bringt vor|sosti\w*|lament\w*"
+    r"|censur\w*|argu(?:es|ed)|contends?|submits?|complain\w*|alleg\w*)\b"
 )
 
 
-def _currency(label: str) -> str:
-    """The currency a sum of money is written in: ``EUR`` or ``CHF``."""
-    return "EUR" if EURO_RE.search(label) else "CHF"
+def rejected_rates(text: str) -> set[float]:
+    """The daily rates ``text`` says a court held contrary to the law: a
+    sum given as a rate (per day, a base amount, a daily indemnity) in the
+    sentence saying so (« La CPAR, en considérant qu'il n'y avait pas de
+    motif de déroger au montant de base de CHF 100.- issu de sa pratique,
+    avait donc violé le droit fédéral »), not denied nor a party's
+    argument."""
+    rates: set[float] = set()
+    if not text or not _HELD_UNLAWFUL_RE.search(fold(text)):
+        return rates
+    for start, end in sentence_spans(text):
+        sentence = text[start:end]
+        folded = fold(sentence)
+        held = _HELD_UNLAWFUL_RE.search(folded)
+        if (
+            held is None
+            or _ARGUED_RE.search(folded)
+            or _NOT_UNLAWFUL_RE.search(
+                folded, max(0, held.start() - 20), held.end()
+            )
+        ):
+            continue
+        # « …, alors que l'indemnité est de 200 fr. par jour » is the rule.
+        low, high = _clause_span(folded, held.start())
+        for figure in find_money(sentence):
+            if low <= figure.start < high and (
+                _is_daily(sentence, figure)
+                or _BASE_BEFORE_RE.search(folded, 0, figure.start)
+            ):
+                rates |= {value for end_ in figure.values for value in end_}
+    return rates
+
+
+# A base amount named just before a sum, on folded text.
+_BASE_BEFORE_RE = re.compile(
+    r"\b(?:de base|base|grundbetrag\w*|basisansatz\w*|ansatz\w*|taux|tarif\w*"
+    r"|tariffa|rate)\b[^.;:\d]{0,30}$"
+)
+
+
+def _reservation(
+    low_rate: dict[str, Any] | None, sources: CalculationSources
+) -> list[str]:
+    """The decisions read, later than every one ``low_rate`` rests on, that
+    say such a rate was held contrary to the law
+    (:attr:`CalculationSources.rejected`)."""
+    if not low_rate:
+        return []
+    stating = [
+        sources.dates.get(source_id, "")
+        for source_id in low_rate.get("citations") or []
+    ]
+    if not stating or not all(stating):
+        return []
+    return [
+        source_id
+        for source_id, rate in sources.rejected
+        if _equal(rate, float(low_rate["amount"]))
+        and sources.dates.get(source_id, "") > max(stating)
+    ]
 
 
 # A salary word, on folded text (« Monatslohn », « salaire mensuel »,
@@ -710,11 +666,11 @@ def _told_money(sources: CalculationSources, currency: str) -> set[float]:
     values = {
         value
         for figure in figures
-        if _currency(figure.label) == currency
+        if currency_of(figure.label) == currency
         for end in figure.values
         for value in end
     }
-    if all(_currency(figure.label) == currency for figure in figures):
+    if all(currency_of(figure.label) == currency for figure in figures):
         values |= salary_values(sources.question)
     return values
 
@@ -1330,6 +1286,8 @@ _BOUND_RE = re.compile(
     r"jusqu'?\s?a\b|\bau (?:plus|maximum)\b|\bmaximum\b|\bmaximal\w*"
     r"|\bdepass\w*|\bexced\w*|\bhochstens\b|\bbis zu\b|\bubersteig\w*"
     r"|\buberschreit\w*|\bfino a\b|\bal massimo\b|\bsuperi\w*|\bsuperar\w*"
+    r"|\b(?:nicht|kein\w*)\s+(?:mehr|langer) als\b|\bpas plus de\b"
+    r"|\bnon piu di\b"
     r"|\becced\w*|\bup to\b|\bat most\b|\bexceed\w*|\b(?:no|not) more than\b"
 )
 
@@ -1343,15 +1301,33 @@ _CEILING_RE = re.compile(
 )
 
 
-def _bound(folded: str, duration: Duration) -> bool:
-    """Whether ``duration`` is written as a bound in ``folded``."""
-    before = re.split(
-        r"[.;:]\s", folded[max(0, duration.start - 40) : duration.start]
-    )[-1]
-    after = re.split(
-        r"[.;:](?:\s|$)", folded[duration.end : duration.end + 60]
-    )[0]
-    return bool(_BOUND_RE.search(before) or _BOUND_RE.search(after))
+def _bound(
+    folded: str, duration: Duration, others: Sequence[Duration] = ()
+) -> bool:
+    """Whether ``duration`` is written as a bound in ``folded``: a word of
+    :data:`_BOUND_RE` in its clause, with none of ``others`` between them
+    (« darf den Betrag nicht übersteigen, der dem Lohn des Arbeitnehmers
+    für sechs Monate entspricht »)."""
+    start = max(
+        [
+            match.end()
+            for match in re.finditer(r"[.;:]\s", folded[: duration.start])
+        ]
+        + [other.end for other in others if other.end <= duration.start]
+        + [0]
+    )
+    stop = min(
+        [
+            duration.end + match.start()
+            for match in re.finditer(r"[.;:](?:\s|$)", folded[duration.end :])
+        ]
+        + [other.start for other in others if other.start >= duration.end]
+        + [len(folded)]
+    )
+    return bool(
+        _BOUND_RE.search(folded, start, duration.start)
+        or _BOUND_RE.search(folded, duration.end, stop)
+    )
 
 
 def _in_unit(duration: Duration, unit: str) -> set[float]:
@@ -1520,8 +1496,9 @@ def _statute_durations(
     folded = fold(text)
     bounds: set[float] = set()
     durations = []
-    for duration in find_durations(text):
-        if _bound(folded, duration):
+    written = find_durations(text)
+    for duration in written:
+        if _bound(folded, duration, written):
             bounds |= _in_unit(duration, unit)
         elif duration.unit != "year":
             durations.append(duration)
@@ -1587,7 +1564,7 @@ def _quantities(
     told = sources.question
     fixed, ceilings = _source_durations(unit, ids, sources)
     if unit == "month":
-        months = durations_by_unit(told).get("month", set()) | fixed
+        months = durations_in_months(told) | fixed
         fractions = month_fractions(told)
         singles = (
             months
@@ -1977,6 +1954,10 @@ def check_component(
             )
             or low_rate
         )
+    if low_rate is not None and unit == "day":
+        reserved = _reservation(low_rate, sources)
+        if reserved:
+            low_rate["reserved"] = reserved
     low_value = float(quantity) * float((low_rate or rate)["amount"])
     high_value = float(high_quantity or quantity) * float(rate["amount"])
     component["low"] = _number(min(low_value, high_value))
@@ -2189,7 +2170,7 @@ def _rewrite_figures(
     and a « .-- » after it. A sum in another currency is never replaced."""
     edits: list[tuple[int, int, str]] = []
     for figure in money_ranges(text):
-        if _currency(figure.label) != currency:
+        if currency_of(figure.label) != currency:
             continue
         start, end, approximate = _figure_span(text, figure)
         replacement = next(
@@ -3030,7 +3011,7 @@ def _correct_figures(
     keep = guard.protects(text, citations)
     edits: list[tuple[int, int, str]] = []
     for figure in money_ranges(text):
-        if _currency(figure.label) != currency:
+        if currency_of(figure.label) != currency:
             continue
         new = (
             _corrected(text, figure, corrections.singles, corrections.ranges)
@@ -3050,6 +3031,20 @@ def _correct_figures(
     return apply_edits(text, edits) if edits else text
 
 
+def _corrected_fields(
+    memo: dict[str, Any], calculation: dict[str, Any]
+) -> list[_Text]:
+    """The texts a corrected figure is written in: the short answer, the
+    calculation's text, the rest of the memo (:func:`_memo_fields`) and
+    ``amounts``."""
+    return [
+        _entry(memo, "short_answer"),
+        _entry(calculation, "text", calculation.get("citations") or ()),
+        *_memo_fields(memo),
+        *_amount_fields(memo),
+    ]
+
+
 def _rewrite_recomputed(
     memo: dict[str, Any],
     corrections: _Corrections,
@@ -3060,13 +3055,7 @@ def _rewrite_recomputed(
     ones: the short answer, the rest of the memo (:func:`_memo_fields`),
     ``amounts`` and the calculation's text."""
     calculation = memo["amounts"]["calculation"]
-    fields = [
-        _entry(memo, "short_answer"),
-        _entry(calculation, "text", calculation.get("citations") or ()),
-        *_memo_fields(memo),
-        *_amount_fields(memo),
-    ]
-    for field_ in fields:
+    for field_ in _corrected_fields(memo, calculation):
         text = field_.get()
         new = _correct_figures(
             text, corrections, currency, guard, field_.citations
@@ -3085,6 +3074,120 @@ class _Corrections:
     singles: dict[float, float]
     ranges: dict[Pair, Pair]
     wrongs: frozenset[float]
+
+
+# A sum given per day: its unit after it (:data:`_PER_DAY_RE`), or a daily
+# rate named just before it (« un taux journalier de CHF 180 »).
+_DAILY_BEFORE_RE = re.compile(
+    r"\b(?:journali\w*|par jour|tagess?(?:atz|atze|ansatz\w*)|pro tag"
+    r"|giornalier\w*|al giorno|daily|per day)\b[^.;:\d]{0,30}$"
+)
+
+
+def _is_daily(text: str, figure: Figure) -> bool:
+    return bool(
+        _PER_DAY_RE.match(fold(text[figure.end : figure.end + 24]))
+        or _DAILY_BEFORE_RE.search(
+            fold(text[max(0, figure.start - 60) : figure.start])
+        )
+    )
+
+
+def _rewrite_rates(
+    memo: dict[str, Any],
+    changes: list[tuple[Pair, Pair]],
+    guard: _Guard,
+    figures: Iterable[float],
+    currency: str,
+) -> None:
+    """Write a line's daily rates as the engine left them, wherever the memo
+    states the ones it changed: « soit CHF 180 à 200 par jour » beside a
+    range whose low rate became CHF 100 contradicts it.
+
+    ``changes`` gives ``(low, high)`` before and after, for each line whose
+    lower rate was replaced or left out. Only a sum per day changes, in the
+    texts of :func:`_rewrite_recomputed`, unless ``guard`` protects it or a
+    decision marked in the sentence holds it: then it is that decision's own
+    award, but in a sentence stating the client's figures (``figures``) or
+    naming the client, whose range is the calculation's.
+    """
+    ranges = {
+        before: after for before, after in changes if before[0] < before[1]
+    }
+    kept = [value for _, after in changes for value in after]
+    singles = {
+        before[0]: after[0]
+        for before, after in changes
+        if not _among(before[0], kept)
+    }
+    quiet = replace(guard, warn=lambda key, **values: None)
+    totals = [value for value in figures if value > 0]
+
+    def rewritten(text: str, citations: tuple[str, ...]) -> str:
+        keep = quiet.protects(text, citations)
+        edits: list[tuple[int, int, str]] = []
+        for figure in money_ranges(text):
+            if (
+                currency_of(figure.label) != currency
+                or not figure.spans
+                or not _is_daily(text, figure)
+            ):
+                continue
+            new = _corrected(text, figure, singles, ranges)
+            if new is None or keep(figure):
+                continue
+            start, end = next(
+                (s, e)
+                for s, e in sentence_spans(text)
+                if s <= figure.start < e
+            )
+            sentence = text[start:end]
+            clients = CLIENT_RE.search(sentence) or any(
+                _among(value, totals)
+                for other in money_ranges(sentence)
+                for found in other.values
+                for value in found
+            )
+            held = {
+                value
+                for source_id in MARKER_RE.findall(sentence)
+                for value in quiet.sources.amounts.get(source_id, ())
+            }
+            if (len(figure.values) == 1 or not clients) and all(
+                any(_among(value, held) for value in found)
+                for found in figure.values
+            ):
+                continue
+            edits += new
+        return apply_edits(text, edits) if edits else text
+
+    calculation = memo["amounts"]["calculation"]
+    for field_ in _corrected_fields(memo, calculation):
+        text = field_.get()
+        new = rewritten(text, field_.citations)
+        if new != text:
+            field_.put(new)
+
+
+def _rate_changes(
+    components: Iterable[dict[str, Any]],
+    rates: Iterable[float | None],
+    lows: Iterable[dict[str, Any] | None],
+) -> list[tuple[Pair, Pair]]:
+    """Each line's ``(low rate, rate)`` before the checks and after them,
+    for the lines whose lower rate they changed or left out; a line without
+    a lower rate has its rate at both ends."""
+    changes = []
+    for component, rate, low in zip(components, rates, lows, strict=True):
+        after = _rate_amount(component)
+        if rate is None or low is None or after is None:
+            continue
+        before = (float(low["amount"]), rate)
+        kept = component.get("low_rate")
+        now = (float(kept["amount"]) if kept else after, after)
+        if not _equal(before[0], now[0]):
+            changes.append((before, now))
+    return changes
 
 
 def _corrections(
@@ -3197,6 +3300,11 @@ def check_calculation(
             if bases
             else t("calculation.incomplete", language)
         )
+    if calculation.pop("lines_cut", False):
+        # Heads were left out (:data:`~lr_research.writing.MAX_COMPONENTS`):
+        # the sum of the others is not the client's figure.
+        reason = t("calculation.lines_cut", language, count=len(components))
+        partial = False
     if reason:
         # The decisions making a line a ceiling are for a determined sum.
         calculation.pop("ceiling", None)
@@ -3237,6 +3345,20 @@ def check_calculation(
                         result=_money(calculation, *right),
                     )
             _rewrite_recomputed(memo, fixes, guard, currency)
+        _rewrite_rates(
+            memo,
+            [
+                change
+                for component, before, low, found in zip(
+                    components, rates_before, lows_before, reasons
+                )
+                if not found
+                for change in _rate_changes([component], [before], [low])
+            ],
+            guard,
+            rights,
+            currency,
+        )
         _scrub_undetermined(
             memo,
             targets,
@@ -3293,6 +3415,13 @@ def check_calculation(
             result=_money(calculation, low, high),
         )
         _rewrite_recomputed(memo, corrections, guard, currency)
+    _rewrite_rates(
+        memo,
+        _rate_changes(components, rates_before, lows_before),
+        guard,
+        rights,
+        currency,
+    )
     calculation.update(
         determined=True, reason="", low=_number(low), high=_number(high)
     )
@@ -3318,6 +3447,9 @@ def check_calculation(
         capped = [c for c in components if c.get("ceiling")]
         if capped:
             _note_ceiling(memo, calculation, capped[0], language, warn)
+    for component in components:
+        if (component.get("low_rate") or {}).get("reserved"):
+            _note_reserved(memo, calculation, component, language, warn)
     # The decisions making a line a ceiling are cited by now: the memo
     # keeps only ``calculation["ceiling"]``.
     for component in components:
@@ -3620,6 +3752,16 @@ def _awarded_text(low_rate: dict[str, Any], currency: str) -> str:
     )
 
 
+def _written_at(text: str, value: float) -> int:
+    """Where ``text`` writes ``value`` as a number of its own (7'400, not
+    the end of 27'400), or -1."""
+    found = re.search(
+        rf"(?<![\d'.,]){re.escape(format_number(value))}(?![\d']|[.,]\d)",
+        text,
+    )
+    return found.start() if found else -1
+
+
 def _note_range(
     memo: dict[str, Any],
     calculation: dict[str, Any],
@@ -3652,8 +3794,7 @@ def _note_range(
         )
     _note_scenarios(memo, calculation, float(calculation["high"]), result)
     text = memo.get("short_answer") or ""
-    top = format_number(float(calculation["high"]))
-    at = text.find(top)
+    at = _written_at(text, float(calculation["high"]))
     if at < 0:
         note = t(
             f"calculation.range_note{base}", language, result=result, **values
@@ -3672,6 +3813,46 @@ def _note_range(
     )
     note = t(key, language, result=result, **values)
     memo["short_answer"] = f"{text[:end].rstrip()} {note}{text[end:]}"
+
+
+def _note_reserved(
+    memo: dict[str, Any],
+    calculation: dict[str, Any],
+    component: dict[str, Any],
+    language: str,
+    warn: Callable[..., None],
+) -> None:
+    """Say beside the low end of a range that a later decision read reports
+    such a rate held contrary to the law (:func:`_reservation`): after the
+    short answer's last sentence giving that rate per day (else at its end)
+    and at the end of the calculation's text; ``warn`` is told. The low end
+    stays, as the hypothesis it is."""
+    low_rate = component["low_rate"]
+    value = float(low_rate["amount"])
+    rate = _money(calculation, value, value)
+    reserved = low_rate["reserved"]
+    markers = " ".join(f"[{i}]" for i in reserved)
+    note = t("calculation.base_reserved", language, rate=rate, markers=markers)
+    for owner in (calculation, component):
+        owner["citations"] = list(
+            dict.fromkeys([*owner.get("citations", []), *reserved])
+        )
+    calculation["text"] = f"{(calculation.get('text') or '').rstrip()} {note}"
+    text = memo.get("short_answer") or ""
+    at = next(
+        (
+            stop
+            for start, stop in reversed(sentence_spans(text))
+            if value in per_day_values(text[start:stop])
+        ),
+        len(text),
+    )
+    memo["short_answer"] = f"{text[:at].rstrip()} {note}{text[at:]}".strip()
+    warn(
+        "warn.calculation_base_reserved",
+        rate=rate,
+        sources=", ".join(f"[{i}]" for i in reserved),
+    )
 
 
 def _note_ceiling(
@@ -3750,7 +3931,7 @@ def _note_ceiling(
     summary = memo.get("short_answer") or ""
     if note in summary:
         return
-    at = summary.find(format_number(high))
+    at = _written_at(summary, high)
     if at < 0:
         memo["short_answer"] = f"{summary.rstrip()}\n\n{note}".strip()
         return
@@ -3798,7 +3979,7 @@ def _note_scenarios(
             continue
         edits = []
         for found in money_ranges(text):
-            if len(found.values) != 1 or _currency(found.label) != currency:
+            if len(found.values) != 1 or currency_of(found.label) != currency:
                 continue
             if not _among(figure, found.values[0]):
                 continue

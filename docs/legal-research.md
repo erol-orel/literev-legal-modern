@@ -2571,7 +2571,20 @@ that did not award them and an undetermined calculation). A deadline no
 cited statute supports still ends with « (à vérifier) » in the memo's
 language. A duration in the client's facts (`facts.summary`, assumptions,
 missing and established facts) is told, not a deadline to support: research
-217 flagged « délai sans base légale » on the facts' own period. A statute's durations include the German declined number words
+217 flagged « délai sans base légale » on the facts' own period. Every
+duration of a deadline sentence must be written in a statute it cites, one
+at least; another may be a number of the question or a duration of a decision
+it cites (« après 14 ans de séjour, dans les 30 jours »). « Dans les » and
+"within" open a time limit only before a number (not « Dans les affaires
+comparables, 137 jours … »). A sum in a foreign currency (EUR, USD, GBP…) is
+grounded by a sum the sources write in that currency, or a number of the
+question. Durations are read in words up to 999 in the four languages, by one
+grammar (`numerals`: « vingt-cinq », « quatre-vingt-dix »,
+« fünfundzwanzig », « ventotto », « twenty-five »), and as an adjective or a
+compound (« die 30-tägige Frist », « zehntägig », « 30-Tage-Frist », "a
+30-day time limit"; an adjective in years only before a time limit, a
+detention or a period: « ein vierjähriges Kind » is an age). A statute's
+durations include the German declined number words
 and one-word time limits: « während dreier Monate » (art. 209 al. 3 CPC),
 « zweier Jahre », « einer Woche », « binnen Monatsfrist », « Jahresfrist »,
 « Dreimonatsfrist », so a deadline « innert drei Monaten » citing art. 209
@@ -2583,6 +2596,19 @@ for the same unknown decision, or one unknown marker dropped from two texts,
 is one warning and two removals (memos verified before December 2026 counted
 the distinct warnings). Renderers show both counts in the verification
 banner.
+
+**Sentences.** The checks work sentence by sentence (`text.sentence_spans`).
+A period before a capital ends none after an abbreviation (« Art. »,
+« gem. », « i.V.m. », « z.B. »), a German ordinal before its noun (« die
+2. Kammer ») or its month (« 15. Mai »); after an abbreviation that also
+ends sentences (« fr. », « etc. », « usw. », « ss »), the next word tells:
+« 200 fr. Le juge … » is two sentences, « 200 Fr. Genugtuung » one.
+
+**Decisions named in prose.** A docket is recognised with an underscore, a
+point or a space (`6B_1234/2020`, `6B 1234/2020`), and so are the Federal
+Administrative Court's (`A-1234/2019`). A pinpoint written after the
+judgment's date (« 2C_1/2020 vom 3. März 2021 E. 2.1 ») is checked like one
+right after the reference; one not found goes and the date stays.
 
 **Quotations and the source they are attributed to.** A quotation in the
 memo's texts is checked against the sources its sentence cites: its markers
@@ -2688,7 +2714,13 @@ ces délais est inconnu », « L'année manquant, il est impossible de dire si
 ce délai est encore ouvert », « … Zustellungsdatum sind nicht mitgeteilt »;
 not « Les faits manquent de gravité », lacking a quality, nor « Le délai
 court dès la réception, même si les pièces manquent »: on twelve stored
-memos this left out 7 of 24 listed sentences, all of this kind), what the memo
+memos this left out 7 of 24 listed sentences, all of this kind). What
+follows from the lack is judged on its own (« …, de sorte que le montant ne
+peut être chiffré » is left out, « …, weshalb die Kündigung nichtig ist »
+listed), so is the main clause after a condition (« Lorsque le dommage ne
+peut être chiffré, le juge le fixe en équité » is listed), and a clause that
+states a legal effect (« nul », « exclu », « nichtig », « void »…) is always
+listed. Also left out: what the memo
 does not do (« Ces bases et postes ne sont pas additionnés ici »), a point
 left to its own examination (« Les conséquences concrètes exigent un examen
 séparé »), a check to make (« La voie et l'autorité exactes doivent être
@@ -2755,7 +2787,8 @@ analyses.
 Before an amount counts as unsupported, the Swiss ways of writing it are all
 read as the same number: `69'795`, `69 795`, `69’795.–`, `CHF 69'795.00`,
 `Fr. 5'000.–`, `CHF 5'000.-`, `5000 francs`, `5 000 fr.`, « 27 mille
-francs », and the centimes of older decisions (`12'021 fr. 40` and
+francs », and the centimes after the currency (`699 euros 95`, « dès le 1er
+juin 2000 et 117'652 fr. 50 », `12'021 fr. 40` and
 `12'021 fr.40` are 12'021.40; two digits followed by a group of thousands or
 a month are the next sum or a date: « 5'000 fr. 10 000 fr. » is two sums,
 « 1'000 fr. 12 décembre » one); a product of a supported amount and a factor
@@ -2866,7 +2899,9 @@ and a memo stored before has none of them (see "Older memos" below).
   the unlawful conditions.
 - `amounts.calculation`: the client's figure, proposed by the model and
   checked by the engine (`content_rules.check_calculation`). It has one
-  `components` entry per head of claim (at most four): a `quantity` in
+  `components` entry per head of claim (at most `MAX_COMPONENTS`, 12;
+  a longer calculation is never summed in part: it stays undetermined, and
+  so does one with a sum given without its quantity and rate): a `quantity` in
   `unit` `day` or `month` (137 days of detention; 2.9 months of wages until
   the end of the notice period), an optional `quantity_high`, a `rate` (per
   day or per month) with the sources it comes from, an optional lower rate
@@ -3033,8 +3068,8 @@ and a memo stored before has none of them (see "Older memos" below).
     each of them awarded, and the memo says so instead of « la
     jurisprudence lue retient »: the calculation's `text` marks the rate
     (« 137 jours × CHF 100 [S6] [S7] (taux de base) – 200 [S2] »), the
-    note after the short answer's sentence gives what was awarded (« Les
-    décisions lues partent en règle générale de CHF 100 par jour [S6]
+    note after the short answer's sentence gives what was awarded (« Des
+    décisions lues partent de CHF 100 par jour [S6]
     [S7], puis adaptent ce taux de base aux circonstances du cas (CHF 35
     [S6], CHF 30 [S7]) : pris comme hypothèse basse, il donne une
     fourchette de CHF 13'700 – 27'400. Les deux bornes sont des hypothèses
@@ -3054,7 +3089,21 @@ and a memo stored before has none of them (see "Older memos" below).
     (`warn.calculation_range_lowered`), and the note after the short
     answer's sentence, which gives the range already, gives the rate alone
     (« Pour des durées comparables, la jurisprudence lue retient CHF 100
-    par jour [S9]. »). A
+    par jour [S9]. »). A lower rate the engine replaced or left out is
+    corrected in the prose too, in every text the totals are
+    (`content_rules._rewrite_rates`): « soit CHF 180 à 200 par jour » becomes
+    « soit CHF 100 à 200 par jour ». Only a sum per day changes; one a
+    decision marked in the sentence holds is its own award (« la pratique
+    descend à CHF 180 par jour [S4] ») and stays, unless the sentence gives
+    the client's range. When a decision read, later than every one the lower
+    rate rests on, says such a rate was held contrary to the law
+    (`content_rules.rejected_rates`, on the decision's whole text, a denial
+    or a party's argument aside: « déroger au montant de base de CHF 100.-
+    issu de sa pratique, avait donc violé le droit fédéral »), the low end
+    stays but carries `reserved` (those decisions), and the short answer and
+    the calculation's `text` say so (« Réserve : la jurisprudence lue plus
+    récente [S9] rapporte qu'un taux de CHF 100 par jour ainsi fixé a été
+    jugé contraire au droit… », `warn.calculation_base_reserved`). A
     line's lower rate is always below its rate: one above it (CHF 250 once
     a rate of CHF 300 from a 10-day award gave way to the CHF 200 stated
     for a short detention) is left out too
@@ -3117,14 +3166,21 @@ and a memo stored before has none of them (see "Older memos" below).
     Monate », « 4 1/2 Monate », « quattro mesi e mezzo », « four and a half
     months » are 4.5 months; « un an et demi », « anderthalb Jahre », « ein
     halbes Jahr », « zweieinhalb Wochen » likewise), the span between two
-    of its dates (with their years when written, « du 15 novembre 2023 au
+    of its dates (`dates.question_dates`: « 15. März 2024 », « March 15,
+    2024 », « 15.3.2024 », « 15.3.24 », « 15/3/2024 », « 2024-03-15 »; the
+    start of a period takes from its end the month and year it leaves out,
+    « du 1er au 30 avril 2024 », « vom 3.3. bis 17.3.2024 »; with their years when written, « du 15 novembre 2023 au
     30 mars 2024 » is 136 days, 137 counting both; without a year, the
     shortest span in a common or a leap year; a month is 28 to 31 days),
     months of the question read as days at 28 to 31 days a month, a half
     month counted the same way (4 months are 112 to 124 days, 4.5 months
     126 to 140: G1's 137 days are grounded, 120 days for « quatre mois et
     demi » are not), months followed by days or weeks added to them (« 4
-    mois et 15 jours » is 127 to 139 days; years are never read as days),
+    mois et 15 jours » is 127 to 139 days), a year as 365 days or 12 months
+    (« un an et deux mois » is 421 to 428 days, 14 months), the parts of one
+    duration never standing alone (neither 60 days nor two months); the
+    forum's daily-rate round reads a duration in years only when the
+    question gives no other (an age, « 30 ans », is no detention),
     and for months the rest of a
     month a date of the question leaves (« 28/31 » of March), alone or
     added to one of those durations (2 months + 28/31); or a duration that

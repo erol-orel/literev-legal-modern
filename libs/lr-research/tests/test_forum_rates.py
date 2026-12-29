@@ -581,3 +581,8 @@ def test_a_comparable_award_on_another_basis_needs_no_detention() -> None:
     assert not forum_rates.comparable_award(text, 137.0)
     assert forum_rates.comparable_award(text, 137.0, detention=False)
     assert not forum_rates.comparable_award(text, 20.0, detention=False)
+
+
+def test_an_age_is_no_duration_of_the_detention() -> None:
+    assert forum_rates._question_days("Cliente de 30 ans, 10 jours.") == [10]
+    assert forum_rates._question_days("Détenue un an.") == [365, 366]

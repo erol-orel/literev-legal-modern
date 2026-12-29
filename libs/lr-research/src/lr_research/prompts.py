@@ -1065,7 +1065,7 @@ awarded first, from the lowest to the highest and the refusals too (a lawyer \
 settles on them), then the other courts', each with the fact that explains \
 it; never call a head unquantifiable when the brief lists awards on it, "calculation": the client's figure, or null \
 when the question is not about money: {"text" (one or two sentences with \
-the arithmetic and markers), "components": [one per head of claim: \
+the arithmetic and markers), "components": [one per head of claim, at most twelve: \
 {"label", "basis" (the provision), "quantity" (days or months, from the \
 question, its dates or a cited statute; never a decision's, which is \
 another person's), "quantity_high" (or null; grounded the same way, or \
