@@ -44,6 +44,8 @@ from lr_contracts.research import PRACTICE_LEVELS, StatuteArticle
 from .case_law import canton_of
 from .chaining import read_keys
 from .citations import (
+    PINPOINT_ITEM,
+    PINPOINT_SEPARATOR,
     DecisionCitation,
     applicant_of,
     find_decision_citations,
@@ -82,6 +84,13 @@ from .markers import (
 )
 from .model import ReadDecision
 from .numerals import NUMBER_WORDS
+from .pinpoints import (
+    CheckedPinpoint,
+    check_pinpoint,
+    considerant_of_sums,
+    may_be_missing,
+    split_pinpoint,
+)
 from .quantum import (
     RATE_TOLERANCE,
     basis_key,
@@ -131,6 +140,15 @@ _CITED_IN_RE = re.compile(
     r"(?:in|dans|par|by|im|in\s+der|nel(?:la)?|da)?\s*\[(S\d{1,4})\]",
     re.IGNORECASE,
 )
+# A pinpoint written without its decision's reference, and the marker of the
+# decision it may follow; within a few characters of another citation, it is
+# that citation's (« ATF 143 IV 339 p. 342 consid. 3.1 »).
+_LOOSE_PINPOINT_RE = re.compile(
+    r"(?<![\w.])(?P<pin>(?:[Cc]onsid(?:érants?)?\.?|[Cc]ons\.|E\.|Erw\.)\s*"
+    rf"{PINPOINT_ITEM}(?:{PINPOINT_SEPARATOR}{PINPOINT_ITEM})*)"
+)
+_MARKER_BEFORE_RE = re.compile(r"\[(S\d{1,4})\]\s*,?\s*\(?\s*$")
+_NEAR_CITATION = 30
 _MARKDOWN_RE = re.compile(r"[*_`]+")
 MIN_STATEMENT_WORDS = 6
 
@@ -409,6 +427,8 @@ class DecisionSource:
     when the full text was unavailable) — never the database summary.
     ``read`` is false for a decision the reading stage could not read: its
     marker names it, but backs no claim (only its summary was available).
+    ``published`` is the ATF alone when ``text`` also holds the full
+    judgment, whose reference is ``docket``.
     """
 
     id: str
@@ -419,6 +439,15 @@ class DecisionSource:
     days: frozenset[float] = frozenset()
     canton: str = ""
     read: bool = True
+    published: str = ""
+    docket: str = ""
+
+    @property
+    def texts(self) -> list[str]:
+        """The decision's texts apart: the ATF, then the full judgment."""
+        if not self.published:
+            return [self.text]
+        return [self.published, self.text[len(self.published) :]]
 
     @property
     def federal(self) -> bool:
@@ -893,12 +922,135 @@ def quotation_found(content: str, texts: list[str]) -> tuple[bool, str]:
     return False, ""
 
 
+def _parenthesis_open(text: str, position: int) -> bool:
+    """Whether ``position`` of ``text`` stands between parentheses."""
+    before = text[text.rfind("\n", 0, position) + 1 : position]
+    return before.count("(") > before.count(")")
+
+
+def _checked_pinpoint(
+    text: str, start: int, end: int, source: DecisionSource, language: str
+) -> CheckedPinpoint:
+    """The pinpoint written at ``start:end`` against its decision; one whose
+    docket already follows it stands as it is."""
+    pinpoint = text[start:end]
+    named = source.docket and source.docket in text[end : end + 60]
+    return check_pinpoint(
+        pinpoint,
+        source.text,
+        published="" if named else source.published,
+        docket=source.docket,
+        note=t("pinpoint.unpublished", language),
+        language=language,
+        in_parenthesis=_parenthesis_open(text, start),
+    )
+
+
+def _pinpoint_edits(
+    text: str,
+    citation: DecisionCitation,
+    source: DecisionSource,
+    clause: str,
+    log: _Log,
+) -> list[tuple[int, int, str]]:
+    """The edits a citation's pinpoint needs: the numbers the decision does
+    not have go, a considérant left out of the ATF says so, and one that has
+    no figure of ``clause`` gives way to the one that has its sums."""
+    checked = _checked_pinpoint(
+        text, citation.pin_start, citation.pin_end, source, log.language
+    )
+    if checked.dropped:
+        prefix, _ = split_pinpoint(citation.pinpoint)
+        log.add(
+            "warn.pinpoint_dropped",
+            pinpoint=prefix + ", ".join(checked.dropped),
+            decision=citation.label,
+        )
+    if not checked.text:
+        return [(citation.pin_cut, citation.pin_end, "")]
+    right = (
+        considerant_of_sums(clause, citation.pinpoint, source.texts)
+        if source.level != "international"
+        else ""
+    )
+    if right:
+        prefix, _ = split_pinpoint(citation.pinpoint)
+        log.add(
+            "warn.pinpoint_moved",
+            pinpoint=citation.pinpoint,
+            decision=citation.label,
+            right=prefix + right,
+        )
+        checked = check_pinpoint(
+            prefix + right,
+            source.text,
+            published=source.published,
+            docket=source.docket,
+            note=t("pinpoint.unpublished", log.language),
+            language=log.language,
+            in_parenthesis=_parenthesis_open(text, citation.start),
+        )
+    if checked.text == citation.pinpoint:
+        return []
+    return [(citation.pin_start, citation.pin_end, checked.text)]
+
+
+def _loose_pinpoint_edits(
+    text: str,
+    citations: list[DecisionCitation],
+    index: SourceIndex,
+    own_id: str | None,
+    log: _Log,
+    *,
+    pinpointed: bool,
+) -> list[tuple[int, int, str]]:
+    """The edits of the pinpoints written without their decision's
+    reference: « [S1], consid. 3.2 », and in the reader's texts « (consid.
+    3.2) », a considérant of the decision they describe. One the decision
+    does not have goes when it stands alone between parentheses or after its
+    marker, unless the text may leave it out."""
+    edits: list[tuple[int, int, str]] = []
+    for match in _LOOSE_PINPOINT_RE.finditer(text):
+        start, end = match.span("pin")
+        if any(c.start <= start and end <= c.stop for c in citations) or any(
+            0 <= start - c.stop < _NEAR_CITATION for c in citations
+        ):
+            continue
+        marker = _MARKER_BEFORE_RE.search(text, 0, start)
+        source_id = marker.group(1) if marker else own_id
+        source = index.decisions.get(source_id or "")
+        if source is None:
+            continue
+        checked = _checked_pinpoint(text, start, end, source, log.language)
+        if checked.text:
+            if checked.text != text[start:end] and not pinpointed:
+                edits.append((start, end, checked.text))
+            continue
+        if may_be_missing(match.group("pin"), source.text):
+            continue
+        alone = text[:start].endswith("(") and text[end:].startswith(")")
+        if alone:
+            start, end = len(text[: start - 1].rstrip()), end + 1
+        elif marker:
+            start = marker.end(1) + 1
+        else:
+            continue
+        edits.append((start, end, ""))
+        log.add(
+            "warn.pinpoint_dropped",
+            pinpoint=match.group("pin"),
+            decision=source.id,
+        )
+    return edits
+
+
 def check_text(
     text: str,
     index: SourceIndex,
     log: _Log,
     *,
     own_id: str | None = None,
+    pinpointed: bool = False,
 ) -> str:
     """Remove or repair what ``text`` cites without support.
 
@@ -914,6 +1066,9 @@ def check_text(
         For a reader field (holding, relevance), the decision it describes:
         citations and quotations found in that decision's own text are
         allowed, and quotations are checked against it.
+    pinpointed
+        Whether the text stands beside its own pinpoint (a rule of
+        practice), which already says when its considérant is unpublished.
 
     Returns
     -------
@@ -971,7 +1126,8 @@ def check_text(
     def name(position: int, source_id: str) -> None:
         named.setdefault(_span_at(spans, position), []).append(source_id)
 
-    for citation in find_decision_citations(text):
+    citations = find_decision_citations(text)
+    for citation in citations:
         found = index.match_decision(citation)
         if found is None:
             if own_id is not None and index.cites_in_text(own_id, citation):
@@ -1012,16 +1168,22 @@ def check_text(
                 right=prefix + text[cut : citation.end],
             )
         name(citation.start, found)
-        if citation.pinpoint and not pinpoint_found(
-            citation.pinpoint, index.text(found)
-        ):
-            edits.append((citation.pin_cut, citation.pin_end, ""))
-            log.add(
-                "warn.pinpoint_dropped",
-                pinpoint=citation.pinpoint,
-                decision=citation.label,
+        if citation.pinpoint:
+            _, sentence_end = _span_at(spans, citation.start)
+            following = [
+                c.start for c in citations if c.start >= citation.stop
+            ]
+            clause = text[
+                citation.stop : min([sentence_end, *following])
+            ].split(";")[0]
+            edits += _pinpoint_edits(
+                text, citation, index.decisions[found], clause, log
             )
         retarget(citation.stop, found, citation.label)
+
+    edits += _loose_pinpoint_edits(
+        text, citations, index, own_id, log, pinpointed=pinpointed
+    )
 
     for found_ref in find_references(text, canton=index.canton_of(own_id)):
         matched, unsupported = _statute_support(found_ref, index, own_id)
@@ -1269,6 +1431,19 @@ def remove_case_law_sentences(
     for start, end in doomed_spans:
         log.add("warn.case_law_from_memory", excerpt=_excerpt(text[start:end]))
     return apply_edits(text, [(s, e, "") for s, e in doomed_spans])
+
+
+def _checked_reader_text(
+    item: _Field, index: SourceIndex, log: _Log, decision: dict[str, Any]
+) -> str:
+    """A text the reader wrote about ``decision``, checked."""
+    return check_text(
+        item.get(),
+        index,
+        log,
+        own_id=decision["id"],
+        pinpointed=item.key == "rule",
+    )
 
 
 def relabel_practice(text: str, index: SourceIndex, log: _Log) -> str:
@@ -2865,9 +3040,7 @@ def verify_memo(memo: dict[str, Any], data: VerificationInput) -> None:
         item.set(relabel_practice(checked, index, log))
     for decision in memo["case_law"]:
         for field_ in _reader_fields(decision):
-            field_.set(
-                check_text(field_.get(), index, log, own_id=decision["id"])
-            )
+            field_.set(_checked_reader_text(field_, index, log, decision))
     statements = _state_gaps(memo, data, log, normalized)
     _scrub_ids(memo, data)
     check_established(memo, data.question, log.add)
@@ -3247,6 +3420,7 @@ def question_numbers(question: str) -> set[float]:
 def decision_source(source_id: str, decision: ReadDecision) -> DecisionSource:
     """A decision read, as the checks see it under ``source_id``."""
     hit = decision.candidate.hit
+    twin = decision.candidate.twin
     return DecisionSource(
         id=source_id,
         keys=frozenset(read_keys(decision)),
@@ -3256,6 +3430,8 @@ def decision_source(source_id: str, decision: ReadDecision) -> DecisionSource:
         days=frozenset(day_values(decision.source_text)),
         canton=canton_of(hit),
         read=decision.ok,
+        published=decision.published_text,
+        docket=(twin.citation or twin.record_key) if twin else "",
     )
 
 
@@ -3362,7 +3538,7 @@ def check_reader_fields(
     log = _Log(language)
     _strip_reader_markers(decision)
     for field_ in _reader_fields(decision):
-        field_.set(check_text(field_.get(), index, log, own_id=decision["id"]))
+        field_.set(_checked_reader_text(field_, index, log, decision))
     scrub_issue_ids(
         ((item.get, item.set) for item in _reader_fields(decision)),
         issue_titles or {},

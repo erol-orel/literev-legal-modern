@@ -389,6 +389,17 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "en": 'Pinpoint "{pinpoint}" for {decision} not found in the '
         "decision's text: removed.",
     },
+    "warn.pinpoint_moved": {
+        "fr": "Renvoi « {pinpoint} » de {decision} corrigé en « {right} » : "
+        "les montants cités y figurent, non au considérant indiqué.",
+        "de": "Fundstelle «{pinpoint}» von {decision} auf «{right}» "
+        "berichtigt: Die genannten Beträge stehen dort, nicht in der "
+        "angegebenen Erwägung.",
+        "it": "Rinvio «{pinpoint}» di {decision} corretto in «{right}»: gli "
+        "importi citati vi figurano, non nel considerando indicato.",
+        "en": 'Pinpoint "{pinpoint}" for {decision} corrected to "{right}": '
+        "the amounts cited are there, not in the passage given.",
+    },
     "warn.read_failed": {
         "fr": "Lecture automatique de {decision} impossible : seuls ses "
         "métadonnées et son résumé sont repris.",

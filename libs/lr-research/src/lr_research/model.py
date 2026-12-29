@@ -258,7 +258,9 @@ class ReadDecision:
     and the date (``art. 429 CPP, 1.1.2024``) when ``former_law`` is set;
     ``dropped`` counts the quotes, points and amounts the checks removed;
     ``amounts_found`` the amounts the reader gave, before the cap of
-    :data:`lr_research.reading.MAX_AMOUNTS` and the checks.
+    :data:`lr_research.reading.MAX_AMOUNTS` and the checks;
+    ``published_text`` is the ATF alone when ``source_text`` also holds the
+    full judgment it was published from, else ``""``.
     """
 
     candidate: Candidate
@@ -283,3 +285,4 @@ class ReadDecision:
     former_law_note: str = ""
     dropped: int = 0
     amounts_found: int = 0
+    published_text: str = ""
