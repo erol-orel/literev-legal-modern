@@ -14,6 +14,7 @@ from django import forms
 from django.conf import settings
 from django.http import HttpRequest
 from django.utils.crypto import constant_time_compare
+from django.utils.translation import get_language
 
 
 def signup_open() -> bool:
@@ -41,6 +42,14 @@ class SignupCodeAccountAdapter(DefaultAccountAdapter):
         return signup_open()
 
 
+INVALID_CODE = {
+    "fr": "Ce code d'inscription n'est pas valable.",
+    "de": "Dieser Registrierungscode ist ungültig.",
+    "it": "Questo codice di registrazione non è valido.",
+    "en": "This sign-up code is not valid.",
+}
+
+
 class LegalSignupForm(forms.Form):
     """Extra sign-up field: the code from the administrator."""
 
@@ -62,7 +71,10 @@ class LegalSignupForm(forms.Form):
         code: str = self.cleaned_data.get("secret_code", "")
         expected: str = settings.SIGNUP_SECRET_CODE
         if not expected or not constant_time_compare(code, expected):
-            raise forms.ValidationError("This sign-up code is not valid.")
+            language = (get_language() or "").split("-")[0]
+            raise forms.ValidationError(
+                INVALID_CODE.get(language, INVALID_CODE["en"])
+            )
         return code
 
     def signup(self, request: HttpRequest, user: Any) -> None:
