@@ -285,8 +285,8 @@ The account pages are React pages on django-allauth's headless API
 for the links allauth e-mails; see [django.md](django.md#account-pages)).
 Two-factor authentication is django-allauth's MFA app (`allauth.mfa`, TOTP plus
 recovery codes), set up on the account page (`/accounts/`, linked from the
-account menu) once the account's e-mail address is confirmed. It is optional per
-user. Nothing forces it yet: allauth has no setting for that, so enforcing it
+account menu) once the account's e-mail address is confirmed. A code is accepted
+30 seconds early or late (`MFA_TOTP_TOLERANCE = 1`). It is optional per user. Nothing forces it yet: allauth has no setting for that, so enforcing it
 would take a small middleware that sends signed-in users without an
 authenticator to `/accounts/` (see HANDOFF.md). The Django admin signs in
 through the same sign-in page (`LOGIN_URL`, `secure_admin_login`), so it asks

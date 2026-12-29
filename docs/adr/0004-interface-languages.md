@@ -81,7 +81,9 @@ platforms, lazy-loaded locale bundles or ICU message syntax beyond plurals.
   relied on in front of clients.
 - Backend messages stay in English or French until the backend reads the
   language (`Accept-Language` or a user preference); the language choice
-  stays per browser until then.
+  stays per browser until then. Since 29 December 2026 the account API
+  (`/_allauth/`) does: its errors and e-mails follow the interface's
+  `Accept-Language` (`literev/account_language.py`).
 
 ## Alternatives considered
 
