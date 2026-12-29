@@ -380,12 +380,6 @@ export const dossierMessages = defineMessages({
     it: "Citata da",
     en: "Cited by",
   },
-  citedByNamed: {
-    fr: "Décisions qui citent {title}",
-    de: "Entscheide, die {title} zitieren",
-    it: "Decisioni che citano {title}",
-    en: "Decisions citing {title}",
-  },
   // « Décisions »: every decision found
   decisionsHeading: {
     fr: "Décisions trouvées",
@@ -483,6 +477,73 @@ export const dossierMessages = defineMessages({
     de: "Die Themen werden vorbereitet, sobald die Recherche abgeschlossen ist.",
     it: "I temi saranno preparati al termine della ricerca.",
     en: "The themes will be prepared once the research is done.",
+  },
+  draftFollowUp: {
+    fr: "Cette question fait suite à {link}.",
+    de: "Diese Frage schliesst an {link} an.",
+    it: "Questa domanda fa seguito a {link}.",
+    en: "This question follows up on {link}.",
+  },
+  draftParent: {
+    fr: "un dossier antérieur",
+    de: "ein früheres Dossier",
+    it: "un dossier precedente",
+    en: "an earlier matter",
+  },
+  selectionNotFound: {
+    fr: {
+      one: "{count} décision marquée « À lire » n’a pas été retrouvée",
+      other: "{count} décisions marquées « À lire » n’ont pas été retrouvées",
+    },
+    de: {
+      one: "{count} als «Lesen» markierter Entscheid wurde nicht gefunden",
+      other: "{count} als «Lesen» markierte Entscheide wurden nicht gefunden",
+    },
+    it: {
+      one: "{count} decisione contrassegnata «Da leggere» non è stata ritrovata",
+      other:
+        "{count} decisioni contrassegnate «Da leggere» non sono state ritrovate",
+    },
+    en: {
+      one: "{count} decision marked “Read” was not found",
+      other: "{count} decisions marked “Read” were not found",
+    },
+  },
+  selectionNotFoundBody: {
+    fr: "Le mémo n’en tient pas compte : {decisions}. Consultez-les vous-même.",
+    de: "Das Memo berücksichtigt sie nicht: {decisions}. Ziehen Sie sie selbst bei.",
+    it: "Il memo non ne tiene conto: {decisions}. Le consulti direttamente.",
+    en: "The memo does not take them into account: {decisions}. Read them yourself.",
+  },
+  progressStaleTitle: {
+    fr: "L’avancement affiché n’est peut-être plus à jour",
+    de: "Der angezeigte Fortschritt ist möglicherweise nicht mehr aktuell",
+    it: "L’avanzamento mostrato potrebbe non essere aggiornato",
+    en: "The progress shown may be out of date",
+  },
+  themesLoadFailed: {
+    fr: "Les thèmes n’ont pas pu être chargés",
+    de: "Die Themen konnten nicht geladen werden",
+    it: "Non è stato possibile caricare i temi",
+    en: "The themes could not be loaded",
+  },
+  themesFailedTitle: {
+    fr: "Les thèmes n’ont pas pu être établis",
+    de: "Die Themen konnten nicht erstellt werden",
+    it: "Non è stato possibile stabilire i temi",
+    en: "The themes could not be prepared",
+  },
+  themesFailedBody: {
+    fr: "Le mémo et les décisions restent disponibles. Relancez les thèmes ; en cas de nouvel échec, prévenez l’administrateur.",
+    de: "Das Memo und die Entscheide bleiben verfügbar. Starten Sie die Themen neu; schlägt dies erneut fehl, informieren Sie den Administrator.",
+    it: "Il memo e le decisioni restano disponibili. Riavvii i temi; se non riesce di nuovo, avvisi l’amministratore.",
+    en: "The memo and the decisions remain available. Prepare the themes again; if that fails too, tell the administrator.",
+  },
+  themesRestart: {
+    fr: "Relancer les thèmes",
+    de: "Themen neu starten",
+    it: "Riavvia i temi",
+    en: "Prepare the themes again",
   },
   themesPreparingTitle: {
     fr: "Les thèmes sont en préparation",
@@ -714,12 +775,6 @@ export const dossierMessages = defineMessages({
     de: "Die Analyse ist verfügbar, sobald das Memo fertig ist.",
     it: "L’analisi sarà disponibile al termine del memo.",
     en: "The analysis will be available once the memo is done.",
-  },
-  analysisTooFew: {
-    fr: "Trop peu de décisions trouvées pour une analyse.",
-    de: "Zu wenige Entscheide für eine Analyse gefunden.",
-    it: "Troppo poche decisioni trovate per un’analisi.",
-    en: "Too few decisions found for an analysis.",
   },
   analysisPreparing: {
     fr: "Les thèmes sont en préparation. Les questions seront possibles dès qu’ils seront prêts ; suivez leur préparation à l’étape « Thèmes ».",

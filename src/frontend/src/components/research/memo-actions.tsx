@@ -23,7 +23,9 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { Spinner } from "@/components/ui/spinner";
 import { useAppContext } from "@/hooks/use-app-context";
+import { useDownload } from "@/hooks/use-download";
 import { useToast } from "@/hooks/use-toast";
 import { researchMessages } from "@/i18n/messages/research";
 import { useT } from "@/i18n/use-t";
@@ -62,6 +64,7 @@ export function MemoActions({
   const t = useT(researchMessages);
   const { api: apiUrls, search } = useAppContext();
   const { toast } = useToast();
+  const download = useDownload();
   const [copied, setCopied] = useState(false);
 
   const copy = async () => {
@@ -95,8 +98,13 @@ export function MemoActions({
     >
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button size="sm" className="mr-1">
-            <Download aria-hidden /> {t("exportMemo")}
+          <Button size="sm" className="mr-1" disabled={download.isPending}>
+            {download.isPending ? (
+              <Spinner className="size-4 text-primary-foreground" />
+            ) : (
+              <Download aria-hidden />
+            )}{" "}
+            {t(download.isPending ? "exporting" : "exportMemo")}
             <ChevronDown aria-hidden />
           </Button>
         </DropdownMenuTrigger>
@@ -106,15 +114,17 @@ export function MemoActions({
               {index > 0 && mode !== EXPORTS[index - 1].mode && (
                 <DropdownMenuSeparator />
               )}
-              <DropdownMenuItem asChild>
-                <a
-                  href={researchReportUrl(apiUrls, research.id, format, mode)}
-                  download
-                  className="cursor-pointer"
-                >
-                  <FileText className="text-muted-foreground" aria-hidden />
-                  {t(label)}
-                </a>
+              <DropdownMenuItem
+                className="cursor-pointer"
+                onSelect={() =>
+                  download.mutate({
+                    url: researchReportUrl(apiUrls, research.id, format, mode),
+                    fallback: `memo-${research.id}.${format}`,
+                  })
+                }
+              >
+                <FileText className="text-muted-foreground" aria-hidden />
+                {t(label)}
               </DropdownMenuItem>
             </Fragment>
           ))}

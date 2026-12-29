@@ -5,8 +5,10 @@ import {
   Lightbulb,
   ListChecks,
   SlidersHorizontal,
+  TriangleAlert,
 } from "lucide-react";
 import {
+  useEffect,
   useId,
   useRef,
   useState,
@@ -20,6 +22,7 @@ import {
   type ResearchFact,
 } from "@/api/research";
 import { ResearchFilters } from "@/components/research/research-filters";
+import { StartError } from "@/components/research/start-error";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -30,7 +33,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useAppContext } from "@/hooks/use-app-context";
 import { researchMessages } from "@/i18n/messages/research";
 import { useT } from "@/i18n/use-t";
-import { errorMessage } from "@/lib/errors";
+import { errorMessage, isTransientError } from "@/lib/errors";
 import {
   normalizeQuestion,
   QUESTION_MAX_LENGTH,
@@ -39,6 +42,7 @@ import {
 } from "@/lib/question";
 import { QUERY_LANGUAGES } from "@/lib/research-labels";
 import { isAvailable } from "@/lib/sources";
+import type { ComposerDraft } from "@/lib/composer-draft";
 import { cn } from "@/lib/utils";
 
 const EXAMPLES: Array<{ language: string; question: string }> = [
@@ -63,6 +67,9 @@ const EXAMPLES: Array<{ language: string; question: string }> = [
       "Quando può essere revocato un permesso di dimora dopo una condanna penale?",
   },
 ];
+
+/** Facts a research takes (docs/legal-research.md, `intake`). */
+const MAX_FACTS = 8;
 
 const IS_MAC =
   typeof navigator !== "undefined" &&
@@ -90,12 +97,15 @@ export interface ComposerSubmission {
  */
 export function QuestionComposer({
   initialQuestion = "",
+  initialDraft = null,
   onSubmit,
   onEdit,
   submitting,
   error,
 }: {
   initialQuestion?: string;
+  /** The facts, courts and languages to start from, beside the question. */
+  initialDraft?: ComposerDraft | null;
   onSubmit: (submission: ComposerSubmission) => void;
   /** Called when the question changes, e.g. to clear a stale server error. */
   onEdit?: () => void;
@@ -111,19 +121,42 @@ export function QuestionComposer({
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const answerRefs = useRef<(HTMLInputElement | null)[]>([]);
   const keyQuestions = useKeyQuestions();
-  const [questions, setQuestions] = useState<KeyQuestion[]>([]);
-  const [answers, setAnswers] = useState<string[]>([]);
+  const [questions, setQuestions] = useState<KeyQuestion[]>(() =>
+    (initialDraft?.facts ?? []).map((fact) => ({
+      question: fact.question,
+      why: "",
+    })),
+  );
+  const [answers, setAnswers] = useState<string[]>(() =>
+    (initialDraft?.facts ?? []).map((fact) => fact.answer),
+  );
+  // The question the key questions were prepared for.
+  const [askedFor, setAskedFor] = useState(() =>
+    normalizeQuestion(initialQuestion),
+  );
 
   const [question, setQuestion] = useState(initialQuestion);
   const [questionError, setQuestionError] = useState<string | null>(null);
   const [filterError, setFilterError] = useState<string | null>(null);
   const [filtersOpen, setFiltersOpen] = useState(false);
-  const [selectedSources, setSelectedSources] = useState<string[]>(() =>
-    offered.map((source) => source.value),
-  );
-  const [selectedLanguages, setSelectedLanguages] = useState<string[]>(() => [
-    ...QUERY_LANGUAGES,
-  ]);
+  // A draft's courts and languages; all of them when it names none on offer.
+  const [selectedSources, setSelectedSources] = useState<string[]>(() => {
+    const all = offered.map((source) => source.value);
+    const kept = all.filter((value) => initialDraft?.sources.includes(value));
+    return kept.length > 0 ? kept : all;
+  });
+  const [selectedLanguages, setSelectedLanguages] = useState<string[]>(() => {
+    const kept = QUERY_LANGUAGES.filter((language) =>
+      initialDraft?.languages.includes(language),
+    );
+    return kept.length > 0 ? kept : [...QUERY_LANGUAGES];
+  });
+
+  // What is typed while the key questions are prepared, for their arrival.
+  const latest = useRef({ questions, answers });
+  useEffect(() => {
+    latest.current = { questions, answers };
+  }, [questions, answers]);
 
   const allSources = offered.every((source) =>
     selectedSources.includes(source.value),
@@ -163,17 +196,35 @@ export function QuestionComposer({
 
   const clarify = () => {
     if (keyQuestions.isPending || submitting) return;
+    if (error) onEdit?.();
     const questionProblem = validateQuestion(question);
     setQuestionError(questionProblem);
     if (questionProblem) {
       textareaRef.current?.focus();
       return;
     }
-    keyQuestions.mutate(normalizeQuestion(question), {
+    const asked = normalizeQuestion(question);
+    keyQuestions.mutate(asked, {
       onSuccess: (items) => {
-        setQuestions(items);
-        setAnswers(items.map(() => ""));
-        requestAnimationFrame(() => answerRefs.current[0]?.focus());
+        // The answers already given stay, first, whatever is asked now.
+        const { questions: given, answers: written } = latest.current;
+        const answered = given
+          .map((item, index) => ({ item, answer: written[index] ?? "" }))
+          .filter(({ answer }) => answer.trim())
+          .slice(0, MAX_FACTS);
+        const known = new Set(answered.map(({ item }) => item.question));
+        const fresh = items
+          .filter((item) => !known.has(item.question))
+          .slice(0, MAX_FACTS - answered.length);
+        setQuestions([...answered.map(({ item }) => item), ...fresh]);
+        setAnswers([
+          ...answered.map(({ answer }) => answer),
+          ...fresh.map(() => ""),
+        ]);
+        setAskedFor(asked);
+        requestAnimationFrame(() =>
+          answerRefs.current[fresh.length ? answered.length : 0]?.focus(),
+        );
       },
     });
   };
@@ -193,6 +244,8 @@ export function QuestionComposer({
 
   const submit = () => {
     if (submitting) return;
+    // An earlier failure says nothing of what is started now.
+    if (keyQuestions.isError) keyQuestions.reset();
     const questionProblem = validateQuestion(question);
     const filtersProblem = filterProblem(selectedLanguages, selectedSources);
     setQuestionError(questionProblem);
@@ -240,6 +293,11 @@ export function QuestionComposer({
   };
 
   const pickExample = (example: string) => {
+    // Another case: the facts of the question it replaces are not its own.
+    if (normalizeQuestion(example) !== askedFor) {
+      setQuestions([]);
+      setAnswers([]);
+    }
     changeQuestion(example);
     setQuestionError(null);
     const textarea = textareaRef.current;
@@ -422,7 +480,11 @@ export function QuestionComposer({
 
       {keyQuestions.isError && (
         <Alert variant="destructive">
-          <AlertDescription>{t("keyQuestionsFailed")}</AlertDescription>
+          <AlertDescription>
+            {isTransientError(keyQuestions.error)
+              ? t("keyQuestionsFailed")
+              : errorMessage(keyQuestions.error, t("keyQuestionsFailed"))}
+          </AlertDescription>
         </Alert>
       )}
 
@@ -441,6 +503,18 @@ export function QuestionComposer({
             <p className="text-xs text-muted-foreground">
               {t("keyQuestionsLead")}
             </p>
+            {normalizeQuestion(question) !== askedFor && (
+              <p
+                role="status"
+                className="flex items-start gap-1.5 text-xs font-medium text-foreground"
+              >
+                <TriangleAlert
+                  className="mt-px size-3.5 shrink-0 text-warning"
+                  aria-hidden
+                />
+                {t("keyQuestionsStale")}
+              </p>
+            )}
           </div>
           <ol className="space-y-4">
             {questions.map((item, index) => (
@@ -501,7 +575,9 @@ export function QuestionComposer({
       {error != null && (
         <Alert variant="destructive">
           <AlertTitle>{t("startFailed")}</AlertTitle>
-          <AlertDescription>{errorMessage(error)}</AlertDescription>
+          <AlertDescription>
+            <StartError error={error} />
+          </AlertDescription>
         </Alert>
       )}
 

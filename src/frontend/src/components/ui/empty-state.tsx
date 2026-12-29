@@ -9,6 +9,8 @@ interface EmptyStateProps {
   description?: string;
   action?: ReactNode;
   className?: string;
+  /** Its title's level: `h1` when it is all the page shows. */
+  heading?: "h1" | "h2" | "h3";
 }
 
 /** Consistent, friendly empty / zero-result state. */
@@ -18,6 +20,7 @@ export function EmptyState({
   description,
   action,
   className,
+  heading: Heading = "h3",
 }: EmptyStateProps) {
   return (
     <div
@@ -31,9 +34,9 @@ export function EmptyState({
           <Icon className="size-5" aria-hidden />
         </div>
       )}
-      <h3 className="text-base font-semibold tracking-tight text-foreground">
+      <Heading className="text-base font-semibold tracking-tight text-foreground">
         {title}
-      </h3>
+      </Heading>
       {description && (
         <p className="mt-1.5 max-w-sm text-sm text-pretty text-muted-foreground">
           {description}

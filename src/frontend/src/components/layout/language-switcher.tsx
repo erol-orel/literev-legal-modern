@@ -34,7 +34,10 @@ export function LanguageSwitcher() {
           })}
         >
           <Languages className="size-[1.1rem]" aria-hidden />
-          <span className="text-xs font-semibold uppercase">{locale}</span>
+          <span
+            aria-hidden="true"
+            className="text-xs font-semibold uppercase"
+          >{locale}</span>
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-44">

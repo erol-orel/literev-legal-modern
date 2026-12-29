@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { useSearchParams } from "react-router";
 
 import { fetchNeighbours, type ProjectOverview } from "@/api/project-overview";
@@ -69,7 +69,6 @@ export function AnalysisWorkspace({
   const t = useT(dossierMessages);
   const tc = useT(corpusMessages);
   const { api: apiUrls } = useAppContext();
-  const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
   const ragId = searchParams.get("rag") ?? undefined;
   const scope = parseScope(searchParams.get("scope"));
@@ -134,13 +133,10 @@ export function AnalysisWorkspace({
               </p>
             </div>
             <div className="flex flex-wrap gap-2">
+              {/* The context it reloads fills the composer. */}
               <AskTopDocsButton
                 projectId={projectId}
-                onReady={() =>
-                  void queryClient.invalidateQueries({
-                    queryKey: ["rag-context", projectId],
-                  })
-                }
+                onReady={() => undefined}
               />
               <SeeAllDocumentsButton
                 projectId={projectId}

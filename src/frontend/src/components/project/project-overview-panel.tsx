@@ -2,6 +2,7 @@ import {
   type UseQueryResult,
   useMutation,
   useQuery,
+  useQueryClient,
 } from "@tanstack/react-query";
 import {
   Ban,
@@ -469,9 +470,14 @@ export function AskTopDocsButton({
   const { api: apiUrls } = useAppContext();
   const { toast } = useToast();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const ask = useMutation({
     mutationFn: () => askTopDocuments(apiUrls, projectId),
-    onSuccess: (result) => {
+    onSuccess: async (result) => {
+      // Asked before the page moves on: it must show the new selection.
+      await queryClient.invalidateQueries({
+        queryKey: ["rag-context", String(projectId)],
+      });
       toast({ variant: "success", title: t("topDocumentsPrepared") });
       if (onReady) onReady();
       else navigate(result.urls.rag);

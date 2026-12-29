@@ -10,6 +10,12 @@ export const common = defineMessages({
   close: { fr: "Fermer", de: "Schliessen", it: "Chiudi", en: "Close" },
   delete: { fr: "Supprimer", de: "Löschen", it: "Elimina", en: "Delete" },
   retry: { fr: "Réessayer", de: "Erneut versuchen", it: "Riprova", en: "Try again" },
+  downloadFailed: {
+    fr: "Le fichier n’a pas pu être téléchargé",
+    de: "Die Datei konnte nicht heruntergeladen werden",
+    it: "Non è stato possibile scaricare il file",
+    en: "The file could not be downloaded",
+  },
   loading: { fr: "Chargement…", de: "Wird geladen…", it: "Caricamento…", en: "Loading…" },
   back: { fr: "Retour", de: "Zurück", it: "Indietro", en: "Back" },
   copy: { fr: "Copier", de: "Kopieren", it: "Copia", en: "Copy" },

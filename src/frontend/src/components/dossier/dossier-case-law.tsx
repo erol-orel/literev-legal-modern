@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import {
   Ban,
   BookOpenCheck,
@@ -17,6 +18,7 @@ import {
   decisionPath,
   isResearchActive,
   useRerunWithSelection,
+  researchKeys,
   useStartAnalysis,
   type CourtLevel,
   type Research,
@@ -49,7 +51,10 @@ import {
 import { Spinner } from "@/components/ui/spinner";
 import { dossierMessages } from "@/i18n/messages/dossier";
 import { useT } from "@/i18n/use-t";
-import { ApiError } from "@/lib/api-client";
+import { LoadError } from "@/components/common/load-error";
+import { SelectionNotFound } from "@/components/dossier/lawyer-selection";
+import { StartError } from "@/components/research/start-error";
+import { projectFailed } from "@/lib/project-steps";
 import { errorMessage } from "@/lib/errors";
 import { routes } from "@/lib/routes";
 import { themeColours } from "@/lib/theme-colours";
@@ -219,6 +224,9 @@ function AnalysisOverview({
   projectId: string;
   research: Research;
 }) {
+  const t = useT(dossierMessages);
+  const queryClient = useQueryClient();
+  const restart = useStartAnalysis(research.id);
   const overview = useProjectOverview(projectId);
   const openAsk = useOpenAsk("answer");
   const choices = useDecisionChoices(research.id, research.options);
@@ -232,6 +240,37 @@ function AnalysisOverview({
   };
   const data =
     overview.data && !isOverviewRedirect(overview.data) ? overview.data : null;
+  if (data && projectFailed(data.project)) {
+    // Started again, the analysis is another project, which the research in
+    // the cache then names.
+    return (
+      <LoadError
+        title={t("themesFailedTitle")}
+        error={restart.error}
+        retryLabel={t("themesRestart")}
+        retrying={restart.isPending}
+        onRetry={() => restart.mutate({})}
+      >
+        {restart.error == null ? t("themesFailedBody") : undefined}
+      </LoadError>
+    );
+  }
+  const loadError = overview.isError && (
+    <LoadError
+      title={t(data ? "progressStaleTitle" : "themesLoadFailed")}
+      variant={data ? "warning" : "destructive"}
+      error={overview.error}
+      retrying={overview.isFetching}
+      onRetry={() => {
+        // The project may have been replaced: the research says by which.
+        void queryClient.invalidateQueries({
+          queryKey: researchKeys.detail(research.id),
+        });
+        void overview.refetch();
+      }}
+    />
+  );
+  if (loadError && !data) return loadError;
   if (data?.project.is_finish) {
     return (
       <div className="space-y-6">
@@ -248,7 +287,7 @@ function AnalysisOverview({
   }
   return (
     <div className="space-y-6">
-      <ThemesPreparing />
+      {loadError || <ThemesPreparing />}
       {data ? (
         <ProjectOverviewPanel projectId={projectId} overview={data} />
       ) : (
@@ -300,8 +339,6 @@ function AnalysisStart({
   const count = caseLawRows(memo).length;
   const ready = research.status === "completed";
   const tooFew = count < 2;
-  const conflict =
-    start.error instanceof ApiError && start.error.status === 409;
 
   if (byKeywords) {
     return (
@@ -334,9 +371,7 @@ function AnalysisStart({
           )}
           {start.error != null && (
             <p className="text-sm font-medium text-destructive-text">
-              {conflict
-                ? t("analysisTooFew")
-                : errorMessage(start.error, t("analysisStartFailed"))}
+              {errorMessage(start.error, t("analysisStartFailed"))}
             </p>
           )}
         </div>
@@ -468,6 +503,7 @@ function DecisionList({
 
   return (
     <section aria-labelledby="case-law-heading" className="space-y-4">
+      <SelectionNotFound research={research} />
       <div className="space-y-1">
         <h2
           id="case-law-heading"
@@ -730,7 +766,10 @@ function SelectionBar({
             {t("selectionConfirmBody")}
             {rerun.error != null && (
               <span className="mt-2 block font-medium text-destructive-text">
-                {errorMessage(rerun.error, t("selectionFailed"))}
+                <StartError
+                  error={rerun.error}
+                  fallback={t("selectionFailed")}
+                />
               </span>
             )}
           </>

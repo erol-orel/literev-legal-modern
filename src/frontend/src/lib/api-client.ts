@@ -53,8 +53,15 @@ export class ApiError extends Error {
   readonly status: number;
   readonly messages: string[];
   readonly data: unknown;
+  /** Seconds the server asks to wait (`Retry-After`), or null. */
+  readonly retryAfter: number | null;
 
-  constructor(status: number, messages: string[], data: unknown) {
+  constructor(
+    status: number,
+    messages: string[],
+    data: unknown,
+    retryAfter: number | null = null,
+  ) {
     super(
       messages.join(" ") ||
         t("requestFailedStatus", { status: String(status) }),
@@ -63,6 +70,7 @@ export class ApiError extends Error {
     this.status = status;
     this.messages = messages;
     this.data = data;
+    this.retryAfter = retryAfter;
   }
 }
 
@@ -115,10 +123,32 @@ async function request<T>(
   return data as T;
 }
 
+/** The error of a refused response. */
+async function responseError(response: Response): Promise<ApiError> {
+  const data = await parseBody(response);
+  const wait = response.headers.get("Retry-After");
+  return new ApiError(
+    response.status,
+    toErrorMessages(data),
+    data,
+    wait && /^\d+$/.test(wait) ? Number(wait) : null,
+  );
+}
+
 /** A binary response plus the server-suggested filename (for file exports). */
 export interface DownloadResult {
   blob: Blob;
   filename: string | null;
+}
+
+/** A file read with GET. */
+async function file(url: string): Promise<DownloadResult> {
+  const response = await fetch(url, { credentials: "same-origin" });
+  if (!response.ok) throw await responseError(response);
+  return {
+    blob: await response.blob(),
+    filename: response.headers.get("Content-Disposition"),
+  };
 }
 
 async function download(url: string, body?: unknown): Promise<DownloadResult> {
@@ -133,10 +163,7 @@ async function download(url: string, body?: unknown): Promise<DownloadResult> {
   }
 
   const response = await fetch(url, init);
-  if (!response.ok) {
-    const data = await parseBody(response);
-    throw new ApiError(response.status, toErrorMessages(data), data);
-  }
+  if (!response.ok) throw await responseError(response);
 
   return {
     blob: await response.blob(),
@@ -154,4 +181,5 @@ export const api = {
     request<T>("PATCH", url, body),
   delete: <T>(url: string): Promise<T> => request<T>("DELETE", url),
   download,
+  file,
 };

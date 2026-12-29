@@ -126,7 +126,8 @@ export function MemoLayout({
     <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_12rem]">
       {/* A reading measure: lines of a long memo stay easy to follow. */}
       <div className="min-w-0 max-w-[54rem] space-y-6">{children}</div>
-      <aside className="hidden xl:block">{aside}</aside>
+      {/* Not an <aside>: the table of contents in it is a named landmark. */}
+      <div className="hidden xl:block">{aside}</div>
     </div>
   );
 }

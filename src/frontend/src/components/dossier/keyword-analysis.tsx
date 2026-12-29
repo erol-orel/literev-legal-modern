@@ -39,7 +39,9 @@ export const LARGE_SELECTION = 5000;
 const FIRST_DATE = "2000-01-01";
 
 function today(): string {
-  return new Date().toISOString().slice(0, 10);
+  const now = new Date();
+  const two = (value: number) => String(value).padStart(2, "0");
+  return `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`;
 }
 
 /** The sources the research searched (its options), else those it found. */
@@ -81,7 +83,11 @@ export function KeywordAnalysis({
   );
   const [begin, setBegin] = useState(FIRST_DATE);
   const [end, setEnd] = useState(today);
-  const [preview, setPreview] = useState<SearchPreview | null>(null);
+  // The last count, with the search it counted: it says nothing of another.
+  const [counted, setCounted] = useState<{
+    search: string;
+    preview: SearchPreview;
+  } | null>(null);
   // Languages of the drafted query, to flag sources in another language.
   const [queryLanguages, setQueryLanguages] = useState<string[] | null>(null);
 
@@ -93,23 +99,20 @@ export function KeywordAnalysis({
     range_begin_date: begin,
     range_end_date: end,
   });
-  // Any change makes the count stale.
-  const changed = <T,>(setter: (value: T) => void) => (value: T) => {
-    setter(value);
-    setPreview(null);
-  };
+  const preview =
+    counted?.search === JSON.stringify(payload()) ? counted.preview : null;
 
   const draft = useMutation({
     mutationFn: () => convertToBooleanQuery(apiUrls, research.question, selected),
     onSuccess: (data) => {
       setQuery(data.query);
       setQueryLanguages(data.languages);
-      setPreview(null);
     },
   });
   const count = useMutation({
-    mutationFn: () => previewSearch(apiUrls, payload()),
-    onSuccess: setPreview,
+    mutationFn: (search: SearchPayload) => previewSearch(apiUrls, search),
+    onSuccess: (found, search) =>
+      setCounted({ search: JSON.stringify(search), preview: found }),
   });
 
   const missingLanguages = queryLanguages
@@ -119,6 +122,12 @@ export function KeywordAnalysis({
     : [];
   const ready = query.trim() !== "" && selected.length > 0;
   const error = draft.error ?? count.error ?? start.error;
+  /** An action's failure is shown until the next one, whichever it is. */
+  const clearErrors = () => {
+    if (draft.isError) draft.reset();
+    if (count.isError) count.reset();
+    if (start.isError) start.reset();
+  };
 
   return (
     <section
@@ -141,7 +150,7 @@ export function KeywordAnalysis({
         <SourcePicker
           sources={sources}
           value={selected}
-          onChange={changed(setSelected)}
+          onChange={setSelected}
         />
       </div>
 
@@ -151,7 +160,10 @@ export function KeywordAnalysis({
           <Button
             variant="ghost"
             size="sm"
-            onClick={() => draft.mutate()}
+            onClick={() => {
+              clearErrors();
+              draft.mutate();
+            }}
             disabled={draft.isPending || selected.length === 0}
           >
             {draft.isPending ? (
@@ -168,8 +180,10 @@ export function KeywordAnalysis({
           className="font-mono text-[0.8rem]"
           placeholder={'"contrat" AND "résiliation" NOT "litige"'}
           value={query}
+          // The draft replaces the text: nothing typed meanwhile is lost.
+          readOnly={draft.isPending}
           onChange={(event) => {
-            changed(setQuery)(event.target.value);
+            setQuery(event.target.value);
             // The note describes the drafted query, not an edit.
             setQueryLanguages(null);
           }}
@@ -208,7 +222,7 @@ export function KeywordAnalysis({
             id="keyword-begin"
             type="date"
             value={begin}
-            onChange={(event) => changed(setBegin)(event.target.value)}
+            onChange={(event) => setBegin(event.target.value)}
           />
         </div>
         <div className="space-y-2">
@@ -220,7 +234,7 @@ export function KeywordAnalysis({
             id="keyword-end"
             type="date"
             value={end}
-            onChange={(event) => changed(setEnd)(event.target.value)}
+            onChange={(event) => setEnd(event.target.value)}
           />
         </div>
       </div>
@@ -246,7 +260,8 @@ export function KeywordAnalysis({
         {preview?.can_continue ? (
           <Button
             disabled={start.isPending}
-            onClick={() =>
+            onClick={() => {
+              clearErrors();
               start.mutate({
                 replace,
                 keywords: {
@@ -256,8 +271,8 @@ export function KeywordAnalysis({
                   range_begin_date: begin,
                   range_end_date: end,
                 },
-              }, { onSuccess: onStarted })
-            }
+              }, { onSuccess: onStarted });
+            }}
           >
             {start.isPending ? (
               <Spinner className="size-4 text-primary-foreground" />
@@ -270,7 +285,10 @@ export function KeywordAnalysis({
           <Button
             variant="outline"
             disabled={!ready || count.isPending}
-            onClick={() => count.mutate()}
+            onClick={() => {
+              clearErrors();
+              count.mutate(payload());
+            }}
           >
             {count.isPending ? (
               <Spinner className="size-4" />

@@ -102,7 +102,6 @@ export const shellMessages = defineMessages({
     it: "Cerca un dossier, una decisione, una domanda…",
     en: "Search matters, decisions, questions…",
   },
-  searchShort: { fr: "Rechercher", de: "Suchen", it: "Cerca", en: "Search" },
   shortcutCtrlK: { fr: "Ctrl K", de: "Strg K", it: "Ctrl K", en: "Ctrl K" },
 
   // A page that crashed
