@@ -527,10 +527,10 @@ def open_selection(
     )
     with transaction.atomic():
         lock_selection(user)
-        wanted = (
-            iterations.filter(pk=iteration_id).first()
-            or iterations.order_by("id").last()
-        )
+        wanted = None
+        if iteration_id is not None:
+            wanted = iterations.filter(pk=iteration_id).first()
+        wanted = wanted or iterations.order_by("id").last()
         if wanted is None:
             return None
         return get_iteration(user, project, refinement_id, wanted.pk)

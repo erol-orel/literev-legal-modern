@@ -937,8 +937,10 @@ dates the question gives (its trigger, plus its length; a length that \
 depends on seniority or on the incapacity, with the client's) and say \
 whether it is still open, expired or unknown today (the date under TODAY); \
 a date the question does not \
-give is a missing fact. A date given without its year is its latest \
-occurrence before today: say that you assume it, and compute with it. When \
+give is a missing fact. A date given without its year is, for an event that \
+happened (a notice received), its latest occurrence before today, and for a \
+term that event sets (the end of the lease, of the contract), the next one \
+after the event: say once that you assume it, and compute with it. When \
 a time limit so computed has run out, say so first, then what remains (a \
 defence no time limit bars, restitution, another claim): never advise to \
 act "immediately" within a time limit that is over. The date you give is \

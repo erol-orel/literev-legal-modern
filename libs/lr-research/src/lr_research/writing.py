@@ -18,6 +18,7 @@ from lr_contracts.research import (
 )
 
 from .llm import CallTrace, SchemaError, as_text, as_text_list, call_json
+from .markers import MARKER_RE
 from .text import number_values
 
 # The memo's output cap: at 10,000 the memos of the gold set filled 94 to
@@ -226,7 +227,10 @@ def _next_steps(value: object) -> list[dict[str, Any]]:
         }
         if not step["action"]:
             continue
-        step["deadline_short"] = as_text(entry.get("deadline_short"), 120)
+        # A label of a table cell: its sources are the step's.
+        step["deadline_short"] = MARKER_RE.sub(
+            "", as_text(entry.get("deadline_short"), 120)
+        ).strip()
         step["forfeiture"] = entry.get("forfeiture") is True
         step["citations"] = citation_ids(entry.get("citations"))
         now = entry.get("open_now") is not False

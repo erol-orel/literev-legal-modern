@@ -317,3 +317,10 @@ def test_an_act_is_matched_with_its_canton(
     written: str, abbreviation: str, canton: str, same: bool
 ) -> None:
     assert same_cantonal_act(written, abbreviation, canton) is same
+
+
+def test_a_short_deadline_holds_no_source_marker() -> None:
+    [step] = _next_steps(
+        [{"action": "Opporsi", "deadline_short": "Dieci giorni [L1]"}]
+    )
+    assert step["deadline_short"] == "Dieci giorni"
