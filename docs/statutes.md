@@ -84,6 +84,19 @@ paths and abbreviations were checked against the Fedlex SPARQL endpoint
 | 0.101   | CEDH         | EMRK        | CEDU         | ECHR                            |
 | 0.103.2 | Pacte ONU II | UNO-Pakt II | Patto ONU II | Pacte II ONU, Patto II ONU, ... |
 
+Nineteen more **treaties** are curated with the kind `treaty` (30 December
+2026: the memos had dropped 28 citations of the Convention on the Rights of the
+Child, absent from the index): 0.107 CDE/KRK, 0.142.112.681 ALCP/FZA, 0.275.12
+CL/LugÜ, 0.221.211.1 CVIM/CISG, 0.142.30 (refugees) FK, 0.211.230.02 CLaH80/HKÜ,
+0.211.231.011 CLaH96/HKsÜ, 0.211.221.311 CLaH93/HAÜ, 0.274.131 CLaH65/HZÜ,
+0.274.132 CLaH70/HBÜ, 0.103.1 Pacte ONU I, 0.105 FoK, 0.108 CEDEF/CEDAW, 0.109
+CDPH/BRK, 0.311.35 (Istanbul), 0.351.1 CEEJ/EUeR, 0.353.1 CEExtr/EAUe,
+0.232.142.2 CBE/EPÜ and 0.831.109.268.1 (Regulation 883/2004). Their
+abbreviations resolve in every text like the core acts' (`FedlexAct.is_curated`)
+and they rank after the acts. Annexes are not indexed, and « art. 5 annexe I
+ALCP » resolves to no act rather than to art. 5 of the agreement. After a
+deployment that adds one: `import_fedlex --acts 0.107,…`.
+
 Fedlex has no official abbreviation for the UN Covenant on Civil and Political
 Rights (SR 0.103.2); the forms above are the ones the Federal Supreme Court
 uses. `find_act()` ignores case, dots, spaces and hyphens (`cst`, `Cst.` and
@@ -142,7 +155,7 @@ Scope, decided on what the corpus cites:
   last ones are cited often (the OPAS / KLV of the DFI is the reference for
   health insurance benefits, FINMA ordinances, the court fee regulations), so
   they are indexed and ranked lower rather than left out;
-- **out**: treaties (SR `0.*`; the ECHR and the UN Covenant II stay curated),
+- **out**: treaties (SR `0.*`; those of [the catalogue](#catalogue) are curated),
   the cantonal constitutions the Confederation guarantees (SR `131.2*`, cantonal
   law), and acts repealed on or before the reference date. An act whose repeal
   is still ahead stays listed until that date, since it is the law until then.
@@ -596,8 +609,8 @@ is real).
   (boost 0.5) and a phrase bonus on `text`; it only returns articles in `lang`.
   The best 100 hits are rescored by the kind of act
   (`lr_fedlex.ACT_KIND_WEIGHTS`): the BM25 score is multiplied by 1.0 for core
-  acts (and documents without `act_kind`), 0.9 for federal acts, 0.75 for
-  Federal Council and Federal Assembly ordinances and 0.6 for departmental
+  acts (and documents without `act_kind`), 0.9 for federal acts, 0.75 for the
+  curated treaties (`treaty`), Federal Council and Federal Assembly ordinances and 0.6 for departmental
   ordinances and other texts. Equal matches therefore come core act first, then
   act, ordinance, departmental ordinance, while an ordinance article that
   matches much better still outranks a core article

@@ -144,11 +144,7 @@ def rebuild_refusal(
         The reason to refuse, or ``""``.
     """
     core = sorted(
-        {
-            f"{act.label(lang)} {lang}"
-            for act, lang in failed
-            if act.kind == "core"
-        }
+        {f"{act.label(lang)} {lang}" for act, lang in failed if act.is_curated}
     )
     if core:
         return "curated act(s) failed: " + ", ".join(core)

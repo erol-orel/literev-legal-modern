@@ -1362,6 +1362,21 @@ def _month_values(text: str) -> set[float]:
     return durations_by_unit(text).get("month", set())
 
 
+def _writes_grouped(value: float, text: str) -> bool:
+    """Whether ``text`` writes ``value`` with apostrophes between its
+    thousands: « 3'088'000 », « 5'558.05 »."""
+    francs, cents = f"{value:,.2f}".split(".")
+    number = francs.replace(",", "['\N{RIGHT SINGLE QUOTATION MARK}]")
+    tail = r"(?:[.,]00)?" if cents == "00" else rf"[.,]{cents}"
+    return bool(
+        re.search(
+            rf"(?<![\d'\N{{RIGHT SINGLE QUOTATION MARK}}.,]){number}{tail}"
+            r"(?!['\N{RIGHT SINGLE QUOTATION MARK}]?\d|[.,]\d)",
+            text,
+        )
+    )
+
+
 def written_amount(
     amount: float, money: set[float], text: str = "", *, unit: str = "total"
 ) -> float | None:
@@ -1371,12 +1386,27 @@ def written_amount(
     (``69'795``, ``69 795``, ``69'795.-``, ``12'021 fr. 40``). A reader that
     split a number grouped with a space (``795`` out of ``69 795 fr.``) gets
     the whole number back, but only when ``text`` writes the reader's
-    number as the last group of that sum, and never for a daily rate.
+    number as the last group of that sum, and never for a daily rate. A sum
+    of a thousand or more also counts when the decision writes the number
+    with its separators and no currency beside it, as in a table or a list
+    (« composés de 3'088'000 à titre de perte de gain », « 2'100 + 1'207 »).
+    A sum the reader wrote with a full stop between its thousands comes a
+    thousand times too small: it is the decision's sum when that one is
+    written exactly.
     """
     value = round(float(amount), 2)
     if value in money:
         return value
-    if unit == "per_day" or not (value.is_integer() and 0 < value < 1000):
+    if unit == "per_day":
+        return None
+    if value >= 1000:
+        return value if _writes_grouped(value, text or "") else None
+    # « 72.000 » written as a JSON number is 72, « 46.03980 » 46.0398: the
+    # decision's 72'000 and 46'039.80.
+    thousands = round(float(amount) * 1000, 2)
+    if thousands >= 1000 and thousands in money:
+        return thousands
+    if not (value.is_integer() and value > 0):
         return None
     group = re.compile(
         r"(?<![\d'\N{RIGHT SINGLE QUOTATION MARK}.,])(\d{1,3})"

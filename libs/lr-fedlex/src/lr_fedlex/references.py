@@ -432,7 +432,7 @@ class _Context:
 
     def allows(self, act: FedlexAct | None) -> FedlexAct | None:
         """``act`` when it may resolve in this text, else ``None``."""
-        if act is None or self.federal or act.kind == "core":
+        if act is None or self.federal or act.is_curated:
             return act
         return act if self.designated(act) else None
 
@@ -456,7 +456,7 @@ class _Context:
                 return None, None
             return None, geneva_catalogue().find(base, marked=True)
         federal = catalogue.find(written)
-        if federal is not None and federal.kind == "core":
+        if federal is not None and federal.is_curated:
             return federal, None
         if self.canton == CANTON:
             local = geneva_catalogue().find(written)

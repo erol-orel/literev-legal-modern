@@ -85,6 +85,13 @@ def _fields(text: str) -> tuple[object, ...]:
             "Art. 14 Abs. 3 lit. g UNO-Pakt II",
             ("UNO-Pakt II", "0.103.2", "14", "3", "g", None),
         ),
+        ("Art. 3 Abs. 1 KRK", ("KRK", "0.107", "3", "1", None, None)),
+        # An annex's article is not the agreement's.
+        ("Art. 5 Anhang I FZA", (None, None, "5", None, None, None)),
+        (
+            "Art. 68 VO Nr. 883/2004",
+            ("VO Nr. 883/2004", "0.831.109.268.1", "68", None, None, None),
+        ),
         (
             "Art. 5 Abs. 1 bis 3 StPO",
             ("StPO", "312.0", "5", "1", None, None),

@@ -28,7 +28,12 @@ from .cantonal import (
     cantonal_sr,
     split_cantonal_sr,
 )
-from .catalogue import LANGUAGES, _written_key, default_catalogue
+from .catalogue import (
+    CURATED_KINDS,
+    LANGUAGES,
+    _written_key,
+    default_catalogue,
+)
 from .geneva import (
     CANTON,
     RSGE_INDEX_NAME,
@@ -64,6 +69,7 @@ _SR_RE = re.compile(r"(?:(?:RS|SR)\s*)?(\d+(?:\.\d+)*)", re.IGNORECASE)
 #: article that merely mentions its words.
 ACT_KIND_WEIGHTS: dict[str, float] = {
     "core": 1.0,
+    "treaty": 0.75,
     "act": 0.9,
     "ordinance": 0.75,
     "departmental": 0.6,
@@ -334,7 +340,7 @@ class ElasticsearchStatuteStore:
         results = [
             statute_from_source(source)
             for source in self._sources(body)
-            if source.get("act_kind") == "core"
+            if source.get("act_kind") in CURATED_KINDS
             or any(
                 _written_key(str(abbreviation)) == written
                 for abbreviation in source.get("act_abbrs") or ()
