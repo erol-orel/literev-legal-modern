@@ -19,7 +19,14 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from literev.api.billing import payment_required
 from literev.api.search import SearchRequestSerializer
+from literev.libs.billing.credits import (
+    PaymentRequired,
+    charge_question,
+    excluded_sources,
+    require_balance,
+)
 from literev.libs.dossier_sharing import shared_by
 from literev.libs.research.access_log import deleting_as, record_access
 from literev.libs.research.analysis import (
@@ -389,6 +396,8 @@ class ResearchListCreateAPIView(APIView):
                 parent=data["parent"],
                 facts=data["facts"],
             )
+        except PaymentRequired as exc:
+            return payment_required(exc)
         except ResearchBusy as exc:
             return Response(
                 {"detail": str(exc)}, status=status.HTTP_429_TOO_MANY_REQUESTS
@@ -415,9 +424,12 @@ class ResearchIntakeAPIView(APIView):
         serializer = ResearchIntakeSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         try:
+            require_balance(user)
             questions = suggest_key_questions(
                 user, serializer.validated_data["question"]
             )
+        except PaymentRequired as exc:
+            return payment_required(exc)
         except IntakeLimitExceeded as exc:
             return Response(
                 {"detail": str(exc)}, status=status.HTTP_429_TOO_MANY_REQUESTS
@@ -531,6 +543,8 @@ class ResearchRerunAPIView(APIView):
         )
         try:
             created = rerun_research(user, research, selection)
+        except PaymentRequired as exc:
+            return payment_required(exc)
         except ResearchStillRunning as exc:
             return Response(
                 {"detail": str(exc)}, status=status.HTTP_409_CONFLICT
@@ -603,13 +617,18 @@ class ResearchAnalysisAPIView(APIView):
                 },
                 status=status.HTTP_403_FORBIDDEN,
             )
+        keywords = serializer.validated_data.get("keywords")
         try:
+            if keywords:
+                charge_question(user)
             project = start_analysis(
                 research.user,
                 research,
-                keywords=serializer.validated_data.get("keywords"),
+                keywords=keywords,
                 replace=serializer.validated_data["replace"],
             )
+        except PaymentRequired as exc:
+            return payment_required(exc)
         except AnalysisUnavailable as exc:
             return Response(
                 {"detail": str(exc)}, status=status.HTTP_409_CONFLICT
@@ -775,6 +794,11 @@ class DecisionAPIView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request: Request, source: str, record_key: str) -> Response:
+        if source in excluded_sources(cast(User, request.user)):
+            return Response(
+                {"detail": "This source is not part of your access."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
         try:
             decision = fetch_decision(source, record_key)
         except CaseLawUnavailable:

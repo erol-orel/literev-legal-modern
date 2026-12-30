@@ -13,6 +13,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from literev.libs.billing.credits import excluded_sources
 from literev.libs.rate_limits import HourlyLimitExceeded, check_hourly_limit
 from literev.libs.search import (
     SearchPayload,
@@ -87,6 +88,12 @@ class SearchRequestSerializer(serializers.Serializer):
             and not is_staff
         ):
             raise serializers.ValidationError("This query is reserved.")
+        if request and set(payload["selected_indices"]) & set(
+            excluded_sources(cast(User, request.user))
+        ):
+            raise serializers.ValidationError(
+                "A selected source is not part of your access."
+            )
         return payload
 
 

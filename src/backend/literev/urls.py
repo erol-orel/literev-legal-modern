@@ -2,6 +2,7 @@ from django.http import HttpResponse
 from django.urls import URLPattern, URLResolver, include, path, re_path
 from rest_framework.routers import DefaultRouter
 
+from literev.api import billing as billing_api
 from literev.api import decisions as decisions_api
 from literev.api import project_lists as project_lists_api
 from literev.api import document_content as document_content_api
@@ -37,6 +38,22 @@ router.register(
 
 api_urlpatterns: list[URL] = [
     path(r"", include(router.urls)),
+    path(
+        "billing/", billing_api.BillingAPIView.as_view(), name="api-billing"
+    ),
+    path(
+        "billing/checkout/",
+        billing_api.BillingCheckoutAPIView.as_view(),
+        name="api-billing-checkout",
+    ),
+    path(
+        "billing/portal/",
+        billing_api.BillingPortalAPIView.as_view(),
+        name="api-billing-portal",
+    ),
+    path(
+        "billing/stripe/", billing_api.stripe_webhook, name="stripe-webhook"
+    ),
     path(
         "search/convert-query/",
         search_api.ConvertToBooleanQueryAPIView.as_view(),
@@ -308,6 +325,7 @@ urlpatterns: list[URL] = [
     ),
     # E-mail addresses, password and two-factor authentication.
     path("accounts/", authenticated_frontend_app, name="account-page"),
+    path("billing/", authenticated_frontend_app, name="billing-page"),
     # Dossiers: the list (research and corpus analyses), a new one, and one
     # dossier (a research; ``?tab=`` is the open tab).
     path("dossiers/", authenticated_frontend_app, name="dossiers-page"),

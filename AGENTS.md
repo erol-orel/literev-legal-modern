@@ -82,6 +82,7 @@ For the current state of the work and open items, read [HANDOFF.md](HANDOFF.md).
 | Deep learning    | PyTorch ≥2.5.1                                                                                                                            |
 | Visualization    | Theme map drawn in React (SVG); distinctipy (+ matplotlib) for theme colours                                                              |
 | Authentication   | django-allauth headless API under the React account pages, MFA (TOTP + recovery codes; QR code drawn by `uqr`), session login only        |
+| Payments         | Stripe (`stripe` ≥17.2,<18): hosted payment page and customer portal, signed webhook; off by default (docs/billing.md)                    |
 | Error tracking   | Sentry SDK (production, errors only, no request bodies or log arguments, see `config/sentry.py`)                                          |
 | Task automation  | makim 1.29.0 (replaces Make); sugar for Docker Compose profiles                                                                           |
 | Linter/formatter | ruff (Python), ESLint with zero warnings + prettier (frontend)                                                                            |
@@ -109,7 +110,7 @@ src/
       urls.py              Root URL routing
       wsgi.py / asgi.py
     literev/               Main Django application
-      models.py            All 14 Django models
+      models.py            All 18 Django models
       views_public.py      React shell views and the bootstrap context (no page paths: see routes.ts)
       templates/generic.html The only page template: the React shell (with head.html); allauth serves no page
       api/
@@ -127,6 +128,7 @@ src/
         serializers.py     DRF serializers
         permissions.py     Custom permission classes
       libs/                App-local helper modules and core business logic
+        billing/           Paid access: offers, credits and charges, Stripe payments and webhook events
         collectors.py      Elasticsearch integration
         entscheidsuche.py  Court and authority importer (entscheidsuche.ch): registry, mapping, dates, citations
         entscheidsuche_text.py Full text of decisions truncated upstream (HTML/PDF originals)
@@ -373,6 +375,10 @@ Memo JSON (docs/legal-research.md) → /research/<id>/ page, Word export, follow
 | `ResearchAccessLog`   | Who listed, viewed, exported, rated, re-ran or deleted whose research, and when (no question text); admin only        |
 | `ResearchFeedback`    | Feedback on a memo: rating, comment, decisions marked not relevant (one per research and user)                        |
 | `DossierShare`        | Its viewer sees and works on every dossier of its owner (research, corpus projects); set in the admin                 |
+| `AccessCode`          | A sign-up code of the admin: free access, or a number of researches (docs/billing.md)                                 |
+| `BillingAccount`      | How a user pays: never (`unlimited`), or by credits; Stripe customer and subscription                                 |
+| `ResearchCredit`      | Researches given or bought: remaining, expiry, the Stripe object that paid for them (unique)                          |
+| `ResearchCharge`      | One research taken from a credit, given back when it failed                                                           |
 
 All models live in
 [src/backend/literev/models.py](src/backend/literev/models.py).
@@ -477,6 +483,10 @@ All models live in
   and every deletion (API, admin, account deletion, purge) by a `pre_delete`
   signal
   ([libs/research/access_log.py](src/backend/literev/libs/research/access_log.py))
+- Paid access lives under `/api/project/billing/`: the user's credits and the
+  offers, `checkout/` and `portal/` (a Stripe page's address), and `stripe/`,
+  the signed webhook that alone gives credits. A billed user without credit gets
+  `402`. Off unless `BILLING_ENABLED`; see [docs/billing.md](docs/billing.md)
 - Serializers: `ProjectRAGSerializer`, `ProjectDocumentRAGSerializer` — see
   [src/backend/literev/api/serializers.py](src/backend/literev/api/serializers.py)
 
@@ -572,6 +582,11 @@ Select via `DJANGO_SETTINGS_MODULE`:
 | `DEBUG`                                                                       | `True` / `False`                                                                            |
 | `ALLOWED_HOSTS`                                                               | Comma-separated hostnames                                                                   |
 | `SIGNUP_SECRET_CODE`                                                          | Code required to sign up; sign-up is closed while it is unset (no default)                  |
+| `BILLING_ENABLED` / `BILLING_TEST_USERS`                                      | Paid access (default off) / user names shown the payment pages before the launch            |
+| `BILLING_*_PRICE_CHF` / `BILLING_*_RESEARCHES`                                | Offers: single 9, pack 70 for 10, monthly 79 for 30; trial 2 (docs/billing.md)              |
+| `BILLING_QUESTIONS_PER_RESEARCH` / `BILLING_QUESTION_MAX_DECISIONS`           | Questions to decisions a credit allows / decisions one may read (defaults 5 / 20)           |
+| `BILLING_EXCLUDED_SOURCES`                                                    | Sources paying users cannot read (default `echr`; `none` for no exclusion)                  |
+| `STRIPE_SECRET_KEY` / `STRIPE_WEBHOOK_SECRET` / `STRIPE_LIVE_MODE`            | Stripe API key, webhook secret; a live key is refused unless live mode is on                |
 | `POSTGRES_HOST` / `PORT` / `DB_LITEREV` / `USER_LITEREV` / `PASSWORD_LITEREV` | App DB credentials (`POSTGRES_DB` / `USER` / `PASSWORD` are the admin account)              |
 | `REDIS_HOST` / `PORT` / `DB` / `USERNAME` / `PASSWORD`                        | Celery broker and result backend                                                            |
 | `ES_HOST_URL` / `ES_USERNAME` / `ES_PASSWORD` / `ES_SSL_CERTS`                | Elasticsearch                                                                               |
@@ -906,6 +921,7 @@ Start at [docs/index.md](docs/index.md).
 | [docs/legal-research.md](docs/legal-research.md)                       | Research assistant contract: indexes, pipeline, REST API, memo JSON    | Anything in the research assistant (change the contract first)   |
 | [docs/statutes.md](docs/statutes.md)                                   | Fedlex statute index, import, versions, citation parser                | Statute parsing, catalogue, statute index or API                 |
 | [docs/echr-integration.md](docs/echr-integration.md)                   | HUDOC import, ECtHR citations, licence                                 | ECHR importer, mapping, citations                                |
+| [docs/billing.md](docs/billing.md)                                     | Paid access: codes, credits, Stripe, opening it                        | Offers, credits, payments, sign-up codes                         |
 | [docs/doctrine.md](docs/doctrine.md)                                   | Onlinekommentar.ch doctrine: licence, attribution, index, import       | Commentary importer, mapping, index, statute API commentaries    |
 | [docs/hybrid-retrieval.md](docs/hybrid-retrieval.md)                   | ES section retrieval, hybrid search plan, rollout, benchmark           | Section retrieval, ES section indexes, embedding engines         |
 | [docs/reranking.md](docs/reranking.md)                                 | Cross-encoder reranking: providers and enabling it                     | Reranking logic or settings                                      |

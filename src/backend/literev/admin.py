@@ -8,6 +8,8 @@ from django.http import HttpRequest, HttpResponse
 
 from literev.libs.research.access_log import record_access
 from literev.models import (
+    AccessCode,
+    BillingAccount,
     Cluster,
     ClusterElement,
     Document,
@@ -19,6 +21,8 @@ from literev.models import (
     ProjectRefinement,
     RefinementIteration,
     ResearchAccessLog,
+    ResearchCharge,
+    ResearchCredit,
     TableChoice,
 )
 
@@ -116,5 +120,75 @@ class ResearchAccessLogAdmin(admin.ModelAdmin):
 
     def has_delete_permission(
         self, request: HttpRequest, obj: ResearchAccessLog | None = None
+    ) -> bool:
+        return False
+
+
+@admin.register(AccessCode)
+class AccessCodeAdmin(admin.ModelAdmin):
+    """The codes handed out, and what their accounts may use."""
+
+    list_display = (
+        "label",
+        "code",
+        "unlimited",
+        "researches",
+        "accounts_opened",
+        "max_accounts",
+        "expires_at",
+        "active",
+    )
+    list_filter = ("active", "unlimited")
+
+    @admin.display(description="Accounts")
+    def accounts_opened(self, code: AccessCode) -> int:
+        """How many accounts the code opened."""
+        return int(code.accounts.count())
+
+
+@admin.register(BillingAccount)
+class BillingAccountAdmin(admin.ModelAdmin):
+    """Who pays; tick ``unlimited`` to offer a user free access."""
+
+    list_display = (
+        "user",
+        "unlimited",
+        "access_code",
+        "subscription_status",
+        "questions_used",
+    )
+    list_filter = ("unlimited", "subscription_status")
+    search_fields = ("user__username", "user__email")
+    autocomplete_fields = ("user",)
+    readonly_fields = (
+        "stripe_customer_id",
+        "subscription_id",
+        "subscription_status",
+        "subscription_ends",
+        "trial_granted_at",
+    )
+
+
+@admin.register(ResearchCredit)
+class ResearchCreditAdmin(admin.ModelAdmin):
+    """Researches given or bought; add one of kind « Gift » to offer some."""
+
+    list_display = ("user", "kind", "remaining", "amount", "expires_at")
+    list_filter = ("kind",)
+    search_fields = ("user__username", "user__email", "reference")
+    autocomplete_fields = ("user",)
+
+
+@admin.register(ResearchCharge)
+class ResearchChargeAdmin(admin.ModelAdmin):
+    """What each research was taken from (read-only)."""
+
+    list_display = ("id", "credit", "research_id", "created_at", "refunded_at")
+
+    def has_add_permission(self, request: HttpRequest) -> bool:
+        return False
+
+    def has_change_permission(
+        self, request: HttpRequest, obj: ResearchCharge | None = None
     ) -> bool:
         return False

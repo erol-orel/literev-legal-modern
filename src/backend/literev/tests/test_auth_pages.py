@@ -151,7 +151,9 @@ class AccountPageRouteTests(BrowserTestCase):
     def test_context_says_sign_up_is_closed(self) -> None:
         response = self.browser.get("/accounts/signup/")
         context = response.context["context"]
-        self.assertEqual(context["auth"], {"signupOpen": False})
+        self.assertEqual(
+            context["auth"], {"signupOpen": False, "signupCodeRequired": True}
+        )
         self.assertEqual(context["api"]["authBase"], API)
         self.assertNotIn("urls", context)
 
@@ -159,7 +161,8 @@ class AccountPageRouteTests(BrowserTestCase):
     def test_context_says_sign_up_is_open(self) -> None:
         response = self.browser.get("/accounts/signup/")
         self.assertEqual(
-            response.context["context"]["auth"], {"signupOpen": True}
+            response.context["context"]["auth"],
+            {"signupOpen": True, "signupCodeRequired": True},
         )
 
 

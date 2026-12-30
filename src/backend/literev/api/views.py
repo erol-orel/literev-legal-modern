@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import cast
 
+from django.db import transaction
 from django.db.models import QuerySet
 from django.shortcuts import get_object_or_404
 from django_filters.rest_framework import DjangoFilterBackend
@@ -18,6 +19,7 @@ from literev.api.serializers import (
     ProjectDocumentRAGSerializer,
     ProjectRAGSerializer,
 )
+from literev.libs.billing.credits import PaymentRequired, charge_question
 from literev.libs.dossier_sharing import owner_ids
 from literev.libs.rag_runs import (
     RagRunConflict,
@@ -130,9 +132,16 @@ class ProjectRAGbyProjectIdAPIView(APIView):
                 ProjectRAGSerializer(reused).data, status=status.HTTP_200_OK
             )
 
+        user = cast(User, request.user)
         try:
-            project_rag = start_rag_run(
-                project, query, document_ids, cast(User, request.user)
+            # Undone with the run: a refused question is not counted.
+            with transaction.atomic():
+                charge_question(user, len(document_ids))
+                project_rag = start_rag_run(project, query, document_ids, user)
+        except PaymentRequired as exc:
+            # The page of this API reads its errors under ``error``.
+            return Response(
+                {"error": str(exc)}, status=status.HTTP_402_PAYMENT_REQUIRED
             )
         except RagRunConflict as conflict:
             return Response(

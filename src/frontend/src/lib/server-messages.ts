@@ -19,6 +19,32 @@ export type ServerMessageKey = keyof typeof serverMessages;
 
 /** The server's templates; `{name}` stands for a value. */
 const TEMPLATES: ReadonlyArray<readonly [ServerMessageKey, string]> = [
+  // literev/libs/billing
+  [
+    "noResearchLeft",
+    "You have no research left. Buy some to start a new one.",
+  ],
+  [
+    "noQuestionLeft",
+    "You have no question to decisions left. Buy research to ask more.",
+  ],
+  [
+    "tooManyDecisions",
+    "A question can read at most {count} decisions. Select fewer.",
+  ],
+  ["sourcesNotIncluded", "These sources are not part of your access."],
+  ["sourcesNotIncluded", "This source is not part of your access."],
+  ["sourcesNotIncluded", "A selected source is not part of your access."],
+  ["alreadySubscribed", "You already have a subscription."],
+  ["paymentUnavailable", "Payments are not available yet."],
+  [
+    "paymentUnavailable",
+    "The payment page cannot be opened. Try again in a moment.",
+  ],
+  [
+    "paymentUnavailable",
+    "Your invoices cannot be opened. Try again in a moment.",
+  ],
   // literev/libs/research/llm.py
   [
     "assistantNotSetUp",

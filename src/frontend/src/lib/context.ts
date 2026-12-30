@@ -36,6 +36,8 @@ export interface ApiUrls {
   researchBase: string;
   decisionsBase: string;
   statutesBase: string;
+  /** The user's credits; `checkout/` and `portal/` under it. */
+  billing: string;
 }
 
 /**
@@ -75,8 +77,18 @@ export interface User {
 
 /** Account settings of the deployment. */
 export interface AuthConfig {
-  /** Whether new accounts can be created (a sign-up code is configured). */
+  /** Whether new accounts can be created. */
   signupOpen: boolean;
+  /** Whether a code is needed to; without one, the new user pays. */
+  signupCodeRequired: boolean;
+}
+
+/** Paid access (`docs/billing.md`). */
+export interface BillingConfig {
+  /** Whether this user pays: the « Abonnement » page is theirs alone. */
+  billed: boolean;
+  /** Free researches a new user gets; 0 when there are none. */
+  trialResearches: number;
 }
 
 /** A Django message (sign-in, sign-out, …) to show once as a toast. */
@@ -91,6 +103,7 @@ export interface AppContext {
   /** Messages Django queued for this page load; shown once. */
   messages: ServerMessage[];
   auth: AuthConfig;
+  billing: BillingConfig;
   api: ApiUrls;
   search: SearchConfig;
   user: User;
@@ -101,6 +114,11 @@ const DEFAULT_CONTEXT: AppContext = {
   messages: [],
   auth: {
     signupOpen: false,
+    signupCodeRequired: true,
+  },
+  billing: {
+    billed: false,
+    trialResearches: 0,
   },
   api: {
     authBase: "/_allauth/browser/v1/",
@@ -123,6 +141,7 @@ const DEFAULT_CONTEXT: AppContext = {
     researchBase: "/api/project/research/",
     decisionsBase: "/api/project/decisions/",
     statutesBase: "/api/project/statutes/",
+    billing: "/api/project/billing/",
   },
   search: {
     sources: [],
@@ -150,6 +169,7 @@ function normalizeContext(
     ...source,
     messages: source.messages ?? DEFAULT_CONTEXT.messages,
     auth: { ...DEFAULT_CONTEXT.auth, ...source.auth },
+    billing: { ...DEFAULT_CONTEXT.billing, ...source.billing },
     api: { ...DEFAULT_CONTEXT.api, ...source.api },
     search: { ...DEFAULT_CONTEXT.search, ...source.search },
     user: { ...DEFAULT_CONTEXT.user, ...source.user },

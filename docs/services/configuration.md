@@ -243,6 +243,16 @@ deleted research keeps its memo and loses its `parent` link.
 | Variable                      | Default             | Description                                                                                                                            |
 | ----------------------------- | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
 | `SIGNUP_SECRET_CODE`          | empty (sign-up off) | code a new user types to create an account; while it is unset or empty the sign-up page says sign-up is closed                         |
+| `BILLING_ENABLED`             | empty (off)         | paid access: opens sign-up to everyone and bills users without a free code ([billing.md](../billing.md))                               |
+| `BILLING_TEST_USERS`          | empty               | user names shown the payment pages while billing is off                                                                                |
+| `BILLING_SINGLE_PRICE_CHF`    | `9`                 | price of one research (0 takes the offer off, like the next two)                                                                       |
+| `BILLING_PACK_PRICE_CHF` / `BILLING_PACK_RESEARCHES` | `70` / `10` | price and size of the pack                                                                                               |
+| `BILLING_MONTHLY_PRICE_CHF` / `BILLING_MONTHLY_RESEARCHES` | `79` / `30` | price and researches of the monthly subscription                                                                   |
+| `BILLING_TRIAL_RESEARCHES`    | `2`                 | free researches of a new user without a code, once their e-mail address is confirmed                                                    |
+| `BILLING_QUESTIONS_PER_RESEARCH` / `BILLING_QUESTION_MAX_DECISIONS` | `5` / `20` | questions to decisions each credit allows, and decisions one may read                                      |
+| `BILLING_EXCLUDED_SOURCES`    | `echr`              | sources paying users cannot read; `none` for no exclusion                                                                              |
+| `STRIPE_SECRET_KEY` / `STRIPE_WEBHOOK_SECRET` | empty | Stripe's API key and webhook signing secret                                                                                            |
+| `STRIPE_LIVE_MODE`            | empty (off)         | a live Stripe key (real money) is refused without it                                                                                    |
 | `ALLAUTH_TRUSTED_PROXY_COUNT` | `1` (prod), `0`     | reverse proxies in front of gunicorn, so that sign-in limits count each visitor (see below); read by `config.settings.prod` only        |
 | `SESSION_COOKIE_AGE`          | `28800` (8 hours)   | seconds a session lasts after its last save (sign-in or a change); it also ends when the browser closes                                |
 | `EMAIL_HOST` / `EMAIL_PORT`   | `smtp.unige.ch`, 25 | SMTP relay (prod only); it must resolve from the server, or every sign-up and password reset answers 500                               |
