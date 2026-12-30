@@ -2,6 +2,12 @@ Release Notes
 ---
 
 
+## [1.26.0](https://github.com/erol-orel/literev-legal-modern/compare/1.25.0...1.26.0) (2026-12-30)
+
+### Features
+
+* **billing:** terms of sale, privacy notice and six researches at once ([#235](https://github.com/erol-orel/literev-legal-modern/issues/235)) ([88a87cc](https://github.com/erol-orel/literev-legal-modern/commit/88a87cca08cd81cd7f5ff93b54ebe6c8ef904790))
+
 ## [1.25.0](https://github.com/erol-orel/literev-legal-modern/compare/1.24.3...1.25.0) (2026-12-30)
 
 ### Features
