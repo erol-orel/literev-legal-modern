@@ -930,4 +930,6 @@ def test_a_sum_written_with_a_point_for_its_thousands_is_restored() -> None:
     assert written_amount(46.03980, money, "") == 46039.8
     assert written_amount(200, money, "") == 200.0
     assert written_amount(73, money, "") is None
+    # « fr. 10 milioni » read as 10.
+    assert written_amount(10, money | {1e7}, "") == 1e7
     assert written_amount(72, money, "", unit="per_day") is None

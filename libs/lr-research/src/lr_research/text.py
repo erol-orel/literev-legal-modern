@@ -1082,6 +1082,9 @@ _OPENS_NO_SUM = (
     r"|\d{3,}(?:[.,]\d+)?|\d+[.,]\d{2})(?![\d'\u2019])"
     rf"(?!\s*{_CURRENCY_AFTER}))"
 )
+# « 600 (six cents) francs »: the sum again in words, as every operative part
+# of the Vaud courts writes it.
+_IN_WORDS = r"(?:\s*\([^()\d]{2,60}\))?"
 # « fr. 19'379. 70, oltre »: centimes set apart by a space.
 _SPACED_CENTIMES = r"(?:\. (?P<c3>\d{2})(?=\s*[,;:)]|\.\s|\s*$))?"
 
@@ -1104,7 +1107,8 @@ def _money_re() -> re.Pattern[str]:
         rf"{_SPACED_CENTIMES}"
     )
     after = (
-        rf"(?P<b>{number}){_MULTIPLIER.format(name='m6')}{_DASH_SUFFIX}\s*"
+        rf"(?P<b>{number}){_IN_WORDS}{_MULTIPLIER.format(name='m6')}"
+        rf"{_DASH_SUFFIX}\s*"
         rf"{_OF}{_CURRENCY_AFTER}{_OPENS_NO_SUM}"
         rf"{_CENTIMES.replace('CENTIMES', 'c')}"
     )
@@ -1352,7 +1356,10 @@ def money_values(text: str) -> set[float]:
 # An apostrophe before the number groups thousands (« 1'000 »), unless a
 # letter precedes it: Italian elides (« all'80% », « dell'80 % »).
 _PERCENT_RE = re.compile(
-    rf"(?:(?<![\d.,'])|(?<=[^\W\d_]'))(?P<n>{NUMBER_PATTERN})\s*"
+    rf"(?:(?<![\d.,'])|(?<=[^\W\d_]'))"
+    # « 10-30 Prozent », « de 10 à 30 % ».
+    rf"(?:(?P<low>{NUMBER_PATTERN})\s*(?:[-\N{{EN DASH}}]|à\b|bis\b)\s*)?"
+    rf"(?P<n>{NUMBER_PATTERN})\s*"
     r"(?:%|pour\s*cent|pourcent|prozent|per\s*cento|percent)",
     re.IGNORECASE,
 )
@@ -1376,7 +1383,8 @@ def percent_values(text: str) -> set[float]:
     """Rates written in ``text``: ``50 %``, ``50 Prozent``, ``de moitié``."""
     values: set[float] = set()
     for match in _PERCENT_RE.finditer(text or ""):
-        values |= number_values(match.group("n"))
+        for written in (match.group("low"), match.group("n")):
+            values |= number_values(written) if written else set()
     for word in re.findall(r"[a-z]+", fold(text or "")):
         if word in _FRACTIONS:
             values.add(_FRACTIONS[word])

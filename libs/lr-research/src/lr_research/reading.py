@@ -1406,6 +1406,10 @@ def written_amount(
     thousands = round(float(amount) * 1000, 2)
     if thousands >= 1000 and thousands in money:
         return thousands
+    # « fr. 10 milioni » read as 10.
+    millions = round(float(amount) * 1_000_000, 2)
+    if millions in money:
+        return millions
     if not (value.is_integer() and value > 0):
         return None
     group = re.compile(

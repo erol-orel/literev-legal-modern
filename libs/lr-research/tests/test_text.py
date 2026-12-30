@@ -390,6 +390,9 @@ def test_other_opening_quotes_are_left_alone() -> None:
         ("200 fr. 300 fr.", {200.0, 300.0}),
         ("12'021 fr. 40", {12021.0, 12021.4}),
         ("fr. 200. 30 giorni", {200.0}),
+        # Every operative part of the Vaud courts.
+        ("Un émolument de 600 (six cents) francs est mis", {600.0}),
+        ("3'000 fr. (trois mille francs)", {3000.0}),
     ],
 )
 def test_a_currency_is_read_with_its_own_number(
@@ -423,3 +426,12 @@ def test_the_last_part_of_an_elided_quotation_may_be_short() -> None:
     assert match_quote(closed, source).score == 100
     # A short first part is refused: it may hide a negation.
     assert match_quote(f"Die Verfügung […] {quote}", source).score == 0
+
+
+def test_a_range_of_rates_gives_both_ends() -> None:
+    assert percent_values("eine Reduktion um weitere 10-30 Prozent") == {
+        10.0,
+        30.0,
+    }
+    assert percent_values("de 10 à 30 %") == {10.0, 30.0}
+    assert percent_values("50 %") == {50.0}
