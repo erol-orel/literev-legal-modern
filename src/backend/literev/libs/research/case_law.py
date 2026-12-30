@@ -97,6 +97,13 @@ SEARCH_FIELDS: tuple[str, ...] = (
 # and docket numbers are full of such numbers ("CAPE … 2019/429").
 CITATION_FIELDS: tuple[str, ...] = ("citation^4", "decision_type^3")
 CITATION_MINIMUM_SHOULD_MATCH = "-1"
+# Where a decision's reference is kept whole (:func:`exact_reference`), and
+# its score there, above any score of words.
+REFERENCE_FIELDS: tuple[str, ...] = (
+    "citation.keyword",
+    "decision_type.keyword",
+)
+EXACT_REFERENCE_BOOST = 1000.0
 # A search asking for most terms (the planner's Swiss keyword queries: an
 # article and a few terms of art) must match three quarters of them, so a
 # decision matching only "429" and a common word no longer ranks with one
@@ -508,6 +515,31 @@ def search_preference(query: str) -> str:
     return f"lr-{digest[:16]}"
 
 
+def exact_reference(query: str) -> dict[str, Any]:
+    """The clause that puts first the decision whose reference ``query`` is.
+
+    « AARP/296/2013 » is read as three words, which other courts' numbers
+    share (« E-296/2013 »): the word match ranked those above the decision
+    itself for 55 of the Geneva decisions read by 43 stored research, whose
+    reference is their ``decision_type`` alone.
+    """
+    reference = " ".join(query.split())
+    return {
+        "constant_score": {
+            "filter": {
+                "bool": {
+                    "should": [
+                        {"term": {field: reference}}
+                        for field in REFERENCE_FIELDS
+                    ],
+                    "minimum_should_match": 1,
+                }
+            },
+            "boost": EXACT_REFERENCE_BOOST,
+        }
+    }
+
+
 def build_search_body(
     query: str,
     *,
@@ -523,7 +555,8 @@ def build_search_body(
     act, :func:`query_anchor`, either those or :func:`most_terms` of them
     with the article and act, the two scores summed and the first weighted
     ``STRICT_BOOST``), or a match of the whole
-    query on the citation or docket number (a lookup by reference), the
+    query on the citation or docket number (a lookup by reference; the
+    decision bearing exactly that reference first, :func:`exact_reference`), the
     language preference from :func:`language_clauses`, and plain-text
     highlight fragments of ``document_text`` (the ``passages`` of each hit).
     A hit whose full text did not match, or matched only beyond the
@@ -600,6 +633,7 @@ def build_search_body(
                                 ),
                             }
                         },
+                        exact_reference(query),
                     ],
                     "minimum_should_match": 1,
                 }

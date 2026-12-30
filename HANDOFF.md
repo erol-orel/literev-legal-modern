@@ -1851,6 +1851,26 @@ No paid run was needed; the effect on a new G1 run is not measured yet.
     annexes of treaties (ALCP, annex I), the New York Convention (no article in
     Fedlex's file) and the Schengen agreement (not listed).
 
+95. **How stable a research is (30 December 2026).** Four plans for each of the
+    8 gold questions: the legal bases overlap by 46 to 69 %, the queries by 0 to
+    4 %, the decisions shown to the choosing model by 29 % on average. The memos
+    of one question reach the same chances and figure and share 21 to 69 % of
+    the decisions read. Two plans merged (their queries in turn, 192 searches at
+    most): 34 % overlap, 96 gold decisions in the pools against 92 (32 pools
+    each), for a second planning call and twice the searches: not adopted. An
+    update now reads again what the earlier memo judged highly relevant
+    (`lr_research.lawyer.keep_known`), so its sources add up instead of being
+    drawn anew. Open: the first run's own spread.
+
+96. **Looking a decision up by its reference (30 December 2026).** A lookup
+    (citation chaining, co-cited authorities, the forum's rates, an update's
+    known decisions) searched the words of the reference: of the 457 decisions
+    read by 43 stored runs, 71 were not found by their own, 55 of them of the
+    Geneva chambers, whose reference is only their `decision_type` («
+    AARP/296/2013 » ranked below « E-296/2013 »). An exact match now comes first
+    (`case_law.exact_reference`): all 443 references of a known form find their
+    decision, and an update finds all 457 (its own source, by record key).
+
 ## Frontend contract (still applies)
 
 `src/frontend/` is a Vite + React + TypeScript SPA that Django serves through

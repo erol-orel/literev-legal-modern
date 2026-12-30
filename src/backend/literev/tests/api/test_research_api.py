@@ -696,6 +696,56 @@ class ResearchRerunTests(ResearchApiTestCase):
             again = self._rerun(created)
         self.assertEqual(again.json()["options"]["read"], [read])
 
+    def test_rerun_keeps_the_memo_s_highly_relevant_decisions(self) -> None:
+        def decision(number: int, level: str = "high") -> dict[str, Any]:
+            return {
+                "id": f"S{number}",
+                "source": "bundesgericht",
+                "record_key": f"CH_BGer_6B_{number}_2020",
+                "citation": f"6B_{number}/2020",
+                "relevance_level": level,
+            }
+
+        research = self._research(
+            status=LegalResearch.STATUS_COMPLETED,
+            result={
+                **MEMO,
+                "case_law": [
+                    decision(1),
+                    decision(2, "medium"),
+                    decision(3),
+                    decision(4),
+                ],
+            },
+        )
+        ResearchFeedback.objects.create(
+            research=research, user=self.user, not_relevant=["S3"]
+        )
+        excluded = {
+            "source": "bundesgericht",
+            "record_key": "CH_BGer_6B_4_2020",
+            "citation": "6B_4/2020",
+        }
+        with patch(DELAY):
+            response = self.client.post(
+                reverse("api-research-rerun", args=[research.pk]),
+                {"exclude": [excluded]},
+                format="json",
+            )
+        created = LegalResearch.objects.get(pk=response.json()["id"])
+        known = [
+            {
+                "source": "bundesgericht",
+                "record_key": "CH_BGer_6B_1_2020",
+                "citation": "6B_1/2020",
+            }
+        ]
+        self.assertEqual(created.options["known"], known)
+        self.assertEqual(
+            runner.engine_options(created)["known_reads"],
+            (("bundesgericht", "CH_BGer_6B_1_2020", "6B_1/2020"),),
+        )
+
     def test_a_selection_with_an_unknown_source_is_refused(self) -> None:
         research = self._research(
             status=LegalResearch.STATUS_COMPLETED, result=MEMO

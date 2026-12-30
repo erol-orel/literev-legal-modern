@@ -12,6 +12,13 @@ decisions the lawyer set aside (``ResearchOptions.lawyer_reads`` and
   decisions found when the searches found them again, else looked up by their
   citation; the engine's own choice fills the places left up to
   ``max_decisions``.
+
+A memo that is updated also keeps its best decisions (:func:`keep_known`,
+``ResearchOptions.known_reads``). Two runs of one question write other
+queries: on 32 plans of the gold questions, a third of the decisions shown to
+the choosing model were the same from one run to the next, and the memos of
+one question shared 20 to 70 % of the decisions read. An update that lost
+what the first memo relied on would be no update.
 """
 
 from __future__ import annotations
@@ -29,6 +36,7 @@ from lr_contracts.research import (
     SimilarCaseLawPort,
 )
 
+from .case_law import is_leading
 from .chaining import find_cited
 from .citations import find_decision_citations
 from .model import Candidate
@@ -38,6 +46,12 @@ logger = logging.getLogger(__name__)
 # Decisions the lawyer can have read in one run, on top of none of the
 # engine's (a reading is one model call each).
 MAX_LAWYER_READS = 20
+
+# Decisions of the memo being updated read again beside the engine's choice.
+MAX_KNOWN_READS = 8
+
+# Decisions read when looking one up by its citation in its own source.
+LOOKUP_SIZE = 10
 
 # A decision: its source (index) and record key.
 DecisionKey = tuple[str, str]
@@ -125,8 +139,30 @@ class ExcludingSimilarCaseLaw:
 def _look_up(
     port: CaseLawSearchPort, pick: LawyerPick, first_order: int
 ) -> Candidate | None:
-    """The chosen decision looked up by its citation, if it is found."""
+    """The chosen decision looked up by its citation, if it is found.
+
+    In its own source first, by its record key: a citation without a known
+    form (« CACI 25 janvier 2023/29 ») finds it too.
+    """
     source, record_key, citation = pick
+    own = next(
+        (
+            hit
+            for hit in port.search(
+                citation, languages=(), sources=(source,), size=LOOKUP_SIZE
+            )
+            if (hit.source, hit.record_key) == (source, record_key)
+        ),
+        None,
+    )
+    if own is not None:
+        return Candidate(
+            hit=own,
+            order=first_order,
+            queries=[citation],
+            leading=is_leading(own),
+            chained=True,
+        )
     keys = [c.key for c in find_decision_citations(citation)]
     if not keys:
         return None
@@ -137,6 +173,74 @@ def _look_up(
         (c for c in found if c.key == (source, record_key)),
         found[0] if found else None,
     )
+
+
+def _find(
+    picks: Sequence[LawyerPick],
+    ranked: list[Candidate],
+    port: CaseLawSearchPort,
+) -> tuple[list[Candidate], list[str]]:
+    """``picks`` as candidates, and the citations of those not found: taken
+    from ``ranked``, else looked up by their citation and added to it."""
+    by_key = {candidate.key: candidate for candidate in ranked}
+    chosen: list[Candidate] = []
+    not_found: list[str] = []
+    for pick in picks:
+        source, record_key, citation = pick
+        candidate = by_key.get((source, record_key))
+        if candidate is None:
+            try:
+                candidate = _look_up(port, pick, len(ranked))
+            except Exception:  # one lookup must not fail the research
+                logger.exception("Looking up %s failed.", citation)
+                candidate = None
+            if candidate is not None and candidate.key not in by_key:
+                ranked.append(candidate)
+                by_key[candidate.key] = candidate
+        if candidate is None:
+            not_found.append(citation or record_key)
+        elif candidate not in chosen:
+            chosen.append(candidate)
+    return chosen, not_found
+
+
+def keep_known(
+    selected: list[Candidate],
+    ranked: list[Candidate],
+    known: Sequence[LawyerPick],
+    port: CaseLawSearchPort,
+) -> tuple[list[Candidate], dict[str, Any]]:
+    """The decisions to read, with those the memo being updated relied on.
+
+    Parameters
+    ----------
+    selected
+        The decisions chosen in this run, best first; none loses its place.
+    ranked
+        Every decision found; one looked up by its citation is added to it.
+    known
+        The earlier memo's highly relevant decisions, best first.
+    port
+        The case-law port, for those the searches did not find again.
+
+    Returns
+    -------
+    tuple[list[Candidate], dict[str, Any]]
+        ``selected`` and at most ``MAX_KNOWN_READS`` of ``known`` it lacks,
+        and the memo's ``search_trace.known``: ``again`` (chosen in this run
+        too), ``added`` and ``not_found``, as citations.
+    """
+    have = {candidate.key for candidate in selected}
+    picks = list(dict.fromkeys(known))
+    again = [pick[2] for pick in picks if pick[:2] in have]
+    missing = [pick for pick in picks if pick[:2] not in have]
+    found, not_found = _find(missing[:MAX_KNOWN_READS], ranked, port)
+    added = [candidate for candidate in found if candidate.key not in have]
+    return selected + added, {
+        "again": again,
+        "added": [candidate.hit.citation for candidate in added],
+        "not_found": not_found,
+    }
 
 
 def lawyer_first(
@@ -172,25 +276,9 @@ def lawyer_first(
         the memo's ``search_trace.lawyer``: ``read`` (their citations) and
         ``not_found``.
     """
-    by_key = {candidate.key: candidate for candidate in ranked}
-    chosen: list[Candidate] = []
-    not_found: list[str] = []
-    for pick in list(dict.fromkeys(picks))[:MAX_LAWYER_READS]:
-        source, record_key, citation = pick
-        candidate = by_key.get((source, record_key))
-        if candidate is None:
-            try:
-                candidate = _look_up(port, pick, len(ranked))
-            except Exception:  # one lookup must not fail the research
-                logger.exception("Looking up %s failed.", citation)
-                candidate = None
-            if candidate is not None and candidate.key not in by_key:
-                ranked.append(candidate)
-                by_key[candidate.key] = candidate
-        if candidate is None:
-            not_found.append(citation or record_key)
-        elif candidate not in chosen:
-            chosen.append(candidate)
+    chosen, not_found = _find(
+        list(dict.fromkeys(picks))[:MAX_LAWYER_READS], ranked, port
+    )
     keys = {candidate.key for candidate in chosen}
     rest = [candidate for candidate in selected if candidate.key not in keys]
     reads = chosen + rest[: max(0, max_decisions - len(chosen))]

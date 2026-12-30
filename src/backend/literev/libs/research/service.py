@@ -591,6 +591,7 @@ def create_research(
     parent: LegalResearch | None = None,
     facts: list[dict[str, str]] | None = None,
     selection: LawyerSelection | None = None,
+    known: list[LawyerDecision] | None = None,
 ) -> LegalResearch:
     """Create a pending research and queue its job once committed.
 
@@ -598,7 +599,8 @@ def create_research(
     (:func:`normalize_facts`), which the engine reads after the question.
     ``selection`` holds the decisions the lawyer chose to read (``read``)
     and set aside (``exclude``), stored with the options
-    (:func:`engine_options` hands them to the engine).
+    (:func:`engine_options` hands them to the engine). ``known`` holds the
+    decisions the memo being updated relied on (:func:`known_decisions`).
 
     Two limits count pending and running jobs: the user's
     (:func:`user_research_limit`) and the whole app's
@@ -636,6 +638,7 @@ def create_research(
                 "sources": sources,
                 "languages": languages,
                 **_selection_options(selection),
+                **({"known": known} if known else {}),
             },
         )
         transaction.on_commit(partial(enqueue_research, research.pk))
@@ -649,6 +652,40 @@ class ResearchStillRunning(Exception):
     """A research cannot be run again while it is pending or running."""
 
 
+def known_decisions(
+    research: LegalResearch, selection: LawyerSelection
+) -> list[LawyerDecision]:
+    """The decisions ``research``'s memo judged highly relevant, in its order.
+
+    Those the lawyer set aside or marked not relevant (feedback of any user)
+    are left out, as are those the lawyer chose to read (read first anyway).
+    """
+    memo = research.result if isinstance(research.result, dict) else {}
+    refused = {
+        str(entry)
+        for listed in research.feedback.values_list("not_relevant", flat=True)
+        for entry in listed or ()
+    }
+    chosen = {
+        (str(item.get("source")), str(item.get("record_key")))
+        for item in [*selection["read"], *selection["exclude"]]
+    }
+    return [
+        {
+            "source": str(entry["source"]),
+            "record_key": str(entry["record_key"]),
+            "citation": str(entry.get("citation") or ""),
+        }
+        for entry in memo.get("case_law") or ()
+        if isinstance(entry, dict)
+        and entry.get("relevance_level") == "high"
+        and entry.get("source")
+        and entry.get("record_key")
+        and str(entry.get("id")) not in refused
+        and (str(entry["source"]), str(entry["record_key"])) not in chosen
+    ]
+
+
 def rerun_research(
     user: User,
     research: LegalResearch,
@@ -660,7 +697,9 @@ def rerun_research(
     parent (a parent that was deleted, or is no longer completed, is
     dropped); the original is left as it is. ``selection`` (« Mettre à jour
     avec ma sélection ») replaces the decisions the lawyer chose to read and
-    set aside; without it the original's are kept.
+    set aside; without it the original's are kept. The decisions the
+    original's memo judged highly relevant are read again beside the new
+    choice (:func:`known_decisions`): an update adds to a memo's sources.
 
     Raises
     ------
@@ -678,6 +717,11 @@ def rerun_research(
         or parent.status != LegalResearch.STATUS_COMPLETED
     ):
         parent = None
+    kept = (
+        selection
+        if selection is not None
+        else {"read": options["read"], "exclude": options["exclude"]}
+    )
     return create_research(
         user,
         question=research.question,
@@ -685,11 +729,8 @@ def rerun_research(
         languages=options["languages"],
         parent=parent,
         facts=research_facts(research),
-        selection=(
-            selection
-            if selection is not None
-            else {"read": options["read"], "exclude": options["exclude"]}
-        ),
+        selection=kept,
+        known=known_decisions(research, kept),
     )
 
 

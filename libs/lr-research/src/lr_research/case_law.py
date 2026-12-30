@@ -272,7 +272,9 @@ class CaseLawResult:
     ``fallback:<error type>`` or ``ranking`` (nothing to choose from), and
     ``forum_chooser`` the same for the forum canton's slots (empty without
     any); ``lawyer`` what became of the decisions the lawyer chose
-    (:func:`lr_research.lawyer.lawyer_first`), empty without any.
+    (:func:`lr_research.lawyer.lawyer_first`), empty without any;
+    ``known`` what became of the decisions of the memo being updated
+    (:func:`lr_research.lawyer.keep_known`).
     """
 
     selected: list[Candidate]
@@ -287,6 +289,7 @@ class CaseLawResult:
     chooser: str = ""
     forum_chooser: str = ""
     lawyer: dict[str, Any] = field(default_factory=dict)
+    known: dict[str, Any] = field(default_factory=dict)
 
 
 class SearchUnavailable(Exception):
