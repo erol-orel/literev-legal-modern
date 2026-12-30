@@ -230,6 +230,7 @@ def build_plan(
         query_languages=languages,
         fallback_language=str(raw.get("language") or languages[0]),
         international=options.include_international,
+        matter=str(raw.get("question") or ""),
     )
     if not forum:
         plan.forum_canton = ""

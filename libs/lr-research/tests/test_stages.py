@@ -16,6 +16,7 @@ from research_fixtures import (
     ART_429,
     ART_430,
     ART_431,
+    FakeLLM,
     FakeStatutes,
     french_corpus,
 )
@@ -36,6 +37,7 @@ from lr_research.planning import (
     MAX_ISSUES,
     MAX_QUERIES_PER_LANGUAGE,
     clean_query,
+    plan_research,
     validate_plan,
 )
 from lr_research.procedure import add_procedural_bases
@@ -792,3 +794,48 @@ def test_search_found_articles_come_from_the_planned_acts() -> None:
     )
     acts = [(e.article.act_abbr, e.article.article) for e in result.entries]
     assert acts == [("CPP", "429"), ("CPP", "430")]
+
+
+def test_the_forum_is_read_in_the_question_when_the_reply_names_none() -> None:
+    raw = {
+        "language": "fr",
+        "forum_canton": "",
+        # The last issue names no canton: the lawyer's question does.
+        "issues": [_issue(1), _issue(2)],
+    }
+
+    def forum(matter: str, code: str = "") -> str:
+        return validate_plan(
+            {**raw, "forum_canton": code},
+            query_languages=["fr"],
+            fallback_language="fr",
+            matter=matter,
+        ).forum_canton
+
+    assert forum("Mon client, chauffeur à Lausanne, a été flashé.") == "VD"
+    assert forum("Suo padre, deceduto a Bellinzona") == "TI"
+    assert forum("Mon client a été flashé.") == ""
+    assert forum("Taxé à Genève et en Valais") == ""
+    # The model's own choice comes first.
+    assert forum("Mon client, chauffeur à Lausanne", "GE") == "GE"
+
+
+def test_planning_passes_the_question_to_the_forum() -> None:
+    llm = FakeLLM(
+        planning=lambda s, u: {
+            "language": "fr",
+            "forum_canton": "",
+            "issues": [_issue(1)],
+        },
+        reading=lambda s, u: {},
+        writing=lambda s, u: {},
+    )
+    plan = plan_research(
+        "Ma cliente a été licenciée à Lausanne.",
+        llm,
+        languages=["fr"],
+        include_international=False,
+        parent_context="",
+        fallback_language="fr",
+    )
+    assert plan.forum_canton == "VD"

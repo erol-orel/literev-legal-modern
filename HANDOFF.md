@@ -1871,6 +1871,15 @@ No paid run was needed; the effect on a new G1 run is not measured yet.
     (`case_law.exact_reference`): all 443 references of a known form find their
     decision, and an update finds all 457 (its own source, by record key).
 
+97. **The forum read in the lawyer's question (30 December 2026).** When the
+    planner names no canton, `planning.canton_in` reads it in the question; a
+    reused variable name had it read the last issue instead, so « à Lausanne »
+    or « a Bellinzona » alone gave no forum: no cantonal search, act or rate
+    (none of the 189 stored memos was affected). Fixed (`validate_plan`'s
+    `matter`). Found with the sixteen candidate gold questions
+    (`scripts/research_gold_candidates.json`), which wait for a lawyer's
+    validation.
+
 ## Frontend contract (still applies)
 
 `src/frontend/` is a Vite + React + TypeScript SPA that Django serves through
