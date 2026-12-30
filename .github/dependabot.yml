@@ -9,6 +9,11 @@ updates:
     groups:
       python-minor-patch:
         update-types: ["minor", "patch"]
+    ignore:
+      # The 9.x client refuses to talk to an 8.x server: the client's major
+      # version moves with the Elasticsearch server's (ES_STACK_VERSION).
+      - dependency-name: elasticsearch
+        update-types: ["version-update:semver-major"]
 
   # React frontend
   - package-ecosystem: npm
