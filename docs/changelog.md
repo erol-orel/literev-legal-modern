@@ -2,6 +2,12 @@ Release Notes
 ---
 
 
+## [1.24.3](https://github.com/erol-orel/literev-legal-modern/compare/1.24.2...1.24.3) (2026-12-30)
+
+### Bug Fixes
+
+* **research:** count the question's figures in established facts ([#233](https://github.com/erol-orel/literev-legal-modern/issues/233)) ([de3a6a4](https://github.com/erol-orel/literev-legal-modern/commit/de3a6a43e6283ff49e812bf8e1d687a88c4645a5))
+
 ## [1.24.2](https://github.com/erol-orel/literev-legal-modern/compare/1.24.1...1.24.2) (2026-12-30)
 
 ### Bug Fixes
