@@ -49,7 +49,12 @@ import re
 from dataclasses import dataclass
 from typing import Iterable, Sequence
 
-from .articles import FINAL_TITLE, normalize_article
+from .articles import (
+    ANNEX_WORDS,
+    FINAL_TITLE,
+    normalize_article,
+    split_annex,
+)
 from .catalogue import ActCatalogue, FedlexAct, default_catalogue
 from .references import StatuteReference, extract_references
 
@@ -338,6 +343,14 @@ def article_citation_forms(
         abbreviations = [
             f"{title} {abbreviation}"
             for title in _FINAL_TITLE_WORDS
+            for abbreviation in abbreviations
+        ]
+    base, annex = split_annex(canonical)
+    if annex:
+        number = base
+        abbreviations = [
+            f"{word} {annex} {abbreviation}"
+            for word in ANNEX_WORDS.values()
             for abbreviation in abbreviations
         ]
     acts = _unique(abbreviations)

@@ -1027,6 +1027,35 @@ def test_day_counts_and_time_limits() -> None:
     assert not any("« 10 jours" in w for w in warnings)
 
 
+def test_a_duration_a_cited_decision_states_needs_no_statute() -> None:
+    told = (
+        "La Chambre a retenu une détention de 70 jours, le délai de recours "
+        "étant échu [S2]."
+    )
+
+    def warned(**fields: Any) -> bool:
+        memo = _memo(case_law=[_record(ATF), _record(GENEVA)], **fields)
+        return any(
+            "Délai sans base légale" in w for w in _verify(memo)["warnings"]
+        )
+
+    assert not warned(short_answer=told)
+    # Another length than the decision's, or no decision cited.
+    assert warned(short_answer=told.replace("70", "71"))
+    assert warned(short_answer=told.replace(" [S2]", ""))
+    # A step of the procedure needs its statute all the same.
+    assert warned(
+        procedure=[
+            {
+                "step": "Recours",
+                "details": "",
+                "deadline": "70 jours",
+                "citations": ["S2"],
+            }
+        ]
+    )
+
+
 def test_counts_and_citation_lists() -> None:
     memo = _memo(
         case_law=[_record(ATF)],

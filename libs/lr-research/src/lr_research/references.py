@@ -38,14 +38,23 @@ import re
 from dataclasses import dataclass, replace
 
 from lr_contracts.research import StatuteArticle
-from lr_fedlex.articles import expand_article_range, normalize_article
+from lr_fedlex.articles import (
+    ANNEX_WORDS,
+    expand_article_range,
+    normalize_article,
+    split_annex,
+)
 from lr_fedlex.catalogue import find_act, normalize_act_key
 from lr_fedlex.geneva import (
     geneva_act_designation,
     geneva_catalogue,
     split_canton,
 )
-from lr_fedlex.references import StatuteReference, extract_references
+from lr_fedlex.references import (
+    ECHR_SR,
+    StatuteReference,
+    extract_references,
+)
 from lr_fedlex.references import parse_reference as parse_statute
 
 __all__ = [
@@ -683,10 +692,15 @@ def format_label(
         already does), and its canton's sign, ``"§ 22 Abs. 1 VRG/ZH"``.
     """
     lang = article.lang if article.lang in _PARAGRAPH_LABELS else "fr"
-    treaty = article.sr.startswith("0.")
+    treaty = article.sr.startswith("0.") and (
+        lang != "de" or article.sr == ECHR_SR
+    )
     labels = _TREATY_PARAGRAPH_LABELS if treaty else _PARAGRAPH_LABELS
     sign = "§" if _numbers_by_paragraph_sign(article) else "Art."
-    parts = [f"{sign} {article.article}"]
+    number, annex = split_annex(article.article)
+    parts = [f"{sign} {number}"]
+    if annex:
+        parts.append(f"{ANNEX_WORDS.get(lang, 'annex')} {annex}")
     if paragraph:
         parts.append(f"{labels[lang]} {paragraph}")
     if letter:

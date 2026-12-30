@@ -315,7 +315,9 @@ def import_act(
         warnings: list[str] = []
         ready()
         try:
-            parsed = parse_act(client.download(manifestation.url))
+            parsed = parse_act(
+                client.download(manifestation.url), annexes=act.annexes
+            )
         except (FedlexError, FedlexParseError) as exc:
             results.append(
                 ActImport(

@@ -13,7 +13,14 @@ updates:
       # The 9.x client refuses to talk to an 8.x server: the client's major
       # version moves with the Elasticsearch server's (ES_STACK_VERSION).
       - dependency-name: elasticsearch
-        update-types: ["version-update:semver-major"]
+        versions: [">=9"]
+      # rago 0.14 and ragas import langchain's 0.3 modules (pyproject.toml).
+      - dependency-name: "langchain*"
+        versions: [">=0.4"]
+      # Client data is kept from Sentry by hooks on the 2.x events
+      # (config/sentry.py): a new major version is reviewed by hand.
+      - dependency-name: sentry-sdk
+        versions: [">=3"]
 
   # React frontend
   - package-ecosystem: npm

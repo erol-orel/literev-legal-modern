@@ -892,6 +892,9 @@ authorities" in the brief, may be named as cited there, in the form \
 "ATF 146 IV 231 consid. 2.3.2, cité in [S1]" (in the memo language: "zitiert \
 in", "citato in", "cited in"). Every citation is checked; a sentence naming \
 an unlisted source is deleted from the memo.
+- Name the act by its abbreviation each time you cite an article: "art. 13 \
+al. 1 let. b CLaH80", never "art. 13 al. 1 let. b de la Convention" or "of \
+that act", which cannot be checked and is removed.
 - Put the marker in square brackets right after every statement of law, \
 condition, amount, time limit, competent authority and case outcome: \
 "… a droit à une réparation du tort moral [L1]." Several sources: \

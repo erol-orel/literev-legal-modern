@@ -2,7 +2,11 @@ import { ExternalLink, SearchX } from "lucide-react";
 import { Link, useLocation, useSearchParams } from "react-router";
 
 import { useStatute } from "@/api/research";
-import { STATUTE_LANGUAGES, statuteLanguage } from "@/api/statutes";
+import {
+  articleNumber,
+  STATUTE_LANGUAGES,
+  statuteLanguage,
+} from "@/api/statutes";
 import { ArticleCommentaries } from "@/components/decision/article-commentaries";
 import { BackButton } from "@/components/decision/back-button";
 import { StatuteCitingList } from "@/components/decision/statute-cited-by";
@@ -95,7 +99,10 @@ function StatuteView() {
   const lang = statuteLanguage(searchParams.get("lang") || locale);
   const statute = useStatute(act, article, lang, Boolean(parsed));
   const data = statute.data;
-  useDocumentTitle(data ? `Art. ${data.article} ${data.act_abbr}` : null);
+  const title = data
+    ? `Art. ${articleNumber(data.article, data.lang)} ${data.act_abbr}`
+    : "";
+  useDocumentTitle(title || null);
 
   if (!parsed) {
     return (
@@ -140,7 +147,6 @@ function StatuteView() {
     );
   }
 
-  const title = `Art. ${data.article} ${data.act_abbr}`;
   // No « Décisions qui appliquent cet article » for cantonal law yet.
   const cantonal = Boolean(data.canton);
   // Geneva law is French; another canton's may be in several languages.

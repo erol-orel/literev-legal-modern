@@ -8,7 +8,9 @@ number followed by its lower-case suffix without spaces (``269bis``).
 The Civil Code's final title (*Titre final*, *Schlusstitel*, *Titolo finale*)
 numbers its articles from 1 again; those articles are designated
 ``"<n> Tit. fin."`` in every language (``1 Tit. fin.``) so they do not collide
-with the articles of the code itself.
+with the articles of the code itself. So are the articles of a treaty's annex
+(``"5 annexe I"``: art. 5 of annex I of the agreement on the free movement of
+persons).
 """
 
 from __future__ import annotations
@@ -16,11 +18,13 @@ from __future__ import annotations
 import re
 
 __all__ = [
+    "ANNEX_WORDS",
     "FINAL_TITLE",
     "LATIN_SUFFIXES",
     "article_sort_key",
     "expand_article_range",
     "normalize_article",
+    "split_annex",
 ]
 
 #: Latin ordinals used for inserted articles, in order.
@@ -49,6 +53,20 @@ _LATIN_PATTERN = "|".join(
 
 FINAL_TITLE = "Tit. fin."
 
+#: What an annex is called; the French word is the canonical one.
+ANNEX_WORDS: dict[str, str] = {
+    "fr": "annexe",
+    "de": "Anhang",
+    "it": "allegato",
+}
+#: « de l'annexe I », « Anhang I », « dell'allegato I »: the annexes that
+#: number their own articles bear a Roman numeral.
+ANNEX_PATTERN = (
+    r"(?:(?:de\s+|à\s+|dell|all)?l?['\N{RIGHT SINGLE QUOTATION MARK}]\s*"
+    r"|(?:von|zum|des|zu)\s+)?"
+    r"(?:annexe|anhangs?|allegato)\s+(?P<annex>[IVX]{1,5})\b"
+)
+
 _PREFIX_RE = re.compile(
     r"^\s*(?:art(?:icles?|icoli|icolo|ikel|t)?\b\.?)\s*", re.IGNORECASE
 )
@@ -57,6 +75,7 @@ _FINAL_TITLE_RE = re.compile(
     r"schlt(?:it)?\.?|schlusstitel)\s*$",
     re.IGNORECASE,
 )
+_ANNEX_RE = re.compile(rf"\s+{ANNEX_PATTERN}\s*$", re.IGNORECASE)
 _DESIGNATION_RE = re.compile(
     rf"(?P<number>\d{{1,4}})\s*(?P<letter>[a-z]?)\s*"
     rf"(?P<latin>{_LATIN_PATTERN})?",
@@ -76,7 +95,8 @@ def normalize_article(value: object) -> str | None:
     """Canonical article designation, or ``None`` if there is none.
 
     ``"Art. 429"`` -> ``"429"``, ``"335 bis"`` -> ``"335bis"``,
-    ``"64A bis"`` -> ``"64abis"``, ``"1 SchlT"`` -> ``"1 Tit. fin."``.
+    ``"64A bis"`` -> ``"64abis"``, ``"1 SchlT"`` -> ``"1 Tit. fin."``,
+    ``"5 Anhang I"`` -> ``"5 annexe I"``.
     """
     if value is None:
         return None
@@ -84,6 +104,9 @@ def normalize_article(value: object) -> str | None:
     if not text:
         return None
     text = _PREFIX_RE.sub("", text)
+    annex = _ANNEX_RE.search(text)
+    if annex is not None:
+        text = text[: annex.start()]
     final_title = False
     stripped = _FINAL_TITLE_RE.sub("", text)
     if stripped != text:
@@ -99,7 +122,22 @@ def normalize_article(value: object) -> str | None:
     )
     if final_title:
         return f"{designation} {FINAL_TITLE}"
+    if annex is not None:
+        return f"{designation} {annex_suffix(annex.group('annex'))}"
     return designation
+
+
+def annex_suffix(numeral: str) -> str:
+    """What the designations of an annex's articles end with:
+    ``annexe I``."""
+    return f"{ANNEX_WORDS['fr']} {numeral.upper()}"
+
+
+def split_annex(article: str) -> tuple[str, str]:
+    """A canonical designation's number and its annex: ``("5", "I")`` for
+    ``5 annexe I``, ``("5", "")`` for ``5``."""
+    number, found, numeral = article.partition(f" {ANNEX_WORDS['fr']} ")
+    return (number, numeral) if found else (article, "")
 
 
 def article_sort_key(article: str) -> int:

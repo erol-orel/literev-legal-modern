@@ -75,6 +75,7 @@ from .content_rules import (
     reference_top,
 )
 from .model import CANTON_LANGUAGES, Candidate, ReadDecision
+from .page_breaks import without_page_breaks
 from .quantum import basis_key, basis_members
 from .text import (
     durations_in_days,
@@ -366,11 +367,14 @@ def _comparable_awards(
                 continue
             fetched += 1
             try:
-                text = plain_separators(
-                    port.fetch_text(
-                        candidate.hit.source, candidate.hit.record_key
-                    )
-                    or ""
+                text = without_page_breaks(
+                    plain_separators(
+                        port.fetch_text(
+                            candidate.hit.source, candidate.hit.record_key
+                        )
+                        or ""
+                    ),
+                    candidate.hit.citation,
                 )
             except Exception:  # a missing text only skips the decision
                 logger.warning(

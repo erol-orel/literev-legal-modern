@@ -20,6 +20,17 @@ export function statuteLanguage(language: string): string {
   return (STATUTE_LANGUAGES as readonly string[]).includes(code) ? code : "fr";
 }
 
+const ANNEX_WORDS: Record<string, string> = { de: "Anhang", it: "allegato" };
+
+/**
+ * An article's designation in `lang`: an annex's articles are designated in
+ * French in the index (`5 annexe I`: « 5 Anhang I » in German).
+ */
+export function articleNumber(article: string, lang: string): string {
+  const word = ANNEX_WORDS[lang.slice(0, 2)];
+  return word ? article.replace(" annexe ", ` ${word} `) : article;
+}
+
 /** `GET /api/project/statutes/<act>/<article>/cited-by/?lang=&page=`. */
 export interface StatuteCitedBy {
   sr: string;

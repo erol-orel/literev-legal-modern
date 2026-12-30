@@ -2339,8 +2339,16 @@ def _check_deadline(
     grounds: Grounds,
     log: _Log,
     label: str,
+    *,
+    step: bool,
 ) -> bool:
     """A time limit must cite the statute whose text states it.
+
+    Prose (no ``step``: not what a step of the procedure must observe) may
+    report what a decision it cites says, every duration being the
+    decision's own (« Pour la surdétention, ATF 149 IV 289 confirme CHF 35
+    par jour pour 27 jours », « le tribunal a retenu un délai de congé de
+    deux mois »): stored memos warned of such sentences.
 
     Every duration of the sentence must be written in a statute among
     ``ids``, one of them at least; the others may also be the question's
@@ -2350,6 +2358,13 @@ def _check_deadline(
     """
     statute_ids = [i for i in ids if i in index.statutes]
     if not statute_ids:
+        cited = [i for i in ids if i in index.decisions]
+        if (
+            not step
+            and cited
+            and _lengths([sentence]) <= _lengths(map(index.text, cited))
+        ):
+            return True
         log.add("warn.deadline_unsourced", step=label)
         return False
 
@@ -2434,6 +2449,7 @@ def _check_field_figures(
             grounds,
             log,
             _excerpt(f"{step} : {sentence}" if step else sentence),
+            step=bool(step),
         ):
             doubtful = True
         cited_days: set[float] = set()

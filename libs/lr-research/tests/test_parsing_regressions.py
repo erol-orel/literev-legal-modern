@@ -8,6 +8,7 @@ are trimmed to the layout the audit quotes from the real decisions.
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import Any
 
 import pytest
@@ -360,6 +361,28 @@ def test_a_numbered_item_is_no_paragraph() -> None:
     assert (convention.paragraph, convention.item) == ("5", "")
     [robbery] = parse_references("art. 140 ch. 1 al. 1 CP")
     assert (robbery.paragraph, robbery.item) == ("1", "")
+
+
+def test_the_unnumbered_paragraphs_of_a_treaty_are_counted() -> None:
+    text = "L'autorité ordonne son retour. Elle peut aussi l'ordonner après."
+    treaty = StatuteArticle(
+        sr="0.211.230.02",
+        act_abbr="CLaH80",
+        act_title="Convention",
+        lang="fr",
+        article="12",
+        heading="",
+        text=text,
+        url="",
+        paragraphs=(StatuteParagraph("", text, (("a", "le retour"),)),),
+    )
+    assert check_subdivision(treaty, "2", "") == ("2", "", False)
+    assert check_subdivision(treaty, "1", "a") == ("1", "a", False)
+    assert check_subdivision(treaty, "1", "c") == ("1", "", True)
+    # No more than its sentences, and never in a Swiss act.
+    assert check_subdivision(treaty, "3", "") == ("", "", True)
+    act = replace(treaty, sr="210", act_abbr="CC")
+    assert check_subdivision(act, "2", "") == ("", "", True)
 
 
 def test_check_subdivision_finds_items() -> None:

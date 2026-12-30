@@ -390,6 +390,9 @@ def test_other_opening_quotes_are_left_alone() -> None:
         ("200 fr. 300 fr.", {200.0, 300.0}),
         ("12'021 fr. 40", {12021.0, 12021.4}),
         ("fr. 200. 30 giorni", {200.0}),
+        # Every operative part of the Vaud courts.
+        ("Un émolument de 600 (six cents) francs est mis", {600.0}),
+        ("3'000 fr. (trois mille francs)", {3000.0}),
     ],
 )
 def test_a_currency_is_read_with_its_own_number(
@@ -401,3 +404,34 @@ def test_a_currency_is_read_with_its_own_number(
 def test_a_year_is_no_end_of_a_span_of_days() -> None:
     assert durations_by_unit("entre 2015 et 42 jours") == {"day": {42.0}}
     assert durations_by_unit("entre 20 et 42 jours") == {"day": {20.0, 42.0}}
+
+
+def test_the_last_part_of_an_elided_quotation_may_be_short() -> None:
+    source = (
+        "Erweist sich die Verfügung angesichts der Auflage des "
+        "Kollokationsplanes (vgl. dazu Art. 250 SchKG) als rechtzeitig."
+    )
+    quote = (
+        "erweist sich die Verfügung angesichts der Auflage des "
+        "Kollokationsplanes […] als rechtzeitig"
+    )
+    found = match_quote(quote, source)
+    assert found.score == 100
+    assert found.text.endswith("Kollokationsplanes […] als rechtzeitig")
+    # Word for word, and a single word is not enough.
+    assert match_quote(quote.replace("als r", "als un"), source).score == 0
+    assert match_quote(quote.replace("als r", "r"), source).score == 0
+    # The full stop after a closing omission is no part.
+    closed = quote.removesuffix(" als rechtzeitig") + "."
+    assert match_quote(closed, source).score == 100
+    # A short first part is refused: it may hide a negation.
+    assert match_quote(f"Die Verfügung […] {quote}", source).score == 0
+
+
+def test_a_range_of_rates_gives_both_ends() -> None:
+    assert percent_values("eine Reduktion um weitere 10-30 Prozent") == {
+        10.0,
+        30.0,
+    }
+    assert percent_values("de 10 à 30 %") == {10.0, 30.0}
+    assert percent_values("50 %") == {50.0}

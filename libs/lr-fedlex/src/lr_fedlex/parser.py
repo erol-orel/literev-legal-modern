@@ -37,6 +37,7 @@ from __future__ import annotations
 import re
 import xml.etree.ElementTree as ET  # nosec B405 - official Fedlex XML
 
+from collections.abc import Collection, Iterator
 from dataclasses import dataclass, field, replace
 
 from lr_contracts import StatuteParagraph
@@ -44,6 +45,7 @@ from lr_contracts import StatuteParagraph
 from .articles import (
     FINAL_TITLE,
     LATIN_SUFFIXES,
+    annex_suffix,
     expand_article_range,
     normalize_article,
 )
@@ -716,13 +718,32 @@ def _meta(root: ET.Element) -> tuple[str, str, str, str, str]:
     return sr, lang, version_date, title, abbreviation
 
 
-def parse_act(document: bytes | str) -> ParsedAct:
+def _annexes(
+    root: ET.Element, wanted: Collection[str]
+) -> Iterator[tuple[str, ET.Element]]:
+    """The ``wanted`` annexes (« I ») of the document and their text: Fedlex
+    writes each as a component whose parts have the id ``annex_I/…``."""
+    for component in root.iterfind(f".//{_NS}component"):
+        body = component.find(f".//{_NS}mainBody")
+        if body is None:
+            continue
+        first = next((e.get("eId") for e in body.iter() if e.get("eId")), "")
+        numeral = (first or "").partition("/")[0].removeprefix("annex_")
+        if numeral in wanted:
+            yield numeral, body
+
+
+def parse_act(
+    document: bytes | str, *, annexes: Collection[str] = ()
+) -> ParsedAct:
     """Parse a Fedlex Akoma Ntoso document into articles.
 
     The articles are read from the act's ``<body>``, or from the
     ``<mainBody>`` of a document of another Akoma Ntoso type. A document
     with neither (Fedlex publishes some regulations as a preface and an
     approval only) has no articles: :attr:`ParsedAct.articles` is empty.
+    The articles of the ``annexes`` named (``I``) follow, designated
+    ``5 annexe I``.
 
     Raises
     ------
@@ -743,6 +764,9 @@ def parse_act(document: bytes | str) -> ParsedAct:
     walker = _Walker()
     if body is not None:
         walker.walk(body, (), (), "")
+    for numeral, annex in _annexes(root, annexes):
+        suffix = annex_suffix(numeral)
+        walker.walk(annex, (suffix,), (), suffix)
     return ParsedAct(
         sr=sr,
         lang=lang,

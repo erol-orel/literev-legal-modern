@@ -150,6 +150,8 @@ _EDGE_QUOTES = (
 )
 # Each part of a quotation (between omissions) must have this many words.
 MIN_SEGMENT_WORDS = 4
+# The last part of an elided quotation, found word for word.
+MIN_LAST_WORDS = 2
 # Characters allowed between two parts of an elided quotation.
 MAX_SEGMENT_GAP = 300
 
@@ -225,6 +227,9 @@ def quote_segments(quote: str) -> list[str] | None:
 
     Returns the normalized parts, or ``None`` when a part is shorter than
     ``MIN_SEGMENT_WORDS`` words (a mosaic of fragments cannot be vouched for).
+    The last of several may have ``MIN_LAST_WORDS`` (« … des
+    Kollokationsplanes […] als rechtzeitig »): :func:`match_quote` then wants
+    it word for word. A full stop after a closing « […] » is no part.
     """
     parts = [
         normalize(part.strip(_EDGE_QUOTES))
@@ -232,11 +237,13 @@ def quote_segments(quote: str) -> list[str] | None:
     ]
     while parts and not parts[0]:
         parts.pop(0)
-    while parts and not parts[-1]:
+    while parts and not re.search(r"\w", parts[-1]):
         parts.pop()
-    if not parts or any(
-        len(part.split()) < MIN_SEGMENT_WORDS for part in parts
-    ):
+    if not parts:
+        return None
+    *before, last = [len(part.split()) for part in parts]
+    least = MIN_LAST_WORDS if before else MIN_SEGMENT_WORDS
+    if last < least or any(words < MIN_SEGMENT_WORDS for words in before):
         return None
     return parts
 
@@ -247,7 +254,8 @@ def match_quote(quote: str, source: str) -> QuoteMatch:
     The parts between omission marks (``[…]``, ``(...)``, ``…``) must each
     have at least ``MIN_SEGMENT_WORDS`` words, appear in the source in the
     order quoted, and follow each other within ``MAX_SEGMENT_GAP``
-    characters; otherwise the quotation is not found (score 0).
+    characters; otherwise the quotation is not found (score 0). The last part
+    may be shorter, word for word (:func:`quote_segments`).
 
     Parameters
     ----------
@@ -274,6 +282,8 @@ def match_quote(quote: str, source: str) -> QuoteMatch:
         if found is None:
             return QuoteMatch(0.0, "")
         score, begin, end = found
+        if score < 100.0 and len(segment.split()) < MIN_SEGMENT_WORDS:
+            return QuoteMatch(0.0, "")
         if score < 100.0:
             begin, end = _expand_to_words(norm_source, begin, end)
         if begin >= end:
@@ -1072,6 +1082,9 @@ _OPENS_NO_SUM = (
     r"|\d{3,}(?:[.,]\d+)?|\d+[.,]\d{2})(?![\d'\u2019])"
     rf"(?!\s*{_CURRENCY_AFTER}))"
 )
+# « 600 (six cents) francs »: the sum again in words, as every operative part
+# of the Vaud courts writes it.
+_IN_WORDS = r"(?:\s*\([^()\d]{2,60}\))?"
 # « fr. 19'379. 70, oltre »: centimes set apart by a space.
 _SPACED_CENTIMES = r"(?:\. (?P<c3>\d{2})(?=\s*[,;:)]|\.\s|\s*$))?"
 
@@ -1094,7 +1107,8 @@ def _money_re() -> re.Pattern[str]:
         rf"{_SPACED_CENTIMES}"
     )
     after = (
-        rf"(?P<b>{number}){_MULTIPLIER.format(name='m6')}{_DASH_SUFFIX}\s*"
+        rf"(?P<b>{number}){_IN_WORDS}{_MULTIPLIER.format(name='m6')}"
+        rf"{_DASH_SUFFIX}\s*"
         rf"{_OF}{_CURRENCY_AFTER}{_OPENS_NO_SUM}"
         rf"{_CENTIMES.replace('CENTIMES', 'c')}"
     )
@@ -1342,7 +1356,10 @@ def money_values(text: str) -> set[float]:
 # An apostrophe before the number groups thousands (« 1'000 »), unless a
 # letter precedes it: Italian elides (« all'80% », « dell'80 % »).
 _PERCENT_RE = re.compile(
-    rf"(?:(?<![\d.,'])|(?<=[^\W\d_]'))(?P<n>{NUMBER_PATTERN})\s*"
+    rf"(?:(?<![\d.,'])|(?<=[^\W\d_]'))"
+    # « 10-30 Prozent », « de 10 à 30 % ».
+    rf"(?:(?P<low>{NUMBER_PATTERN})\s*(?:[-\N{{EN DASH}}]|à\b|bis\b)\s*)?"
+    rf"(?P<n>{NUMBER_PATTERN})\s*"
     r"(?:%|pour\s*cent|pourcent|prozent|per\s*cento|percent)",
     re.IGNORECASE,
 )
@@ -1366,7 +1383,8 @@ def percent_values(text: str) -> set[float]:
     """Rates written in ``text``: ``50 %``, ``50 Prozent``, ``de moitié``."""
     values: set[float] = set()
     for match in _PERCENT_RE.finditer(text or ""):
-        values |= number_values(match.group("n"))
+        for written in (match.group("low"), match.group("n")):
+            values |= number_values(written) if written else set()
     for word in re.findall(r"[a-z]+", fold(text or "")):
         if word in _FRACTIONS:
             values.add(_FRACTIONS[word])

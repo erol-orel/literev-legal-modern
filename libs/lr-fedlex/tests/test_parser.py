@@ -232,6 +232,32 @@ _SYNTHETIC = """<?xml version="1.0" encoding="UTF-8"?>
 </body></act></akomaNtoso>"""
 
 
+def test_the_articles_of_the_annexes_named_follow_the_act_s() -> None:
+    def annex(numeral: str) -> str:
+        return (
+            "<component><doc name='annex'><mainBody>"
+            f"<level eId='annex_{numeral}/lvl_u1'><num>I. </num>"
+            "<heading>Dispositions générales</heading>"
+            f"<article eId='annex_{numeral}/lvl_u1/art_22'>"
+            "<num><b>Art. 22</b></num><heading>Ordre public</heading>"
+            f"<paragraph eId='annex_{numeral}/lvl_u1/art_22/para_1'>"
+            "<num>(1)</num><content><p>Les droits.</p></content></paragraph>"
+            "</article></level></mainBody></doc></component>"
+        )
+
+    document = _SYNTHETIC.replace(
+        "</body>",
+        f"</body><components>{annex('I')}{annex('II')}</components>",
+    )
+    assert [a.article for a in parse_act(document).articles] == ["22", "31"]
+    act = parse_act(document, annexes=("I",))
+    assert [a.article for a in act.articles] == ["22", "31", "22 annexe I"]
+    article = act.articles[-1]
+    assert article.eid == "annex_I/lvl_u1/art_22"
+    assert article.heading == "Ordre public"
+    assert article.section_path == ("annexe I", "I. Dispositions générales")
+
+
 def test_a_document_without_body_has_no_articles() -> None:
     # A <doc> keeps its articles in <mainBody>; a document with neither
     # container (a preface only) has none, which is not a parse error.

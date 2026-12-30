@@ -1880,6 +1880,18 @@ No paid run was needed; the effect on a new G1 run is not measured yet.
     (`scripts/research_gold_candidates.json`), which wait for a lawyer's
     validation.
 
+98. **Annex I of the ALCP, durations told of a decision (30 December 2026).**
+    The 34 articles of annex I are indexed (`docs/statutes.md`): « art. 5 annexe
+    I ALCP », the limit every expulsion of an EU citizen is tested against, had
+    no text. A sentence that reports a duration a cited decision states no
+    longer warns « Délai sans base légale »; a step of the procedure still needs
+    its statute.
+
+99. **Page breaks inside sentences (30 December 2026).** The first memos on the
+    sixteen candidate questions refused exact quotations of published decisions,
+    cut by « BGE 122 II 433 S. 436 », and sums cut by « - 11 - »: the text is
+    now read without its page marks (`lr_research.page_breaks`).
+
 ## Frontend contract (still applies)
 
 `src/frontend/` is a Vite + React + TypeScript SPA that Django serves through
