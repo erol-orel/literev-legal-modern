@@ -2,6 +2,12 @@ Release Notes
 ---
 
 
+## [1.24.1](https://github.com/erol-orel/literev-legal-modern/compare/1.24.0...1.24.1) (2026-12-30)
+
+### Bug Fixes
+
+* **research:** read the forum in the lawyer's question, add candidate gold questions ([#228](https://github.com/erol-orel/literev-legal-modern/issues/228)) ([ddbbe27](https://github.com/erol-orel/literev-legal-modern/commit/ddbbe27040e09a59a7b3d326b28cc04c0e19f93e))
+
 ## [1.24.0](https://github.com/erol-orel/literev-legal-modern/compare/1.23.3...1.24.0) (2026-12-30)
 
 ### Features
