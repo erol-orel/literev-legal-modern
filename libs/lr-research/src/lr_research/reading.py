@@ -55,6 +55,7 @@ from .model import (
     ReadDecision,
     RegimeChange,
 )
+from .page_breaks import without_page_breaks
 from .pinpoints import considerant_of_amount
 from .prompts import reading_messages
 from .quantum import basis_key, basis_members, calculation_steps
@@ -1069,9 +1070,8 @@ class _Evidence:
 def _fetch(case_law: CaseLawSearchPort, hit: CaseLawHit) -> str:
     """The decision's full text, or ``""`` when it cannot be fetched."""
     try:
-        return plain_separators(
-            case_law.fetch_text(hit.source, hit.record_key) or ""
-        )
+        text = case_law.fetch_text(hit.source, hit.record_key) or ""
+        return without_page_breaks(plain_separators(text), hit.citation)
     except Exception:
         logger.exception("Could not fetch %s/%s", hit.source, hit.record_key)
         return ""

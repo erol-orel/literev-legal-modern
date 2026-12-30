@@ -23,7 +23,7 @@ from .references import (
     is_fully_parsed,
     parse_references,
 )
-from .text import fold
+from .text import fold, sentence_spans
 
 logger = logging.getLogger(__name__)
 
@@ -208,6 +208,9 @@ def check_subdivision(
         return _check_item(article, letter, item)
     if paragraph:
         found = paragraphs.get(paragraph)
+        if found is None and _counted_by_the_reader(article, paragraph):
+            _, kept, dropped = check_subdivision(article, "", letter)
+            return paragraph, kept, dropped
         if found is None:
             return "", "", True
         letters = {
@@ -224,6 +227,18 @@ def check_subdivision(
     if letter not in letters:
         return "", "", True
     return "", letter, False
+
+
+def _counted_by_the_reader(article: StatuteArticle, paragraph: str) -> bool:
+    """Whether ``paragraph`` is one of a treaty's article whose paragraphs
+    bear no number: « art. 12 al. 2 CLaH80 » counts them, and the text runs
+    on in the index. It has as many sentences at least."""
+    return (
+        article.sr.startswith("0.")
+        and all(not p.number.strip() for p in article.paragraphs)
+        and paragraph.isdigit()
+        and 1 <= int(paragraph) <= len(sentence_spans(article.text))
+    )
 
 
 def _check_item(

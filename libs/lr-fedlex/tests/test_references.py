@@ -87,7 +87,15 @@ def _fields(text: str) -> tuple[object, ...]:
         ),
         ("Art. 3 Abs. 1 KRK", ("KRK", "0.107", "3", "1", None, None)),
         # An annex's article is not the agreement's.
-        ("Art. 5 Anhang I FZA", (None, None, "5", None, None, None)),
+        (
+            "Art. 5 Abs. 1 Anhang I FZA",
+            ("FZA", "0.142.112.681", "5 annexe I", "1", None, None),
+        ),
+        (
+            "art. 5 par. 1 de l'annexe I à l'ALCP",
+            ("ALCP", "0.142.112.681", "5 annexe I", "1", None, None),
+        ),
+        ("art. 5 ALCP", ("ALCP", "0.142.112.681", "5", None, None, None)),
         (
             "Art. 68 VO Nr. 883/2004",
             ("VO Nr. 883/2004", "0.831.109.268.1", "68", None, None, None),

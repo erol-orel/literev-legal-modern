@@ -4,7 +4,7 @@ import { Link } from "react-router";
 
 import type { DecisionLinkToStatute } from "@/api/decisions";
 import { DECISION_LINK_STATE, useStatute } from "@/api/research";
-import { statuteLanguage } from "@/api/statutes";
+import { articleNumber, statuteLanguage } from "@/api/statutes";
 import { ArticleCommentaries } from "@/components/decision/article-commentaries";
 import { StatuteCitedBy } from "@/components/decision/statute-cited-by";
 import {
@@ -52,7 +52,7 @@ function ArticlePreview({
   return (
     <div className="space-y-2" lang={article.lang || undefined}>
       <p className="text-sm font-semibold">
-        Art. {article.article} {article.act_abbr}
+        Art. {articleNumber(article.article, article.lang)} {article.act_abbr}
         {article.heading && (
           <span className="font-normal text-muted-foreground">
             {" "}

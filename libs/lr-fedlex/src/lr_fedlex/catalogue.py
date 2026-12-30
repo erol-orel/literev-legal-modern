@@ -230,6 +230,9 @@ class FedlexAct:
         the type of act read from its official title. Search ranks the
         articles of core acts first (see :func:`lr_fedlex.search_body`).
 
+    ``annexes`` are the annexes whose articles are indexed too (``I``),
+    designated ``5 annexe I``.
+
     A citation in a decision taken before ``replaced_on`` may refer to the
     repealed act's numbering (the 1992 LPD before 2023-09-01, the 1874
     Constitution before 2000) or, for an act that had no federal
@@ -250,6 +253,7 @@ class FedlexAct:
     replaced_on: str = ""
     previous_eli: str = ""
     kind: str = "core"
+    annexes: tuple[str, ...] = ()
 
     def abbreviation(self, lang: str) -> str:
         """Abbreviation in ``lang``, else in French, else in any language,
@@ -339,6 +343,7 @@ def _act(
     aliases: tuple[str, ...] = (),
     replaced: tuple[str, str] = ("", ""),
     kind: str = "core",
+    annexes: tuple[str, ...] = (),
 ) -> FedlexAct:
     return FedlexAct(
         sr=sr,
@@ -349,6 +354,7 @@ def _act(
         replaced_on=replaced[0],
         previous_eli=replaced[1],
         kind=kind,
+        annexes=annexes,
     )
 
 
@@ -697,8 +703,8 @@ CATALOGUE: tuple[FedlexAct, ...] = (
         ),
         aliases=("Pacte II ONU", "Patto II ONU", "PIDCP", "ICCPR"),
     ),
-    # Treaties the decisions cite most, beside the two above; their annexes
-    # are not indexed. Abbreviations: the forms the Federal Supreme Court and
+    # Treaties the decisions cite most, beside the two above; of their annexes
+    # only those named are indexed. Abbreviations: the forms the Federal Supreme Court and
     # the Federal Administrative Court use, Fedlex having few official ones.
     _act(
         "0.107",
@@ -728,6 +734,7 @@ CATALOGUE: tuple[FedlexAct, ...] = (
             "Accordo tra la Confederazione Svizzera, da una parte, e la Comunità europea ed i suoi Stati membri, dall'altra, sulla libera circolazione delle persone",
         ),
         kind="treaty",
+        annexes=("I",),
     ),
     _act(
         "0.275.12",

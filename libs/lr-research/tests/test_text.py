@@ -401,3 +401,25 @@ def test_a_currency_is_read_with_its_own_number(
 def test_a_year_is_no_end_of_a_span_of_days() -> None:
     assert durations_by_unit("entre 2015 et 42 jours") == {"day": {42.0}}
     assert durations_by_unit("entre 20 et 42 jours") == {"day": {20.0, 42.0}}
+
+
+def test_the_last_part_of_an_elided_quotation_may_be_short() -> None:
+    source = (
+        "Erweist sich die Verfügung angesichts der Auflage des "
+        "Kollokationsplanes (vgl. dazu Art. 250 SchKG) als rechtzeitig."
+    )
+    quote = (
+        "erweist sich die Verfügung angesichts der Auflage des "
+        "Kollokationsplanes […] als rechtzeitig"
+    )
+    found = match_quote(quote, source)
+    assert found.score == 100
+    assert found.text.endswith("Kollokationsplanes […] als rechtzeitig")
+    # Word for word, and a single word is not enough.
+    assert match_quote(quote.replace("als r", "als un"), source).score == 0
+    assert match_quote(quote.replace("als r", "r"), source).score == 0
+    # The full stop after a closing omission is no part.
+    closed = quote.removesuffix(" als rechtzeitig") + "."
+    assert match_quote(closed, source).score == 100
+    # A short first part is refused: it may hide a negation.
+    assert match_quote(f"Die Verfügung […] {quote}", source).score == 0

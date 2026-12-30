@@ -3625,6 +3625,14 @@ and a memo stored before has none of them (see "Older memos" below).
   counts without a currency when the text writes the number with its
   separators (« 2'100 + 1'207 »), and a currency goes with the number it
   precedes: « da marzo 2018 di fr. 5558.05 » is not a sum of 2018.
+- The marks of a decision's pages are written as spaces before it is read
+  (`lr_research.page_breaks`, same length, so positions hold): the running
+  header of a published decision (« BGE 122 II 433 S. 436 »), « - 11 - »,
+  « Seite 2 von 8 » with the docket repeated above, « 2/9 », bare numbers that
+  count the pages. Quotations and sums across two pages were dropped as
+  invented. Every published decision of a sample of 40 held such marks, as did
+  those of the Federal Administrative Court and the Zurich court of appeal; no
+  heading was lost in 18 sources.
 - `case_law[].facts`: the facts of the decision that make it comparable or
   not (the length of the detention, the outcome of the proceedings, the
   salary and seniority, the misconduct alleged), written by the reader in the

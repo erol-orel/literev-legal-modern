@@ -93,9 +93,17 @@ CL/LugÜ, 0.221.211.1 CVIM/CISG, 0.142.30 (refugees) FK, 0.211.230.02 CLaH80/HK�
 CDPH/BRK, 0.311.35 (Istanbul), 0.351.1 CEEJ/EUeR, 0.353.1 CEExtr/EAUe,
 0.232.142.2 CBE/EPÜ and 0.831.109.268.1 (Regulation 883/2004). Their
 abbreviations resolve in every text like the core acts' (`FedlexAct.is_curated`)
-and they rank after the acts. Annexes are not indexed, and « art. 5 annexe I
-ALCP » resolves to no act rather than to art. 5 of the agreement. After a
-deployment that adds one: `import_fedlex --acts 0.107,…`.
+and they rank after the acts. After a deployment that adds one:
+`import_fedlex --acts 0.107,…`.
+
+An act's `annexes` (`FedlexAct.annexes`) are indexed too: annex I of the ALCP,
+34 articles designated `5 annexe I` in every language, apart from the
+agreement's own (`5`). « art. 5 par. 1 annexe I ALCP », « Art. 5 Abs. 1 Anhang I
+FZA » and « art. 5 allegato I ALC » resolve to it; an annexed article of an act
+without that annex in the index is not found, never taken for the act's own.
+The paragraphs of some treaties bear no number (CLaH80): « art. 12 al. 2 » is
+kept when the article has as many sentences. After adding an annex: `import_fedlex --acts <sr> --force`. German labels a
+treaty's paragraph « Abs. », « Ziff. » for the ECHR alone.
 
 Fedlex has no official abbreviation for the UN Covenant on Civil and Political
 Rights (SR 0.103.2); the forms above are the ones the Federal Supreme Court

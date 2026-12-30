@@ -60,7 +60,14 @@ import re
 from dataclasses import dataclass, field, replace
 from typing import Iterable
 
-from .articles import FINAL_TITLE, LATIN_SUFFIXES
+from .articles import (
+    ANNEX_PATTERN,
+    ANNEX_WORDS,
+    FINAL_TITLE,
+    LATIN_SUFFIXES,
+    annex_suffix,
+    split_annex,
+)
 from .catalogue import (
     _TITLE_DATE_RE,
     LANGUAGES,
@@ -122,6 +129,14 @@ _FOLLOWING_RE = re.compile(
 _FINAL_TITLE_RE = re.compile(
     rf"{_SEP}(?:tit(?:re)?\.?\s*fin(?:al)?\.?|titolo\s+finale|"
     rf"schlt(?:it)?\.?){_WORD_END}",
+    _FLAGS,
+)
+# With what joins it to the agreement: « annexe I à l'ALCP », « Anhang I
+# zum FZA ».
+_ANNEX_RE = re.compile(
+    rf"{_SEP}{ANNEX_PATTERN}"
+    r"(?:\s+(?:à\s+l['\N{RIGHT SINGLE QUOTATION MARK}]"
+    r"|all['\N{RIGHT SINGLE QUOTATION MARK}]|zum\b))?",
     _FLAGS,
 )
 _PROVISIONS_RE = re.compile(
@@ -644,6 +659,11 @@ class _Scanner:
                 item.qualifier = FINAL_TITLE
                 pos = final_title.end()
                 continue
+            annex = self.match(_ANNEX_RE, pos)
+            if annex is not None:
+                item.qualifier = annex_suffix(annex.group("annex"))
+                pos = annex.end()
+                continue
             provisions = self.match(_PROVISIONS_RE, pos)
             if provisions is not None:
                 kind = provisions.group("kind").lower()
@@ -1011,6 +1031,9 @@ _LABELS = {
         "and": "e",
     },
 }
+#: The Convention, whose paragraphs German calls « Ziff. »; those of the
+#: other treaties are « Abs. » (« Art. 3 Abs. 1 KRK »).
+ECHR_SR = "0.101"
 _QUALIFIER_LABELS = {
     FINAL_TITLE: {"fr": FINAL_TITLE, "de": "SchlT", "it": "tit. fin."},
     "disp. trans.": {
@@ -1023,6 +1046,9 @@ _QUALIFIER_LABELS = {
 
 
 def _split_qualifier(article: str) -> tuple[str, str]:
+    number, annex = split_annex(article)
+    if annex:
+        return number, annex_suffix(annex)
     for qualifier in _QUALIFIER_LABELS:
         if article.endswith(f" {qualifier}"):
             return article[: -len(qualifier) - 1], qualifier
@@ -1062,7 +1088,9 @@ def format_reference(reference: StatuteReference, lang: str = "fr") -> str:
     )
     paragraph_marker = (
         labels["treaty_paragraph"]
-        if act is not None and act.is_treaty
+        if act is not None
+        and act.is_treaty
+        and (language != "de" or act.sr == ECHR_SR)
         else labels["paragraph"]
     )
     designations = [
@@ -1077,7 +1105,10 @@ def format_reference(reference: StatuteReference, lang: str = "fr") -> str:
             parts.append(f"{marker} {_join(values, labels['and'])}")
     if reference.following:
         parts.append(labels["following"])
-    if qualifier:
+    annex = split_annex(reference.article)[1]
+    if annex:
+        parts.append(f"{ANNEX_WORDS[language]} {annex}")
+    elif qualifier:
         parts.append(_QUALIFIER_LABELS[qualifier][language])
     if act is not None:
         parts.append(act.abbreviation(language))
