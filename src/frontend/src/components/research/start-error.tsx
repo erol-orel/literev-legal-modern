@@ -33,6 +33,22 @@ function RunningLink() {
   );
 }
 
+/** A link to the offers, for a user with nothing left (HTTP 402). */
+export function BuyLink() {
+  const t = useT(serverMessages);
+  return (
+    <>
+      {" "}
+      <Link
+        to={routes.billing}
+        className="font-medium text-primary-text underline underline-offset-2"
+      >
+        {t("buyResearch")}
+      </Link>
+    </>
+  );
+}
+
 /**
  * Why a research was not started, in plain words; when the user's own
  * running research is the cause, with a link to it.
@@ -51,6 +67,7 @@ export function StartError({
     <>
       {errorMessage(error, fallback)}
       {ownLimit && <RunningLink />}
+      {error instanceof ApiError && error.status === 402 && <BuyLink />}
     </>
   );
 }

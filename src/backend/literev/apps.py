@@ -19,6 +19,7 @@ class LiterevConfig(AppConfig):
             project_cleanup,
             statutes,
         )
+        from literev.libs.billing import payments  # noqa: F401
         from literev.libs.research import access_log  # noqa: F401
 
         openai_chat.check_settings()

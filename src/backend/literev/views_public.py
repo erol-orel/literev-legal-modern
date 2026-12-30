@@ -2,7 +2,9 @@ from __future__ import annotations
 
 from typing import Any
 
+from django.conf import settings
 from django.contrib.auth.mixins import LoginRequiredMixin
+from django.contrib.auth.models import User
 from django.contrib.messages import get_messages
 from django.http import HttpRequest, HttpResponse, JsonResponse
 from django.shortcuts import redirect
@@ -10,6 +12,7 @@ from django.urls import reverse
 from django.views.generic import RedirectView, TemplateView
 
 from config import __version__
+from literev.libs.billing.credits import excluded_sources, is_billed
 from literev.libs.search import get_search_source_options
 from literev.signup_forms import signup_open
 from literev.templatetags.frontend import frontend_bundle_available
@@ -55,6 +58,9 @@ def build_frontend_context(request: HttpRequest) -> dict[str, Any]:
         endpoints and bases, allauth's headless API among them) and
         ``search`` (the case-law sources).
     """
+    user = request.user
+    billed = isinstance(user, User) and is_billed(user)
+    left_out = excluded_sources(user) if isinstance(user, User) else ()
     return {
         "appVersion": __version__,
         "messages": [
@@ -65,7 +71,19 @@ def build_frontend_context(request: HttpRequest) -> dict[str, Any]:
             "isAuthenticated": bool(request.user.is_authenticated),
             "email": getattr(request.user, "email", ""),
         },
-        "auth": {"signupOpen": signup_open()},
+        "auth": {
+            "signupOpen": signup_open(),
+            # Without billing, only a code opens an account.
+            "signupCodeRequired": not settings.BILLING_ENABLED,
+        },
+        "billing": {
+            "billed": billed,
+            "trialResearches": (
+                settings.BILLING_TRIAL_RESEARCHES
+                if settings.BILLING_ENABLED
+                else 0
+            ),
+        },
         "api": {
             # allauth's headless API for browsers (session and CSRF).
             "authBase": reverse("headless:browser:account:login").removesuffix(
@@ -105,14 +123,19 @@ def build_frontend_context(request: HttpRequest) -> dict[str, Any]:
                 "api-rag-report-docx", args=[0, 0]
             ).removesuffix("0/0/report.docx/"),
             "ragDocumentsBase": reverse("projectdocumentsrag-list"),
+            "billing": reverse("api-billing"),
             **research_api_urls(),
         },
         "search": {
             # Only signed-in users can search; public pages must not wait on
             # Elasticsearch to render.
-            "sources": get_search_source_options(
-                check_availability=bool(request.user.is_authenticated)
-            ),
+            "sources": [
+                source
+                for source in get_search_source_options(
+                    check_availability=bool(request.user.is_authenticated)
+                )
+                if source["value"] not in left_out
+            ],
         },
     }
 

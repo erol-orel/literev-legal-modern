@@ -1,4 +1,4 @@
-import { LogOut, Moon, ShieldCheck, Sun, User } from "lucide-react";
+import { CreditCard, LogOut, Moon, ShieldCheck, Sun, User } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router";
 
@@ -37,7 +37,7 @@ function initials(email: string): string {
  * session through allauth's API, then reloads the public home page.
  */
 export function UserMenu() {
-  const { user } = useAppContext();
+  const { user, billing } = useAppContext();
   const t = useT(shellMessages);
   const tc = useT();
   const locale = useLocale();
@@ -94,6 +94,22 @@ export function UserMenu() {
             </span>
           </Link>
         </DropdownMenuItem>
+        {billing.billed && (
+          <DropdownMenuItem asChild>
+            <Link to={routes.billing} className="cursor-pointer">
+              <CreditCard
+                className="size-4 text-muted-foreground"
+                aria-hidden
+              />
+              <span className="flex flex-col">
+                <span>{t("navBilling")}</span>
+                <span className="text-xs text-muted-foreground">
+                  {t("billingHint")}
+                </span>
+              </span>
+            </Link>
+          </DropdownMenuItem>
+        )}
         <DropdownMenuSeparator />
         <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">
           {tc("interfaceLanguage")}

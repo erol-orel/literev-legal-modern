@@ -141,6 +141,18 @@ export const shellMessages = defineMessages({
   // Account menu
   accountMenu: { fr: "Menu du compte", de: "Kontomenü", it: "Menu dell’account", en: "Account menu" },
   signedInAs: { fr: "Connecté en tant que", de: "Angemeldet als", it: "Accesso effettuato come", en: "Signed in as" },
+  navBilling: {
+    fr: "Abonnement",
+    de: "Abonnement",
+    it: "Abbonamento",
+    en: "Subscription",
+  },
+  billingHint: {
+    fr: "Recherches restantes, achats, factures",
+    de: "Verbleibende Recherchen, Käufe, Rechnungen",
+    it: "Ricerche rimanenti, acquisti, fatture",
+    en: "Research left, purchases, invoices",
+  },
   accountHint: {
     fr: "E-mail, mot de passe, deux facteurs",
     de: "E-Mail, Passwort, Zwei-Faktor",

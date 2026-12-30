@@ -94,6 +94,8 @@ export const routes = {
     `/accounts/confirm-email/${encodeURIComponent(key)}/`,
   /** E-mail addresses, password and two-factor authentication. */
   account: "/accounts/",
+  /** The user's researches left, subscription and offers. */
+  billing: "/billing/",
 
   // Dossiers: one object for a research question (its memo, sources, case
   // law and analysis) or a corpus review of the keyword search.

@@ -21,12 +21,12 @@ const LINK =
 
 /**
  * Sign-up, open only while the deployment has a sign-up code
- * (`SIGNUP_SECRET_CODE`): a new user types the code the administrator gave
- * them. The new account is signed in straight away, unless the deployment
+ * (`SIGNUP_SECRET_CODE`) or paid access: a new user types the code the
+ * administrator gave them, or, with paid access, may do without. The new account is signed in straight away, unless the deployment
  * wants its e-mail address confirmed first.
  */
 export function SignupPage() {
-  const { auth } = useAppContext();
+  const { auth, billing } = useAppContext();
   const t = useT(authMessages);
   const [params] = useSearchParams();
   const next = safeNext(params.get("next"));
@@ -153,12 +153,16 @@ export function SignupPage() {
           errors={mismatch ? [t("passwordsDiffer")] : []}
         />
         <FormField
-          label={t("signupCode")}
+          label={t(auth.signupCodeRequired ? "signupCode" : "signupCodeOptional")}
           name="secret_code"
           autoComplete="off"
           spellCheck={false}
-          required
-          hint={t("signupCodeHint")}
+          required={auth.signupCodeRequired}
+          hint={
+            auth.signupCodeRequired
+              ? t("signupCodeHint")
+              : t("signupCodeOptionalHint", { count: billing.trialResearches })
+          }
           value={secretCode}
           onChange={(event) => setSecretCode(event.target.value)}
           errors={form.fieldErrors("secret_code")}
@@ -173,7 +177,7 @@ export function SignupPage() {
             !username.trim() ||
             !password ||
             !confirmation ||
-            !secretCode.trim()
+            (auth.signupCodeRequired && !secretCode.trim())
           }
         >
           {form.pending ? <Spinner className="size-4" /> : null}

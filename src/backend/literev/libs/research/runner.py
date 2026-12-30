@@ -416,6 +416,9 @@ def engine_options(research: LegalResearch) -> dict[str, Any]:
     if not sources:
         registered = tuple(source.key for source in SOURCES)
         sources = deployed_sources(registered) or registered
+    # What a paid access leaves out (docs/billing.md).
+    left_out = set(stored.get("excluded_sources") or ())
+    sources = tuple(key for key in sources if key not in left_out)
     languages = (
         tuple(str(code) for code in stored.get("languages") or ())
         or DEFAULT_LANGUAGES

@@ -6,6 +6,49 @@ import { defineMessages } from "@/i18n/catalog";
  * do. `lib/server-messages.ts` says which message each one stands for.
  */
 export const serverMessages = defineMessages({
+  // Paid access
+  noResearchLeft: {
+    fr: "Vous n’avez plus de recherche disponible.",
+    de: "Sie haben keine Recherche mehr verfügbar.",
+    it: "Non ha più ricerche disponibili.",
+    en: "You have no research left.",
+  },
+  noQuestionLeft: {
+    fr: "Vous n’avez plus de question aux décisions disponible. Chaque recherche achetée en donne de nouvelles.",
+    de: "Sie haben keine Frage an die Entscheide mehr verfügbar. Jede gekaufte Recherche gibt Ihnen neue.",
+    it: "Non ha più domande alle decisioni disponibili. Ogni ricerca acquistata ne dà di nuove.",
+    en: "You have no question to decisions left. Each research you buy gives you more.",
+  },
+  tooManyDecisions: {
+    fr: "Une question peut porter sur {count} décisions au plus. Sélectionnez-en moins.",
+    de: "Eine Frage kann höchstens {count} Entscheide umfassen. Wählen Sie weniger aus.",
+    it: "Una domanda può riguardare al massimo {count} decisioni. Ne selezioni di meno.",
+    en: "A question can cover {count} decisions at most. Select fewer.",
+  },
+  sourcesNotIncluded: {
+    fr: "Cette source ne fait pas partie de votre accès.",
+    de: "Diese Quelle gehört nicht zu Ihrem Zugang.",
+    it: "Questa fonte non fa parte del Suo accesso.",
+    en: "This source is not part of your access.",
+  },
+  alreadySubscribed: {
+    fr: "Vous avez déjà un abonnement.",
+    de: "Sie haben bereits ein Abonnement.",
+    it: "Ha già un abbonamento.",
+    en: "You already have a subscription.",
+  },
+  paymentUnavailable: {
+    fr: "Le paiement est indisponible pour le moment. Réessayez dans un instant.",
+    de: "Die Zahlung ist zurzeit nicht verfügbar. Versuchen Sie es gleich noch einmal.",
+    it: "Il pagamento non è al momento disponibile. Riprovi tra un istante.",
+    en: "Payment is unavailable at the moment. Try again shortly.",
+  },
+  buyResearch: {
+    fr: "Acheter des recherches",
+    de: "Recherchen kaufen",
+    it: "Acquistare ricerche",
+    en: "Buy research",
+  },
   // A research that failed
   assistantNotSetUp: {
     fr: "L’assistant n’est pas correctement configuré. Prévenez l’administrateur : relancer la recherche n’y changera rien.",

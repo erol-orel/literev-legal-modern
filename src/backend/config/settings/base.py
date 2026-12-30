@@ -656,6 +656,53 @@ HEADLESS_FRONTEND_URLS = {
 # is closed while it is unset or empty: the sign-up page says so and no
 # account can be created (literev.signup_forms.SignupCodeAccountAdapter).
 SIGNUP_SECRET_CODE = os.environ.get("SIGNUP_SECRET_CODE", "").strip()
+
+# --- Paid access (docs/billing.md) --------------------------------------------
+# Off by default: nobody sees or pays anything. On, sign-up is open to
+# everyone and a user without an access code pays for research.
+BILLING_ENABLED = os.environ.get("BILLING_ENABLED", "").strip().lower() in (
+    "1",
+    "true",
+    "yes",
+)
+# User names billed while BILLING_ENABLED is off, to try the payment pages.
+BILLING_TEST_USERS = frozenset(
+    name.strip()
+    for name in os.environ.get("BILLING_TEST_USERS", "").split(",")
+    if name.strip()
+)
+# Prices in francs, and what they buy.
+BILLING_SINGLE_PRICE_CHF = _env_int("BILLING_SINGLE_PRICE_CHF", 9)
+BILLING_PACK_PRICE_CHF = _env_int("BILLING_PACK_PRICE_CHF", 70)
+BILLING_PACK_RESEARCHES = _env_int("BILLING_PACK_RESEARCHES", 10)
+BILLING_MONTHLY_PRICE_CHF = _env_int("BILLING_MONTHLY_PRICE_CHF", 79)
+BILLING_MONTHLY_RESEARCHES = _env_int("BILLING_MONTHLY_RESEARCHES", 30)
+# Researches given to a new user once their e-mail address is confirmed.
+BILLING_TRIAL_RESEARCHES = _env_int("BILLING_TRIAL_RESEARCHES", 2)
+# Questions to decisions (or keyword analyses) each research credit allows,
+# and the decisions one question may read.
+BILLING_QUESTIONS_PER_RESEARCH = _env_int("BILLING_QUESTIONS_PER_RESEARCH", 5)
+BILLING_QUESTION_MAX_DECISIONS = _env_int("BILLING_QUESTION_MAX_DECISIONS", 20)
+# Sources paying users cannot read: the European Court's texts need its
+# written permission for a commercial use (docs/echr-integration.md).
+# "none" once it is given.
+BILLING_EXCLUDED_SOURCES = tuple(
+    key
+    for key in (
+        os.environ.get("BILLING_EXCLUDED_SOURCES", "").strip() or "echr"
+    )
+    .replace(" ", "")
+    .split(",")
+    if key and key != "none"
+)
+STRIPE_SECRET_KEY = os.environ.get("STRIPE_SECRET_KEY", "").strip()
+STRIPE_WEBHOOK_SECRET = os.environ.get("STRIPE_WEBHOOK_SECRET", "").strip()
+# A live key (real money) is refused until this says so.
+STRIPE_LIVE_MODE = os.environ.get("STRIPE_LIVE_MODE", "").strip().lower() in (
+    "1",
+    "true",
+    "yes",
+)
 ACCOUNT_ADAPTER = "literev.signup_forms.SignupCodeAccountAdapter"
 
 ACCOUNT_LOGIN_METHODS = {"username", "email"}

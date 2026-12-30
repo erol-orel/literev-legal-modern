@@ -184,6 +184,18 @@ export const authMessages = defineMessages({
     it: "Il codice che Le ha fornito il suo amministratore.",
     en: "The code your administrator gave you.",
   },
+  signupCodeOptional: {
+    fr: "Code d’accès (facultatif)",
+    de: "Zugangscode (optional)",
+    it: "Codice di accesso (facoltativo)",
+    en: "Access code (optional)",
+  },
+  signupCodeOptionalHint: {
+    fr: "Sans code, vous recevez {count} recherches gratuites une fois votre adresse e-mail confirmée, puis vous payez à l’usage.",
+    de: "Ohne Code erhalten Sie {count} kostenlose Recherchen, sobald Ihre E-Mail-Adresse bestätigt ist; danach zahlen Sie nach Nutzung.",
+    it: "Senza codice riceve {count} ricerche gratuite dopo la conferma dell’indirizzo e-mail; poi paga in base all’uso.",
+    en: "Without a code you get {count} free researches once your e-mail address is confirmed, then you pay as you go.",
+  },
   createAccount: { fr: "Créer le compte", de: "Konto erstellen", it: "Crea l’account", en: "Create account" },
 
   // Password reset

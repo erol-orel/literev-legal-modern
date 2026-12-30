@@ -1901,6 +1901,15 @@ No paid run was needed; the effect on a new G1 run is not measured yet.
      (six cents) francs » (every operative part in Vaud), ranges of rates,
      elided quotations.
 
+101. **Paid access, built and off (30 December 2026).** Codes, credits, Stripe
+     pages and webhook ([docs/billing.md](docs/billing.md), ADR 0012). Tested
+     with stripe-mock and simulated events, never yet with a Stripe account. To
+     open it: the owner's Stripe keys (test, then live), outgoing e-mail (the
+     free researches wait for a confirmed address; Microsoft 365 refuses the
+     login stored for the sender), terms of sale and a privacy notice, a backup
+     off the server, `RESEARCH_MAX_RUNNING_GLOBAL` above 2, and the European
+     Court's permission before its texts are sold.
+
 ## Frontend contract (still applies)
 
 `src/frontend/` is a Vite + React + TypeScript SPA that Django serves through

@@ -483,3 +483,133 @@ class DossierShare(models.Model):
 
     def __str__(self) -> str:
         return f"Dossiers of user {self.owner_id} shared with {self.viewer_id}"
+
+
+class AccessCode(models.Model):
+    """A sign-up code the administrator hands out: what its accounts may use.
+
+    ``unlimited`` accounts never pay; the others start with ``researches``
+    researches (docs/billing.md).
+    """
+
+    code = models.CharField(max_length=100, unique=True)
+    label = models.CharField(max_length=200, blank=True, default="")
+    unlimited = models.BooleanField(default=True)
+    researches = models.PositiveIntegerField(default=0)
+    max_accounts = models.PositiveIntegerField(null=True, blank=True)
+    expires_at = models.DateTimeField(null=True, blank=True)
+    active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+
+    def __str__(self) -> str:
+        return self.label or f"code {self.pk}"
+
+
+class BillingAccount(models.Model):
+    """How a user pays: never (``unlimited``), or by credits.
+
+    ``questions_used`` counts the questions asked to decisions and the
+    keyword analyses, which the credits bought allow
+    (``BILLING_QUESTIONS_PER_RESEARCH``).
+    """
+
+    user = models.OneToOneField(
+        User, on_delete=models.CASCADE, related_name="billing"
+    )
+    unlimited = models.BooleanField(default=False)
+    access_code = models.ForeignKey(
+        AccessCode,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="accounts",
+    )
+    trial_granted_at = models.DateTimeField(null=True, blank=True)
+    questions_used = models.PositiveIntegerField(default=0)
+    stripe_customer_id = models.CharField(
+        max_length=255, blank=True, default="", db_index=True
+    )
+    subscription_id = models.CharField(max_length=255, blank=True, default="")
+    subscription_status = models.CharField(
+        max_length=32, blank=True, default=""
+    )
+    subscription_ends = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self) -> str:
+        return f"billing of user {self.user_id}"
+
+
+class ResearchCredit(models.Model):
+    """Researches a user may start: given, or paid for.
+
+    ``reference`` is the Stripe object that paid for them (a checkout
+    session, an invoice): unique, so an event delivered twice grants once.
+    """
+
+    KIND_TRIAL = "trial"
+    KIND_CODE = "code"
+    KIND_PURCHASE = "purchase"
+    KIND_SUBSCRIPTION = "subscription"
+    KIND_GIFT = "gift"
+    KIND_CHOICES = [
+        (KIND_TRIAL, "Trial"),
+        (KIND_CODE, "Access code"),
+        (KIND_PURCHASE, "Purchase"),
+        (KIND_SUBSCRIPTION, "Subscription"),
+        (KIND_GIFT, "Gift"),
+    ]
+
+    user = models.ForeignKey(
+        User, on_delete=models.CASCADE, related_name="research_credits"
+    )
+    kind = models.CharField(max_length=16, choices=KIND_CHOICES)
+    amount = models.PositiveIntegerField()
+    remaining = models.PositiveIntegerField()
+    expires_at = models.DateTimeField(null=True, blank=True)
+    reference = models.CharField(
+        max_length=255, unique=True, null=True, blank=True, default=None
+    )
+    payment_intent = models.CharField(
+        max_length=255, blank=True, default="", db_index=True
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(remaining__lte=models.F("amount")),
+                name="literev_credit_remaining_within_amount",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.kind} {self.remaining}/{self.amount}"
+
+
+class ResearchCharge(models.Model):
+    """One research taken from a credit; given back when it failed."""
+
+    credit = models.ForeignKey(
+        ResearchCredit, on_delete=models.CASCADE, related_name="charges"
+    )
+    research = models.ForeignKey(
+        LegalResearch,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="charges",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    refunded_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+
+    def __str__(self) -> str:
+        return f"charge {self.pk} on credit {self.credit_id}"

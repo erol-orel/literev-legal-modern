@@ -30,6 +30,11 @@ from django.db import connection, transaction
 from django.db.models import Q, QuerySet
 from django.utils import timezone
 
+from literev.libs.billing.credits import (
+    PaymentRequired,
+    charge,
+    excluded_sources,
+)
 from literev.libs.dossier_sharing import owner_ids
 from literev.libs.sources import source_info
 from literev.libs.text_cleaning import clean_text
@@ -615,7 +620,16 @@ def create_research(
         When the user is at their limit.
     ResearchCapacityExceeded
         When the app is at its limit.
+    PaymentRequired
+        When a billed user has no research left (docs/billing.md).
+    SourcesNotIncluded
+        When a billed user asks only for sources their access leaves out.
     """
+    excluded = excluded_sources(user)
+    if sources and excluded:
+        sources = [key for key in sources if key not in excluded]
+        if not sources:
+            raise SourcesNotIncluded
     limit = user_research_limit()
     global_limit = int(settings.RESEARCH_MAX_RUNNING_GLOBAL)
     with transaction.atomic():
@@ -639,13 +653,22 @@ def create_research(
                 "languages": languages,
                 **_selection_options(selection),
                 **({"known": known} if known else {}),
+                **({"excluded_sources": list(excluded)} if excluded else {}),
             },
         )
+        charge(user, research)
         transaction.on_commit(partial(enqueue_research, research.pk))
     # Outside an enclosing transaction the job is queued by now; re-read the
     # row so a queueing failure is reported in the response.
     research.refresh_from_db()
     return research
+
+
+class SourcesNotIncluded(PaymentRequired):
+    """Every source asked for is outside a paid access."""
+
+    def __init__(self) -> None:
+        super().__init__("These sources are not part of your access.")
 
 
 class ResearchStillRunning(Exception):
