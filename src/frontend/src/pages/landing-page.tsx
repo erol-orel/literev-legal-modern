@@ -662,7 +662,10 @@ export function LandingPage() {
           </nav>
           <div className="ml-auto flex items-center gap-2">
             <LanguageSwitcher />
-            <ThemeToggle />
+            {/* No room for it beside « Se connecter » on a phone. */}
+            <span className="hidden sm:contents">
+              <ThemeToggle />
+            </span>
             <Button asChild size="sm" className="h-9 px-4">
               <Link to={routes.login()}>{t("signIn")}</Link>
             </Button>
