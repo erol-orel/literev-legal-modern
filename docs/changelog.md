@@ -2,6 +2,12 @@ Release Notes
 ---
 
 
+## [1.24.2](https://github.com/erol-orel/literev-legal-modern/compare/1.24.1...1.24.2) (2026-12-30)
+
+### Bug Fixes
+
+* **research:** read decisions without their page marks, index annex I of the ALCP ([#232](https://github.com/erol-orel/literev-legal-modern/issues/232)) ([0c2b39c](https://github.com/erol-orel/literev-legal-modern/commit/0c2b39cef6db4c0ffefdf384cb52b57c722ebf2e))
+
 ## [1.24.1](https://github.com/erol-orel/literev-legal-modern/compare/1.24.0...1.24.1) (2026-12-30)
 
 ### Bug Fixes
