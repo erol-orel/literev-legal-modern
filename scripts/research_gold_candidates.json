@@ -1,0 +1,374 @@
+[
+  {
+    "id": "G9-disability-insurance-mental-illness",
+    "status": "to_validate",
+    "language": "fr",
+    "field": "social insurance",
+    "question": "Ma cliente, infirmière de 48 ans à Fribourg, est en arrêt à 100 % depuis deux ans pour un trouble dépressif récurrent et un trouble somatoforme douloureux. L'office AI vient de lui refuser une rente au motif que ces troubles seraient « surmontables ». Que faire, dans quel délai et avec quelles chances ?",
+    "must_cite_statutes": [
+      "art. 28 al. 1 LAI",
+      "art. 7 al. 2 LPGA",
+      "art. 16 LPGA",
+      "art. 60 al. 1 LPGA",
+      "art. 69 al. 1 let. a LAI"
+    ],
+    "must_cite_decisions": [
+      "ATF 141 V 281 consid. 3.4",
+      "ATF 143 V 418 consid. 6",
+      "ATF 145 V 361 consid. 4.3"
+    ],
+    "key_points": [
+      "The presumption that such disorders can be overcome was abandoned: capacity for work is assessed with a structured evidentiary procedure (ATF 141 V 281 consid. 3.4).",
+      "All mental illnesses, depressive disorders included, are subject to that procedure (ATF 143 V 418 consid. 6).",
+      "The authority freely reviews the medical finding of incapacity but may not substitute a parallel legal assessment (ATF 145 V 361 consid. 4.3).",
+      "The AI office's decision is appealed directly to the cantonal insurance court, without objection (art. 69 al. 1 let. a LAI), within 30 days (art. 60 al. 1 LPGA)."
+    ]
+  },
+  {
+    "id": "G10-accident-insurance-whiplash",
+    "status": "to_validate",
+    "language": "de",
+    "field": "social insurance",
+    "question": "Unsere Klientin erlitt vor zehn Monaten bei einer Auffahrkollision ein Schleudertrauma der Halswirbelsäule; organische Befunde fehlen, die Nackenschmerzen und Konzentrationsstörungen halten an. Der Unfallversicherer hat die Leistungen vor zehn Tagen mit Verfügung eingestellt, weil die Beschwerden nicht adäquat kausal seien. Was ist zu tun und wie wird die Adäquanz geprüft?",
+    "must_cite_statutes": [
+      "Art. 6 Abs. 1 UVG",
+      "Art. 52 Abs. 1 ATSG",
+      "Art. 4 ATSG",
+      "Art. 19 Abs. 1 UVG"
+    ],
+    "must_cite_decisions": ["BGE 134 V 109 E. 7-10", "BGE 115 V 133"],
+    "key_points": [
+      "Whiplash without objective organic findings has its own test of adequate causation, which was kept (BGE 134 V 109 E. 7-9).",
+      "The criteria of adequacy were revised and depend on the severity of the accident (BGE 134 V 109 E. 10; BGE 115 V 133).",
+      "An objection must be filed within 30 days of the decision (Art. 52 Abs. 1 ATSG): about 20 days are left."
+    ]
+  },
+  {
+    "id": "G11-construction-hidden-defects",
+    "status": "to_validate",
+    "language": "de",
+    "field": "construction contract",
+    "question": "Unsere Mandantschaft hat 2023 in Winterthur ein Einfamilienhaus erstellen lassen; die Abnahme war im November 2023. Vor drei Wochen hat sie Feuchtigkeit in der Kellerwand entdeckt und dem Generalunternehmer noch nichts gemeldet. Welche Rechte hat sie, bis wann muss sie rügen und wann verjähren die Ansprüche?",
+    "must_cite_statutes": [
+      "Art. 370 Abs. 3 OR",
+      "Art. 371 Abs. 2 OR",
+      "Art. 368 Abs. 2 OR",
+      "Art. 367 Abs. 1 OR",
+      "Art. 8 ZGB"
+    ],
+    "must_cite_decisions": ["BGE 107 II 172 E. 1", "BGE 118 II 142 E. 3"],
+    "key_points": [
+      "A hidden defect must be notified as soon as it is discovered, failing which the work counts as accepted (Art. 370 Abs. 3 OR).",
+      "The customer must prove that the notice was given and was substantiated (BGE 107 II 172 E. 1; the burden of proof on its timeliness: BGE 118 II 142 E. 3a).",
+      "Claims for defects of an immovable work are time-barred five years after acceptance (Art. 371 Abs. 2 OR): November 2028.",
+      "The customer may claim repair, a price reduction or damages (Art. 368 Abs. 2 OR)."
+    ],
+    "to_check": [
+      "Since 1 January 2026 a hidden defect of an immovable work is notified within 60 days of its discovery (Art. 370 Abs. 4, Art. 367 Abs. 1bis OR): does it govern a contract of 2023 and a defect discovered in 2026?"
+    ]
+  },
+  {
+    "id": "G12-inheritance-compulsory-share",
+    "status": "to_validate",
+    "language": "it",
+    "field": "inheritance",
+    "question": "Mio cliente ha scoperto che suo padre, deceduto otto mesi fa a Bellinzona, ha lasciato per testamento tutto alla nuova moglie, senza menzionarlo. È figlio unico. Quali diritti ha, quale azione deve promuovere e entro quale termine?",
+    "must_cite_statutes": [
+      "art. 471 CC",
+      "art. 522 cpv. 1 CC",
+      "art. 533 cpv. 1 CC",
+      "art. 462 CC"
+    ],
+    "must_cite_decisions": ["DTF 138 III 354 consid. 5"],
+    "key_points": [
+      "The son keeps a compulsory share of one half of his statutory share (art. 471 CC), that is one quarter of the estate beside the widow (art. 462 CC).",
+      "An heir wholly left out must bring the action for reduction; without it he loses the status of heir and the right to information (DTF 138 III 354).",
+      "The action lapses one year after he learned of the infringement, and ten years in any case (art. 533 cpv. 1 CC)."
+    ]
+  },
+  {
+    "id": "G13-road-traffic-licence-withdrawal",
+    "status": "to_validate",
+    "language": "fr",
+    "field": "road traffic",
+    "question": "Mon client, chauffeur-livreur à Lausanne sans antécédent, a été flashé à 77 km/h (marge déduite) dans une zone limitée à 50 km/h. Que risque-t-il pour son permis et au pénal, et peut-on obtenir moins de trois mois de retrait en raison de son métier ?",
+    "must_cite_statutes": [
+      "art. 16c al. 1 let. a LCR",
+      "art. 16c al. 2 let. a LCR",
+      "art. 16 al. 3 LCR",
+      "art. 90 al. 2 LCR"
+    ],
+    "must_cite_decisions": [
+      "ATF 132 II 234 consid. 2 et 3",
+      "ATF 123 II 37 consid. 1d"
+    ],
+    "key_points": [
+      "Exceeding the limit by 25 km/h or more in a built-up area is a serious case, whatever the circumstances (ATF 132 II 234 consid. 3; ATF 123 II 37 consid. 1d).",
+      "The licence is withdrawn for at least three months (art. 16c al. 2 let. a LCR).",
+      "The minimum cannot be reduced, even for professional need (art. 16 al. 3 LCR; ATF 132 II 234 consid. 2).",
+      "The offence is a serious breach of the traffic rules, punishable by up to three years or a monetary penalty (art. 90 al. 2 LCR)."
+    ]
+  },
+  {
+    "id": "G14-tenancy-initial-rent",
+    "status": "to_validate",
+    "language": "fr",
+    "field": "tenancy",
+    "question": "Ma cliente a pris il y a trois semaines un 3 pièces à Genève pour CHF 2'600 par mois ; la formule officielle indique que le locataire précédent payait CHF 1'700. L'immeuble date de 1935. Peut-elle contester le loyer initial, dans quel délai, devant qui, et sur quels critères ?",
+    "must_cite_statutes": [
+      "art. 270 al. 1 CO",
+      "art. 270 al. 2 CO",
+      "art. 269a let. a CO",
+      "art. 269 CO",
+      "art. 11 OBLF"
+    ],
+    "must_cite_decisions": [
+      "ATF 139 III 13 consid. 3",
+      "ATF 147 III 14 consid. 4",
+      "ATF 141 III 569 consid. 2.2"
+    ],
+    "key_points": [
+      "The initial rent is contested before the conciliation authority within 30 days of receiving the premises (art. 270 al. 1 CO).",
+      "For an old building the rents usual in the district take priority over the net yield (ATF 147 III 14 consid. 4).",
+      "A large increase over the previous rent that the economic situation does not explain obliges the landlord to bring counter-evidence (ATF 139 III 13 consid. 3.2).",
+      "Five comparable dwellings are required to prove the usual rents (ATF 141 III 569 consid. 2.2.3)."
+    ]
+  },
+  {
+    "id": "G15-family-post-marital-maintenance",
+    "status": "to_validate",
+    "language": "de",
+    "field": "family",
+    "question": "Nach 22 Jahren Ehe will der Mann unserer Klientin (51) die Scheidung. Sie hat seit der Geburt der heute erwachsenen Kinder nicht mehr gearbeitet, früher war sie kaufmännische Angestellte. Er verdient CHF 11'000 netto. Hat sie Anspruch auf nachehelichen Unterhalt, wie hoch und wie lange, und muss sie wieder arbeiten?",
+    "must_cite_statutes": [
+      "Art. 125 Abs. 1 ZGB",
+      "Art. 125 Abs. 2 ZGB",
+      "Art. 126 ZGB"
+    ],
+    "must_cite_decisions": ["BGE 147 III 249 E. 3.4", "BGE 147 III 308 E. 5"],
+    "key_points": [
+      "The « 45-year rule » was given up: gainful work is in principle reasonable whenever it is actually possible, with a transition period (BGE 147 III 308 E. 5).",
+      "Whether the marriage shaped the wife's life is judged on the concrete marriage, without a tipping effect (BGE 147 III 249 E. 3.4.2 and 3.4.3).",
+      "Self-support comes before maintenance, even after a life-shaping marriage (BGE 147 III 249 E. 3.4)."
+    ]
+  },
+  {
+    "id": "G16-medical-liability-consent",
+    "status": "to_validate",
+    "language": "fr",
+    "field": "medical liability",
+    "question": "Mon client a gardé une paralysie partielle du bras après une opération de la nuque dans une clinique privée de Neuchâtel. Le chirurgien ne l'avait pas averti de ce risque et n'a commis aucune erreur technique apparente. Peut-il demander réparation, qui doit prouver quoi et dans quel délai agir ?",
+    "must_cite_statutes": [
+      "art. 398 al. 2 CO",
+      "art. 97 al. 1 CO",
+      "art. 28 al. 2 CC",
+      "art. 128a CO"
+    ],
+    "must_cite_decisions": [
+      "ATF 133 III 121 consid. 3 et 4",
+      "ATF 117 Ib 197 consid. 2"
+    ],
+    "key_points": [
+      "An operation without informed consent is unlawful, even when performed correctly (ATF 117 Ib 197 consid. 2; ATF 133 III 121 consid. 4).",
+      "The physician must prove that he informed the patient, and may plead hypothetical consent (ATF 133 III 121 consid. 4).",
+      "The private physician is liable as an agent (art. 398 al. 2 CO).",
+      "Contractual claims for bodily injury are time-barred three years after knowledge and twenty years in any case (art. 128a CO)."
+    ]
+  },
+  {
+    "id": "G17-criminal-pretrial-detention",
+    "status": "to_validate",
+    "language": "fr",
+    "field": "criminal procedure",
+    "question": "Mon client, prévenu de cambriolages en série à Yverdon, est en détention provisoire depuis trois mois pour risque de réitération. Le ministère public demande une prolongation de trois mois. Il a un casier pour vol mais jamais de violence. Comment s'y opposer et quelles mesures de substitution proposer ?",
+    "must_cite_statutes": [
+      "art. 221 al. 1 let. c CPP",
+      "art. 227 al. 3 CPP",
+      "art. 237 al. 2 CPP",
+      "art. 212 al. 3 CPP",
+      "art. 222 CPP",
+      "art. 396 al. 1 CPP"
+    ],
+    "must_cite_decisions": [
+      "ATF 143 IV 9 consid. 2.7",
+      "ATF 137 IV 84 consid. 3.2"
+    ],
+    "key_points": [
+      "The risk of reoffending must concern crimes or serious offences that gravely endanger the safety of others (ATF 137 IV 84 consid. 3.2; ATF 143 IV 9 consid. 2.7).",
+      "The defence has three days to answer the request for an extension (art. 227 al. 3 CPP).",
+      "Substitute measures take precedence when they achieve the same aim (art. 237 CPP).",
+      "Detention may not exceed the expected sentence (art. 212 al. 3 CPP).",
+      "The decision can be appealed within ten days (art. 222 and 396 al. 1 CPP)."
+    ]
+  },
+  {
+    "id": "G18-criminal-expulsion-eu-citizen",
+    "status": "to_validate",
+    "language": "de",
+    "field": "criminal law",
+    "question": "Unser Mandant, deutscher Staatsangehöriger, 29, in Basel geboren und aufgewachsen, wurde wegen Drogenhandels (qualifizierter Fall) zu 20 Monaten bedingt verurteilt; das Strafgericht ordnete eine Landesverweisung von fünf Jahren an. Lässt sie sich mit dem Freizügigkeitsabkommen oder der Härtefallklausel abwenden?",
+    "must_cite_statutes": [
+      "Art. 66a Abs. 1 lit. o StGB",
+      "Art. 66a Abs. 2 StGB",
+      "Art. 8 EMRK",
+      "Art. 399 Abs. 1 StPO"
+    ],
+    "must_cite_decisions": [
+      "BGE 145 IV 364 E. 3",
+      "BGE 144 IV 332 E. 3.3",
+      "BGE 146 IV 105 E. 3.4"
+    ],
+    "key_points": [
+      "Drug trafficking in the aggravated form entails mandatory expulsion (Art. 66a Abs. 1 lit. o StGB).",
+      "The court may waive it in a case of serious personal hardship, with regard to those born or raised in Switzerland (Art. 66a Abs. 2 StGB; BGE 144 IV 332).",
+      "Hardship follows neither from age limits nor from a length of stay alone, but from the usual integration criteria (BGE 146 IV 105 E. 3.4).",
+      "For an EU citizen the court then checks whether the agreement on the free movement of persons bars the expulsion (BGE 145 IV 364 E. 3)."
+    ]
+  },
+  {
+    "id": "G19-immigration-late-family-reunification",
+    "status": "to_validate",
+    "language": "fr",
+    "field": "immigration",
+    "question": "Mon client kosovar, titulaire d'un permis C à Neuchâtel depuis sept ans, veut faire venir sa fille de 14 ans, qui vit chez sa grand-mère au Kosovo ; la grand-mère vient d'être hospitalisée. Aucune demande n'a été faite jusqu'ici. Est-il encore temps et que faut-il démontrer ?",
+    "must_cite_statutes": [
+      "art. 43 al. 1 LEI",
+      "art. 47 al. 1 LEI",
+      "art. 47 al. 4 LEI",
+      "art. 8 CEDH",
+      "art. 3 CDE"
+    ],
+    "must_cite_decisions": [
+      "ATF 136 II 78 consid. 4",
+      "ATF 137 I 284 consid. 2"
+    ],
+    "key_points": [
+      "The request must be made within five years, and within twelve months for a child over twelve (art. 47 al. 1 LEI): the time limit has passed.",
+      "After it, only major family reasons allow the reunification (art. 47 al. 4 LEI).",
+      "Under the present law partial reunification is subject to the time limits, no longer to the former restrictive conditions (ATF 136 II 78 consid. 4).",
+      "The best interests of the child and the relations with the parent are weighed (ATF 137 I 284; art. 3 CDE)."
+    ]
+  },
+  {
+    "id": "G20-tax-intercantonal-domicile",
+    "status": "to_validate",
+    "language": "fr",
+    "field": "tax",
+    "question": "Mon client dirige une société de 80 employés à Genève, où il loue un studio et dort quatre nuits par semaine ; sa femme et ses enfants vivent dans leur maison à Sion, où il rentre chaque week-end. Genève et le Valais le taxent tous deux sur l'entier de son revenu. Où est son domicile fiscal et comment faire cesser la double imposition ?",
+    "must_cite_statutes": [
+      "art. 127 al. 3 Cst.",
+      "art. 3 al. 1 LHID",
+      "art. 3 al. 2 LHID",
+      "art. 100 al. 5 LTF"
+    ],
+    "must_cite_decisions": [
+      "ATF 132 I 29 consid. 4",
+      "ATF 131 I 145 consid. 4"
+    ],
+    "key_points": [
+      "Intercantonal double taxation is prohibited (art. 127 al. 3 Cst.).",
+      "The tax domicile is in principle where the family lives; a managing position can move it to the place of work (ATF 132 I 29 consid. 4).",
+      "The person's alternating domicile is assessed on all the objective circumstances (ATF 131 I 145 consid. 4).",
+      "The time limit of the appeal to the Federal Supreme Court runs from the last cantonal decision, and both cantons' decisions can be contested (art. 100 al. 5 LTF)."
+    ]
+  },
+  {
+    "id": "G21-social-contributions-directors",
+    "status": "to_validate",
+    "language": "it",
+    "field": "social insurance",
+    "question": "La cassa di compensazione chiede al nostro cliente, ex amministratore unico di una SA ticinese fallita sei mesi fa, CHF 85'000 di contributi AVS non versati. Lui sostiene che la contabilità era gestita dal socio di maggioranza. È responsabile personalmente e come può difendersi?",
+    "must_cite_statutes": [
+      "art. 52 cpv. 1 LAVS",
+      "art. 52 cpv. 2 LAVS",
+      "art. 52 cpv. 3 LAVS",
+      "art. 52 cpv. 1 LPGA",
+      "art. 14 cpv. 1 LAVS"
+    ],
+    "must_cite_decisions": [
+      "DTF 129 V 11",
+      "DTF 132 III 523 consid. 4",
+      "DTF 123 V 12 consid. 5"
+    ],
+    "key_points": [
+      "The employer who breaches the rules wilfully or by gross negligence must make good the loss, and the directors answer in the alternative (art. 52 cpv. 1 and 2 LAVS).",
+      "The liability extends to a de facto director, and one who paid may claim a contribution from the other (DTF 132 III 523 consid. 4).",
+      "The claim is time-barred under the rules on unlawful acts (art. 52 cpv. 3 LAVS).",
+      "The decision of the fund is contested by objection within 30 days (art. 52 cpv. 1 LPGA)."
+    ]
+  },
+  {
+    "id": "G22-insurance-non-disclosure",
+    "status": "to_validate",
+    "language": "de",
+    "field": "insurance contract",
+    "question": "Der Krankentaggeldversicherer unserer Mandantin hat vor zwei Wochen den Vertrag gekündigt und verweigert jede Leistung: Sie habe im Antrag eine Physiotherapie wegen Rückenschmerzen vor vier Jahren verschwiegen. Arbeitsunfähig ist sie seit drei Monaten wegen einer Brustkrebserkrankung. Zu Recht?",
+    "must_cite_statutes": [
+      "Art. 4 Abs. 1 VVG",
+      "Art. 6 Abs. 1 VVG",
+      "Art. 6 Abs. 2 VVG",
+      "Art. 6 Abs. 3 VVG"
+    ],
+    "must_cite_decisions": [
+      "BGE 138 III 416 E. 6",
+      "BGE 136 III 334 E. 2",
+      "BGE 134 III 511 E. 3"
+    ],
+    "key_points": [
+      "Only facts material to the risk, asked for precisely, must be disclosed (Art. 4 VVG; BGE 134 III 511 E. 3; BGE 136 III 334 E. 2).",
+      "The insurer must terminate within four weeks of learning of the non-disclosure (Art. 6 Abs. 2 VVG).",
+      "The insurer is released only for a loss influenced by the undisclosed fact (Art. 6 Abs. 3 VVG): a back complaint does not bear on a cancer.",
+      "The lack of causation saves the benefits, not the contract itself (BGE 138 III 416 E. 6)."
+    ]
+  },
+  {
+    "id": "G23-international-child-abduction",
+    "status": "to_validate",
+    "language": "fr",
+    "field": "international family law",
+    "question": "Il y a deux mois, la mère a quitté Lyon avec leur fils de 8 ans pour s'installer à Fribourg, sans l'accord de notre client, le père, qui exerce l'autorité parentale conjointe. Elle invoque des violences et dit que l'enfant refuse de rentrer. Comment obtenir le retour de l'enfant, devant quel tribunal et quels sont les motifs de refus ?",
+    "must_cite_statutes": [
+      "art. 3 CLaH80",
+      "art. 12 CLaH80",
+      "art. 13 CLaH80",
+      "art. 7 LF-EEA",
+      "art. 5 LF-EEA"
+    ],
+    "must_cite_decisions": [
+      "ATF 133 III 146 consid. 2",
+      "ATF 133 III 694 consid. 2"
+    ],
+    "key_points": [
+      "The removal is wrongful when it breaches rights of custody actually exercised (art. 3 CLaH80; ATF 133 III 694 consid. 2).",
+      "The return is ordered forthwith when less than a year has passed (art. 12 CLaH80).",
+      "It may be refused for a grave risk or because a child of sufficient maturity objects (art. 13 CLaH80; art. 5 LF-EEA).",
+      "A child is generally heard from the age of eleven or twelve in these proceedings (ATF 133 III 146 consid. 2.6).",
+      "The higher cantonal court of the child's residence is the sole cantonal instance (art. 7 LF-EEA)."
+    ],
+    "to_check": [
+      "Which court in Fribourg is the higher court of art. 7 LF-EEA?"
+    ]
+  },
+  {
+    "id": "G24-lugano-enforcement",
+    "status": "to_validate",
+    "language": "de",
+    "field": "international civil procedure",
+    "question": "Unsere deutsche Klientin hat gegen einen in Zürich wohnhaften Schuldner ein rechtskräftiges Versäumnisurteil des Landgerichts München über EUR 140'000 erwirkt. Er hat ein Konto bei einer Zürcher Bank. Wie kommt sie rasch an das Geld, ohne ihn vorzuwarnen, und was kann er einwenden?",
+    "must_cite_statutes": [
+      "Art. 38 LugÜ",
+      "Art. 47 LugÜ",
+      "Art. 34 LugÜ",
+      "Art. 43 LugÜ",
+      "Art. 271 Abs. 1 Ziff. 6 SchKG",
+      "Art. 327a ZPO"
+    ],
+    "must_cite_decisions": ["BGE 138 III 82 E. 2"],
+    "key_points": [
+      "The German judgment is declared enforceable without hearing the debtor (Art. 38 and 41 LugÜ).",
+      "A definitive title for release from objection is a ground for attachment (Art. 271 Abs. 1 Ziff. 6 SchKG), and the declaration of enforceability authorises protective measures (Art. 47 Abs. 2 LugÜ).",
+      "A default judgment is refused only on the grounds of Art. 34 LugÜ, among them defective service of the document instituting the proceedings (Art. 34 Ziff. 2 LugÜ).",
+      "The debtor's appeal is governed by Art. 43 LugÜ and Art. 327a ZPO, with full review."
+    ]
+  }
+]

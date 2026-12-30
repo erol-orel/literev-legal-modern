@@ -117,6 +117,7 @@ def plan_research(
             query_languages=list(languages),
             fallback_language=fallback_language,
             international=include_international,
+            matter=question,
         ),
         max_tokens=PLANNING_MAX_TOKENS,
         trace=trace,
@@ -329,6 +330,7 @@ def validate_plan(
     query_languages: list[str],
     fallback_language: str,
     international: bool = True,
+    matter: str = "",
 ) -> Plan:
     """Turn the model's planning JSON into a :class:`Plan`.
 
@@ -343,6 +345,9 @@ def validate_plan(
     international
         Whether ECHR queries are kept (``echr_queries``; English queries
         under ``queries`` are read as ECHR queries too).
+    matter
+        The lawyer's question, read for the forum's canton
+        (:func:`canton_in`) when the reply names none.
 
     Returns
     -------
@@ -505,7 +510,7 @@ def validate_plan(
         regime_changes=_regime_changes(raw.get("regime_changes"), caps),
         warnings=warnings,
         forum_canton=_forum(raw.get("forum_canton"), caps)
-        or canton_in(question),
+        or canton_in(matter),
         dropped=caps.dropped,
     )
 

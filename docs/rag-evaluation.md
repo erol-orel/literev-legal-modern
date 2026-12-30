@@ -85,6 +85,17 @@ own verification.
   saved runs or the engine's fixtures), so that cantonal retrieval shows. A key
   point is a string, or `{"text": …, "range": {"low": …, "tolerance": …}}` for a
   figure that must be computed as a range (G1#3: 13'700 to 27'400 fr.).
+- **Candidates** — `scripts/research_gold_candidates.json`: sixteen more
+  questions (G9 to G24: social insurance, construction, inheritance, road
+  traffic, initial rent, maintenance after divorce, medical liability, pre-trial
+  detention, expulsion, family reunification, intercantonal tax, directors'
+  liability, insurance contract, child abduction, Lugano), in the same format
+  with `status` `to_validate` and, where the law is unsettled, `to_check`. Their
+  provisions exist in the statute index, their decisions and considérants in the
+  `atf` index (30 December 2026), but no lawyer has read them: they enter the
+  gold set one by one, once validated. One plan each and the searches, no memo:
+  35 gold decisions of 35 found, 30 shown to the choosing model, 62 articles of
+  63 planned. They are leading cases, the easiest to find.
 - **Scorer** — `scripts/eval_research.py`, standalone (no Django; it imports the
   framework-free `lr_research` parsers, from the checkout when the library is
   not installed). Scorer v2 is the default; `--legacy` prints scorer v1's table,
