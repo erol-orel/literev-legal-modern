@@ -2,6 +2,12 @@ Release Notes
 ---
 
 
+## [1.26.1](https://github.com/erol-orel/literev-legal-modern/compare/1.26.0...1.26.1) (2026-12-30)
+
+### Bug Fixes
+
+* **rag:** give each passage search its own index ([#236](https://github.com/erol-orel/literev-legal-modern/issues/236)) ([361205c](https://github.com/erol-orel/literev-legal-modern/commit/361205c4e307cbf08555536c19eadeef497ae03c))
+
 ## [1.26.0](https://github.com/erol-orel/literev-legal-modern/compare/1.25.0...1.26.0) (2026-12-30)
 
 ### Features
