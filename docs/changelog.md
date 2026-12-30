@@ -2,6 +2,12 @@ Release Notes
 ---
 
 
+## [1.23.3](https://github.com/erol-orel/literev-legal-modern/compare/1.23.2...1.23.3) (2026-12-30)
+
+### Bug Fixes
+
+* **research:** keep the real sums the checks removed, index 19 treaties ([#224](https://github.com/erol-orel/literev-legal-modern/issues/224)) ([db08fc0](https://github.com/erol-orel/literev-legal-modern/commit/db08fc0691b6d986969bcbe7b7df8d0a2874fe97))
+
 ## [1.23.2](https://github.com/erol-orel/literev-legal-modern/compare/1.23.1...1.23.2) (2026-12-29)
 
 ### Bug Fixes
