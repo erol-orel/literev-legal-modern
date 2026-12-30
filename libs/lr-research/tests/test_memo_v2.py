@@ -3052,6 +3052,17 @@ def test_stems_keep_dropping_what_the_question_does_not_state() -> None:
     assert len(log.warnings) == 3
 
 
+def test_a_figure_of_the_question_counts_in_an_established_fact() -> None:
+    question = (
+        "Der Mann unserer Klientin (51) will nach 22 Jahren die Scheidung."
+    )
+    age = "Die Klientin ist 51 Jahre alt."
+    memo = {"facts": {"established": [age, "Die Klientin ist 52 Jahre alt."]}}
+    log = _Log("de")
+    check_established(memo, question, log.add)
+    assert memo["facts"]["established"] == [age]
+
+
 def test_established_facts_are_kept_without_a_question() -> None:
     memo = {"facts": {"established": ["La détention a duré 137 jours."]}}
     log = _Log("fr")

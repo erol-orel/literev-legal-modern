@@ -1892,6 +1892,15 @@ No paid run was needed; the effect on a new G1 run is not measured yet.
     cut by « BGE 122 II 433 S. 436 », and sums cut by « - 11 - »: the text is
     now read without its page marks (`lr_research.page_breaks`).
 
+100. **Full memos on the sixteen candidate questions (30 December 2026).** One
+     run each, 414 s and 357,000 input tokens on average: 70 of 73 articles, 33
+     of 35 decisions read, 61 of 63 key points, 2251 citations of 2251 verified.
+     The questions are not validated by a lawyer and their decisions are leading
+     cases: a floor against regressions, not a measure of quality. Fixed from
+     these runs: page marks, annex I, unnumbered paragraphs of treaties, « 600
+     (six cents) francs » (every operative part in Vaud), ranges of rates,
+     elided quotations.
+
 ## Frontend contract (still applies)
 
 `src/frontend/` is a Vite + React + TypeScript SPA that Django serves through

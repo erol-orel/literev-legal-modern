@@ -3160,7 +3160,7 @@ def check_established(
     """Keep a fact the writer gives as established (``facts.established``)
     only when the question states it: every number it writes is in the
     question, and at least :data:`ESTABLISHED_SHARE` of its words of four
-    letters or more, accents and case aside, are the question's, in any
+    letters or more and its numbers, accents and case aside, are the question's, in any
     form (« prostitution » for « prostituée »: :func:`_stated`); the words
     naming the client (« la cliente ») do not count. A lawyer's review of the G1
     dossier asked to tell what is established from what remains to be
@@ -3180,11 +3180,14 @@ def check_established(
     for fact in established:
         text = re.sub(r"\s+([.,;:])", r"\1", MARKER_RE.sub("", fact))
         own = set(_FACT_WORD_RE.findall(fold(text))) - _CLIENT_WORDS
+        figures = _fact_numbers(text)
+        # A figure of the question counts as a word of it: « Die Klientin ist
+        # 51 Jahre alt » for « unserer Klientin (51) ».
         if (
             own
-            and _fact_numbers(text) <= numbers
-            and sum(_stated(word, words) for word in own)
-            >= ESTABLISHED_SHARE * len(own)
+            and figures <= numbers
+            and sum(_stated(word, words) for word in own) + len(figures)
+            >= ESTABLISHED_SHARE * (len(own) + len(figures))
         ):
             kept.append(text.strip())
         else:
