@@ -37,6 +37,14 @@ FRENCH_TEXT = (
 )
 
 
+def test_each_search_has_its_own_index() -> None:
+    """rago's default index is one object for every thread: a job running
+    beside another searched the other's chunks."""
+    with override_settings(USE_HACTAR_LLM=False, OPENAI_API_KEY="sk-test"):
+        first, second = nlp._augmenter(), nlp._augmenter()
+    assert first.db is not second.db
+
+
 class FakeAugmenter:
     """Stands in for the embedding search: returns the chunks unchanged."""
 

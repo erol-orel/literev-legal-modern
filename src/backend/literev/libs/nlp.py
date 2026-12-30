@@ -22,6 +22,7 @@ import tiktoken
 
 from django.conf import settings
 from rago.augmented import AugmentedBase, OpenAIAug
+from rago.augmented.db import FaissDB
 from rago.extensions.cache import CacheFile
 from rago.retrieval import StringRet
 
@@ -448,7 +449,12 @@ def documents_language(documents: Sequence[Document]) -> str:
 
 
 def _augmenter() -> AugmentedBase:
-    """Embedding search over one decision's chunks (top 5)."""
+    """Embedding search over one decision's chunks (top 5).
+
+    With an index of its own: rago's default is one object shared by the
+    whole process, which a job in another thread fills with another
+    decision's chunks between this one's indexing and its search.
+    """
     if settings.USE_HACTAR_LLM:
         return cast(
             AugmentedBase,
@@ -457,6 +463,7 @@ def _augmenter() -> AugmentedBase:
                 top_k=5,
                 model_name="mxbai-embed-large:latest",
                 cache=AUG_CACHE,
+                db=FaissDB(),
             ),
         )
     return cast(
@@ -466,6 +473,7 @@ def _augmenter() -> AugmentedBase:
             top_k=5,
             model_name="text-embedding-ada-002",
             cache=AUG_CACHE,
+            db=FaissDB(),
         ),
     )
 

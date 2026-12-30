@@ -31,6 +31,7 @@ from joblib import Parallel, delayed
 from pydantic import BaseModel
 from rago import Rago
 from rago.augmented import OpenAIAug
+from rago.augmented.db import FaissDB
 from rago.extensions.cache import CacheFile
 from rago.retrieval import StringRet
 
@@ -423,12 +424,16 @@ class OpenAIAnswerClient:
             _detect_answer_language(context_sample)
         )
 
+        # An index of its own: rago's default is shared by every thread, and
+        # decisions are read in parallel (RAG_MAX_WORKERS).
+        index = FaissDB()
         if settings.USE_HACTAR_LLM:
             augmented = HactarAug(
                 api_key=settings.HACTAR_API_KEY,
                 top_k=30,
                 model_name="mxbai-embed-large:latest",  # model_name="nomic-embed-text", #Suggested change
                 cache=AUG_CACHE,
+                db=index,
             )
             generation = HactarGen(
                 api_key=settings.HACTAR_API_KEY,
@@ -452,6 +457,7 @@ class OpenAIAnswerClient:
                 top_k=30,
                 model_name="text-embedding-3-large",
                 cache=AUG_CACHE,
+                db=index,
             )
             generation = OpenAIChatGen(
                 api_key=self.api_key,
