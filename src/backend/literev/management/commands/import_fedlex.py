@@ -645,7 +645,7 @@ class Command(BaseCommand):
                 checked = target.unpublished.get((act.sr, lang))
                 if (
                     checked is not None
-                    and act.kind != "core"
+                    and not act.is_curated
                     and latest <= checked
                 ):
                     unpublished.append(lang)
@@ -761,7 +761,7 @@ class Command(BaseCommand):
         if result.url:
             # Fedlex lists an Akoma Ntoso version: no longer unpublished.
             target.unpublished.pop(pair, None)
-        if result.unpublished and result.act.kind != "core":
+        if result.unpublished and not result.act.is_curated:
             tally.unpublished.append((result.act, result.lang))
             target.unpublished[pair] = result.version_date
             self.stdout.write(f"{label}: not published: {result.unpublished}")

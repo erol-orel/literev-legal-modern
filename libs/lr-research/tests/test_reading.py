@@ -8,6 +8,8 @@ from collections.abc import Iterator
 from dataclasses import replace
 from typing import Any
 
+import pytest
+
 from research_fixtures import (
     GE_TEXT,
     READINGS,
@@ -30,6 +32,7 @@ from lr_research.reading import (
     build_excerpts,
     date_span_days,
     read_one,
+    written_amount,
 )
 from lr_research.text import day_values, pinpoint_found, query_terms
 
@@ -900,3 +903,31 @@ def test_the_rates_a_court_lowered_before_its_award_are_no_awards() -> None:
         (60.0, "awarded"),
         (25500.0, "awarded"),
     ]
+
+
+@pytest.mark.parametrize(
+    ("amount", "unit", "found"),
+    [
+        (3088000, "total", 3088000.0),
+        (2100, "total", 2100.0),
+        (5558.05, "total", 5558.05),
+        (2100, "per_day", None),
+        (12100, "total", None),
+        (5558, "total", None),
+        (1207.5, "total", None),
+    ],
+)
+def test_a_sum_in_a_list_counts_without_its_currency(
+    amount: float, unit: str, found: float | None
+) -> None:
+    text = "composés de 3'088'000 à titre de gain (2'100 + 1'207); 5'558.05"
+    assert written_amount(amount, set(), text, unit=unit) == found
+
+
+def test_a_sum_written_with_a_point_for_its_thousands_is_restored() -> None:
+    money = {72000.0, 46039.8, 200.0}
+    assert written_amount(72.000, money, "") == 72000.0
+    assert written_amount(46.03980, money, "") == 46039.8
+    assert written_amount(200, money, "") == 200.0
+    assert written_amount(73, money, "") is None
+    assert written_amount(72, money, "", unit="per_day") is None

@@ -349,7 +349,7 @@ def article_citation_forms(
     )
     markers = _TREATY_MARKERS if act.is_treaty else _PARAGRAPH_MARKERS
     designations: tuple[str, ...] = ()
-    if act.kind != "core":
+    if not act.is_curated:
         designations = _unique(
             [
                 f"RS {act.sr}",

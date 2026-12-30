@@ -377,3 +377,27 @@ def test_odd_thousands_separators_are_read_as_apostrophes(mark: str) -> None:
 def test_other_opening_quotes_are_left_alone() -> None:
     text = "Ziff. 3 \u2018200 Tage\u2019, 5\u20181234, \u201812\u2019"
     assert plain_separators(text) == text
+
+
+@pytest.mark.parametrize(
+    ("text", "values"),
+    [
+        ("da marzo 2018 di fr. 5558.05 mensili", {5558.05}),
+        ("4 \nfr. 27'149.05", {27149.05}),
+        ("arrêtés à 200 fr pour l'effet suspensif", {200.0}),
+        ("la somme nette de 22'642 fr (ch. 2)", {22642.0}),
+        ("limitatamente a fr. 19'379. 70, oltre", {19379.0, 19379.7}),
+        ("200 fr. 300 fr.", {200.0, 300.0}),
+        ("12'021 fr. 40", {12021.0, 12021.4}),
+        ("fr. 200. 30 giorni", {200.0}),
+    ],
+)
+def test_a_currency_is_read_with_its_own_number(
+    text: str, values: set[float]
+) -> None:
+    assert set(money_values(text)) == values
+
+
+def test_a_year_is_no_end_of_a_span_of_days() -> None:
+    assert durations_by_unit("entre 2015 et 42 jours") == {"day": {42.0}}
+    assert durations_by_unit("entre 20 et 42 jours") == {"day": {20.0, 42.0}}

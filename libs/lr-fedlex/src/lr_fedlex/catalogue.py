@@ -90,13 +90,18 @@ CATALOGUE_RECHECK_S = 30.0
 #: title: federal acts (``act``), Federal Council and Federal Assembly
 #: ordinances (``ordinance``), ordinances of a department, an office or an
 #: authority (``departmental``), and the rest (regulations, decrees, ...).
+#: ``treaty``: the curated treaties beside the ECHR and the UN Covenant II.
 ACT_KINDS: tuple[str, ...] = (
     "core",
+    "treaty",
     "act",
     "ordinance",
     "departmental",
     "other",
 )
+
+#: The kinds of the acts written in this module (:data:`CATALOGUE`).
+CURATED_KINDS = frozenset({"core", "treaty"})
 
 #: Canton codes: ``Art. 9 KV ZG`` names a cantonal act, so a code is never
 #: read as the abbreviation of a federal act.
@@ -279,6 +284,12 @@ class FedlexAct:
         return tuple(seen)
 
     @property
+    def is_curated(self) -> bool:
+        """Whether the act is in this module's own catalogue: its
+        abbreviations are known to name it in any text."""
+        return self.kind in CURATED_KINDS
+
+    @property
     def is_treaty(self) -> bool:
         """International treaties are classified under ``0.``."""
         return self.sr.startswith("0.")
@@ -327,6 +338,7 @@ def _act(
     it: tuple[str, str],
     aliases: tuple[str, ...] = (),
     replaced: tuple[str, str] = ("", ""),
+    kind: str = "core",
 ) -> FedlexAct:
     return FedlexAct(
         sr=sr,
@@ -336,6 +348,7 @@ def _act(
         aliases=aliases,
         replaced_on=replaced[0],
         previous_eli=replaced[1],
+        kind=kind,
     )
 
 
@@ -684,6 +697,344 @@ CATALOGUE: tuple[FedlexAct, ...] = (
         ),
         aliases=("Pacte II ONU", "Patto II ONU", "PIDCP", "ICCPR"),
     ),
+    # Treaties the decisions cite most, beside the two above; their annexes
+    # are not indexed. Abbreviations: the forms the Federal Supreme Court and
+    # the Federal Administrative Court use, Fedlex having few official ones.
+    _act(
+        "0.107",
+        "eli/cc/1998/2055_2055_2055",
+        fr=("CDE", "Convention relative aux droits de l'enfant"),
+        de=("KRK", "Übereinkommen über die Rechte des Kindes"),
+        it=("CDF", "Convenzione sui diritti del fanciullo"),
+        aliases=(
+            "UNO-KRK",
+            "CRC",
+        ),
+        kind="treaty",
+    ),
+    _act(
+        "0.142.112.681",
+        "eli/cc/2002/243",
+        fr=(
+            "ALCP",
+            "Accord entre la Confédération suisse, d'une part, et la Communauté européenne et ses États membres, d'autre part, sur la libre circulation des personnes",
+        ),
+        de=(
+            "FZA",
+            "Abkommen zwischen der Schweizerischen Eidgenossenschaft einerseits und der Europäischen Gemeinschaft und ihren Mitgliedstaaten andererseits über die Freizügigkeit",
+        ),
+        it=(
+            "ALC",
+            "Accordo tra la Confederazione Svizzera, da una parte, e la Comunità europea ed i suoi Stati membri, dall'altra, sulla libera circolazione delle persone",
+        ),
+        kind="treaty",
+    ),
+    _act(
+        "0.275.12",
+        "eli/cc/2010/801",
+        fr=(
+            "CL",
+            "Convention concernant la compétence judiciaire, la reconnaissance et l'exécution des décisions en matière civile et commerciale (Convention de Lugano)",
+        ),
+        de=(
+            "LugÜ",
+            "Übereinkommen über die gerichtliche Zuständigkeit und die Anerkennung und Vollstreckung von Entscheidungen in Zivil- und Handelssachen (Lugano-Übereinkommen)",
+        ),
+        it=(
+            "CLug",
+            "Convenzione concernente la competenza giurisdizionale, il riconoscimento e l'esecuzione delle decisioni in materia civile e commerciale (Convenzione di Lugano)",
+        ),
+        aliases=(
+            "CLug 2007",
+            "LugÜ 2007",
+        ),
+        replaced=("2011-01-01", "eli/cc/1991/2436_2436_2436"),
+        kind="treaty",
+    ),
+    _act(
+        "0.221.211.1",
+        "eli/cc/1991/307_307_307",
+        fr=(
+            "CVIM",
+            "Convention des Nations Unies sur les contrats de vente internationale de marchandises",
+        ),
+        de=(
+            "CISG",
+            "Übereinkommen der Vereinten Nationen über Verträge über den internationalen Warenkauf",
+        ),
+        it=(
+            "CISG",
+            "Convenzione delle Nazioni Unite sui contratti di compravendita internazionale di merci",
+        ),
+        aliases=("UN-Kaufrecht",),
+        kind="treaty",
+    ),
+    _act(
+        "0.142.30",
+        "eli/cc/1955/443_461_469",
+        fr=("Conv. réfugiés", "Convention relative au statut des réfugiés"),
+        de=("FK", "Abkommen über die Rechtsstellung der Flüchtlinge"),
+        it=("Conv. rifugiati", "Convenzione sullo statuto dei rifugiati"),
+        aliases=("Flüchtlingskonvention",),
+        kind="treaty",
+    ),
+    _act(
+        "0.211.230.02",
+        "eli/cc/1983/1694_1694_1694",
+        fr=(
+            "CLaH80",
+            "Convention sur les aspects civils de l'enlèvement international d'enfants",
+        ),
+        de=(
+            "HKÜ",
+            "Übereinkommen über die zivilrechtlichen Aspekte internationaler Kindesentführung",
+        ),
+        it=(
+            "CLaH80",
+            "Convenzione sugli aspetti civili del rapimento internazionale dei minori",
+        ),
+        aliases=(
+            "CEIE",
+            "CLaH 80",
+        ),
+        kind="treaty",
+    ),
+    _act(
+        "0.211.231.011",
+        "eli/cc/2009/380",
+        fr=(
+            "CLaH96",
+            "Convention concernant la compétence, la loi applicable, la reconnaissance, l'exécution et la coopération en matière de responsabilité parentale et de mesures de protection des enfants",
+        ),
+        de=(
+            "HKsÜ",
+            "Übereinkommen über die Zuständigkeit, das anzuwendende Recht, die Anerkennung, Vollstreckung und Zusammenarbeit auf dem Gebiet der elterlichen Verantwortung und der Massnahmen zum Schutz von Kindern",
+        ),
+        it=(
+            "CLaH96",
+            "Convenzione concernente la competenza, la legge applicabile, il riconoscimento, l'esecuzione e la cooperazione in materia di responsabilità genitoriale e di misure di protezione dei minori",
+        ),
+        aliases=(
+            "CLaH 96",
+            "KSÜ",
+        ),
+        kind="treaty",
+    ),
+    _act(
+        "0.103.1",
+        "eli/cc/1993/725_725_725",
+        fr=(
+            "Pacte ONU I",
+            "Pacte international relatif aux droits économiques, sociaux et culturels",
+        ),
+        de=(
+            "UNO-Pakt I",
+            "Internationaler Pakt über wirtschaftliche, soziale und kulturelle Rechte",
+        ),
+        it=(
+            "Patto ONU I",
+            "Patto internazionale relativo ai diritti economici, sociali e culturali",
+        ),
+        aliases=(
+            "Pacte I ONU",
+            "Patto I ONU",
+            "PIDESC",
+            "ICESCR",
+        ),
+        kind="treaty",
+    ),
+    _act(
+        "0.105",
+        "eli/cc/1987/1307_1307_1307",
+        fr=(
+            "Conv. torture",
+            "Convention contre la torture et autres peines ou traitements cruels, inhumains ou dégradants",
+        ),
+        de=(
+            "FoK",
+            "Übereinkommen gegen Folter und andere grausame, unmenschliche oder erniedrigende Behandlung oder Strafe",
+        ),
+        it=(
+            "Conv. tortura",
+            "Convenzione contro la tortura ed altre pene o trattamenti crudeli, inumani o degradanti",
+        ),
+        aliases=("CAT",),
+        kind="treaty",
+    ),
+    _act(
+        "0.108",
+        "eli/cc/1999/239",
+        fr=(
+            "CEDEF",
+            "Convention sur l'élimination de toutes les formes de discrimination à l'égard des femmes",
+        ),
+        de=(
+            "CEDAW",
+            "Übereinkommen zur Beseitigung jeder Form von Diskriminierung der Frau",
+        ),
+        it=(
+            "CEDAW",
+            "Convenzione sull'eliminazione di ogni forma di discriminazione nei confronti della donna",
+        ),
+        kind="treaty",
+    ),
+    _act(
+        "0.109",
+        "eli/cc/2014/245",
+        fr=(
+            "CDPH",
+            "Convention relative aux droits des personnes handicapées",
+        ),
+        de=(
+            "BRK",
+            "Übereinkommen über die Rechte von Menschen mit Behinderungen",
+        ),
+        it=("CDPD", "Convenzione sui diritti delle persone con disabilità"),
+        aliases=(
+            "UNO-BRK",
+            "CRPD",
+        ),
+        kind="treaty",
+    ),
+    _act(
+        "0.311.35",
+        "eli/cc/2018/168",
+        fr=(
+            "Convention d'Istanbul",
+            "Convention du Conseil de l'Europe sur la prévention et la lutte contre la violence à l'égard des femmes et la violence domestique",
+        ),
+        de=(
+            "Istanbul-Konvention",
+            "Übereinkommen des Europarats zur Verhütung und Bekämpfung von Gewalt gegen Frauen und häuslicher Gewalt",
+        ),
+        it=(
+            "Convenzione di Istanbul",
+            "Convenzione del Consiglio d'Europa sulla prevenzione e la lotta contro la violenza nei confronti delle donne e la violenza domestica",
+        ),
+        kind="treaty",
+    ),
+    _act(
+        "0.351.1",
+        "eli/cc/1967/831_871_866",
+        fr=(
+            "CEEJ",
+            "Convention européenne d'entraide judiciaire en matière pénale",
+        ),
+        de=(
+            "EUeR",
+            "Europäisches Übereinkommen über die Rechtshilfe in Strafsachen",
+        ),
+        it=(
+            "CEAG",
+            "Convenzione europea di assistenza giudiziaria in materia penale",
+        ),
+        kind="treaty",
+    ),
+    _act(
+        "0.353.1",
+        "eli/cc/1967/814_854_850",
+        fr=("CEExtr", "Convention européenne d'extradition"),
+        de=("EAUe", "Europäisches Auslieferungsübereinkommen"),
+        it=("CEEstr", "Convenzione europea di estradizione"),
+        kind="treaty",
+    ),
+    _act(
+        "0.274.131",
+        "eli/cc/1994/2809_2809_2809",
+        fr=(
+            "CLaH65",
+            "Convention relative à la signification et à la notification à l'étranger des actes judiciaires et extrajudiciaires en matière civile ou commerciale",
+        ),
+        de=(
+            "HZÜ",
+            "Übereinkommen über die Zustellung gerichtlicher und aussergerichtlicher Schriftstücke im Ausland in Zivil- und Handelssachen",
+        ),
+        it=(
+            "CLaH65",
+            "Convenzione relativa alla notificazione e alla comunicazione all'estero degli atti giudiziari e extragiudiziari in materia civile o commerciale",
+        ),
+        aliases=(
+            "HZÜ65",
+            "CLaH 65",
+        ),
+        kind="treaty",
+    ),
+    _act(
+        "0.274.132",
+        "eli/cc/1994/2824_2824_2824",
+        fr=(
+            "CLaH70",
+            "Convention sur l'obtention des preuves à l'étranger en matière civile ou commerciale",
+        ),
+        de=(
+            "HBÜ",
+            "Übereinkommen über die Beweisaufnahme im Ausland in Zivil- und Handelssachen",
+        ),
+        it=(
+            "CLaH70",
+            "Convenzione sull'assunzione all'estero delle prove in materia civile o commerciale",
+        ),
+        aliases=(
+            "HBewÜ",
+            "CLaH 70",
+        ),
+        kind="treaty",
+    ),
+    _act(
+        "0.211.221.311",
+        "eli/cc/2003/99",
+        fr=(
+            "CLaH93",
+            "Convention sur la protection des enfants et la coopération en matière d'adoption internationale",
+        ),
+        de=(
+            "HAÜ",
+            "Übereinkommen über den Schutz von Kindern und die Zusammenarbeit auf dem Gebiet der internationalen Adoption",
+        ),
+        it=(
+            "CLaH93",
+            "Convenzione sulla protezione dei minori e sulla cooperazione in materia di adozione internazionale",
+        ),
+        aliases=("CLaH 93",),
+        kind="treaty",
+    ),
+    _act(
+        "0.232.142.2",
+        "eli/cc/2007/849",
+        fr=("CBE", "Convention sur le brevet européen"),
+        de=("EPÜ", "Europäisches Patentübereinkommen"),
+        it=("CBE", "Convenzione sul brevetto europeo"),
+        aliases=(
+            "CBE 2000",
+            "EPÜ 2000",
+        ),
+        kind="treaty",
+    ),
+    _act(
+        "0.831.109.268.1",
+        "eli/cc/2012/323",
+        fr=(
+            "règlement (CE) n° 883/2004",
+            "Règlement (CE) n° 883/2004 portant sur la coordination des systèmes de sécurité sociale",
+        ),
+        de=(
+            "Verordnung (EG) Nr. 883/2004",
+            "Verordnung (EG) Nr. 883/2004 zur Koordinierung der Systeme der sozialen Sicherheit",
+        ),
+        it=(
+            "regolamento (CE) n. 883/2004",
+            "Regolamento (CE) n. 883/2004 relativo al coordinamento dei sistemi di sicurezza sociale",
+        ),
+        aliases=(
+            "règlement n° 883/2004",
+            "règlement (CE) no 883/2004",
+            "Verordnung Nr. 883/2004",
+            "VO Nr. 883/2004",
+            "VO (EG) Nr. 883/2004",
+            "regolamento n. 883/2004",
+        ),
+        kind="treaty",
+    ),
 )
 
 
@@ -751,7 +1102,7 @@ def act_from_record(record: Mapping[str, Any]) -> FedlexAct:
         raise ValueError(f"invalid ELI path for SR {sr}: {eli!r}")
     if not titles:
         raise ValueError(f"no title for SR {sr}")
-    if kind not in ACT_KINDS or kind == "core":
+    if kind not in ACT_KINDS or kind in CURATED_KINDS:
         raise ValueError(f"invalid kind for SR {sr}: {kind!r}")
     return FedlexAct(
         sr=sr,

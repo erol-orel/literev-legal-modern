@@ -3616,7 +3616,10 @@ and a memo stored before has none of them (see "Older memos" below).
   quotation mark, is 12 000. In a sample of 150 decisions per source, 60
   sources of 119 hold such sums (72 decisions of 150 in the Solothurn
   insurance court, 70 in the Schwyz cantonal court); they were taken for
-  invented and dropped (SK.2017.35: nine correct sums).
+  invented and dropped (SK.2017.35: nine correct sums). A sum of 1 000 or more
+  counts without a currency when the text writes the number with its
+  separators (« 2'100 + 1'207 »), and a currency goes with the number it
+  precedes: « da marzo 2018 di fr. 5558.05 » is not a sum of 2018.
 - `case_law[].facts`: the facts of the decision that make it comparable or
   not (the length of the detention, the outcome of the proceedings, the
   salary and seniority, the misconduct alleged), written by the reader in the

@@ -186,8 +186,22 @@ LPA = _generated("455", ("fr", "LPA"), ("de", "TSchG"), ("it", "LPAn"))
 def test_default_catalogue_lists_curated_acts_first() -> None:
     catalogue = default_catalogue()
     assert catalogue.acts[: len(CATALOGUE)] == CATALOGUE
-    assert all(act.kind == "core" for act in CATALOGUE)
-    assert all(act.kind != "core" for act in catalogue.generated)
+    assert all(act.is_curated for act in CATALOGUE)
+    assert not any(act.is_curated for act in catalogue.generated)
+
+
+def test_the_curated_treaties_are_ranked_after_the_acts() -> None:
+    treaties = [act for act in CATALOGUE if act.kind == "treaty"]
+    assert len(treaties) == 19
+    assert all(act.is_treaty for act in treaties)
+    for name, sr in (
+        ("KRK", "0.107"),
+        ("ALCP", "0.142.112.681"),
+        ("CL", "0.275.12"),
+    ):
+        act = find_act(name)
+        assert act is not None
+        assert (act.sr, act.kind) == (sr, "treaty")
 
 
 def test_curated_entries_win_over_generated_ones() -> None:

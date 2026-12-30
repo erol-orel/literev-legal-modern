@@ -1839,6 +1839,18 @@ No paid run was needed; the effect on a new G1 run is not measured yet.
     « 12‘000 » were dropped as invented in half the sources, now read
     (`text.plain_separators`).
 
+94. **What the checks remove, compared with the decisions (30 December 2026).**
+    189 stored memos and 43 test runs, 80 distinct sums removed as absent from
+    their decision: 37 were read by the code of the day before already, 12 more
+    were real (a sum in a list without its currency, « 200 fr » without a full
+    stop, a year or list number taken with the next « fr. »), and 24, in six
+    decisions, had been written with a point between their thousands (« 72.000 »
+    is 72 in JSON; restored when the decision writes 72'000 exactly); 7 stay
+    removed. 43 of 50 pinpoints removed in the past would now be kept. Treaties
+    were missing from the statute index (19 added, `docs/statutes.md`). Open:
+    annexes of treaties (ALCP, annex I), the New York Convention (no article in
+    Fedlex's file) and the Schengen agreement (not listed).
+
 ## Frontend contract (still applies)
 
 `src/frontend/` is a Vite + React + TypeScript SPA that Django serves through

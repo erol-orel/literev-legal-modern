@@ -1016,7 +1016,7 @@ _CURRENCY_BEFORE = (
     r"(?:\bCHF|\bSFr\.?|\bFrs?\.|\bfrs?\.|\bfrancs?\b" rf"|{_FOREIGN_ANY})"
 )
 _CURRENCY_AFTER = (
-    r"(?:CHF\b|francs?\b|Franken\b|franchi\b|frs?\.|Frs?\."
+    r"(?:CHF\b|francs?\b|Franken\b|franchi\b|frs?\.|Frs?\.|frs?\b(?!\.)"
     rf"|{_FOREIGN_ANY})"
 )
 
@@ -1064,6 +1064,18 @@ _NOT_MONEY_AFTER = (
 )
 
 
+# A currency that opens the next sum closes none: « da marzo 2018 di fr.
+# 5558.05 » is no sum of 2018, nor a list's « 4 fr. 27'149.05 » one of 4.
+# « 200 fr. 300 fr. » are two sums.
+_OPENS_NO_SUM = (
+    r"(?!\s*(?:\d{1,3}(?:['\u2019\u00a0\u202f\u2009 ]\d{3})+(?:[.,]\d+)?"
+    r"|\d{3,}(?:[.,]\d+)?|\d+[.,]\d{2})(?![\d'\u2019])"
+    rf"(?!\s*{_CURRENCY_AFTER}))"
+)
+# « fr. 19'379. 70, oltre »: centimes set apart by a space.
+_SPACED_CENTIMES = r"(?:\. (?P<c3>\d{2})(?=\s*[,;:)]|\.\s|\s*$))?"
+
+
 def _money_re() -> re.Pattern[str]:
     number = rf"(?:{NUMBER_PATTERN})"
     range_after = (
@@ -1079,10 +1091,12 @@ def _money_re() -> re.Pattern[str]:
     )
     before = (
         rf"{_CURRENCY_BEFORE}\s*(?P<a>{number}){_MULTIPLIER.format(name='m5')}"
+        rf"{_SPACED_CENTIMES}"
     )
     after = (
         rf"(?P<b>{number}){_MULTIPLIER.format(name='m6')}{_DASH_SUFFIX}\s*"
-        rf"{_OF}{_CURRENCY_AFTER}{_CENTIMES.replace('CENTIMES', 'c')}"
+        rf"{_OF}{_CURRENCY_AFTER}{_OPENS_NO_SUM}"
+        rf"{_CENTIMES.replace('CENTIMES', 'c')}"
     )
     # « 30 000.- », « 30'000.-- »: the dash alone writes Swiss francs (a
     # hundred or more: « 1.- » numbers a list).
@@ -1181,6 +1195,9 @@ def find_money(text: str) -> list[Figure]:
         elif groups["a"] is not None:
             ends = (_scaled(groups["a"], groups["m5"]),)
             spans = (span("a", "m5"),)
+            if groups["c3"] is not None:
+                ends = (_with_centimes(ends[0], groups["c3"]),)
+                spans = ()
         elif groups["d"] is not None:
             ends = (_scaled(groups["d"], None),)
             spans = (match.span("d"),)
@@ -1555,6 +1572,9 @@ class Duration:
         return frozenset().union(*self.ends)
 
 
+_YEAR_RE = re.compile(r"(?:19|20)\d{2}")
+
+
 def find_durations(text: str) -> list[Duration]:
     """The durations written in ``text``: « 4,5 mois », « zwei bis drei
     Monatslöhne », « einem Monat », « un mese », « vingt-cinq jours »,
@@ -1609,7 +1629,8 @@ def find_durations(text: str) -> list[Duration]:
                     high, bool(match.group("hi_half")) or after_unit
                 )
             )
-        if money:
+        # « l'année 2015 et 42 jours »: the year is no end of a span.
+        if money or (high and _YEAR_RE.fullmatch(match.group("n"))):
             del ends[0]
         found.append(Duration(family, tuple(ends), match.start(), match.end()))
     for match in _GERMAN_WORD_RE.finditer(folded):
