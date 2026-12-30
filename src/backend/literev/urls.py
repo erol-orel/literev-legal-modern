@@ -38,9 +38,7 @@ router.register(
 
 api_urlpatterns: list[URL] = [
     path(r"", include(router.urls)),
-    path(
-        "billing/", billing_api.BillingAPIView.as_view(), name="api-billing"
-    ),
+    path("billing/", billing_api.BillingAPIView.as_view(), name="api-billing"),
     path(
         "billing/checkout/",
         billing_api.BillingCheckoutAPIView.as_view(),
@@ -51,9 +49,7 @@ api_urlpatterns: list[URL] = [
         billing_api.BillingPortalAPIView.as_view(),
         name="api-billing-portal",
     ),
-    path(
-        "billing/stripe/", billing_api.stripe_webhook, name="stripe-webhook"
-    ),
+    path("billing/stripe/", billing_api.stripe_webhook, name="stripe-webhook"),
     path(
         "search/convert-query/",
         search_api.ConvertToBooleanQueryAPIView.as_view(),
