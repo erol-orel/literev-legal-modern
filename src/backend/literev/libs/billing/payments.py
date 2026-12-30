@@ -27,6 +27,7 @@ from django.db.models.signals import pre_delete
 from django.dispatch import receiver
 from django.utils import timezone
 
+from literev.libs.billing.confirmation import confirm_order
 from literev.libs.billing.credits import (
     ACTIVE_SUBSCRIPTION,
     account_of,
@@ -57,9 +58,9 @@ def is_test_key() -> bool:
     return settings.STRIPE_SECRET_KEY.startswith(TEST_KEY_PREFIXES)
 
 
-def payments_ready() -> bool:
-    """Whether a payment can be made: both secrets set, and a live key only
-    with ``STRIPE_LIVE_MODE``."""
+def stripe_ready() -> bool:
+    """Whether Stripe can be asked and heard: both secrets set, and a live
+    key only with ``STRIPE_LIVE_MODE``."""
     return bool(
         settings.STRIPE_SECRET_KEY
         and settings.STRIPE_WEBHOOK_SECRET
@@ -67,8 +68,16 @@ def payments_ready() -> bool:
     )
 
 
+def can_sell() -> bool:
+    """Whether a payment page can be opened. A real payment also needs the
+    seller's name and address on the site (LCD art. 3 al. 1 let. s)."""
+    return stripe_ready() and (
+        is_test_key() or bool(settings.LEGAL_NAME and settings.LEGAL_ADDRESS)
+    )
+
+
 def _client() -> stripe.StripeClient:
-    if not payments_ready():
+    if not stripe_ready():
         raise PaymentsUnavailable("Payments are not available yet.")
     return stripe.StripeClient(
         settings.STRIPE_SECRET_KEY, max_network_retries=2
@@ -124,6 +133,8 @@ def checkout_params(
         "user": str(user.pk),
         "offer": offer.key,
         "researches": str(offer.researches),
+        # Of the confirmation e-mail.
+        "language": locale,
     }
     params: dict[str, Any] = {
         "mode": "subscription" if offer.monthly else "payment",
@@ -160,6 +171,8 @@ def start_checkout(
         account_of(user).subscription_status in ACTIVE_SUBSCRIPTION
     ):
         raise AlreadySubscribed("You already have a subscription.")
+    if not can_sell():
+        raise PaymentsUnavailable("Payments are not available yet.")
     client = _client()
     try:
         session = client.v1.checkout.sessions.create(
@@ -203,7 +216,7 @@ def read_event(payload: bytes, signature: str) -> dict[str, Any]:
     ValueError
         When the call is not Stripe's, or not JSON.
     """
-    if not payments_ready():
+    if not stripe_ready():
         raise ValueError("Payments are not set up.")
     try:
         event = stripe.Webhook.construct_event(
@@ -243,25 +256,32 @@ def _researches(metadata: Any, offer_key: str) -> int:
         return offer.researches if offer else 0
 
 
-def _paid_once(session: dict[str, Any]) -> None:
-    """A single payment went through (at once, or later for a slow method)."""
-    if session.get("mode") != "payment":
-        return
+def _order_paid(session: dict[str, Any]) -> None:
+    """An order went through (at once, or later for a slow method): a single
+    payment gives its researches here, a subscription by its invoice
+    (:func:`_paid_month`); both are confirmed by e-mail."""
     if session.get("payment_status") != "paid":
         return
     metadata = session.get("metadata") or {}
     account = _account(session.get("customer"), metadata)
     researches = _researches(metadata, str(metadata.get("offer", "")))
+    if session.get("mode") == "subscription":
+        if account is not None and researches:
+            confirm_order(account.user, session, researches, monthly=True)
+        return
+    if session.get("mode") != "payment":
+        return
     if account is None or not researches:
         logger.error("Paid session %s gives no credit.", session.get("id"))
         return
-    grant(
+    if grant(
         account.user,
         kind=ResearchCredit.KIND_PURCHASE,
         researches=researches,
         reference=str(session["id"]),
         payment_intent=str(session.get("payment_intent") or ""),
-    )
+    ):
+        confirm_order(account.user, session, researches, monthly=False)
 
 
 def _paid_month(invoice: dict[str, Any]) -> None:
@@ -332,7 +352,7 @@ def handle_event(event: dict[str, Any]) -> None:
             "checkout.session.completed",
             "checkout.session.async_payment_succeeded",
         ):
-            _paid_once(told)
+            _order_paid(told)
         elif kind == "invoice.paid":
             _paid_month(told)
         elif kind in (

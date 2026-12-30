@@ -62,6 +62,25 @@ delivered twice counts once (`ResearchCredit.reference`), one of the other mode
 Deleting a user cancels their subscription; when Stripe cannot be reached the
 log asks to cancel it by hand.
 
+## Terms and privacy notice
+
+`/legal/terms/` and `/legal/privacy/` are public, in the four languages (the
+French text prevails): `src/frontend/src/i18n/legal/`. They are linked from the
+home page, the account pages, the new dossier page and beside the buttons that
+sign up or pay. What Swiss law asks, and where it is:
+
+| Rule                                                                  | Where                                                         |
+| --------------------------------------------------------------------- | ------------------------------------------------------------- |
+| seller's name, address and e-mail (LCD art. 3 al. 1 let. s ch. 1)      | both pages, from `LEGAL_*`; no live payment without them       |
+| steps of the order, correcting it (ch. 2 and 3)                       | terms, section 5; Stripe's page before paying                 |
+| confirmation by e-mail without delay (ch. 4)                          | `libs/billing/confirmation.py`, sent by the webhook           |
+| the price really to pay, in francs (OIP)                              | `/billing/`                                                   |
+| who, why, recipients, countries and guarantees (LPD art. 19)          | privacy notice                                                |
+
+**The notice must stay true.** Change it, and its `version`, with a provider, a
+retention period, a cookie or a new kind of data. It promises that backups go
+after 90 days: the server's cron does it, not this repository.
+
 ## Setting it up
 
 1. In Stripe (test mode first): turn on cards and TWINT under payment methods,
@@ -70,8 +89,8 @@ log asks to cancel it by hand.
 2. In the server's `.env`: `STRIPE_SECRET_KEY` (`sk_test_…`),
    `STRIPE_WEBHOOK_SECRET` (`whsec_…`) and `BILLING_TEST_USERS`; restart the web
    and Celery containers. Pay with Stripe's test cards.
-3. To open: the live keys, `STRIPE_LIVE_MODE=true` (a live key is refused
-   without it) and `BILLING_ENABLED=true`. Test customers do not exist in live
+3. To open: `LEGAL_NAME` and `LEGAL_ADDRESS`, the live keys,
+   `STRIPE_LIVE_MODE=true` (a live key is refused without it) and `BILLING_ENABLED=true`. Test customers do not exist in live
    mode: empty `stripe_customer_id` on the accounts used for the tests.
 
 Prices are read from the settings; a subscription keeps the price and number of

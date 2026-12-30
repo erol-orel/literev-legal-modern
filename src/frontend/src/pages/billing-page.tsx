@@ -9,6 +9,7 @@ import {
   type BillingState,
   type Offer,
 } from "@/api/billing";
+import { LegalConsent } from "@/components/common/legal-links";
 import { PageHeader } from "@/components/common/page-header";
 import { Stat } from "@/components/common/stat";
 import { PageTransition } from "@/components/layout/page-transition";
@@ -223,6 +224,7 @@ function Billing({ state }: { state: BillingState }) {
             />
           ))}
         </div>
+        <LegalConsent action="order" />
       </section>
       {state.has_invoices && (
         <Button

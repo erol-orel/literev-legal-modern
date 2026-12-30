@@ -6,6 +6,7 @@ import { safeNext, signUp } from "@/api/auth";
 import { AuthLayout } from "@/components/auth/auth-layout";
 import { FormErrors, FormField } from "@/components/auth/form-field";
 import { useAuthForm } from "@/components/auth/use-auth-form";
+import { LegalConsent } from "@/components/common/legal-links";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { useAppContext } from "@/hooks/use-app-context";
@@ -167,6 +168,7 @@ export function SignupPage() {
           onChange={(event) => setSecretCode(event.target.value)}
           errors={form.fieldErrors("secret_code")}
         />
+        <LegalConsent action="signup" />
         <Button
           type="submit"
           size="lg"

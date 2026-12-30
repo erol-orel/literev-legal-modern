@@ -56,7 +56,7 @@ def billing_state(user: User) -> dict[str, Any]:
             "ends": account.subscription_ends,
         },
         "has_invoices": bool(account.stripe_customer_id),
-        "payments_ready": payments.payments_ready(),
+        "payments_ready": payments.can_sell(),
         "test_mode": payments.is_test_key(),
         "offers": [
             {

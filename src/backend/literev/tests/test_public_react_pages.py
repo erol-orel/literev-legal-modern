@@ -104,6 +104,19 @@ class PublicReactPageRouteTests(SimpleTestCase):
             for path in ["/team/", "/product/", "/company/", "/blog/"]:
                 self.assertEqual(self.client.get(path).status_code, 404, path)
 
+    def test_the_legal_pages_are_public_and_name_the_seller(self) -> None:
+        with override_settings(
+            FRONTEND_ASSET_MANIFEST_PATH=self.manifest_path,
+            LEGAL_NAME="Exemple Droit",
+        ):
+            for name in ("terms-page", "privacy-page"):
+                response = self.client.get(reverse(name))
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(
+                    response.context["context"]["legal"]["name"],
+                    "Exemple Droit",
+                )
+
     def test_home_route_uses_authenticated_redirect_entry_view(self) -> None:
         """The home route should redirect authenticated users to the dossiers."""
         match = resolve(reverse("home"))

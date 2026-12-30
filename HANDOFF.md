@@ -752,12 +752,10 @@ No paid run was needed; the effect on a new G1 run is not measured yet.
     section pipeline per source needs a `Document.source` field (migration and
     backfill: `chamber` holds the importer's collector name, e.g. `ata`, not the
     source key) and a merged answer/summary format in the RAG workspace.
-16. **Research capacity defaults**: `RESEARCH_MAX_RUNNING_GLOBAL=2` (so at least
-    two of the four production worker threads stay free for project jobs) and
-    `RESEARCH_MAX_RUNNING_PER_USER=3`. Since #209 a user never holds every
-    global slot, so with these defaults the effective per-user cap is 1. Tune
-    both to real usage, or route research to a dedicated queue
-    (`docs/services/celery.md`).
+16. **Research capacity defaults**: `RESEARCH_MAX_RUNNING_GLOBAL=6` of the
+    worker's 8 slots (2 and 4 before 30 December 2026), so two stay free for
+    project jobs, and `RESEARCH_MAX_RUNNING_PER_USER=3`. Beyond, route research
+    to a dedicated queue (`docs/services/celery.md`).
 17. **Cluster labels** (migration 0029, `Cluster.label`): new projects get a 3–6
     word label with each cluster summary, in the language of the cluster's
     decisions (see `docs/services/django.md`, "Project Clusters"). Clusters
@@ -1906,9 +1904,16 @@ No paid run was needed; the effect on a new G1 run is not measured yet.
      with stripe-mock and simulated events, never yet with a Stripe account. To
      open it: the owner's Stripe keys (test, then live), outgoing e-mail (the
      free researches wait for a confirmed address; Microsoft 365 refuses the
-     login stored for the sender), terms of sale and a privacy notice, a backup
-     off the server, `RESEARCH_MAX_RUNNING_GLOBAL` above 2, and the European
-     Court's permission before its texts are sold.
+     login stored for the sender), the seller's name and address (`LEGAL_*`), a
+     backup off the server, and the European Court's permission before its texts
+     are sold.
+
+102. **Terms of sale and privacy notice (30 December 2026).** Public pages
+     `/legal/terms/` and `/legal/privacy/`, and a confirmation e-mail for every
+     order, as the LCD, the OIP and the LPD ask
+     ([docs/billing.md](docs/billing.md)). Not reviewed by a lawyer, by the
+     owner's choice. The notice describes the deployment as it is: change it
+     with any provider or retention period.
 
 ## Frontend contract (still applies)
 

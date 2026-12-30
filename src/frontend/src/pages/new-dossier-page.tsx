@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
 
 import { useCreateResearch } from "@/api/research";
+import { LegalLinks } from "@/components/common/legal-links";
 import { PageTransition } from "@/components/layout/page-transition";
 import { QuestionComposer } from "@/components/research/question-composer";
 import { useDocumentTitle } from "@/hooks/use-document-title";
@@ -88,6 +89,7 @@ export function NewDossierPage() {
             })}
           </p>
           <p>{t("keywordSearchFooter")}</p>
+          <LegalLinks />
         </footer>
       </div>
     </PageTransition>

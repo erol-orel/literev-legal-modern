@@ -27,6 +27,7 @@ import { Link } from "react-router";
 import { Logo, LogoMark } from "@/components/layout/logo";
 import { ThemeToggle } from "@/components/layout/theme-toggle";
 import { Button } from "@/components/ui/button";
+import { LegalLinks } from "@/components/common/legal-links";
 import { LanguageSwitcher } from "@/components/layout/language-switcher";
 import type { TextKey } from "@/i18n/catalog";
 import { landingMessages } from "@/i18n/messages/landing";
@@ -682,9 +683,10 @@ export function LandingPage() {
       <footer className="border-t">
         <div className="mx-auto flex max-w-6xl flex-col gap-4 px-4 py-8 text-sm text-muted-foreground sm:flex-row sm:items-center sm:justify-between sm:px-6">
           <Logo />
-          <p className="max-w-md text-pretty sm:text-right">
-            {t("footer")}
-          </p>
+          <div className="max-w-md space-y-2 sm:text-right">
+            <p className="text-pretty">{t("footer")}</p>
+            <LegalLinks className="sm:justify-end" />
+          </div>
         </div>
       </footer>
     </div>

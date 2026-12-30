@@ -84,6 +84,13 @@ def build_frontend_context(request: HttpRequest) -> dict[str, Any]:
                 else 0
             ),
         },
+        # Who answers for the site, on the terms and the privacy notice.
+        "legal": {
+            "name": settings.LEGAL_NAME,
+            "address": settings.LEGAL_ADDRESS,
+            "email": settings.LEGAL_EMAIL,
+            "uid": settings.LEGAL_UID,
+        },
         "api": {
             # allauth's headless API for browsers (session and CSRF).
             "authBase": reverse("headless:browser:account:login").removesuffix(
