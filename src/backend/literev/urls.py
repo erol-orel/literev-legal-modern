@@ -321,6 +321,9 @@ urlpatterns: list[URL] = [
     ),
     # E-mail addresses, password and two-factor authentication.
     path("accounts/", authenticated_frontend_app, name="account-page"),
+    # Read before signing up: public.
+    path("legal/terms/", public_frontend_app, name="terms-page"),
+    path("legal/privacy/", public_frontend_app, name="privacy-page"),
     path("billing/", authenticated_frontend_app, name="billing-page"),
     # Dossiers: the list (research and corpus analyses), a new one, and one
     # dossier (a research; ``?tab=`` is the open tab).

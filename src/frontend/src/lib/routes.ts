@@ -96,6 +96,9 @@ export const routes = {
   account: "/accounts/",
   /** The user's researches left, subscription and offers. */
   billing: "/billing/",
+  /** Terms of sale and privacy notice, readable without an account. */
+  terms: "/legal/terms/",
+  privacy: "/legal/privacy/",
 
   // Dossiers: one object for a research question (its memo, sources, case
   // law and analysis) or a corpus review of the keyword search.

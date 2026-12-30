@@ -91,6 +91,14 @@ export interface BillingConfig {
   trialResearches: number;
 }
 
+/** Who answers for the site; empty lines are left out. */
+export interface LegalIdentity {
+  name: string;
+  address: string;
+  email: string;
+  uid: string;
+}
+
 /** A Django message (sign-in, sign-out, …) to show once as a toast. */
 export interface ServerMessage {
   /** Django's level tag: `debug`, `info`, `success`, `warning` or `error`. */
@@ -104,6 +112,7 @@ export interface AppContext {
   messages: ServerMessage[];
   auth: AuthConfig;
   billing: BillingConfig;
+  legal: LegalIdentity;
   api: ApiUrls;
   search: SearchConfig;
   user: User;
@@ -120,6 +129,7 @@ const DEFAULT_CONTEXT: AppContext = {
     billed: false,
     trialResearches: 0,
   },
+  legal: { name: "", address: "", email: "info@literev.com", uid: "" },
   api: {
     authBase: "/_allauth/browser/v1/",
     searchConvertQuery: "/api/project/search/convert-query/",
@@ -170,6 +180,7 @@ function normalizeContext(
     messages: source.messages ?? DEFAULT_CONTEXT.messages,
     auth: { ...DEFAULT_CONTEXT.auth, ...source.auth },
     billing: { ...DEFAULT_CONTEXT.billing, ...source.billing },
+    legal: { ...DEFAULT_CONTEXT.legal, ...source.legal },
     api: { ...DEFAULT_CONTEXT.api, ...source.api },
     search: { ...DEFAULT_CONTEXT.search, ...source.search },
     user: { ...DEFAULT_CONTEXT.user, ...source.user },

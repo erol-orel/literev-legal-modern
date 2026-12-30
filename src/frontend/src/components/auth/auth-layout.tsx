@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 
+import { LegalLinks } from "@/components/common/legal-links";
 import { LanguageSwitcher } from "@/components/layout/language-switcher";
 import { Logo } from "@/components/layout/logo";
 import { ThemeToggle } from "@/components/layout/theme-toggle";
@@ -82,6 +83,7 @@ export function AuthLayout({
             ) : null}
           </div>
         </div>
+        <LegalLinks className="justify-center" />
       </main>
     </div>
   );

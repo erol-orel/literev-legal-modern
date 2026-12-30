@@ -5,6 +5,7 @@ import { whileSignedIn } from "@/components/account/while-signed-in";
 import { EmailAddresses } from "@/components/account/email-addresses";
 import { PasswordForm } from "@/components/account/password-form";
 import { TwoFactor } from "@/components/account/two-factor";
+import { LegalLinks } from "@/components/common/legal-links";
 import { PageHeader } from "@/components/common/page-header";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useDocumentTitle } from "@/hooks/use-document-title";
@@ -50,6 +51,7 @@ export function AccountPage() {
         ) : (
           <PasswordForm hasPassword={session.data?.hasUsablePassword ?? true} />
         )}
+        <LegalLinks />
       </div>
     </div>
   );

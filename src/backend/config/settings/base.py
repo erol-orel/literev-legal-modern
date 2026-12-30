@@ -253,7 +253,7 @@ RESEARCH_MAX_RUNNING_PER_USER = _env_int("RESEARCH_MAX_RUNNING_PER_USER", 3)
 # Pending or running research jobs across all users. Research shares the
 # Celery workers with the project pipeline (CELERY_WORKER_CONCURRENCY slots),
 # so keep this below the worker concurrency; the API answers 429 above it.
-RESEARCH_MAX_RUNNING_GLOBAL = _env_int("RESEARCH_MAX_RUNNING_GLOBAL", 2)
+RESEARCH_MAX_RUNNING_GLOBAL = _env_int("RESEARCH_MAX_RUNNING_GLOBAL", 6)
 # Wall-clock limit of one research job, in seconds. The job checks it at every
 # progress report and fails itself once past it (Celery's soft/hard limits
 # are also set, but only a prefork worker enforces them). A job whose worker
@@ -535,7 +535,7 @@ CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP = True
 CELERY_TASK_SERIALIZER = "pickle"
 CELERY_RESULT_SERIALIZER = "pickle"
 CELERY_ACCEPT_CONTENT = ["pickle"]
-CELERY_WORKER_CONCURRENCY = _env_int("CELERY_WORKER_CONCURRENCY", 4)
+CELERY_WORKER_CONCURRENCY = _env_int("CELERY_WORKER_CONCURRENCY", 8)
 # Long jobs (RAG, research, clustering): each worker slot reserves one task at
 # a time, so a queued job is not stuck behind a busy slot of the same worker.
 CELERY_WORKER_PREFETCH_MULTIPLIER = _env_int(
@@ -695,6 +695,13 @@ BILLING_EXCLUDED_SOURCES = tuple(
     .split(",")
     if key and key != "none"
 )
+# Who sells, on the terms of sale and the privacy notice (/legal/…). Swiss law
+# wants the seller's name, address and e-mail address on the site (LCD art. 3
+# al. 1 let. s): no real payment is taken while the first two are missing.
+LEGAL_NAME = os.environ.get("LEGAL_NAME", "").strip()
+LEGAL_ADDRESS = os.environ.get("LEGAL_ADDRESS", "").strip()
+LEGAL_EMAIL = os.environ.get("LEGAL_EMAIL", "").strip() or "info@literev.com"
+LEGAL_UID = os.environ.get("LEGAL_UID", "").strip()
 STRIPE_SECRET_KEY = os.environ.get("STRIPE_SECRET_KEY", "").strip()
 STRIPE_WEBHOOK_SECRET = os.environ.get("STRIPE_WEBHOOK_SECRET", "").strip()
 # A live key (real money) is refused until this says so.

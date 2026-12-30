@@ -64,6 +64,9 @@ const CoveragePage = lazy(() =>
 const BillingPage = lazy(() =>
   import("@/pages/billing-page").then((m) => ({ default: m.BillingPage })),
 );
+const LegalPage = lazy(() =>
+  import("@/pages/legal-page").then((m) => ({ default: m.LegalPage })),
+);
 const LoginPage = lazy(() =>
   import("@/pages/login-page").then((m) => ({ default: m.LoginPage })),
 );
@@ -161,6 +164,15 @@ export function App() {
                 <LandingPage />
               )
             }
+          />
+
+          <Route
+            path="/legal/terms"
+            element={<LegalPage document="terms" />}
+          />
+          <Route
+            path="/legal/privacy"
+            element={<LegalPage document="privacy" />}
           />
 
           {/* Signed-out account pages (no app shell) */}

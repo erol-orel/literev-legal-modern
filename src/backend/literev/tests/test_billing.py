@@ -21,6 +21,7 @@ import stripe
 
 from allauth.account.models import EmailAddress
 from django.contrib.auth.models import User
+from django.core import mail
 from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
@@ -328,6 +329,56 @@ class WebhookTests(TestCase):
         self.assertEqual(self._post(event), 200)
         self.assertEqual(credits.balance(self.user), 10)
 
+    def test_an_order_is_confirmed_by_e_mail_once(self) -> None:
+        metadata = {"offer": "pack", "researches": "10", "language": "de"}
+        session = _session(
+            metadata=metadata,
+            amount_total=7000,
+            success_url="https://app.test/billing/?payment=done",
+        )
+        event = _event("checkout.session.completed", session)
+        with (
+            override_settings(LEGAL_NAME="Beispiel Recht"),
+            self.captureOnCommitCallbacks(execute=True),
+        ):
+            self._post(event)
+            self._post(event)
+        self.assertEqual(len(mail.outbox), 1)
+        sent = mail.outbox[0]
+        self.assertEqual(sent.to, [self.user.email])
+        self.assertIn("Bestätigung", sent.subject)
+        for told in (
+            "Recherchen: 10",
+            "CHF 70.00",
+            "https://app.test/legal/terms/",
+            "Beispiel Recht",
+        ):
+            self.assertIn(told, sent.body)
+
+    def test_a_subscription_is_confirmed_and_a_mail_failure_harmless(
+        self,
+    ) -> None:
+        metadata = {"offer": "monthly", "researches": "30"}
+        session = _session(
+            mode="subscription", metadata=metadata, amount_total=7900
+        )
+        event = _event("checkout.session.completed", session)
+        with self.captureOnCommitCallbacks(execute=True):
+            self._post(event)
+        self.assertIn("Abonnement mensuel", mail.outbox[0].body)
+        # Its researches come with the invoice.
+        self.assertEqual(credits.balance(self.user), 0)
+        paid = _event("checkout.session.completed", _session())
+        with (
+            patch(
+                "literev.libs.billing.confirmation.send_mail",
+                side_effect=OSError("refused"),
+            ),
+            self.captureOnCommitCallbacks(execute=True),
+        ):
+            self.assertEqual(self._post(paid), 200)
+        self.assertEqual(credits.balance(self.user), 10)
+
     def test_a_payment_is_matched_by_its_user_too(self) -> None:
         metadata = {"researches": "1", "user": str(self.user.pk)}
         paid = _session(customer="cus_unknown", metadata=metadata)
@@ -509,6 +560,19 @@ class BillingApiTests(APITestCase):
         with override_settings(STRIPE_SECRET_KEY="sk_live_1"):
             # Real money only once STRIPE_LIVE_MODE says so.
             self.assertEqual(self._checkout("single").status_code, 503)
+        with (
+            override_settings(
+                STRIPE_SECRET_KEY="sk_live_1",
+                STRIPE_LIVE_MODE=True,
+                LEGAL_NAME="Exemple Droit",
+                LEGAL_ADDRESS="",
+            ),
+            patch.object(payments, "_client") as client,
+        ):
+            # Nor without the seller's address on the site.
+            self.assertEqual(self._checkout("single").status_code, 503)
+            with override_settings(LEGAL_ADDRESS="Rue du Test 1, Genève"):
+                self.assertTrue(payments.can_sell())
         with patch.object(payments, "_client") as client:
             client().v1.customers.create.side_effect = stripe.APIError("down")
             self.assertEqual(self._checkout("single").status_code, 503)

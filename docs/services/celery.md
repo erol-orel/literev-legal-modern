@@ -184,10 +184,10 @@ every read of the research API marks pending or running rows failed once they
 have not been updated for `RESEARCH_TIME_LIMIT_S` plus 10 minutes.
 
 Capacity: research jobs share the default queue and the worker slots
-(`CELERY_WORKER_CONCURRENCY`, 4 by default) with the project pipeline
+(`CELERY_WORKER_CONCURRENCY`, 8 by default) with the project pipeline
 (collection, clustering, project RAG). So that research can never take every
 slot, `POST /api/project/research/` answers `429` once
-`RESEARCH_MAX_RUNNING_GLOBAL` research jobs (default 2) are pending or running
+`RESEARCH_MAX_RUNNING_GLOBAL` research jobs (default 6) are pending or running
 across all users, on top of the per-user limit. Keep it below the worker
 concurrency. A long project backlog still delays research jobs, which stay
 `pending` until a slot frees up.
@@ -300,7 +300,7 @@ The `literev-celery` service in `containers/compose.base.yaml` runs:
 ```
 celery -A config worker -l INFO \
   --pool=threads \
-  --concurrency=${CELERY_WORKER_CONCURRENCY:-4} \
+  --concurrency=${CELERY_WORKER_CONCURRENCY:-8} \
   --prefetch-multiplier=${CELERY_WORKER_PREFETCH_MULTIPLIER:-1}
 ```
 
@@ -318,7 +318,7 @@ limits now are:
 
 | Setting                                                                             | Default | Effect                                                                               |
 | ----------------------------------------------------------------------------------- | ------- | ------------------------------------------------------------------------------------ |
-| `CELERY_WORKER_CONCURRENCY`                                                         | 4       | Celery slots per worker                                                              |
+| `CELERY_WORKER_CONCURRENCY`                                                         | 8       | Celery slots per worker                                                              |
 | `CELERY_WORKER_PREFETCH_MULTIPLIER`                                                 | 1       | tasks a slot reserves; 1 keeps queued long jobs free for the next idle slot          |
 | `RAG_MAX_WORKERS`                                                                   | 6       | documents answered (and faithfulness scores computed) in parallel inside one RAG run |
 | `RAG_ACTIVE_RUN_MAX_AGE_S`                                                          | 21600   | a RAG run older than this no longer blocks a new run of its project                  |

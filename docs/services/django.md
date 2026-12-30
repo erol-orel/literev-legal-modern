@@ -71,6 +71,7 @@ cookie and the CSRF token of the React shell, like the rest of the API, and
 | -------------------------------------- | ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `/accounts/login/?next=`               | anyone             | e-mail or username and password, then the authenticator code (or a recovery code) when the account has one; opens `next` (a path of this site) after |
 | `/accounts/signup/`                    | anyone             | sign-up with the `SIGNUP_SECRET_CODE` (`literev/signup_forms.py`); says sign-up is closed while it is unset                                                                       |
+| `/legal/terms/`, `/legal/privacy/`     | public             | terms of sale and privacy notice ([billing.md](../billing.md#terms-and-privacy-notice))                       |
 | `/billing/`                            | signed in          | researches left, offers and invoices of a paying user ([billing.md](../billing.md))                                                                                             |
 | `/accounts/password/reset/`            | anyone             | asks for a reset link by e-mail (same answer whether or not the address has an account)                                                               |
 | `/accounts/password/reset/key/<key>/`  | anyone             | the e-mailed reset link: checks the key, sets the new password                                                                                        |
@@ -410,7 +411,7 @@ Rules the endpoints enforce:
 - At most `RESEARCH_MAX_RUNNING_PER_USER` pending or running jobs per user and
   `RESEARCH_MAX_RUNNING_GLOBAL` across all users (`429` with a message saying
   which); the user's limit is kept below the global one when that one is 2 or
-  more (`service.user_research_limit`: with the defaults, 1), so one user
+  more (`service.user_research_limit`: with the defaults, 3), so one user
   never holds every slot; creation is serialised by a PostgreSQL advisory lock
   while counting, so concurrent requests cannot exceed either limit.
 - Every read first marks the user's pending or running rows failed when they
