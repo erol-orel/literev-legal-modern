@@ -1915,6 +1915,13 @@ No paid run was needed; the effect on a new G1 run is not measured yet.
      owner's choice. The notice describes the deployment as it is: change it
      with any provider or retention period.
 
+103. **Six researches at once, measured (30 December 2026).** Six real questions
+     started together on production: 329 to 430 s each, as alone; the worker
+     peaked at 2.1 GB of 6, the site kept answering in 40 ms. The run showed
+     that rago's default FAISS index is one object for the whole process: a
+     parallel job could make a theme title or an answer of the generic RAG read
+     the wrong passages of its own decision. Each search now has its own index.
+
 ## Frontend contract (still applies)
 
 `src/frontend/` is a Vite + React + TypeScript SPA that Django serves through

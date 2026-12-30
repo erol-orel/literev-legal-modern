@@ -451,13 +451,19 @@ class TestCallSites:
 
         with (
             patch.object(rag_classes, "OpenAI", new=client),
-            patch.object(rag_pdf, "OpenAIAug", new=MagicMock()),
+            patch.object(rag_pdf, "OpenAIAug", new=MagicMock()) as search,
             patch.object(rag_pdf, "Rago", new=FakeRago),
         ):
-            answer = rag_pdf.OpenAIAnswerClient("sk-test").get_answer(
+            reader = rag_pdf.OpenAIAnswerClient("sk-test")
+            answer = reader.get_answer(
                 "Question ?", ["Le bail a été résilié."]
             )
+            client.requests.clear()
+            reader.get_answer("Autre question ?", ["Le bail a été résilié."])
 
+        # Decisions are read in parallel: each search has its own index.
+        first, second = (call.kwargs["db"] for call in search.call_args_list)
+        assert first is not second
         assert answer["answer"] == "Oui."
         (request,) = client.requests
         assert request["model"] == chat_model
