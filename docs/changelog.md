@@ -2,6 +2,12 @@ Release Notes
 ---
 
 
+## [1.24.0](https://github.com/erol-orel/literev-legal-modern/compare/1.23.3...1.24.0) (2026-12-30)
+
+### Features
+
+* **research:** find decisions by their exact reference, keep an update's key decisions ([#227](https://github.com/erol-orel/literev-legal-modern/issues/227)) ([2de9020](https://github.com/erol-orel/literev-legal-modern/commit/2de90201ac298c6543bbcfe9a49c3551aba9deb4))
+
 ## [1.23.3](https://github.com/erol-orel/literev-legal-modern/compare/1.23.2...1.23.3) (2026-12-30)
 
 ### Bug Fixes
