@@ -1488,7 +1488,12 @@ question and memo summary as context.
 
 `rerun` starts a new research with the same question, sources, languages,
 parent and facts as a completed or failed one (to update a memo with the
-latest case law, or to retry a failure); the original stays as it is.
+latest case law, or to retry a failure); the original stays as it is. The
+decisions its memo judged highly relevant (`relevance_level` `high`), but
+those set aside or marked not relevant, are read again beside the new choice,
+at most 8 it lacks (`service.known_decisions`, `ResearchOptions.known_reads`,
+`lr_research.lawyer.keep_known`): the model writes other queries at each run,
+and an update must not lose what the memo relied on.
 
 Its body may carry the lawyer's selection (« Mettre à jour avec ma
 sélection », step « Décisions »): `read`, the decisions to read first, and
@@ -4011,6 +4016,9 @@ can be told from its sources alone:
   the citations of the decisions the lawyer chose that were read; `not_found`,
   those found neither again nor by citation; `excluded`, how many decisions
   were set aside.
+- `known` (only for an update): the citations of the earlier memo's highly
+  relevant decisions, `again` chosen in this run too, `added` beside the
+  choice, `not_found`.
 - `plan`: the validated plan. Per issue (`id`, `question`), its `bases`, each
   with whether one of the issue's own queries names the provision (`queried`,
   `lr_research.mentions`: « 429 CPP tort moral », « Art. 321 Abs. 2 ZPO

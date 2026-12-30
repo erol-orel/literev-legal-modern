@@ -123,3 +123,51 @@ def test_the_excluding_port_keeps_the_search_report(
     assert isinstance(hits, CaseLawHits)
     assert hits.report.failed_shards == 1
     assert all((h.source, h.record_key) != ATF for h in hits)
+
+
+def test_an_update_reads_again_what_the_memo_relied_on(
+    llm: FakeLLM, corpus: list[StoredDecision], statutes: FakeStatutes
+) -> None:
+    chosen = {
+        (d["source"], d["record_key"])
+        for d in _memo(llm, corpus, statutes, ResearchOptions())["case_law"]
+    }
+    assert ATF in chosen
+    memo = _memo(
+        llm,
+        corpus,
+        statutes,
+        ResearchOptions(
+            known_reads=(
+                (*ATF, "ATF 143 IV 339"),
+                TENANCY,
+                ("atf", "ATF_1_I_1", "ATF 1 I 1"),
+            )
+        ),
+        case_law=FakeCaseLaw(corpus, citation_only=[TENANCY[1]]),
+    )
+    assert memo["search_trace"]["known"] == {
+        "again": ["ATF 143 IV 339"],
+        "added": ["4A_9003/2099"],
+        "not_found": ["ATF 1 I 1"],
+    }
+    # Nothing chosen in this run loses its place.
+    reads = {
+        d["record_key"] for d in memo["search_trace"]["found"] if d["read"]
+    }
+    assert {key for _, key in chosen} <= reads
+
+
+def test_a_known_decision_set_aside_since_is_not_read(
+    llm: FakeLLM, corpus: list[StoredDecision], statutes: FakeStatutes
+) -> None:
+    memo = _memo(
+        llm,
+        corpus,
+        statutes,
+        ResearchOptions(
+            known_reads=((*OTHER, "6B_9002/2099"),), lawyer_excluded=(OTHER,)
+        ),
+    )
+    assert OTHER not in _found(memo)
+    assert memo["search_trace"]["known"]["added"] == []

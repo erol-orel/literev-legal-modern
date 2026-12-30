@@ -68,6 +68,7 @@ class FakeResearchOptions:
     time_limit_s: float | None = None
     lawyer_reads: tuple[tuple[str, str, str], ...] = ()
     lawyer_excluded: tuple[tuple[str, str], ...] = ()
+    known_reads: tuple[tuple[str, str, str], ...] = ()
 
 
 @dataclass
@@ -594,6 +595,7 @@ class EngineOptionsTests(TestCase):
                 "time_limit_s": 1200.0,
                 "lawyer_reads": (),
                 "lawyer_excluded": (),
+                "known_reads": (),
             },
         )
 

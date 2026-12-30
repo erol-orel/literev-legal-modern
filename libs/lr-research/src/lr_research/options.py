@@ -89,6 +89,10 @@ class ResearchOptions:
         Decisions the lawyer chose to read (source, record key, citation),
         read first, beyond ``max_decisions`` if need be
         (:func:`lr_research.lawyer.lawyer_first`).
+    known_reads
+        Decisions the memo being updated judged highly relevant (source,
+        record key, citation), read again beside the engine's choice
+        (:func:`lr_research.lawyer.keep_known`).
     lawyer_excluded
         Decisions the lawyer set aside (source, record key): no search
         returns them (:class:`lr_research.lawyer.ExcludingCaseLaw`).
@@ -110,6 +114,7 @@ class ResearchOptions:
     after_reading_reads: int = 4
     lawyer_reads: tuple[tuple[str, str, str], ...] = ()
     lawyer_excluded: tuple[tuple[str, str], ...] = ()
+    known_reads: tuple[tuple[str, str, str], ...] = ()
     time_limit_s: float | None = None
 
 

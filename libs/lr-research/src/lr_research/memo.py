@@ -416,6 +416,8 @@ def search_trace(
     }
     if case_law.lawyer:
         trace["lawyer"] = dict(case_law.lawyer)
+    if case_law.known:
+        trace["known"] = dict(case_law.known)
     if after_reading is not None:
         trace["after_reading"] = dict(after_reading)
     if forum_rates is not None:

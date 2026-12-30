@@ -33,7 +33,12 @@ from .cited_statutes import CitedStatutes, statutes_from_case_law
 from .forum_rates import forum_rate_record, forum_rate_round
 from .grounding import Grounding, apply_grounding, ground_sentences
 from .i18n import SWISS_LANGUAGES, guess_language, t
-from .lawyer import ExcludingCaseLaw, ExcludingSimilarCaseLaw, lawyer_first
+from .lawyer import (
+    ExcludingCaseLaw,
+    ExcludingSimilarCaseLaw,
+    keep_known,
+    lawyer_first,
+)
 from .llm import RETRY_TOKEN_FACTOR, CallTrace
 from .memo import (
     assemble_memo,
@@ -432,6 +437,13 @@ def _run(
             max_decisions=max(1, options.max_decisions),
         )
         case_law.lawyer["excluded"] = len(excluded)
+    if options.known_reads:
+        case_law.selected, case_law.known = keep_known(
+            case_law.selected,
+            case_law.ranked,
+            [pick for pick in options.known_reads if pick[:2] not in excluded],
+            ports.case_law,
+        )
     preview.decisions(case_law.selected, found=len(case_law.ranked))
     preview.found(found_records(case_law))
     progress(

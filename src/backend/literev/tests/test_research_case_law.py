@@ -105,7 +105,7 @@ class TestBuildSearchBody:
         either = body["query"]["bool"]["must"][0]["bool"]
         assert either["minimum_should_match"] == 1
         text_match, reference_match = (
-            clause["multi_match"] for clause in either["should"]
+            clause["multi_match"] for clause in either["should"][:2]
         )
         assert text_match["query"] == "détention provisoire"
         assert text_match["fields"] == [
@@ -135,7 +135,7 @@ class TestBuildSearchBody:
         )
         either = body["query"]["bool"]["must"][0]["bool"]["should"]
         text_match, reference_match = (
-            clause["multi_match"] for clause in either
+            clause["multi_match"] for clause in either[:2]
         )
         assert text_match["minimum_should_match"] == "75%"
         assert reference_match["minimum_should_match"] == "-1"
@@ -212,6 +212,43 @@ class TestBuildSearchBody:
             "indemnité",
             "office",
             "5",
+        ]
+
+    def test_the_decision_bearing_the_reference_comes_first(self) -> None:
+        """A Geneva decision has its reference in ``decision_type`` alone;
+        the chamber's word « AARP » is common there, the number is not."""
+        es = _local_es_or_skip()
+        index = "test_research_exact_reference"
+        es.indices.delete(index=index, ignore_unavailable=True)
+        numbers = [("AARP", n) for n in range(290, 300)] + [("E", 296)]
+        try:
+            for name, number in numbers:
+                joined = "-" if name == "E" else "/"
+                es.index(
+                    index=index,
+                    id=f"{name}{number}",
+                    document={
+                        "decision_type": f"{name}{joined}{number}/2013",
+                        "title": f"{number} 2013 " * (name == "E"),
+                        "document_text": "Indemnité. " * 5,
+                    },
+                )
+            es.indices.refresh(index=index)
+            found = es.search(
+                index=index,
+                body=case_law.build_search_body("AARP/296/2013"),
+            )["hits"]["hits"]
+            assert found[0]["_id"] == "AARP296"
+            assert found[0]["_score"] >= case_law.EXACT_REFERENCE_BOOST
+        finally:
+            es.indices.delete(index=index, ignore_unavailable=True)
+
+    def test_every_search_has_the_exact_reference_clause(self) -> None:
+        body = case_law.build_search_body("  AARP/296/2013 ")
+        exact = body["query"]["bool"]["must"][0]["bool"]["should"][2]
+        assert exact["constant_score"]["filter"]["bool"]["should"] == [
+            {"term": {"citation.keyword": "AARP/296/2013"}},
+            {"term": {"decision_type.keyword": "AARP/296/2013"}},
         ]
 
     def test_citation_lookup_ranks_the_cited_decision_first(self) -> None:
