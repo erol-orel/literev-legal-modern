@@ -2,6 +2,12 @@ Release Notes
 ---
 
 
+## [1.25.0](https://github.com/erol-orel/literev-legal-modern/compare/1.24.3...1.25.0) (2026-12-30)
+
+### Features
+
+* **billing:** paid access with Stripe, off by default ([#234](https://github.com/erol-orel/literev-legal-modern/issues/234)) ([123d57d](https://github.com/erol-orel/literev-legal-modern/commit/123d57dfba928481d84e72b9aef7c916b85f3f07))
+
 ## [1.24.3](https://github.com/erol-orel/literev-legal-modern/compare/1.24.2...1.24.3) (2026-12-30)
 
 ### Bug Fixes
