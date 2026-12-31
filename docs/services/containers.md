@@ -208,4 +208,3 @@ allow running the project inside a Jupyter notebook.
    # or:
    makim django.notebook
    ```
-
