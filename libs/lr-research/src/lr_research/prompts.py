@@ -397,7 +397,7 @@ def choosing_signals(candidate: Candidate) -> list[str]:
 
     ``leading`` for a published leading decision, ``cited by N`` when it
     earned a co-citation bonus, ``#N in a search`` for its best place in a
-    keyword or similar search, and the issues it ranked high for (else
+    search, and the issues it ranked high for (else
     those whose searches found it).
     """
     signals: list[str] = []
@@ -632,7 +632,7 @@ def after_reading_messages(
         queries = [
             f"[{search.language}] {search.query}"
             for search in ran
-            if search.kind != "similar" and issue.id in search.issues
+            if issue.id in search.issues
         ][:AFTER_READING_RAN_SHOWN]
         if queries:
             parts.append("  Queries already run:")

@@ -338,8 +338,8 @@ Django by:
   `gold_probe.py` probes those sub-searches for one decision, read-only, for
   `scripts/diagnose_gold.py` (is the decision indexed, which searches match it
   and at what rank, which clause excludes it: language filter, most terms),
-  `similar.py` implements `SimilarCaseLawPort` (the dense leg, behind
-  `RESEARCH_DENSE_ENABLED`) with kNN over the `<source>_sections` indexes,
+  `similar.py` finds the decisions closest to one (the theme map's similar
+  decisions) with kNN over the `<source>_sections` indexes,
   `decision_links.py` finds the decisions and statute articles a decision's text
   cites (the `links` of the decision object), `cited_by.py` finds the decisions
   citing one (citation forms, passages, treatment, signals) with the query
@@ -457,9 +457,8 @@ or failed shards) keeps the healthy results and is added to the memo's
 language are boosted, and only decisions tagged with another known language
 (`de`, `fr`, `it`, `en`) are excluded, because upstream language tags are
 unreliable or missing. A hit's `passages` are the highlighted matches in the
-full text, or nothing (never the opening of the decision). With
-`RERANK_ENABLED`, each level is reranked by the cross-encoder (failing open to
-the BM25 order). The practice levels (`administrative`: governments and
+full text, or nothing (never the opening of the decision).
+The practice levels (`administrative`: governments and
 administrative authorities; `arbitration`: the sports tribunals) have their own
 sub-searches; their decisions come after the `size` court decisions, at most a
 quarter of `size` more, so they never take a court decision's place.
@@ -686,7 +685,7 @@ merges what is left. A compact index with more segments per shard than the merge
 leaves is only merged. Its `--dry-run` prints each index's size, the merge and
 its cost (for a compact index, the chunks and bytes it rewrites), the disk used
 during and after, and the watermarks. See
-[../hybrid-retrieval.md](../hybrid-retrieval.md#choosing-the-merge).
+[../section-indexes.md](../section-indexes.md#choosing-the-merge).
 
 `import_geneva_export <export> [--chamber a,b] [--min-ratio 0.95] [--migrate-concrete-index] [--dry-run]`
 (`makim django.import-geneva-export`) rebuilds the Geneva chamber sources from

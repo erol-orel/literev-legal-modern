@@ -4,8 +4,7 @@
 ``scripts/replay_retrieval.py`` tells where each gold decision of the gold
 set (``scripts/research_gold_set.json``) ends up; this script tells why. It
 replays the plans the same way (stored research or hand-written plan, the
-same options, ``--rebuild`` and ``--set`` included; keyword searches only,
-no dense leg), then, for each gold decision:
+same options, ``--rebuild`` and ``--set`` included), then, for each gold decision:
 
 1. looks it up in every case-law index by citation, docket or record key
    (``literev.libs.research.gold_probe.GoldProbe.locate``): source, record
@@ -48,7 +47,7 @@ line gives the decision's fused rank and rank within its level, its best
 rank in a single search, whether it is in the chooser's pool and read, how
 many decisions found cite it, how many run searches match it (``match
 m/n``: matching / reaching its level) and how many dropped ones would.
-Ranks are Elasticsearch's, before any reranking. Read-only; nothing calls a
+Ranks are Elasticsearch's. Read-only; nothing calls a
 model. Runs inside the app container, like ``replay_retrieval.py``.
 
 Usage::
@@ -197,13 +196,12 @@ def returned_depth(result: CaseLawResult) -> dict[str, int]:
 
 
 def probed_searches(result: CaseLawResult) -> list[tuple[Search, bool, int]]:
-    """The keyword searches to probe: ``(search, ran, position)``, the run
+    """The searches to probe: ``(search, ran, position)``, the run
     ones first (``position`` indexes ``result.results``, ``-1`` when
     dropped)."""
     run = [
         (search, True, position)
         for position, search in enumerate(result.searches)
-        if search.kind != "similar"
     ]
     return run + [(search, False, -1) for search in result.dropped]
 
@@ -478,13 +476,10 @@ def format_header(
 # CLI ----------------------------------------------------------------------------
 
 
-def django_prober(
-    rerank: bool | None,
-) -> tuple[Any, Prober]:
+def django_prober() -> tuple[Any, Prober]:
     """The Django case-law adapter on ``ES_HOST_URL`` and its probe: one
     port from the replay's factory, for every plan."""
-    factory, _similar = replay_retrieval.django_ports(rerank, dense=False)
-    port = factory()
+    port = replay_retrieval.django_ports()()
     from literev.libs.research.case_law import ElasticsearchCaseLawSearch
     from literev.libs.research.es_client import elasticsearch_client
     from literev.libs.research.gold_probe import GoldProbe
@@ -501,12 +496,6 @@ def main(argv: Sequence[str] | None = None) -> int:
         "--gold", type=Path, default=replay_retrieval.DEFAULT_GOLD
     )
     parser.add_argument("--case", help="gold case id (one plan only)")
-    parser.add_argument(
-        "--rerank",
-        action=argparse.BooleanOptionalAction,
-        default=None,
-        help="override RERANK_ENABLED for the replay",
-    )
     parser.add_argument(
         "--no-forum",
         action="store_true",
@@ -550,7 +539,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         case["id"]: case.get("must_cite_decisions", [])
         for case in json.loads(args.gold.read_text(encoding="utf-8"))
     }
-    port, prober = django_prober(args.rerank)
+    port, prober = django_prober()
     for spec in args.overrides:
         replay_retrieval.apply_override(spec)
 

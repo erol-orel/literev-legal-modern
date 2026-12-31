@@ -202,7 +202,7 @@ facts, stance and former-law note; "not relevant" feedback), B the statutory
 texts (cited paragraph, Fedlex link, the whole article collapsed, then the
 provisions found but not cited), C every amount with its kind, D method and
 verification (coverage per court level, sources without results, unsupported
-sentences, the verifier's remarks, then every query, semantic search and dropped
+sentences, the verifier's remarks, then every query and dropped
 query, one line each, collapsed). Long lists collapse behind their count on
 screen and print in full: the print, the full dossier and the copied text leave
 nothing out. On a phone each table row becomes a block whose cells carry their

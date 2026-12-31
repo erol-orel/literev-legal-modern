@@ -667,7 +667,6 @@
       "warningsTechnical": "Remarques techniques du moteur, pour information",
       "queries": "Requêtes",
       "droppedQueries": "Requêtes non lancées (plafond)",
-      "similarSearches": "Recherches sémantiques",
       "showQueries": "Afficher les requêtes",
       "searchKinds": {
         "forum": "For",
@@ -675,8 +674,7 @@
         "rule": "Règle",
         "adverse": "Contraire",
         "echr": "CourEDH",
-        "after_reading": "Après lecture",
-        "similar": "Sémantique"
+        "after_reading": "Après lecture"
       },
       "showAll": "Tout afficher ({count})",
       "showLess": "Afficher moins",
@@ -1068,7 +1066,6 @@
       "warningsTechnical": "Technische Hinweise des Systems, zur Information",
       "queries": "Suchanfragen",
       "droppedQueries": "Nicht ausgeführte Suchanfragen (Obergrenze)",
-      "similarSearches": "Semantische Suchen",
       "showQueries": "Suchanfragen anzeigen",
       "searchKinds": {
         "forum": "Gerichtsstand",
@@ -1076,8 +1073,7 @@
         "rule": "Regel",
         "adverse": "Gegenteilig",
         "echr": "EGMR",
-        "after_reading": "Nach Lektüre",
-        "similar": "Semantisch"
+        "after_reading": "Nach Lektüre"
       },
       "showAll": "Alle anzeigen ({count})",
       "showLess": "Weniger anzeigen",
@@ -1469,7 +1465,6 @@
       "warningsTechnical": "Osservazioni tecniche del sistema, a titolo informativo",
       "queries": "Ricerche",
       "droppedQueries": "Ricerche non eseguite (limite)",
-      "similarSearches": "Ricerche semantiche",
       "showQueries": "Mostra le ricerche",
       "searchKinds": {
         "forum": "Foro",
@@ -1477,8 +1472,7 @@
         "rule": "Regola",
         "adverse": "Contraria",
         "echr": "Corte EDU",
-        "after_reading": "Dopo la lettura",
-        "similar": "Semantica"
+        "after_reading": "Dopo la lettura"
       },
       "showAll": "Mostra tutto ({count})",
       "showLess": "Mostra meno",
@@ -1870,7 +1864,6 @@
       "warningsTechnical": "Technical notes from the engine, for information",
       "queries": "Queries",
       "droppedQueries": "Queries not run (search cap)",
-      "similarSearches": "Semantic searches",
       "showQueries": "Show the queries",
       "searchKinds": {
         "forum": "Forum",
@@ -1878,8 +1871,7 @@
         "rule": "Rule",
         "adverse": "Adverse",
         "echr": "ECtHR",
-        "after_reading": "After reading",
-        "similar": "Semantic"
+        "after_reading": "After reading"
       },
       "showAll": "Show all ({count})",
       "showLess": "Show less",

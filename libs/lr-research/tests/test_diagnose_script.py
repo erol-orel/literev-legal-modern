@@ -289,7 +289,7 @@ def test_the_django_prober_takes_one_port_from_the_replay_factory(
     monkeypatch.setattr(
         script.replay_retrieval,
         "django_ports",
-        lambda rerank, dense=None: (lambda: port, None),
+        lambda: lambda: port,
     )
     fakes = {
         "literev.libs.research.case_law": {
@@ -308,4 +308,4 @@ def test_the_django_prober_takes_one_port_from_the_replay_factory(
             setattr(module, attribute, value)
         monkeypatch.setitem(sys.modules, name, module)
 
-    assert script.django_prober(None) == (port, ("es", port))
+    assert script.django_prober() == (port, ("es", port))

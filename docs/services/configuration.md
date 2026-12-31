@@ -117,26 +117,10 @@ or the model's default effort, 32,768 at `high`, 65,536 at `xhigh` and `max`,
 none at `none`, within the 128,000-token output limit. The research port also
 sizes each request's timeout to that headroom.
 
-### Reranking
+### Section indexes
 
-Cross-encoder reranking of the BM25 candidates; see
-[reranking.md](../reranking.md). If the reranker fails, the BM25 order is kept.
-
-| Variable             | Default                      | Description                                                                                                        |
-| -------------------- | ---------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| `RERANK_ENABLED`     | off                          | turn on cross-encoder reranking of the BM25 candidates                                                             |
-| `RERANKER_PROVIDER`  | `local`                      | `cohere` calls the Cohere Rerank API; any other value calls the TEI-style `POST /rerank` service at `RERANKER_URL` |
-| `RERANKER_URL`       | `http://literev-reranker:80` | base URL of the TEI-style reranker, local or remote                                                                |
-| `RERANKER_MODEL`     | `rerank-multilingual-v3.0`   | Cohere rerank model (Cohere provider only)                                                                         |
-| `COHERE_API_KEY`     | empty                        | Cohere API key (Cohere provider only)                                                                              |
-| `RERANK_TOP_K`       | `50`                         | how many BM25 candidates are reranked                                                                              |
-| `RERANK_MAX_CHARS`   | `2000`                       | characters of each decision sent to the cross-encoder                                                              |
-| `RERANKER_TIMEOUT_S` | `20`                         | reranker request timeout, in seconds                                                                               |
-
-### Hybrid Section Retrieval
-
-Section RAG retrieval from the Elasticsearch `<source>_sections` indexes; see
-[hybrid-retrieval.md](../hybrid-retrieval.md).
+The Elasticsearch `<source>_sections` indexes (« similar decisions »); see
+[section-indexes.md](../section-indexes.md).
 
 | Variable                   | Default  | Description                                                                                                                                         |
 | -------------------------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -198,9 +182,6 @@ values fall back to their defaults when unset, empty or not a number.
 | `RESEARCH_MAX_DECISIONS`             | `12`                   | decisions read in depth per research                                                                                                                                                                                                                       |
 | `RESEARCH_MAX_WORKERS`               | `8`                    | decisions read in parallel                                                                                                                                                                                                                                 |
 | `RESEARCH_AFTER_READING_READS`       | `4`                    | decisions the search after reading reads at most, on top of `RESEARCH_MAX_DECISIONS`, for the issues no decision read is a source for (one more model call); `0` turns it off. It is skipped when less than 900 s of `RESEARCH_TIME_LIMIT_S` would be left |
-| `RESEARCH_DENSE_ENABLED`             | `false`                | adds the dense leg: semantic searches over the selected sources' `<source>_sections` indexes, fused with the keyword searches by rank; its texts are embedded with `HYBRID_EMBED_ENGINE` (off with `USE_HACTAR_LLM` unless that engine is `hactar`)        |
-| `RESEARCH_DENSE_K`                   | `50`                   | section chunks returned per semantic text and court level                                                                                                                                                                                                  |
-| `RESEARCH_DENSE_NUM_CANDIDATES`      | `200`                  | kNN candidates per shard of each semantic search (at least `RESEARCH_DENSE_K`)                                                                                                                                                                             |
 | `RESEARCH_MAX_RUNNING_PER_USER`      | `3`                    | pending or running research jobs per user, kept below `RESEARCH_MAX_RUNNING_GLOBAL` when that is 2 or more; `POST /api/project/research/` answers 429 above it                                                                                             |
 | `RESEARCH_MAX_RUNNING_GLOBAL`        | `6`                    | pending or running research jobs across all users (429 above it); keep it below `CELERY_WORKER_CONCURRENCY`                                                                                                                                                |
 | `RESEARCH_TIME_LIMIT_S`              | `1800`                 | wall-clock limit of one job, in seconds, enforced by the job at each progress report (any Celery pool)                                                                                                                                                     |

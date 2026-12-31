@@ -57,9 +57,9 @@ for signed-in users; [ADR 0007](docs/adr/0007-dossier-single-object.md)):
    [docs/legal-research.md](docs/legal-research.md).
 2. **Projects** (a dossier's analysis, of the decisions found or a keyword
    query, ADR 0008/0009; older expert-search projects): boolean query →
-   Elasticsearch BM25 → optional rerank → clustering → refinement →
-   section-based RAG over a selected set. Listed among the dossiers as « Analyse
-   de corpus »; they still open their project page.
+   Elasticsearch BM25 → clustering → refinement → section-based RAG over a
+   selected set. Listed among the dossiers as « Analyse de corpus »; they still
+   open their project page.
 
 ## What the research-assistant branch delivers
 
@@ -137,10 +137,9 @@ Measured and **not** taken: HyDE (fewer relevant decisions on all four replayed
 plans, +75% Elasticsearch time), phrase signals (worse on the replayed plans)
 and the "followed" treatment label (wrong in every probed instance). Also left
 out: stemming (ADR 0002) and the old client-side RRF fusion (its unused builder
-was removed; the research dense leg added since, item 45, fuses by rank in the
-engine's own merge). The original `thegraphnetwork-literev/literev-legal`
-repository was audited separately (next section). Audit and review reports were
-kept outside the repository.
+was removed). The original `thegraphnetwork-literev/literev-legal` repository
+was audited separately (next section). Audit and review reports were kept
+outside the repository.
 
 ### Taken from the original repository (December 2026, second audit)
 
@@ -453,13 +452,11 @@ add a daily cron line running `manage.py purge_research` (or
    (`embed_sections_to_es`), with another cutting and at the cost of the
    embeddings. `HYBRID_RETRIEVAL_ENABLED` and `FEDERAL_EMBED_ENGINE` are no
    longer read: remove them from `.env`.
-3. **Is `RERANK_ENABLED` on, and with which provider?** The research assistant
-   uses it too when enabled.
-4. **Have the section indexes been compacted?** On 2026-12-08 the four
+3. **Have the section indexes been compacted?** On 2026-12-08 the four
    production `<source>_sections` (202 GB of the 294 GB disk) still held their
    vectors in `_source`. `manage.py reindex_sections` brings them to about 74
    GB, smallest first, before `bundesgericht` is embedded; follow the runbook in
-   `docs/hybrid-retrieval.md` (Compact section indexes). Merge every section
+   `docs/section-indexes.md` (Compact section indexes). Merge every section
    index once its build is complete (`reindex_sections --source <source>`).
 
 ## Decision viewer, corpus freshness, importer cleanup
@@ -818,8 +815,7 @@ No paid run was needed; the effect on a new G1 run is not measured yet.
     sets (`docs/rag-evaluation.md`). Keyword `minimum_should_match` 75 % read
     more relevant decisions on all four (shipped); phrase signals did worse (not
     shipped) and HyDE read fewer on all four (removed). Re-measure on the server
-    with plans the real planner writes for every gold case, and measure the
-    reranker (`--rerank`) there.
+    with plans the real planner writes for every gold case.
 30. **`dockets` of ATF documents** (the Federal Court decision an ATF was
     published from) is only filled by a re-import (`makim federal.import`);
     until then ATF/docket twins are still merged after reading, from the ATF
@@ -969,30 +965,8 @@ No paid run was needed; the effect on a new G1 run is not measured yet.
     ATF 143 IV 339 and 149 IV 289). Score models and prompt changes on several
     runs per case, not one, and consider keeping the decisions both of two query
     sets find.
-45. **The research dense leg is built but off and not measured.**
-    `RESEARCH_DENSE_ENABLED` adds one semantic (kNN) search per issue and one
-    for the question over the selected sources' `<source>_sections` indexes,
-    fused with the keyword searches by rank (`SIMILAR_WEIGHT` 1.0, not tuned;
-    docs/legal-research.md, « Semantic searches (the dense leg) »). Only the
-    sources with a section index take part: the Geneva chambers today,
-    `bundesgericht` once its index is built. Before switching it on: check that
-    the Geneva section chunks' `record_key`s match the case-law indexes' `_id`s
-    (the chunks were migrated from ChromaDB; a decision missing there is left
-    out and counted in the log), replay the gold plans and stored research with
-    `--no-dense` and `--dense` on the server
-    (`python scripts/replay_retrieval.py … --json`), tune `SIMILAR_WEIGHT` and
-    `RESEARCH_DENSE_K` on the totals, and confirm the embedding provider is
-    acceptable for client facts (it gets the issues, facts and question; with
-    `USE_HACTAR_LLM` the leg stays off unless `HYBRID_EMBED_ENGINE` is
-    `hactar`). Premises the keyword queries miss (item 43) are what it should
-    catch. Measured on 26 December 2026 (12 stored plans replayed on the server,
-    `--dense` against none): 11 gold decisions read of 41 against 10, pooled 28
-    against 29 on the same plans, but each plan took 50 to 120 s of searching
-    instead of 17 s and two plans had kNN searches time out on the production
-    cluster (void). On the burn-out question (research 220) it found none of the
-    recent Geneva decisions on comparable facts; a keyword query of the client's
-    facts without the article found most of them (see the situation query,
-    docs/legal-research.md). Kept off.
+45. **The research dense leg** was measured (26 December 2026) and removed (item
+    109).
 46. **Generated statute catalogue**: the server builds it
     (`manage.py build_fedlex_catalogue`, deploy step 3); the packaged
     `catalogue_acts.json` stays an empty placeholder for tests and development
@@ -1186,7 +1160,7 @@ No paid run was needed; the effect on a new G1 run is not measured yet.
     a 6-minute copy, recovery source still took a fifth of the old index's size,
     and an eighth after a merge into 10. How much a production copy keeps, and
     the kNN latency with 10 segments, are to be read on the VM. See
-    `docs/hybrid-retrieval.md` (Choosing the merge).
+    `docs/section-indexes.md` (Choosing the merge).
 55. **Interface languages: the backend still speaks English (or French).** The
     React interface is in French by default, German, Italian or English
     ([ADR 0004](docs/adr/0004-interface-languages.md)), but the strings the
@@ -1216,13 +1190,13 @@ No paid run was needed; the effect on a new G1 run is not measured yet.
     the places of the forum's and of recent leading decisions), an authority
     added by a lookup takes only the issues its citers rank high for, the
     co-citation bonus takes the language, practice and former-law factors,
-    lookups of an ATF or a federal docket search the federal courts only and are
-    never reranked, practice sub-searches ask for the quarter kept, every
-    sub-search of a query has a stable `preference` (repeated replays now give
-    the same decisions), and a long query (`LONG_QUERY_TERMS` 5) matches 75 % of
-    its words, or 60 % with its article and act, the two scores summed. The
-    third round (`docs/rag-evaluation.md`) showed that `MAX_SEARCHES` 60 dropped
-    430 searches and read 11: at 96 the branch finds 35 gold decisions, pools 23
+    lookups of an ATF or a federal docket search the federal courts only,
+    practice sub-searches ask for the quarter kept, every sub-search of a query
+    has a stable `preference` (repeated replays now give the same decisions),
+    and a long query (`LONG_QUERY_TERMS` 5) matches 75 % of its words, or 60 %
+    with its article and act, the two scores summed. The third round
+    (`docs/rag-evaluation.md`) showed that `MAX_SEARCHES` 60 dropped 430
+    searches and read 11: at 96 the branch finds 35 gold decisions, pools 23
     (MRR 0.24) and reads 12, for about a minute of searches per question against
     35 s; the long-query match pays only with 96 and stays on. To do: what the
     model's choice reads from the pool (`scripts/eval_research.py` on the gold
@@ -1290,11 +1264,10 @@ No paid run was needed; the effect on a new G1 run is not measured yet.
     3. Add the Wednesday 05:13 line of docs/federal-court-integration.md.
     4. Add the two ECtHR lines (Friday 05:31, the 2nd of the month 06:19). A
        `/home/deploy/logs/` directory must exist; the locks are in `/tmp`. Not
-       refreshed by any of them: section embeddings (`<source>_sections`, for
-       the dense leg, `RESEARCH_DENSE_ENABLED`, off, and the project section
-       RAG); new decisions are cut at question time. Building their sections
-       means `embed_sections_to_es --source <key> --skip-existing` per source,
-       paid embedding calls: decide per source before scheduling it. A decision
+       refreshed by any of them: section embeddings (`<source>_sections`, for «
+       similar decisions » alone). Building their sections means
+       `embed_sections_to_es --source <key> --skip-existing` per source, paid
+       embedding calls: decide per source before scheduling it. A decision
        published late whose record also carries the placeholder scrape date
        `2023-01-01` and an old decision date is outside both windows; the
        baseline run, repeated now and then, catches it.
@@ -1564,10 +1537,10 @@ No paid run was needed; the effect on a new G1 run is not measured yet.
     Décisions » each decision has « À lire » and « Écarter »; the bar « Mettre à
     jour avec ma sélection » reruns the research with `read` / `exclude`
     (`POST …/rerun/`, stored in `options`, kept by a later rerun). The engine
-    (`lr_research.lawyer`) wraps the case-law and dense ports so an excluded
-    decision never comes back, reads the lawyer's picks first (20 at most; one
-    not found again is looked up by citation) and records `search_trace.lawyer`.
-    Item 73 shows it in « Question » and on the theme map.
+    (`lr_research.lawyer`) wraps the case-law port so an excluded decision never
+    comes back, reads the lawyer's picks first (20 at most; one not found again
+    is looked up by citation) and records `search_trace.lawyer`. Item 73 shows
+    it in « Question » and on the theme map.
 73. **The selection from the theme map, and decisions outside the dossier (17
     December 2026, ADR 0010).** « Question » lists the decisions « Lues en
     premier » and « Écartées ». On the map of a research's dossier the decision
@@ -1611,8 +1584,7 @@ No paid run was needed; the effect on a new G1 run is not measured yet.
     map, in a legend, on its card and in the theme filter of « Décisions »; «
     Voir ses décisions » opens that filter. In a research dossier, a theme's
     keywords, the figures and the refinements sit behind « Outils avancés ».
-    Open: the off-topic practice in « found » lists (item 75) and the measure of
-    the dense leg on the four indexed sources.
+    Open: the off-topic practice in « found » lists (item 75).
 77. **A far-off theme is drawn near the others (20 December 2026).** On the map
     of research 206, the 16 decisions of « Indemnisation après abandon pénal »
     shared one point (0.01 wide) far above the others (y 14 against −8 to 5):
@@ -1935,6 +1907,15 @@ No paid run was needed; the effect on a new G1 run is not measured yet.
      0.98 against 0.94. The rules applied and the quotes come with the answer
      and are kept only when the decision has them; the document page marks those
      quotes alone. Ten decisions at once (`RAG_MAX_WORKERS`, six before).
+
+109. **Reranker and research dense leg removed (31 December 2026).** Neither did
+     better than the keyword searches on the gold decisions
+     ([rag-evaluation.md](docs/rag-evaluation.md), « What was tried »); both
+     were off in production. The `<source>_sections` indexes (70 GB) now serve «
+     similar decisions » outside a dossier alone: open, whether that is worth
+     keeping. The themes and the decisions too long for the model embed on
+     demand and need no index. Remove `RERANK*`, `COHERE_API_KEY` and
+     `RESEARCH_DENSE_*` from `.env` if set; they are no longer read.
 
 ## Frontend contract (still applies)
 

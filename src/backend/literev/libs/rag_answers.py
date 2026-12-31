@@ -34,7 +34,6 @@ from literev.libs.file_cache import FileCache
 from literev.libs.passages import closest_passages
 from literev.libs.rag_classes import HactarGen, OpenAIChatGen
 from literev.libs.rag_runs import ANSWER_ERROR, INCOMPLETE_KEY
-from literev.libs.reranking import rerank_documents
 from literev.libs.scoring import (
     get_faithfulness_score,
     sort_documents_by_es_score,
@@ -480,10 +479,7 @@ class QuestionRun:
         )
         if not best_first:
             return documents
-        project = self.project_rag.project
-        return rerank_documents(
-            project, sort_documents_by_es_score(project, documents)
-        )
+        return sort_documents_by_es_score(self.project_rag.project, documents)
 
     def ask(
         self,

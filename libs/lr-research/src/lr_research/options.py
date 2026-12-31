@@ -12,7 +12,6 @@ from dataclasses import dataclass
 from lr_contracts.research import (
     CaseLawSearchPort,
     LLMPort,
-    SimilarCaseLawPort,
     StatutePort,
 )
 
@@ -39,16 +38,11 @@ class ResearchPorts:
         Lookup and search over the statute index.
     llm
         Chat model returning JSON objects.
-    similar_case_law
-        Semantic search for decisions close in meaning to the issues and the
-        question (the dense leg of the case-law stage), or ``None`` to find
-        decisions with the keyword searches alone.
     """
 
     case_law: CaseLawSearchPort
     statutes: StatutePort
     llm: LLMPort
-    similar_case_law: SimilarCaseLawPort | None = None
 
 
 @dataclass(frozen=True, slots=True)

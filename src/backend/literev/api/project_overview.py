@@ -22,7 +22,6 @@ from literev.libs.project_overview import (
 )
 from literev.libs.rate_limits import HourlyLimitExceeded
 from literev.libs.research.case_law import CaseLawUnavailable
-from literev.libs.research.similar import SimilarSearchUnavailable
 from literev.libs.select_functions import ProjectFilters, validate_filters
 from literev.libs.themes import neighbours, outside_neighbours
 from literev.models import User
@@ -252,7 +251,7 @@ class ProjectOutsideNeighboursAPIView(APIView):
             return Response(status=status.HTTP_404_NOT_FOUND)
         try:
             found = outside_neighbours(project, document_id)
-        except (CaseLawUnavailable, SimilarSearchUnavailable):
+        except CaseLawUnavailable:
             return Response(
                 {"detail": "The similar decisions cannot be searched now."},
                 status=status.HTTP_503_SERVICE_UNAVAILABLE,

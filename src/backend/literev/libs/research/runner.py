@@ -52,7 +52,6 @@ from literev.libs.research.llm import (
     build_research_llm,
 )
 from literev.libs.research.service import research_facts
-from literev.libs.research.similar import build_similar_port
 from literev.libs.research.statutes import build_statute_port
 from literev.libs.search import available_index_names
 from literev.libs.sources import SOURCES, source_info
@@ -479,9 +478,7 @@ def run_engine(research: LegalResearch, recorder: ProgressRecorder) -> Any:
 
     ``recorder`` receives the progress reports and the partial results.
     Returns the memo with the case-law search's warnings (partial search
-    failures), in the memo's language, added to its verification. The
-    similar-decision port (the dense leg) is passed only when
-    ``RESEARCH_DENSE_ENABLED`` is on.
+    failures), in the memo's language, added to its verification.
     """
     from lr_research import (
         ResearchOptions,
@@ -496,7 +493,6 @@ def run_engine(research: LegalResearch, recorder: ProgressRecorder) -> Any:
         case_law=case_law,
         statutes=build_statute_port(client),
         llm=build_research_llm(),
-        similar_case_law=build_similar_port(client),
     )
     options = ResearchOptions(**engine_options(research))
     memo = run_research(

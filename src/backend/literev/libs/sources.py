@@ -68,8 +68,8 @@ class SourceInfo:
     section_index
         Whether ``embed_sections_to_es`` builds the source's
         ``<source>_sections`` vector index when no source is named: the
-        decisions of an index are searched by meaning (« similar decisions »
-        and the research's dense leg).
+        decisions of an index are searched by meaning (« similar
+        decisions »).
     """
 
     key: str

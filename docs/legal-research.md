@@ -34,8 +34,7 @@ endpoint paths and JSON keys below are binding; change them here first.
 
 Shared types and ports live in `lr_contracts.research`: `CaseLawHit`,
 `StatuteArticle`, `StatuteParagraph`, `CaseLawSearchPort`, `StatutePort`,
-`LLMPort`, the optional `SimilarCaseLawPort` (the dense leg of the
-case-law searches, below) and the optional `DoctrinePort` with its
+`LLMPort` and the optional `DoctrinePort` with its
 `DoctrinePassage` (the commentaries' margin paragraphs, [Doctrine](#doctrine-d)).
 The engine depends only on those ports.
 
@@ -306,7 +305,7 @@ through `on_snapshot(preview: dict)` (see "Partial results" below):
 | ----------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `planning`  | 0–15    | LLM analyses the question: language, facts as stated, missing facts, legal issues, the forum canton; for each issue the candidate legal bases (article references), keyword search queries in French, German and Italian (one without the claim's article for a side point the courts decide apart from it: the lawfulness of an activity, the validity of a contract, proof of income). |
 | `statutes`  | 15–30   | Resolve every candidate reference with `StatutePort.get` (with the forum canton `GE`, the Geneva acts too: « art. 4 LREC », « art. 62 LPA/GE »; with a forum of the cantonal index, its acts: « art. 2 LOJM », « art. 2 LOJM/BE »); add `StatutePort.search` hits per issue (with `canton` the forum's when its law is indexed); deduplicate; keep at most 28 plus the articles the engine requests: the forum's procedural articles, the claim's own, the interest rate and the Convention articles searched, first, whoever listed them (`procedure.py`), then the issues taking turns so each keeps its first references, and each issue's acts taking turns among its references (the appeal to the Federal Supreme Court, art. 100 LTF, after a dozen CPP articles was cut).                                                                                             |
-| `case_law`  | 30–55   | Run each issue's searches of the forum canton's courts and its keyword queries, each language its share of the budget, through `CaseLawSearchPort.search` (with `RESEARCH_DENSE_ENABLED`, also one semantic search per issue and one for the question through `SimilarCaseLawPort.similar`, court decisions only); fuse the results by rank; rank higher the decisions the decisions found keep citing, and look up those no search found (co-citation); the model chooses the decisions to read among the best 60 and the forum's best 6 (fallback: the best decisions per level, so the memo is not all one court, and up to 2 of the forum's courts, which the model's choice keeps); practice at most a quarter of them. |
+| `case_law`  | 30–55   | Run each issue's searches of the forum canton's courts and its keyword queries, each language its share of the budget, through `CaseLawSearchPort.search`; fuse the results by rank; rank higher the decisions the decisions found keep citing, and look up those no search found (co-citation); the model chooses the decisions to read among the best 60 and the forum's best 6 (fallback: the best decisions per level, so the memo is not all one court, and up to 2 of the forum's courts, which the model's choice keeps); practice at most a quarter of them. |
 | `reading`   | 55–80   | For each kept decision (bounded concurrency), LLM reads the excerpts below and extracts: holding, relevance to the issue, pinpoint (consid.), a verbatim quote, and any amounts awarded (at most 24 kept, the awards first, then the claims, the other sums and the costs, in the reader's order; a warning says when the cap cuts, and `ReadDecision.amounts_found` keeps the reader's count). Then up to 4 decisions the reads cite (citation chaining) and up to 2 leading decisions with the evidence of an authority are read ("Citation chaining and authority reads" below). Last, when an issue still has no decision read as its source, one search after reading: one model call writes new queries for those issues from what the reads taught, and up to 4 more decisions are read ("Searching again after reading" below). Then the articles at least 2 decisions read (and 15 % of them) cite near what the reader kept, and the plan missed, are added as statutes ("Statutes cited by the case law read" below). |
 | `writing`   | 80–95   | LLM writes the memo JSON (schema below), citing only the provided statutes (`L1`, `L2`, …) and decisions (`S1`, `S2`, …).                                                                                   |
 | `verifying` | 95–100  | One model call grounds the sentences the checks leave without a source, then the checks run again ("Grounding the sentences without a source"). Deterministic checks: every citation id exists; every quote is found in the decision text (fuzzy match); statements citing nothing are listed; numbers in the memo that appear in no source are flagged; a citation's marker naming another retrieved source is corrected, unless the group of markers after it names the citation's own (« art. 318 et 429 al. 2 CPP [L22] [L6] » stays). A cantonal ruling cited with the wrong chamber prefix (« AARP/434/2014 » when the ACPR/434/2014 was given, « ZK 2026 12 » for BK 2026 12: chambers number their rulings per year) gets the prefix of the one given ruling with that number and year, in any canton (cantonal dockets are read in every court's shape: « ACPR/434/2014 », « FI.2026.0250 », « BK 2026 423 », « 7H 24 318 », « 17.2022.295 », Zurich « PS260330 ») (« Référence corrigée »), unless its sentence's decision markers name only other decisions; otherwise an unretrieved decision is removed. A time limit must cite the statute stating it, except in what the reader wrote about a decision (its facts, holding, relevance), which tells the case's time limits, not the client's.    |
@@ -398,8 +397,7 @@ and in `verification.warnings` and listed in `search_trace.dropped` (the merged
 near duplicates are in neither). Neither the log nor the warnings ever carry a
 query: the queries restate the client's facts, so they appear only in
 `search_trace`; a failed search is reported as a count too.
-The cross-encoder (`RERANK_ENABLED`) scores each search's hits against its
-keyword query. The Swiss keyword searches (rule, adverse and forum) ask for
+The Swiss keyword searches (rule, adverse and forum) ask for
 decisions containing most of their terms
 (`CaseLawSearchPort.search(..., require_most_terms=True)`; the Elasticsearch
 adapter sets `minimum_should_match` 75 %), which read more relevant decisions
@@ -456,8 +454,8 @@ multiply). For the same text match a Swiss case ranks first, then the Grand
 Chamber and key cases, then level 1 cases, then an ordinary judgment against
 another State, which needs a text score more than twice a Swiss case's to
 outrank it; the order of the Swiss cases among themselves is unchanged. It is a
-signal, not a filter. Reranked scores (`RERANK_ENABLED`) are multiplied by the
-same factors. The adapter passes the case's `respondents` and whether it is a
+signal, not a filter.
+The adapter passes the case's `respondents` and whether it is a
 key case (`CaseLawHit.key_case`, `importance` 1) to the engine, which treats a
 Grand Chamber case as a leading decision (its `LEADING_BONUS` and the leading
 quota) only against Switzerland (by its respondents, else « c. Suisse » / « v.
@@ -556,71 +554,12 @@ and the unknown « acts » of G5 its three gold decisions (0 of 3 read, against
 2 of 3). The replay restores that with
 `--set lr_research.case_law:REGIME_CHANGES_BY_ACT=false`.
 
-#### Semantic searches (the dense leg)
-
-A keyword search only finds decisions sharing the plan's words: a decision on
-the same facts in other words (« incarcérée cent trente jours » for « 4,5 mois
-de détention provisoire ») escapes it. With `RESEARCH_DENSE_ENABLED` (default
-off) the stage adds semantic searches of kind `similar`
-(`lr_research.case_law.similar_searches`), in the question's language:
-
-1. per issue, its statement followed by the facts as stated (at most
-   `SIMILAR_FACTS_CHARS`, 800 characters, of them; the whole text at most
-   `SIMILAR_TEXT_CHARS`, 2,000; both cut at a word), counted for that issue;
-   issues with the same text share one search;
-2. the whole question, which serves no issue.
-
-At most five texts (four issues and the question) go to
-`SimilarCaseLawPort.similar(texts, languages=..., sources=..., size=20)` in
-one call, started first and run alongside the keyword searches; it is one
-progress step. The `languages` are the query languages, and English with the
-ECHR. The cap `MAX_SEARCHES` does not apply to them. The Django adapter
-(`literev/libs/research/similar.py`, `ElasticsearchSimilarCaseLaw`):
-
-- searches the courts only (`COURT_LEVELS`): the practice levels
-  (administrative authorities, private tribunals) have no section index, and
-  a decision whose metadata names one is left out;
-- counts the chunks of the selected sources' `<source>_sections` indexes (an
-  alias works; a source without one is skipped) and, when there are none,
-  stops: nothing is embedded;
-- embeds every text in one request with `HYBRID_EMBED_ENGINE`, the engine the
-  section indexes were built with (`similar.embed_queries`, 20 s timeout);
-- runs one `knn` sub-search per text and court level in one `msearch`
-  (`k` = `RESEARCH_DENSE_K`, 50 chunks; `num_candidates` =
-  `RESEARCH_DENSE_NUM_CANDIDATES`, 200), so a large federal index cannot crowd
-  the cantonal courts out;
-- groups the chunks per decision (its best chunk's cosine score, up to three
-  closest chunks of at most 1,200 characters as its passages), reads the
-  decisions' metadata from their case-law indexes in one `mget` (a decision
-  missing there is left out), drops those tagged with a known language not
-  searched, and interleaves the court levels by rank, up to `size` per text.
-
-Elasticsearch's basic licence has no `rrf` retriever, so the engine fuses the
-hits itself, as it fuses a keyword search's: a hit contributes
-`(RANK_K + 1) / (RANK_K + 1 + rank)` within its court level, times
-`SIMILAR_WEIGHT` (1.0, to tune with the replay), to the decision's score (see
-the fusion above) and to its issue. A decision
-found only by meaning ranks like a keyword search's hit at the same rank; one
-found both ways has one more contribution. The similar text adds no term to
-`Candidate.queries`, so the reader's excerpts still centre on the keyword
-terms; the decision's closest chunks are its passages for the model's choice
-and the reading.
-
-The dense leg never fails a research. When it fails (Elasticsearch
-unreachable, every sub-search failed, the embedding refused, timed out or
-short of a text), the failure is logged with its type only and the research
-goes on with the keyword searches; `SearchUnavailable` is still raised only
-when every keyword search failed. With `USE_HACTAR_LLM` on and
-`HYBRID_EMBED_ENGINE` not `hactar`, the leg stays off (a warning says so), so
-the question does not reach OpenAI's embeddings when the research runs on
-Hactar. Its searches are traced apart, in `search_trace.similar`.
-
 A sub-search Elasticsearch rejects for load (HTTP 429,
 `es_rejected_execution_exception` or `circuit_breaking_exception`), whether
 whole or on some of its shards, or that times out, is retried up to
 `MSEARCH_RETRIES` (3) times after 1, 2 and 4 seconds
-(`case_law.msearch_with_retries`, for the keyword, dense and gold-probe
-searches); the last answer is kept, and a partial one adds the warning that
+(`case_law.msearch_with_retries`, for the keyword, similar-decision and
+gold-probe searches); the last answer is kept, and a partial one adds the warning that
 decisions of that level may be missing. These warnings go to
 `verification.warnings` in the memo's language
 (`ElasticsearchCaseLawSearch.warnings_in`, messages
@@ -676,8 +615,7 @@ least `COCITED_MIN` (2) of them is an authority:
   one, and the reader then reads it against every issue) and up to
   `AUTHORITY_QUERIES` (6) of their queries for the reader's excerpts. A failed
   lookup is skipped. The Elasticsearch adapter looks an ATF or a federal docket
-  number up in the federal courts only, and never reranks a lookup
-  (`reference_key`): the cross-encoder reads a citation as text. A decision
+  number up in the federal courts only (`reference_key`). A decision
   found under another of its citations (the judgment an ATF was published
   from) takes the citations and is not added twice;
 - an authority added by a lookup answers no issue in the quota selection (it
@@ -855,32 +793,24 @@ searches included), so a change to how the searches are built is measured on
 it; a hand-written plan (`scripts/retrieval_plans/`) is always searched as a
 planner's would be. Measure retrieval changes with it. Being model-free, it
 scores the quota selection, not the model's choice; `pool` says what the model
-could choose. `--dense` adds the dense leg (a stored research's recorded
-`similar` searches, else, for one run without it, searches built from its
-memo's issues and facts and its detail's `question`; a hand-written plan's
-from its `question`, `facts` and issues) and `--no-dense` leaves it out; with
-several plans a last line totals the gold decisions read, in the pool and
+could choose. With several plans a last line totals the gold decisions read, in the pool and
 found, the MRR and the seconds, so two runs compare directly. A plan with a
 partial or failed search (the port's `warnings`, or failed searches) is marked
 `INVALID` and left out of the total:
 
 ```bash
-python scripts/replay_retrieval.py scripts/retrieval_plans/*.json research-*.json --no-dense --json keyword.json
-python scripts/replay_retrieval.py scripts/retrieval_plans/*.json research-*.json --dense --json dense.json
+python scripts/replay_retrieval.py scripts/retrieval_plans/*.json research-*.json --json replay.json
 python scripts/replay_retrieval.py research-*.json --rebuild --set lr_research.authority:AUTHORITY_POOL=0
 ```
 
-`--dense` embeds the plans' texts with `HYBRID_EMBED_ENGINE`, the only model
-call the replay makes.
-
 `scripts/diagnose_gold.py` says why each gold decision is missed or ranked
-low. It replays the plans the same way (keyword searches only), looks each
+low. It replays the plans the same way, looks each
 gold decision up in every case-law index by citation, docket or record key
 (source, level, language, date) and probes every search the plan ran or the
 cap dropped with the exact Elasticsearch sub-search the adapter sends for the
 decision's court level (`ElasticsearchCaseLawSearch.level_searches`),
 restricted to the decision by an `ids` filter: whether it matches, its rank
-among the level's hits (BM25, before any reranking), and when it does not
+among the level's hits (BM25), and when it does not
 match, whether it would without the language filter, without requiring most
 terms, or without both, and which of the query's words it lacks
 (`literev/libs/research/gold_probe.py`). It prints one line per decision with
@@ -1008,7 +938,7 @@ source in all (two for one issue, four for two or more), at most
 decision before practice), then the best of the others, with the forum's
 courts and the practice cap as in the case-law stage and no minimum per
 level. No model chooses them, and the
-round adds no co-citation lookup and no semantic search. They are read with
+round adds no co-citation lookup. They are read with
 the same excerpts and checks as every other decision, in one wave, beside
 the decisions already read (on top of `max_decisions`), and the writing
 brief receives them like the others.
@@ -1502,7 +1432,7 @@ sélection », step « Décisions »): `read`, the decisions to read first, and
 registry, else `400`). Without a body the new research keeps the original's
 selection. The selection is stored in the research's `options` and reaches
 the engine as `ResearchOptions.lawyer_reads` and `lawyer_excluded`
-(`lr_research.lawyer`): every case-law and dense search of the run is
+(`lr_research.lawyer`): every case-law search of the run is
 wrapped so an excluded decision never comes back (nor through co-citation or
 citation chaining), and after the chooser the decisions to read put the
 lawyer's first (at most `MAX_LAWYER_READS`, 20; one not found again is
@@ -4012,10 +3942,7 @@ written after the reading, "Searching again after reading" above) and the
 `issues` it serves; with `forum_canton` (the canton a `forum` search is
 scoped to, `""` for none) and `regime_changes` they let
 `scripts/replay_retrieval.py` run the same searches again without the model
-(the `after_reading` ones excepted). `similar` lists the semantic searches of the dense
-leg (kind `similar`, the question's one with no issue), empty when it was off;
-they are not in `queries`, so a client reading `queries` sees the keyword
-searches only. Memos stored before these fields existed lack them.
+(the `after_reading` ones excepted). Memos stored before these fields existed lack them.
 
 The rest of `search_trace` records what failed open, so a memo's weak spots
 can be told from its sources alone:
@@ -4043,7 +3970,7 @@ can be told from its sources alone:
   (`not_a_canton`: « Genève »).
 - `statutes_cut`: the labels of the articles found that `MAX_STATUTES` left
   out.
-- `search_outcomes`: one per entry of `queries`, then of `similar`: its
+- `search_outcomes`: one per entry of `queries`: its
   `hits`, whether it `failed`, and the port's report on it
   (`CaseLawHits.report`, a `SearchReport`): `failed_shards` of the
   `total_shards` searched (the hits are partial when it is not 0), the
@@ -4613,15 +4540,6 @@ secrecy (art. 321 CP). What leaves the server, and what stays in it:
   UNIGE-hosted Hactar gateway. Whether OpenAI keeps API data (retention, zero
   data retention, region) depends on the firm's agreement with it; check that
   agreement before using real client facts.
-- **The reranker gets the search queries.** With `RERANK_ENABLED`, the keyword
-  queries built from the question and the candidate passages go to the
-  reranker; with `RERANKER_PROVIDER=cohere` that is Cohere's API. The default
-  `local` provider keeps them on the server.
-- **The embedding provider gets the issues, facts and question.** With
-  `RESEARCH_DENSE_ENABLED`, the dense leg's texts (each issue with the facts as
-  stated, and the question) are embedded with `HYBRID_EMBED_ENGINE`: OpenAI by
-  default, or Hactar. When `USE_HACTAR_LLM` keeps the research on Hactar, the
-  leg stays off unless that engine is Hactar too.
 - **Elasticsearch gets the search queries.** It runs inside the deployment;
   keep its slow-query log off or treat it as holding client data.
 - **Nothing goes to Sentry; log lines carry no content.** Sentry gets errors
@@ -4755,10 +4673,8 @@ included (read-only, each opening logged); keep that group small.
     (coverage per level, sources searched and without results, what the checks
     prove and do not, unsupported sentences, the verifier's remarks, then
     every search, one line each with its language, kind and issue: the
-    queries, the semantic searches and the queries dropped at the cap,
-    collapsed on screen, printed and exported). `search_trace.similar` holds
-    the semantic searches' texts, not decisions, so they sit in D with the
-    other searches; the decisions they found are in A like any other.
+    queries and those dropped at the cap, collapsed on screen, printed and
+    exported).
   - Then the follow-up questions and the disclaimer.
 
   The page, its print and the copied text carry the same content: what the

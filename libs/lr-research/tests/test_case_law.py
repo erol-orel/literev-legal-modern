@@ -832,7 +832,7 @@ def test_an_echr_search_keeps_its_own_ranks() -> None:
     # No Swiss court in the search: nothing to compare with.
     hits = [_ecthr("E1", 3.0, "A c. Suisse"), _ecthr("E2", 2.0, "B c. Suisse")]
     assert level_weights(hits) == {}
-    # Nor with a reranker's logits.
+    # Nor with scores that are not positive.
     assert level_weights([_hit("F1", score=-1.0), *hits]) == {}
 
 

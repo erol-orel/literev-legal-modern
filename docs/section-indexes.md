@@ -1,166 +1,28 @@
-# Hybrid retrieval (BM25 + dense) → rerank
+# Section indexes (`<source>_sections`)
 
-This note answers a concrete question: **how should decisions be retrieved and
-ranked, which method is fastest, which recalls the most, and should the dense
-side run on Hactar or on the VM?** It also specifies exactly what it would take
-to turn hybrid retrieval on for the results table, because — unlike reranking —
-it is **not** a flag-flip: it requires re-indexing the corpus with vectors.
-
-Two pieces have shipped: section RAG reads its chunks from Elasticsearch, with
-a plain dense kNN query (see
-[Section RAG retrieval on Elasticsearch](#section-rag-retrieval-on-elasticsearch)),
-and the research assistant can add a dense leg to its case-law search, fused
-with BM25 client-side (see
-[The research assistant's dense leg](#the-research-assistants-dense-leg),
-behind `RESEARCH_DENSE_ENABLED`, off by default).
-
-## Where we are today
-
-The retrieval pipeline for the results table is:
-
-```
-Elasticsearch BM25 (lexical)  →  cross-encoder rerank of top-K  →  top-N
-```
-
-- **BM25** is the only _candidate generator_. A decision is retrievable only if
-  it shares tokens with the query (after the boolean-query parsing in
-  `lr-query`). Elasticsearch stores the raw document; there is **no
-  `dense_vector` field** in the search indexes (see
-  `libs/etl.py::DataLoader.load_into_es`).
-- **Reranking** (`libs/reranking.py`, shipped, `RERANK_ENABLED`) reorders the
-  BM25 top-K by semantic relevance with a cross-encoder. See
-  [`reranking.md`](./reranking.md).
-- The **dense** vectors that do exist, the section embeddings in the
-  Elasticsearch `<source>_sections` indexes, serve « similar decisions » and the
-  research's dense leg (`libs/research/similar.py`), not candidate generation
-  for the results table.
-
-The key consequence: **reranking cannot recover a decision BM25 never
-returned.** It fixes _ordering_, not _recall_. If the query and a relevant
-decision share no surface tokens — synonymy ("congé" vs "résiliation"),
-paraphrase, or cross-lingual (a French query over a German BGE) — BM25 drops it
-before the reranker ever sees it. That gap is exactly what a dense retriever
-closes. A model-written passage searched with BM25 (HyDE without the dense leg)
-does not: the research assistant tried it, read fewer relevant decisions with
-it and dropped it ([rag-evaluation.md](rag-evaluation.md)).
-
-## The four pipelines, on speed and recall
-
-Numbers below are order-of-magnitude, drawn from public first-stage retrieval
-benchmarks (BEIR / MS MARCO style) and this stack's shape (Swiss multilingual
-legal text, a top-K rerank on CPU). Treat them as _relative_ guidance; the
-[benchmark harness](#measuring-it-on-the-vm) produces real numbers for this
-corpus.
-
-| Pipeline                       | Recall@50 (relative)                         | Added latency / query   | Infra needed                                                 |
-| ------------------------------ | -------------------------------------------- | ----------------------- | ------------------------------------------------------------ |
-| **1. BM25 only**               | baseline                                     | ~10–30 ms (ES)          | none (today)                                                 |
-| **2. BM25 → rerank** (shipped) | **same candidates**, much better ordering    | +150–400 ms (CPU, K=50) | reranker on VM                                               |
-| **3. Hybrid BM25+dense, RRF**  | **+10–25 pts** on paraphrase / cross-lingual | +20–60 ms (added kNN)   | dense vectors in ES; client-side fusion or a paid ES license |
-| **4. Hybrid → rerank**         | best recall **and** ordering                 | +170–460 ms             | both                                                         |
-
-Reading the table:
-
-- **Fastest:** BM25 only. Hybrid adds a second (kNN) query. Elasticsearch's
-  native `rrf` retriever runs both legs and fuses them server-side, but it is a
-  paid feature: on the VM's basic license it returns 403. On the basic license
-  the two legs are two searches fused in Python, so the added cost is one more
-  kNN round trip — still tens of ms, small next to the reranker.
-- **Highest recall:** anything with the **dense** branch (3 or 4). This is the
-  only lever that raises recall; reranking (2) does not. On multilingual legal
-  corpora the dense branch is worth the most precisely where BM25 is weakest —
-  French↔German↔Italian and synonym-heavy legal phrasing.
-- **Best overall:** **4 — hybrid → rerank.** Dense widens the candidate net, RRF
-  fuses lexical + semantic robustly, and the cross-encoder gives the final
-  precise ordering. Latency stays dominated by the reranker you already accepted
-  for (2), so going from 2→4 is almost free on the clock while adding the recall
-  that 2 can't.
-
-### Why RRF (not a weighted score sum)
-
-Reciprocal Rank Fusion combines the two result lists by _rank_, not by score:
-`score(d) = Σ 1 / (k + rank_i(d))`. BM25 scores and cosine similarities live on
-different, non-comparable scales, so a weighted sum needs per-query tuning and
-is brittle. RRF needs no score normalization and is the robust default. Keep the
-cross-encoder as the final precision stage on top of the fused set.
-
-RRF does not need Elasticsearch's `rrf` retriever: the formula is a few lines
-over two ranked lists. The native retriever is a licensed feature that the VM's
-basic license rejects with a 403, so on this deployment the fusion has to run
-client-side unless the license changes.
-
-## Hactar or the VM for the dense vectors?
-
-The dense branch needs an embedding model to (a) embed every decision once at
-index time and (b) embed each query at search time.
-
-**Recommendation: embed on-prem with Hactar's `mxbai-embed-large`, index the
-vectors into the VM's Elasticsearch.**
-
-- **Privacy first.** Decision text is privileged. Hactar (`hactar.unige.ch`) is
-  the university's own gateway; `mxbai-embed-large` (~1024-dim) is multilingual
-  and strong enough for _first-stage_ dense recall — the cross-encoder cleans up
-  final ordering, so the dense model only has to get relevant docs into the
-  candidate set, not rank them perfectly.
-- **Cost.** On-prem embeddings are free per query; OpenAI
-  `text-embedding-3-large` (used for the section RAG) is higher quality
-  (3072-dim) but costs per token and sends the corpus off-prem — an easy no for
-  bulk-embedding the whole lexical corpus.
-- **Consistency.** You must use the **same** model for index-time and query-time
-  embeddings, and the ES `dense_vector` `dims` must match the model (1024 for
-  mxbai). Re-embedding the corpus if you later switch models is the expensive
-  part — pick mxbai and stay.
-
-Do **not** use Hactar for reranking (it has no cross-encoder endpoint; see
-`reranking.md`) — only for embeddings. Reranker stays on the VM.
-
-This recommendation is for the planned decision-level index behind the results
-table, which has not been built. The section indexes that did ship use
-`HYBRID_EMBED_ENGINE`, which defaults to OpenAI (`text-embedding-3-large`,
-3072-dim): the Geneva chambers' section vectors were built with OpenAI, and the
-indexes stay in that vector space.
-
-## What it takes to turn on for the results table (rollout)
-
-Hybrid candidate generation is a deliberate, VM-validated project, not a config
-flag, because step 2 rewrites the index:
-
-1. **Mapping.** Add a `dense_vector` field (`dims: 1024`, `index: true`,
-   `similarity: cosine`) to each search index's mapping.
-2. **Re-index with vectors.** Extend the ingest (`libs/etl.py`) to embed each
-   decision via Hactar at load time and write the vector alongside the document.
-   This is a full re-index of the corpus — the costly, one-time step.
-3. **Query.** Run the BM25 leg and a `knn` leg on the query embedding and fuse
-   them with RRF. Elasticsearch's single-request version (an `rrf` retriever)
-   needs a paid license; on the VM's basic license, send the two searches
-   separately and fuse the ranked lists client-side (the unused `rrf` body
-   builder was removed from `lr_search.hybrid`). Route the results table + RAG
-   candidate selection through
-   it behind a flag of its own, falling back to today's BM25 path when off or on any
-   error (same safety contract as reranking).
-4. **Keep the reranker last.** Feed the fused top-K into
-   `reranking.rerank_documents` unchanged.
-
-Ship it flag-gated and default-off, exactly like reranking, so it is safe to
-merge before the re-index has run on a given environment.
-
-## What is implemented
+Each of these Elasticsearch indexes holds one source's decisions cut into
+chunks, each chunk with its embedding. They serve one thing: the decisions
+outside a dossier closest in meaning to one of its own, on the theme map
+(`libs/research/similar.py`, `similar_decisions`: the decision's cached
+embedding, one `knn` sub-search per court level, its closest chunk per
+decision). Neither the case-law searches (BM25) nor the questions to the
+decisions (read whole) use them. Searching by meaning and reranking were
+measured for the research and removed: see
+[rag-evaluation.md](rag-evaluation.md), « What was tried ».
 
 ### Builders (`lr_search.hybrid`, `lr_search.indexing`)
 
 `lr_search.hybrid` holds the mapping builders: pure dict transforms,
 unit-tested without a cluster. `section_index_mapping(dims)` puts the BM25
 `text` _and_ the quantized (`int8_hnsw`) `section_vector` on one document, so
-lexical and dense retrieval can hit one store. The vector is indexed but left
+one store holds both. The vector is indexed but left
 out of the stored `_source` (`_source.excludes`), and `_meta.lr_section_mapping`
 records `SECTION_MAPPING_VERSION` (1); see
 [Compact section indexes](#compact-section-indexes-reindex_sections).
 `section_copy_mapping` turns an older index's mapping into that one (same
 fields, same vector `dims`, similarity and index options) and
 `vectors_in_source` tells whether an index still stores its vectors in
-`_source`. There is no fused query builder:
-the `rrf` retriever returns 403 on the VM's basic license, so the planned
-candidate generation fuses client-side (see the rollout above).
+`_source`.
 
 `lr_search.indexing` is the write-side companion: `section_document(…)` builds
 the `_source` (BM25 `text` + the dense `section_vector` on one document),
@@ -238,41 +100,7 @@ answered from the chunks closest to the question, about 40 % of a decision. Each
 decision is now read whole. On 64 answers over 32 decisions (Geneva chambers and
 ATF), a blind comparison preferred the whole decision for 52 and the chunks for
 4; faithfulness rose from 0.94 to 0.98. The `<source>_sections` indexes serve «
-similar decisions » on the theme map and the dense leg below.
-
-### The research assistant's dense leg
-
-The research assistant's case-law search is BM25 only unless
-`RESEARCH_DENSE_ENABLED=true`. With it on, the same `<source>_sections`
-indexes serve candidate generation across decisions (the contract is in
-[legal-research.md](legal-research.md), « Semantic searches (the dense leg) »):
-
-- The texts are each issue's statement with the facts as stated, and the
-  whole question: at most nine, embedded in **one** request with
-  `HYBRID_EMBED_ENGINE` (`similar.embed_queries`, 20 s
-  timeout), only when a selected source's section index holds chunks (one
-  `count` over the `<source>_sections` aliases first).
-- One plain `knn` sub-search per text and court level (federal, cantonal,
-  international: practice has no section index), all in one `msearch`
-  (`k` = `RESEARCH_DENSE_K`, 50; `num_candidates` =
-  `RESEARCH_DENSE_NUM_CANDIDATES`, 200), returning the chunks' `record_key`,
-  `source` and `text` (the vector is not in `_source`).
-- Chunks are grouped per decision (best chunk score, up to three closest
-  chunks as passages) and the decisions' metadata read from their case-law
-  indexes with one `mget` (`literev/libs/research/similar.py`).
-- Fusion is client-side, by rank within each court level, in the engine
-  (`lr_research.case_law.merge_hits`): a semantic search counts as one more
-  search, weighted `SIMILAR_WEIGHT` (1.0). No `rrf` retriever, no score sum:
-  BM25 and cosine scores are not on one scale.
-- It fails open: any failure is logged by type and the research goes on with
-  BM25. It runs beside the keyword searches, so it adds about the embedding
-  request's time to the case-law stage only when that request is slower than
-  the keyword searches.
-
-A source gets the dense leg once its section index is built; the federal
-courts' (`bundesgericht`) follows when it is. Measure it with the replay
-(`python scripts/replay_retrieval.py … --dense` against `--no-dense`, see
-[legal-research.md](legal-research.md)) before switching it on.
+similar decisions » on the theme map alone.
 
 ### Building a source's section index on a deployment
 
@@ -432,7 +260,7 @@ default. Elasticsearch's own merges make segments of up to 5 GB, which hold most
 of the chunks and little recovery source; ten leaves the largest of them and
 rewrites the recent ones. With 10 segments a kNN search visits up to ten graphs
 per shard: the section RAG's search, filtered to one decision, barely notices;
-an unfiltered one (the research dense leg) is slower. After the merge the
+an unfiltered one is slower. After the merge the
 command prints the store and, when it is still more than 25 % above the
 estimate, about what a merge into one segment would leave.
 
@@ -605,41 +433,3 @@ roll back. To return to the old index anyway, delete the version the alias
 names (which removes the alias) and restore `<source>_sections` from the
 snapshot of step 0, or rebuild it with
 `embed_sections_to_es --source <source> --recreate`.
-
-## Measuring it on the VM
-
-`scripts/bench_retrieval.py` is a standalone benchmark (plain `elasticsearch`
-client, no Django) that reports **latency percentiles** and, given a small
-labelled query→relevant-record_key set, **recall@k** for BM25 today and for the
-hybrid query once vectors are indexed. Run it against the live index after each
-rollout step to replace the order-of-magnitude table above with real numbers for
-this corpus:
-
-```bash
-# latency only (works today, BM25):
-python scripts/bench_retrieval.py --index <index> --queries scripts/bench_queries.sample.json
-
-# with a labelled set, prints recall@k too:
-python scripts/bench_retrieval.py --index <index> --queries labelled.json --k 10 20 50
-```
-
-`--mode hybrid` sends the native `rrf` retriever, so on the VM's basic license
-it gets the same 403 the section path did. Until the fusion moves client-side or
-the license changes, only `--mode bm25` runs there.
-
-## Bottom line
-
-- Reranking (shipped) was the right first move: the biggest _ordering_ win, a
-  pure flag-flip, safe to leave on.
-- **Hybrid → rerank is the best method** for both recall and precision, and the
-  dense branch is the _only_ thing that raises recall. It is worth doing.
-- It is gated on a one-time re-index of the decisions with vectors in the VM's
-  Elasticsearch (the recommendation above is on-prem Hactar `mxbai-embed-large`)
-  and, on the basic license, on fusing the BM25 and kNN results client-side.
-  Keep the reranker as the final stage and validate the gain with
-  `scripts/bench_retrieval.py`.
-- Section RAG retrieval runs on Elasticsearch only, as dense kNN over the OpenAI
-  section vectors of the `<source>_sections` indexes.
-- The research assistant's case-law search can fuse a dense leg over the same
-  section indexes with its BM25 searches, client-side by rank, behind
-  `RESEARCH_DENSE_ENABLED` (off until the replay shows its gain).

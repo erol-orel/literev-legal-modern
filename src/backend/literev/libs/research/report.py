@@ -143,8 +143,8 @@ _KINDS = ("awarded", "claimed", "costs", "other")
 _CONFIDENCES = ("high", "medium", "low")
 _RATINGS = ("good", "uncertain", "poor")
 _STANCES = ("favourable", "adverse", "mixed", "neutral")
-# What a case-law search looked for; ``similar`` is a semantic search,
-# ``after_reading`` a query written after the reading.
+# What a case-law search looked for; ``after_reading`` is a query
+# written after the reading.
 _SEARCH_KINDS = (
     "forum",
     "leading",
@@ -152,7 +152,6 @@ _SEARCH_KINDS = (
     "adverse",
     "echr",
     "after_reading",
-    "similar",
 )
 
 _MARKER = re.compile(r"\[\s*([LS]\d+(?:\s*[,;]\s*[LS]\d+)*)\s*\](?!\()")
@@ -922,7 +921,6 @@ def normalize_memo(raw: Any) -> Memo:
         "search_trace": {
             "queries": _search_queries(trace.get("queries")),
             "dropped": _search_queries(trace.get("dropped")),
-            "similar": _search_queries(trace.get("similar")),
             "forum_canton": text_of(trace.get("forum_canton")),
             "regime_changes": [
                 {

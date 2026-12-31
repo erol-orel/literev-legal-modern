@@ -46,7 +46,6 @@ Five properties matter for the engine:
 
 from __future__ import annotations
 
-import dataclasses
 import functools
 import hashlib
 import html
@@ -58,11 +57,9 @@ import time
 
 from typing import Any, Callable, Hashable, Iterable, Sequence, TypeVar
 
-from django.conf import settings
 from django.core.cache import cache
 from django.utils.html import strip_tags
 
-from literev.libs.reranking import rerank_scores
 from literev.libs.research.decision_links import decision_links, hit_source
 from literev.libs.research.es_client import elasticsearch_client
 from literev.libs.sources import SOURCES, SourceInfo, source_info
@@ -164,7 +161,6 @@ MSEARCH_BACKOFF_S = 1.0
 REJECTION_ERRORS = frozenset(
     {"es_rejected_execution_exception", "circuit_breaking_exception"}
 )
-MAX_RERANK_POOL = 100
 TITLE_FALLBACK_CHARS = 200
 # The research searches find only decisions with a text to read
 # (``document_text``, or the ``document`` markup :meth:`fetch_text` falls
@@ -668,7 +664,7 @@ def authority_ranked(body: dict[str, Any]) -> dict[str, Any]:
 
     The query becomes a ``function_score`` (``score_mode: max``,
     ``boost_mode: multiply``), so a document matching no factor keeps its
-    score, and the factor fields are returned for :func:`authority_factor`.
+    score, and the factor fields are returned with the hits.
     """
     functions = [
         {
@@ -698,22 +694,6 @@ def authority_ranked(body: dict[str, Any]) -> dict[str, Any]:
         },
         "_source": list(dict.fromkeys([*body["_source"], *fields])),
     }
-
-
-def authority_factor(document: dict[str, Any]) -> float:
-    """The factor :func:`authority_ranked` gives ``document`` (``_source``).
-
-    Applied to reranked scores, which replace Elasticsearch's.
-    """
-    factor = 1.0
-    for field, values, weight in AUTHORITY_FACTORS:
-        held = document.get(field)
-        if any(
-            value in values
-            for value in (held if isinstance(held, list) else [held])
-        ):
-            factor = max(factor, weight)
-    return factor
 
 
 def _text(value: Any) -> str:
@@ -917,48 +897,6 @@ def hit_to_case_law(hit: dict[str, Any]) -> CaseLawHit | None:
         ),
         key_case=_text(document.get("importance")) == "1",
     )
-
-
-def _rerank_text(hit: CaseLawHit) -> str:
-    parts = [hit.title, hit.summary, *hit.passages]
-    text = "\n".join(part for part in parts if part)
-    return text[: int(getattr(settings, "RERANK_MAX_CHARS", 2000))]
-
-
-def _rerank_by_level(
-    query: str,
-    groups: dict[str, list[CaseLawHit]],
-    factors: dict[tuple[str, str], float],
-) -> dict[str, list[CaseLawHit]]:
-    """Reorder each level's hits by cross-encoder relevance, failing open.
-
-    One reranker call scores every candidate; each level is then sorted on
-    its own so the per-level interleaving keeps its balance. Any reranker
-    failure keeps the BM25 order. Reranked hits carry the reranker score,
-    multiplied by their ``factors`` entry (:func:`authority_factor`, keyed
-    by source and record key; 1 when absent).
-    """
-    flat = [hit for level in LEVEL_ORDER for hit in groups.get(level, [])]
-    if len(flat) < 2:
-        return groups
-    scores = rerank_scores(query, [_rerank_text(hit) for hit in flat])
-    if scores is None or len(scores) != len(flat):
-        return groups
-    reranked: dict[str, list[CaseLawHit]] = {}
-    position = 0
-    for level in LEVEL_ORDER:
-        hits = groups.get(level, [])
-        scored = [
-            dataclasses.replace(
-                hit,
-                score=float(scores[position + i])
-                * factors.get((hit.source, hit.record_key), 1.0),
-            )
-            for i, hit in enumerate(hits)
-        ]
-        position += len(hits)
-        reranked[level] = sorted(scored, key=lambda h: h.score, reverse=True)
-    return reranked
 
 
 def interleave_levels(
@@ -1262,11 +1200,8 @@ class ElasticsearchCaseLawSearch:
         those of ``levels`` when given, only the cantonal courts of
         ``cantons`` when given; with
         ``require_most_terms``, a decision must contain
-        ``KEYWORD_MINIMUM_SHOULD_MATCH`` of the query's terms), optionally
-        reranks each level with the cross-encoder (``RERANK_ENABLED``) and
-        interleaves the levels by rank. A lookup by reference
-        (:func:`reference_key`) is never reranked: the cross-encoder
-        reads a citation as text, and could drop the decision it names.
+        ``KEYWORD_MINIMUM_SHOULD_MATCH`` of the query's terms), and
+        interleaves the levels by rank.
 
         The hits carry a :class:`~lr_contracts.research.SearchReport`: the
         shards that failed of those searched by the levels answered, the
@@ -1280,18 +1215,11 @@ class ElasticsearchCaseLawSearch:
         """
         text = (query or "").strip()
         size = max(1, min(int(size), MAX_SIZE))
-        rerank = bool(getattr(settings, "RERANK_ENABLED", False)) and not (
-            reference_key(text)
-        )
-        pool = size
-        if rerank:
-            top_k = int(getattr(settings, "RERANK_TOP_K", 50))
-            pool = max(size, min(top_k, MAX_RERANK_POOL))
         plan = self.level_searches(
             text,
             languages=languages,
             sources=sources,
-            size=pool,
+            size=size,
             cantons=cantons,
             require_most_terms=require_most_terms,
             levels=levels,
@@ -1315,7 +1243,6 @@ class ElasticsearchCaseLawSearch:
                 )
             )
         groups: dict[str, list[CaseLawHit]] = {}
-        factors: dict[tuple[str, str], float] = {}
         failed_shards = total_shards = 0
         for level, result in results.items():
             if level in failed:
@@ -1341,16 +1268,8 @@ class ElasticsearchCaseLawSearch:
             groups[level] = []
             for hit in (result.get("hits") or {}).get("hits") or []:
                 mapped = hit_to_case_law(hit)
-                if mapped is None:
-                    continue
-                groups[level].append(mapped)
-                if level == "international":
-                    factors[(mapped.source, mapped.record_key)] = (
-                        authority_factor(hit.get("_source") or {})
-                    )
-
-        if rerank:
-            groups = _rerank_by_level(text, groups, factors)
+                if mapped is not None:
+                    groups[level].append(mapped)
         return CaseLawHits(
             interleave_levels(groups, size),
             SearchReport(
@@ -1384,8 +1303,7 @@ class ElasticsearchCaseLawSearch:
         languages, sources, cantons, require_most_terms, levels
             As for :meth:`search`.
         size
-            Hits each sub-search returns (the reranker's pool when it is
-            on).
+            Hits each sub-search returns.
 
         Returns
         -------

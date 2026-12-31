@@ -37,8 +37,7 @@ shared algorithms in `libs/` free of Django imports.
 | [federal-court-integration.md](federal-court-integration.md) | Adding Swiss Federal Court decisions (DE/FR/IT): sources, ES schema, multilingual steps, and prerequisites           |
 | [echr-integration.md](echr-integration.md)                   | European Court of Human Rights case law from HUDOC: endpoints, terms of use, schema, citations, import               |
 | [adverse-authority.md](adverse-authority.md)                 | Case-law citation graph: surfacing adverse/distinguishing authority and "is this still good law?" signals            |
-| [reranking.md](reranking.md)                                 | Cross-encoder reranking of the BM25 candidate set: where to run it (VM vs Hactar) and how to enable it               |
-| [hybrid-retrieval.md](hybrid-retrieval.md)                   | BM25 vs hybrid (BM25+dense, RRF) → rerank: speed/recall trade-offs, Hactar-vs-VM, rollout, and a benchmark           |
+| [section-indexes.md](section-indexes.md)                     | The `<source>_sections` vector indexes behind « similar decisions »: build, compaction, production runbook          |
 | [statutes.md](statutes.md)                                   | Federal statutes from Fedlex: article-level index `fedlex_articles`, citation parser, import command and statute API; Geneva statutes from silgeneve.ch (`rsge_articles`); the other cantons' from their official collections (`cantonal_articles`) |
 | [billing.md](billing.md)                                     | Paid access: codes, credits, Stripe, settings, opening it                                                         |
 | [doctrine.md](doctrine.md)                                   | Legal doctrine from Onlinekommentar.ch (CC BY 4.0): licence and attribution, API, margin-paragraph index, import   |

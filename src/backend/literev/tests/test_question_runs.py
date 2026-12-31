@@ -289,11 +289,8 @@ def test_only_as_many_decisions_as_wanted_are_asked(run, score) -> None:
         RAGAnswer=reply,
         SummaryGeneralAnswer=SUMMARY,
     )
-    with (
-        mock.patch.object(
-            rag_answers, "sort_documents_by_es_score", lambda _p, d: d
-        ),
-        mock.patch.object(rag_answers, "rerank_documents", lambda _p, d: d),
+    with mock.patch.object(
+        rag_answers, "sort_documents_by_es_score", lambda _p, d: d
     ):
         ask(run, ids, model, max_answers=3)
     assert run.valid_answer_count == 3

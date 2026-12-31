@@ -49,9 +49,8 @@ function QueryList({
 
 /**
  * The searches the engine ran (with what each looked for and the issues it
- * served), the semantic searches of the dense leg and the searches the cap
- * left out: collapsed on screen, one line each on paper, so the printed memo
- * says how it was found.
+ * served) and the searches the cap left out: collapsed on screen, one line
+ * each on paper, so the printed memo says how it was found.
  */
 export function SearchQueries({
   memo,
@@ -66,9 +65,7 @@ export function SearchQueries({
   const groups = searchQueryGroups(memo, labels);
   if (groups.length === 0) return null;
   return (
-    <Disclosure
-      label={`${labels.showQueries} (${trace.queries.length + trace.similar.length})`}
-    >
+    <Disclosure label={`${labels.showQueries} (${trace.queries.length})`}>
       <div className="mt-3 space-y-4 print:mt-1 print:space-y-2">
         {groups.map((group) => (
           <div key={group.label} className="space-y-1.5 print:space-y-0.5">

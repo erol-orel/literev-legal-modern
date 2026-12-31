@@ -283,10 +283,9 @@ def after_reading_searches(
     """
     run_stems: dict[str, list[frozenset[str]]] = {}
     for search in ran:
-        if search.kind != "similar":
-            run_stems.setdefault(search.language, []).append(
-                query_stems(search.query)
-            )
+        run_stems.setdefault(search.language, []).append(
+            query_stems(search.query)
+        )
     searches: list[Search] = []
     for rank in range(AFTER_READING_QUERIES):
         for issue_id in issue_ids:
@@ -519,25 +518,17 @@ def search_after_reading(
 def add_round(case_law: CaseLawResult, round_: AfterReading) -> None:
     """Record the round's searches and decisions in ``case_law``.
 
-    The searches, their hits and outcomes go before the ``similar`` ones
-    (so ``search_trace.search_outcomes`` stays one per entry of
-    ``queries``, then of ``similar``), those left out to ``dropped``; the
+    The searches, their hits and outcomes go after the others (so
+    ``search_trace.search_outcomes`` stays one per entry of ``queries``),
+    those left out to ``dropped``; the
     decisions found that no earlier search found join ``ranked`` (after
     the others), those found again take the round's issues, and the
     decisions to read join ``selected`` (as the ``ranked`` entry, so a
     decision found again is one candidate).
     """
-    position = next(
-        (
-            index
-            for index, search in enumerate(case_law.searches)
-            if search.kind == "similar"
-        ),
-        len(case_law.searches),
-    )
-    case_law.searches[position:position] = round_.searches
-    case_law.results[position:position] = round_.results
-    case_law.outcomes[position:position] = round_.outcomes
+    case_law.searches.extend(round_.searches)
+    case_law.results.extend(round_.results)
+    case_law.outcomes.extend(round_.outcomes)
     case_law.dropped.extend(round_.dropped)
     known = {candidate.key: candidate for candidate in case_law.ranked}
     for candidate in round_.found:

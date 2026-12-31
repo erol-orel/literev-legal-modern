@@ -4,6 +4,9 @@
 - **Date:** 2026-08-11
 - **Deciders:** LiteRev maintainers
 - **Supersedes:** —
+- **Note (2026-12-31):** hybrid retrieval and reranking were measured on the
+  research's gold decisions, did not beat the keyword searches and were removed
+  ([rag-evaluation.md](../rag-evaluation.md), « What was tried »).
 
 ## Context
 
@@ -42,8 +45,8 @@ This works, but it carries structural cost:
   the lexical query never touches, so today's answers are effectively BM25 +
   a separate Chroma lookup, not a single fused hybrid ranking.
 
-The [hybrid-retrieval](../hybrid-retrieval.md) and [reranking](../reranking.md)
-docs already describe the target retrieval *quality* (BM25 + dense, RRF-fused,
+The hybrid-retrieval and reranking docs (removed since, see the note below)
+already describe the target retrieval *quality* (BM25 + dense, RRF-fused,
 then cross-encoder rerank). This ADR is about the *topology* underneath it.
 
 ## Decision
