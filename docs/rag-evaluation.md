@@ -303,6 +303,7 @@ all were removed on 31 December 2026.
 | The same, fused with the keyword ranking | same | 32 | 42 |
 | Cross-encoder, small (`mMARCO MiniLM`), best mix | same, 300 candidates each | 41 | 42 |
 | Cross-encoder, large (`bge-reranker-v2-m3`), best mix | same | 42 | 42 |
+| The same, scored per issue, best mix | same | 43 (29 among the first 5, about 45 s an issue) | 42 (31 among the first 5) |
 
 The reranked candidates were those the keyword searches had found, and the gold
 decisions are often leading cases: a set of hard questions validated by lawyers
