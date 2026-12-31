@@ -343,7 +343,7 @@ natural-language → boolean conversion answer « service unavailable » instead
 | Variable                     | Description                                                                                                                                                      |
 | ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `NUMBER_THREADS_ALLOWED`     | multiprocessing and worker parallelism                                                                                                                           |
-| `NUMBA_CACHE_DIR`            | writable cache directory for Numba/PacMAP compiled functions; defaults to `/tmp/literev/numba-cache`                                                             |
+| `NUMBA_CACHE_DIR`            | writable cache directory for Numba/UMAP compiled functions; defaults to `/tmp/literev/numba-cache`                                                             |
 | `CLUSTERING_MIN_DOCUMENTS`   | minimum corpus size before clustering runs (default 20)                                                                                                          |
 | `LIMIT_NUMBER_REFINEMENTS`   | refinements a project may have (default 15); not in `.env.tpl` (an empty value is refused)                                                                       |
 | `LIMIT_NUMBER_ITERATIONS`    | iterations a refinement may have (default 15); not in `.env.tpl`                                                                                                 |

@@ -1,16 +1,14 @@
 """Themes from vectors: grouped by meaning across languages, seeded."""
 
-from unittest.mock import patch
-
 import numpy as np
 import pytest
 
-from lr_clustering import themes
 from lr_clustering.themes import (
+    MAX_THEMES,
+    THEME_MIN_SIZE,
     centre_languages,
-    min_theme_size,
     semantic_themes,
-    wanted_themes,
+    theme_counts,
 )
 
 
@@ -81,44 +79,40 @@ def test_centring_removes_the_language_offset() -> None:
     assert np.allclose(centred, [[0, 1], [0, -1], [0, 1], [0, -1]])
 
 
-def test_sizes_and_errors() -> None:
-    assert min_theme_size(20) == 4
-    assert min_theme_size(300) == 15
-    assert min_theme_size(5000) == 40
+def test_errors_and_no_decision() -> None:
     with pytest.raises(ValueError):
         semantic_themes(np.eye(3), ["fr"])
     assert semantic_themes(np.zeros((0, 4)), []).count == 0
 
 
-def test_too_few_themes_take_the_leaves_of_the_tree() -> None:
-    """« eom » keeps one huge theme and a small one on a dossier about one
-    question; the leaves of the cluster tree, its sub-questions, are taken
-    when there are more of them."""
-    vectors, languages, _ = _corpus(per_group=100)
-    count = len(vectors)
-    coarse = np.asarray([0] * (count - 20) + [1] * 20)
-    fine = np.arange(count) % 7
-    picked: list[str] = []
+def test_the_number_of_themes_follows_the_number_of_decisions() -> None:
+    assert list(theme_counts(20)) == [2]
+    assert list(theme_counts(100)) == [2, 3, 4, 5]
+    assert list(theme_counts(300)) == [4, 5, 6, 7, 8]
+    assert theme_counts(10_000) == range(6, MAX_THEMES + 1)
 
-    def cluster(space: np.ndarray, size: int, method: str) -> np.ndarray:
-        picked.append(method)
-        return coarse if method == "eom" else fine
 
-    with patch.object(themes, "_cluster", side_effect=cluster):
-        layout = semantic_themes(vectors, languages)
-    assert picked == ["eom", "leaf"]
-    assert layout.count == 7
+@pytest.mark.parametrize("count", [8, 9, 12, 20, 29, 30, 31, 45])
+def test_small_dossiers_have_a_map(count: int) -> None:
+    rng = np.random.default_rng(count)
+    layout = semantic_themes(rng.normal(size=(count, 32)), ["fr"] * count)
+    assert layout.coordinates.shape == (count, 2)
+    assert np.isfinite(layout.coordinates).all()
+    assert 1 <= layout.count <= 3
 
-    picked.clear()
-    with patch.object(
-        themes,
-        "_cluster",
-        side_effect=lambda space, size, method: (
-            picked.append(method) or np.arange(count) % 8
-        ),
-    ):
-        assert semantic_themes(vectors, languages).count == 8
-    assert picked == ["eom"]
-    assert wanted_themes(20) == 2
-    assert wanted_themes(300) == 6
-    assert wanted_themes(5000) == 6
+
+def test_the_same_decision_many_times_is_one_theme() -> None:
+    """Centring leaves nothing of identical vectors."""
+    layout = semantic_themes(np.ones((40, 16)), ["fr"] * 40)
+    assert np.isfinite(layout.coordinates).all()
+    assert layout.count == 1
+
+
+def test_a_tiny_theme_is_avoided() -> None:
+    """Two decisions far from the rest do not make a theme of their own."""
+    rng = np.random.default_rng(2)
+    groups = np.repeat(np.eye(16)[:3], 40, axis=0)
+    vectors = np.vstack([groups, np.eye(16)[[9, 9]]])
+    vectors = vectors + rng.normal(size=vectors.shape) * 0.05
+    layout = semantic_themes(vectors, ["fr"] * len(vectors))
+    assert np.bincount(layout.themes).min() >= THEME_MIN_SIZE
