@@ -845,11 +845,9 @@ No paid run was needed; the effect on a new G1 run is not measured yet.
     `lr_legal.split_decision` (used by the research reading stage and the
     decision API's `sections`) finds the reasoning of most federal, cantonal and
     ECtHR decisions in fr/de/it/en; project RAG still uses
-    `lr_query.parsing.extract_after_endroit` (French « en droit » only) and the
-    Geneva-only headings of `management/commands/utils/split_document.py`, which
-    feed the stored section collections (`lr_rag` `prepare_chunks`, via
-    `rag_answers.py` and `nlp.py`). Switching means rebuilding those
-    collections.
+    `lr_query.parsing.extract_after_endroit` (French « en droit » only) in
+    `lr_rag.prepare_chunks`, for the passages of the theme titles and of
+    decisions too long to be read whole.
 33. **`RESEARCH_LLM_MAX_CONTEXT` must match the model**: the 128,000 default was
     set for `gpt-4.1-mini`; a `RESEARCH_LLM_MODEL` with a smaller window needs a
     smaller value, or writing calls fail on context length. The new default,

@@ -51,7 +51,6 @@ from literev.libs.openai_chat import (
 )
 from literev.libs.rag_classes import OpenAIChatGen
 from literev.management.commands import count_tokens, faithfulness_metrics
-from literev.management.commands.utils import classify_mineur_majeur
 from literev.models import Document
 
 TEMPERATURE_PREFIXES = ("gpt-4", "gpt-3.5", "chatgpt-4o")
@@ -460,21 +459,6 @@ class TestCallSites:
             _visible(request["max_completion_tokens"], chat_model, "none")
             == 16384
         )
-
-    def test_decision_segmentation_command(
-        self, chat_model: str, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        client = FakeChatClient("Majeure: ...", '{"Majeure": []}')
-        monkeypatch.setattr(classify_mineur_majeur, "_openai_client", client)
-
-        result = classify_mineur_majeur.classify_decision("Texte.")
-
-        assert result == {"Majeure": []}
-        assert len(client.requests) == 2
-        for request in client.requests:
-            assert request["model"] == chat_model
-            assert request_problems(chat_model, request) == []
-        assert client.requests[1]["response_format"] == {"type": "json_object"}
 
     def test_faithfulness_judge(self, chat_model: str) -> None:
         client = FakeChatClient('{"statements": []}')
