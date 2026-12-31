@@ -20,3 +20,4 @@ ADR that supersedes the earlier one.
 | [0010](0010-dossier-in-steps.md)                      | Proposed | The dossier in steps: Question → Décisions → Thèmes (by meaning, automatic) → Interroger → Réponse; themes from decision embeddings centred per language, drawn in React            |
 | [0011](0011-dossiers-shared-with-a-user.md)           | Accepted | A user sees and works on every dossier of another (`DossierShare`, set in the admin); only the owner deletes                                                                        |
 | [0012](0012-paid-access-with-stripe.md)               | Accepted | Paid access by prepaid credits (single, pack, month) on Stripe's hosted pages; access codes and the users of before stay free; off by default |
+| [0013](0013-themes-by-umap-and-k-means.md)            | Accepted | Themes by UMAP and k-means instead of PaCMAP and HDBSCAN, measured on the production dossiers |

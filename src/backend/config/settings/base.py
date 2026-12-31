@@ -36,9 +36,9 @@ env = environ.Env()
 
 SERVICE_NAME = "literev"
 
-# PaCMAP imports Numba-compiled functions with caching enabled. Some container
+# UMAP imports Numba-compiled functions with caching enabled. Some container
 # and editable-install environments do not provide a usable package-local cache
-# locator, so make the cache explicit before PaCMAP can be imported.
+# locator, so make the cache explicit before UMAP can be imported.
 os.environ["NUMBA_CACHE_DIR"] = (
     os.environ.get("NUMBA_CACHE_DIR") or "/tmp/literev/numba-cache"
 )

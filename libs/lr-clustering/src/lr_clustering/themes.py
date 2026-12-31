@@ -4,43 +4,47 @@ A dossier's decisions are grouped by meaning, not by words: one embedding
 per decision, each language's mean vector subtracted (the embeddings of a
 multilingual model still sit apart by language, so French, German and
 Italian decisions on one question would otherwise form three groups), a
-layout reduced by PaCMAP, and density clusters (HDBSCAN) with parameters
-that depend only on the number of decisions (the leaves of its cluster tree
-when its usual selection gives too few themes, :func:`wanted_themes`). No hyperparameter search: on
-the corpora of a dossier (tens to a few thousand decisions) the
-size-dependent minimum cluster size gave stable themes in seconds, where the
-former Optuna study over TF-IDF took minutes and split the map by language.
+layout reduced by UMAP, and k-means, the number of themes chosen by the
+silhouette of the embeddings themselves.
 
-Every decision belongs to a theme: the points HDBSCAN leaves out join the
-theme whose centre is nearest in the clustering space, so the lawyer never
-sees an « unclassified » heap.
+Every decision belongs to a theme by construction, so the lawyer never sees
+an « unclassified » heap. Measured on the production dossiers against PaCMAP
+and HDBSCAN (ADR 0013).
 """
 
 from __future__ import annotations
 
+import math
+
 from dataclasses import dataclass
 
-import hdbscan
 import numpy as np
 import numpy.typing as npt
-import pacmap
+import umap
 
-# The smallest theme: a share of the decisions, at least THEME_MIN_SIZE and
-# at most THEME_MAX_SIZE (a theme of a large corpus need not hold hundreds of
-# decisions to be one).
-THEME_SIZE_SHARE = 0.05
-THEME_MIN_SIZE = 4
-THEME_MAX_SIZE = 40
+from sklearn.cluster import KMeans
+from sklearn.decomposition import PCA
+from sklearn.metrics import silhouette_score
+
 # Dimensions the decisions are clustered in (the map itself is 2-D).
 CLUSTER_DIMENSIONS = 8
-# HDBSCAN's « excess of mass » selection keeps the most persistent clusters:
-# on a dossier's decisions, all on one question, often one huge theme and a
-# small one. Below this many themes per decisions (one per
-# DECISIONS_PER_THEME, at most MAX_WANTED_THEMES), the leaves of its cluster
-# tree are taken instead: on the production dossiers (about 300 decisions)
-# 7 to 9 themes of 16 to 85 decisions, languages mixed, where « eom » gave 2.
-DECISIONS_PER_THEME = 50
-MAX_WANTED_THEMES = 6
+# Above LARGE decisions the vectors are cut to their main components first:
+# twice as fast on 1,700 decisions. Not below: on dossiers of 300 it cost a
+# little of the themes' quality.
+LARGE = 1000
+MAIN_COMPONENTS = 100
+# Neighbours UMAP links each decision to.
+NEIGHBOURS = 15
+# Fewer decisions than this are clustered on their vectors: UMAP needs more
+# neighbours than they have.
+MIN_REDUCED = 30
+# The most themes a map shows.
+MAX_THEMES = 12
+# A theme of fewer decisions says little: a number of themes giving one is
+# taken only when every number does.
+THEME_MIN_SIZE = 4
+# Decisions the silhouette is measured on, at most (its cost is quadratic).
+SILHOUETTE_SAMPLE = 2000
 # Fewer decisions than this: one theme, no clustering.
 MIN_DECISIONS = 8
 SEED = 5
@@ -93,42 +97,57 @@ def centre_languages(vectors: FloatArray, languages: list[str]) -> FloatArray:
     return centred / norms
 
 
-def min_theme_size(count: int) -> int:
-    """The smallest theme for ``count`` decisions."""
-    size = round(count * THEME_SIZE_SHARE)
-    return int(min(THEME_MAX_SIZE, max(THEME_MIN_SIZE, size)))
-
-
-def wanted_themes(count: int) -> int:
-    """The fewest themes a map of ``count`` decisions should have before
-    the finer selection is tried."""
-    return int(min(MAX_WANTED_THEMES, max(2, count // DECISIONS_PER_THEME)))
-
-
-def _cluster(
-    space: FloatArray, size: int, method: str
-) -> npt.NDArray[np.int64]:
-    """HDBSCAN labels with the minimum theme ``size`` and ``method``."""
-    clusterer = hdbscan.HDBSCAN(
-        min_cluster_size=size,
-        min_samples=max(2, size // 2),
-        cluster_selection_method=method,
-    )
-    return clusterer.fit_predict(space).astype(np.int64)
+def theme_counts(count: int) -> range:
+    """The numbers of themes tried for ``count`` decisions: 2 for a few
+    dozen, 4 to 8 for three hundred, 6 to 12 for a thousand and more."""
+    most = min(MAX_THEMES, max(2, int(math.sqrt(count) / 2)))
+    return range(max(2, most // 2), most + 1)
 
 
 def _reduce(vectors: FloatArray, dimensions: int) -> FloatArray:
-    """PaCMAP to ``dimensions``, seeded."""
-    neighbours = int(min(10, max(2, len(vectors) - 2)))
-    reducer = pacmap.PaCMAP(
+    """UMAP to ``dimensions``, seeded; packed tight to cluster, looser for
+    the map."""
+    reducer = umap.UMAP(
         n_components=dimensions,
-        n_neighbors=neighbours,
+        n_neighbors=min(NEIGHBOURS, len(vectors) - 1),
+        min_dist=0.1 if dimensions == 2 else 0.0,
+        metric="cosine",
+        # The spectral start needs more points than dimensions to spare.
+        init="spectral" if len(vectors) >= MIN_REDUCED else "random",
         random_state=SEED,
-        apply_pca=vectors.shape[1] > 100,
+        n_jobs=1,
     )
-    return np.asarray(
-        reducer.fit_transform(vectors, init="pca"), dtype=np.float64
-    )
+    return np.asarray(reducer.fit_transform(vectors), dtype=np.float64)
+
+
+def _cluster(vectors: FloatArray, space: FloatArray) -> npt.NDArray[np.int64]:
+    """k-means in ``space``, with the number of themes that sets the
+    decisions apart best in their full ``vectors``; one theme when none
+    does."""
+    best = np.zeros(len(vectors), dtype=np.int64)
+    best_score = (False, -math.inf)
+    for number in theme_counts(len(vectors)):
+        labels = KMeans(number, n_init=10, random_state=SEED).fit_predict(
+            space
+        )
+        sizes = np.bincount(labels)
+        if np.count_nonzero(sizes) < 2:  # the same decision over and over
+            continue
+        silhouette = float(
+            silhouette_score(
+                vectors,
+                labels,
+                metric="cosine",
+                sample_size=min(SILHOUETTE_SAMPLE, len(vectors)),
+                random_state=SEED,
+            )
+        )
+        if silhouette <= 0:  # nothing sets these groups apart
+            continue
+        score = (bool(sizes[sizes > 0].min() >= THEME_MIN_SIZE), silhouette)
+        if score > best_score:
+            best, best_score = labels.astype(np.int64), score
+    return best
 
 
 def _ordered(labels: npt.NDArray[np.int64]) -> npt.NDArray[np.int64]:
@@ -140,22 +159,6 @@ def _ordered(labels: npt.NDArray[np.int64]) -> npt.NDArray[np.int64]:
     )
     mapping = {int(value): rank for rank, (value, _) in enumerate(order)}
     return np.asarray([mapping[int(label)] for label in labels])
-
-
-def _attach_noise(
-    space: FloatArray, labels: npt.NDArray[np.int64]
-) -> npt.NDArray[np.int64]:
-    """Give the decisions HDBSCAN left out (``-1``) the theme whose centre
-    is nearest; all of them one theme when HDBSCAN found none."""
-    labels = labels.copy()
-    kept = sorted({int(label) for label in labels if label >= 0})
-    if not kept:
-        return np.zeros(len(labels), dtype=np.int64)
-    centres = np.stack([space[labels == label].mean(axis=0) for label in kept])
-    for row in np.flatnonzero(labels < 0):
-        distances = np.linalg.norm(centres - space[row], axis=1)
-        labels[row] = kept[int(np.argmin(distances))]
-    return labels
 
 
 def _centrality(
@@ -208,13 +211,12 @@ def semantic_themes(vectors: FloatArray, languages: list[str]) -> ThemeLayout:
         coordinates = rng.normal(size=(count, 2))
         themes = np.zeros(count, dtype=np.int64)
         return ThemeLayout(coordinates, themes, _centrality(centred, themes))
-    coordinates = _reduce(centred, 2)
-    space = _reduce(centred, min(CLUSTER_DIMENSIONS, count - 2))
-    size = min_theme_size(count)
-    labels = _cluster(space, size, "eom")
-    if len(set(labels.tolist()) - {-1}) < wanted_themes(count):
-        leaves = _cluster(space, size, "leaf")
-        if len(set(leaves.tolist()) - {-1}) > len(set(labels.tolist()) - {-1}):
-            labels = leaves
-    themes = _ordered(_attach_noise(space, labels))
+    main = centred
+    if count > LARGE and centred.shape[1] > MAIN_COMPONENTS:
+        main = PCA(MAIN_COMPONENTS, random_state=SEED).fit_transform(centred)
+    coordinates = _reduce(main, 2)
+    space = (
+        _reduce(main, CLUSTER_DIMENSIONS) if count >= MIN_REDUCED else centred
+    )
+    themes = _ordered(_cluster(centred, space))
     return ThemeLayout(coordinates, themes, _centrality(centred, themes))

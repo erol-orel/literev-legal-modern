@@ -20,7 +20,7 @@ Italian. Its core workflow:
 2. Preprocess and normalize the text per language (encoding fixes,
    abbreviations, mojibake)
 3. Group the decisions into themes by meaning: embeddings centred per language →
-   reduce dimensions (PaCMAP) → cluster (HDBSCAN), titled by the LLM
+   reduce dimensions (UMAP) → cluster (k-means), titled by the LLM
 4. Optionally run section-based RAG (Retrieval-Augmented Generation) for Q&A
    with citations, answered in the decision's language
 
@@ -72,7 +72,7 @@ For the current state of the work and open items, read [HANDOFF.md](HANDOFF.md).
 | PDF text         | pypdf ≥5 (full text of long entscheidsuche originals, OCR layer of scanned HUDOC decisions)                                               |
 | Reranking        | Cross-encoder over the BM25 top-K (local, remote URL, or Cohere), behind `RERANK_ENABLED`                                                 |
 | NLP              | scikit-learn ≥1.5 (theme keywords), lingua-language-detector 2                                                                            |
-| Clustering       | HDBSCAN ≥0.8.33, PaCMAP ≥0.7.2 over decision embeddings (themes by meaning)                                                               |
+| Clustering       | UMAP (umap-learn ≥0.5.9), scikit-learn k-means over decision embeddings (themes by meaning)                                               |
 | LLM / RAG        | OpenAI API ≥1.20 (`CHAT_MODEL`, text-embedding-3-large), langchain ≥0.3.6,<0.4 (ragas imports its 0.3 modules)                            |
 | Hactar LLM       | UNIGE-hosted Ollama gateway (ollama ≥0.4.7) for generation, boolean-query conversion and embeddings                                       |
 | RAG evaluation   | ragas ≥0.2.14, plus the offline harness `scripts/eval_rag.py`                                                                             |
@@ -219,7 +219,7 @@ libs/                      Framework-free packages (no Django imports), installe
   lr-search/               ES collection, metadata extraction, case-law index mapping (elision analyzer),
                            section index mapping, hybrid query builder, versioned-index + atomic alias-swap helpers
   lr-preprocessing/        Language of a decision's text (lingua)
-  lr-clustering/           Semantic themes (language centring, PaCMAP, HDBSCAN), theme title/summary prompts
+  lr-clustering/           Semantic themes (language centring, UMAP, k-means), theme title/summary prompts
   lr-rag/                  RAG payload, chunking, and cache-key helpers
   lr-refinement/           Refinement, highlighting, and score shaping
   lr-legal/                Legal text splitting, decision structure (facts/reasoning/operative), a decision's
@@ -299,7 +299,7 @@ Optional: cross-encoder rerank of the top-K (RERANK_ENABLED)
 Decision embeddings (cached), each language's mean taken out (libs/themes.py)
     │
     ▼
-PaCMAP (2D map, 8D for clustering) → HDBSCAN → themes titled by the LLM
+UMAP (2D map, 8D for clustering) → k-means → themes titled by the LLM
     │
     ▼
 Cluster + ClusterElement records → React theme map
@@ -361,7 +361,7 @@ Memo JSON (docs/legal-research.md) → /research/<id>/ page, Word export, follow
 | `Project`             | User's analysis session — query, date range, status, progress; or a research's corpus analysis (`research`, seeds)    |
 | `Document`            | One decision: source/chamber, record key, decision type and date, procedure type, language, raw and preprocessed text |
 | `Cluster`             | Document grouping: TF-IDF keywords (`topic`), LLM-written short `label` and `summary`                                 |
-| `ClusterElement`      | 2D PaCMAP coordinates per document, per cluster                                                                       |
+| `ClusterElement`      | 2D UMAP coordinates per document, per cluster                                                                         |
 | `TableChoice`         | A user's open selection in a project: one row per decision, a working copy of its `iteration`                         |
 | `ProjectRefinement`   | Iterative filter chain on a Project                                                                                   |
 | `RefinementIteration` | One iteration: the decisions listed, kept, refused and excluded                                                       |
@@ -638,7 +638,7 @@ Select via `DJANGO_SETTINGS_MODULE`:
 | `MIN_CONFIDENCE`                                                              | Meant as the minimum faithfulness score; currently ignored (see HANDOFF.md)                   |
 | `CLUSTERING_MIN_DOCUMENTS`                                                    | Minimum corpus size before clustering runs (default 20)                                       |
 | `NUMBER_THREADS_ALLOWED`                                                      | Parallelism for NLP/clustering                                                                |
-| `NUMBA_CACHE_DIR`                                                             | Writable Numba/PacMAP cache dir                                                               |
+| `NUMBA_CACHE_DIR`                                                             | Writable Numba/UMAP cache dir                                                                 |
 | `SENTRY_DSN`                                                                  | Sentry error tracking (prod only)                                                             |
 | `SENTRY_TRACES_SAMPLE_RATE` / `SENTRY_PROFILES_SAMPLE_RATE`                   | Sentry trace / profile sampling (defaults 0.1 / 0)                                            |
 | `CERTBOT_DOMAIN` / `CERTBOT_EMAIL`                                            | SSL certificate (prod only)                                                                   |
@@ -765,7 +765,7 @@ This project uses **Conventional Commits** for automated semantic versioning:
 
 ```
 feat: add citation confidence threshold config
-fix: handle empty cluster in PaCMAP reduction
+fix: handle empty cluster in UMAP reduction
 perf: batch section-index writes for large corpora
 ```
 

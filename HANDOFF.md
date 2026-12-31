@@ -1928,11 +1928,17 @@ No paid run was needed; the effect on a new G1 run is not measured yet.
      classifier (four commands and its model), the project-update process, old
      notebooks and scripts, two text columns of `Document` (migration 0047).
      Dependencies out: torch, torchvision, transformers, spacy and its models,
-     tbb, ollama, scipy and others nothing imports; `faiss` stays, PaCMAP needs
-     it. Theme keywords read spaCy's stop words from `libs/stop_words.txt`. The
-     image no longer keeps the installers' caches, and the VM builds it with
-     `ENV=prod` (`.env` said `dev`: Jupyter and the test tools were in
-     production).
+     tbb, ollama, scipy and others nothing imports. Theme keywords read spaCy's
+     stop words from `libs/stop_words.txt`. The image no longer keeps the
+     installers' caches, and the VM builds it with `ENV=prod` (`.env` said
+     `dev`: Jupyter and the test tools were in production).
+
+106. **Themes by UMAP and k-means (31 December 2026).** They replace PaCMAP and
+     HDBSCAN for new maps
+     ([ADR 0013](docs/adr/0013-themes-by-umap-and-k-means.md)): decisions of one
+     theme cite the same articles more, themes are steadier, none is left out.
+     `hdbscan_score` in the selection table is the decision's centrality in its
+     theme; the name is the API's.
 
 ## Frontend contract (still applies)
 

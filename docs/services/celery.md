@@ -102,7 +102,7 @@ running for good:
 | `back_get_documents`    | Project creation | ES collection into `Document` rows, one scroll page at a time, at most `PROJECT_MAX_DOCUMENTS`                                                                                                                                                                            |
 | `get_nl_rag_ans`        | Pipeline chain   | Asks the project's natural-language question of its best decisions (a RAG run); a failure fails the run, not the pipeline                                                                                                                                                 |
 | `fail_project_pipeline` | Chain error      | Marks the project failed, so it can be started again                                                                                                                                                                                                                      |
-| `back_building_themes`  | Pipeline chain   | Themes by meaning (`libs/themes.build_themes`): embeds each decision (cached), centres each language, PaCMAP + HDBSCAN, stores `Cluster` and `ClusterElement` rows, then one LLM call per theme, in parallel, for its title and summary (a failed call leaves them empty) |
+| `back_building_themes`  | Pipeline chain   | Themes by meaning (`libs/themes.build_themes`): embeds each decision (cached), centres each language, UMAP + k-means, stores `Cluster` and `ClusterElement` rows, then one LLM call per theme, in parallel, for its title and summary (a failed call leaves them empty) |
 
 ### RAG tasks
 

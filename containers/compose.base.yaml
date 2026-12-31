@@ -86,7 +86,7 @@ services:
     env_file:
       - ../.env
     environment:
-      # One native thread per BLAS/OpenMP call: PaCMAP, HDBSCAN, scikit-learn
+      # One native thread per BLAS/OpenMP call: UMAP, scikit-learn
       # and tokenizers otherwise start a thread pool per Celery slot.
       OMP_NUM_THREADS: ${OMP_NUM_THREADS:-1}
       OPENBLAS_NUM_THREADS: ${OPENBLAS_NUM_THREADS:-1}

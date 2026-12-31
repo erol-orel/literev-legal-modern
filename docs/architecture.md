@@ -58,7 +58,7 @@ libs/
     tests/                package-local unit tests
   lr-clustering/
     pyproject.toml        standalone library metadata
-    src/lr_clustering/    semantic themes (language centring, PaCMAP, HDBSCAN);
+    src/lr_clustering/    semantic themes (language centring, UMAP, k-means);
                           theme title/summary prompts and reply parsing
     tests/                package-local unit tests
   lr-refinement/
@@ -196,8 +196,8 @@ started on its own when the memo is stored)
   -> libs/themes.py embeds each decision (HYBRID_EMBED_ENGINE; one vector per
      decision cached 90 days in the Django cache; TF-IDF + SVD if embedding fails)
   -> lr_clustering.semantic_themes: each language's mean vector taken out, so a
-     theme is a meaning and not a language; PaCMAP 2D for the map and 8D for
-     HDBSCAN; noise attached to the nearest theme, themes largest first
+     theme is a meaning and not a language; UMAP 2D for the map and 8D for
+     k-means, the number of themes chosen by silhouette, themes largest first
   -> Django app stores Cluster (class TF-IDF keywords) and ClusterElement rows
   -> one LLM call per theme (in parallel) writes its title and summary, in the
      memo's language, else its decisions', told the other themes' keywords so
