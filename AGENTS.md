@@ -145,8 +145,6 @@ src/
                            LLM port (OpenAI/Hactar), statute port, Celery runner, service layer,
                            feedback, Word memo (note or full dossier) and its PDF (LibreOffice), gold-decision probe (scripts/diagnose_gold.py)
         etl.py             Loading documents into Elasticsearch
-        extract_minor_major.py  Legal section classification
-                               (Majeure / Mineure-Faits / Mineure-Subsommation / Conclusion)
         document_content.py  Text highlighting helpers
         search.py          Search sources, validation, preview, and project-launch helpers
         project_documents.py Saves a project's documents, one per decision held by two sources
@@ -156,12 +154,13 @@ src/
         table_selection.py Table-selection state shaping, iteration actions, pagination, and rendered filter metadata
         themes.py          Themes by meaning: decision embeddings (cached), themes, map points, titles
         nlp.py             Cluster label + summary (one LLM call, in the decisions' language)
-        rag_pdf.py         RAG answer generation (~1,960 lines)
+        rag_answers.py     « Interroger »: a question to decisions read whole, several at once; the run
+                           shared with the section answers
         rag_classes.py     RAG wrapper classes (OpenAIChatGen, any chat model) and the Hactar (Ollama) client
         openai_chat.py     Model-dependent options of every OpenAI chat request (tokens, temperature, effort)
         rag_workspace.py   RAG workspace context shaping
         rag_runs.py        RAG runs: document checks, reuse, one run per project, task id, revoke on delete
-        section_rag.py     Section-RAG answer prompt and model call (one per decision)
+        section_rag.py     The same by sections, for a source with a section index
         passages.py        The passages of a decision closest to a question (no section index)
         file_cache.py      Results kept in files (vectors, cut texts, answers, scores)
         embeddings.py      Embedding engines (OpenAI, Hactar) for the section indexes and their queries
@@ -553,7 +552,7 @@ All models live in
 - **Evaluation**: offline harness `scripts/eval_rag.py`, see
   [docs/rag-evaluation.md](docs/rag-evaluation.md)
 - Core logic:
-  [src/backend/literev/libs/rag_pdf.py](src/backend/literev/libs/rag_pdf.py),
+  [src/backend/literev/libs/rag_answers.py](src/backend/literev/libs/rag_answers.py),
   [src/backend/literev/libs/rag_classes.py](src/backend/literev/libs/rag_classes.py),
   [src/backend/literev/libs/es_section_retrieval.py](src/backend/literev/libs/es_section_retrieval.py),
   [src/backend/literev/libs/section_rag.py](src/backend/literev/libs/section_rag.py)
@@ -635,7 +634,6 @@ Select via `DJANGO_SETTINGS_MODULE`:
 | `ENTSCHEIDSUCHE_CONTACT_URL`                                                  | Contact URL in the entscheidsuche importer's User-Agent (default empty)                       |
 | `COMMENTARY_INDEX`                                                            | Commentary (doctrine) index **alias** (default `commentary_paragraphs`)                       |
 | `LITEREV_CACHE_DIR`                                                           | RAG file cache directory                                                                      |
-| `MIN_CONFIDENCE`                                                              | Meant as the minimum faithfulness score; currently ignored (see HANDOFF.md)                   |
 | `CLUSTERING_MIN_DOCUMENTS`                                                    | Minimum corpus size before clustering runs (default 20)                                       |
 | `NUMBER_THREADS_ALLOWED`                                                      | Parallelism for NLP/clustering                                                                |
 | `NUMBA_CACHE_DIR`                                                             | Writable Numba/UMAP cache dir                                                                 |
@@ -990,10 +988,10 @@ Start at [docs/index.md](docs/index.md).
 | [src/backend/literev/libs/project_listing.py](src/backend/literev/libs/project_listing.py)                                         | Running/historical project list and lifecycle helpers             |
 | [src/backend/literev/libs/project_overview.py](src/backend/literev/libs/project_overview.py)                                       | Project overview, refinements, filters, and cluster summaries     |
 | [src/backend/literev/libs/nlp.py](src/backend/literev/libs/nlp.py)                                                                 | Cluster label and summary generation                              |
-| [src/backend/literev/libs/rag_pdf.py](src/backend/literev/libs/rag_pdf.py)                                                         | RAG answer generation (core, ~1,960 lines)                        |
+| [src/backend/literev/libs/rag_answers.py](src/backend/literev/libs/rag_answers.py)                                                 | Questions to a project's decisions (core of « Interroger »)       |
 | [src/backend/literev/libs/rag_classes.py](src/backend/literev/libs/rag_classes.py)                                                 | RAG wrapper and config classes, Hactar (Ollama) client            |
 | [src/backend/literev/libs/openai_chat.py](src/backend/literev/libs/openai_chat.py)                                                 | Model-dependent options of every OpenAI chat request              |
-| [src/backend/literev/libs/section_rag.py](src/backend/literev/libs/section_rag.py)                                                 | Section-RAG answer prompt and model call                          |
+| [src/backend/literev/libs/section_rag.py](src/backend/literev/libs/section_rag.py)                                                 | Section answers, for a source with a section index                |
 | [src/backend/literev/libs/embeddings.py](src/backend/literev/libs/embeddings.py)                                                   | Embedding engines (OpenAI, Hactar)                                |
 | [src/backend/literev/libs/es_section_retrieval.py](src/backend/literev/libs/es_section_retrieval.py)                               | ES section-chunk retrieval (dense kNN)                            |
 | [src/backend/literev/libs/reranking.py](src/backend/literev/libs/reranking.py)                                                     | Cross-encoder reranking                                           |
@@ -1004,7 +1002,6 @@ Start at [docs/index.md](docs/index.md).
 | [src/backend/literev/libs/pipeline.py](src/backend/literev/libs/pipeline.py)                                                       | End-to-end pipeline orchestration                                 |
 | [src/backend/literev/libs/table_choice.py](src/backend/literev/libs/table_choice.py)                                               | Interactive selection/refinement logic                            |
 | [src/backend/literev/libs/scoring.py](src/backend/literev/libs/scoring.py)                                                         | Document ranking and scoring                                      |
-| [src/backend/literev/libs/extract_minor_major.py](src/backend/literev/libs/extract_minor_major.py)                                 | French legal text section classification                          |
 | [src/backend/config/settings/](src/backend/config/settings/)                                                                       | All Django settings modules                                       |
 | [src/backend/config/celery.py](src/backend/config/celery.py)                                                                       | Celery app and task configuration                                 |
 | [src/backend/literev/management/commands/embed_sections_to_es.py](src/backend/literev/management/commands/embed_sections_to_es.py) | Section index build (from a case-law index)                       |

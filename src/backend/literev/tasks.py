@@ -1,7 +1,9 @@
+from __future__ import annotations
+
 import dataclasses
 import logging
 
-from typing import Any, Iterator
+from typing import TYPE_CHECKING, Any, Iterator
 
 from celery import chain
 from django.conf import settings
@@ -27,6 +29,10 @@ from literev.models import (
     User,
 )
 from literev.task_clustering import back_building_themes
+
+if TYPE_CHECKING:
+    from literev.libs.rag_answers import WholeDecisionRun
+    from literev.libs.section_rag import SectionRun
 
 logger = logging.getLogger(__name__)
 
@@ -348,11 +354,11 @@ def get_top_docs_by_es(
 def _section_source_for(selected_indices: list[str]) -> str | None:
     """Return the source that should drive the section-based RAG pipeline.
 
-    Only a single-source project can use it: ``CustomRagAnswersGenerator``
+    Only a single-source project can use it: ``section_rag.SectionRun``
     reads every document's sections from ONE source's ``<source>_sections``
     index, so the decisions of any other source would be
     answered without context. A project over several sources therefore uses
-    the generic ``RagAnswersManager``, which reads each decision's own text
+    ``rag_answers.WholeDecisionRun``, which reads each decision's own text
     (``None``). ``Document.chamber`` cannot split a project by source instead:
     it holds the importer's ``collector_name`` (``ata`` for Geneva), not the
     source key.
@@ -401,6 +407,20 @@ def _section_source_for(selected_indices: list[str]) -> str | None:
                 source,
             )
     return None
+
+
+def _question_run(
+    project_rag: ProjectRAG, document_ids: list[int]
+) -> SectionRun | WholeDecisionRun:
+    """The run that answers a question: by sections when the project's
+    source has a section index, else from the decisions read whole."""
+    from literev.libs.rag_answers import WholeDecisionRun
+    from literev.libs.section_rag import SectionRun
+
+    source = _section_source_for(project_rag.project.selected_indices)
+    if source:
+        return SectionRun(project_rag.id, document_ids, source)
+    return WholeDecisionRun(project_rag.id, document_ids)
 
 
 # The natural-language question of a project is answered from at most this
@@ -453,24 +473,7 @@ def get_nl_rag_ans(self, project_id: int) -> None:
             query=project.natural_language_query,
             defaults={"user": project.user},
         )
-        section_source = _section_source_for(project.selected_indices)
-        if section_source:
-            from literev.libs.rag_pdf import CustomRagAnswersGenerator
-
-            rag_op = CustomRagAnswersGenerator(
-                project_rag_id=project_rag.id,
-                documents_ids=docs_ids,
-                chambre_name=section_source,
-            )
-            rag_op.get_and_save_answers_from_documents(max_doc_ans=max_doc_ans)
-        else:
-            from literev.libs.rag_pdf import RagAnswersManager
-
-            rag = RagAnswersManager(
-                project_rag_id=project_rag.id,
-                documents_ids=docs_ids,
-            )
-            rag.run_pipeline(max_doc_ans=max_doc_ans)
+        _question_run(project_rag, docs_ids).run(max_answers=max_doc_ans)
     except Exception as error:
         if project_rag is None:
             logging.error(
@@ -505,26 +508,7 @@ def task_rag_result_table(
     """Run RAG for the data from result table."""
     try:
         project_rag = ProjectRAG.objects.get(id=project_rag_id)
-        section_source = _section_source_for(
-            project_rag.project.selected_indices
-        )
-        if section_source:
-            from literev.libs.rag_pdf import CustomRagAnswersGenerator
-
-            rag = CustomRagAnswersGenerator(
-                project_rag_id,
-                document_ids,
-                section_source,
-            )
-            rag.get_and_save_answers_from_documents()
-        else:
-            from literev.libs.rag_pdf import RagAnswersManager
-
-            rag = RagAnswersManager(  # type: ignore
-                project_rag_id=project_rag.id,
-                documents_ids=document_ids,
-            )
-            rag.run_pipeline()  # type: ignore
+        _question_run(project_rag, document_ids).run()
 
     except Exception as e:
         if not ProjectRAG.objects.filter(id=project_rag_id).exists():

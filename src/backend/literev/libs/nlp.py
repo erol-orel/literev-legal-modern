@@ -26,7 +26,6 @@ from literev.libs.file_cache import FileCache
 from literev.libs.openai_chat import chat_model_request
 from literev.libs.openai_client import openai_client
 from literev.libs.passages import closest_passages
-from literev.libs.rag_pdf import prepare_chunks
 from literev.libs.research.llm import LLMServiceError, context_window
 from literev.libs.sources import source_info
 from literev.models import (
@@ -44,6 +43,7 @@ from lr_clustering import (
     parse_description_reply,
 )
 from lr_preprocessing import detect_language
+from lr_rag import prepare_chunks
 
 EMBEDDING_MODEL = "text-embedding-3-large"
 

@@ -348,7 +348,6 @@ natural-language → boolean conversion answer « service unavailable » instead
 | `LIMIT_NUMBER_REFINEMENTS`   | refinements a project may have (default 15); not in `.env.tpl` (an empty value is refused)                                                                       |
 | `LIMIT_NUMBER_ITERATIONS`    | iterations a refinement may have (default 15); not in `.env.tpl`                                                                                                 |
 | `NUMBER_ARTICLE_BY_PAGE`     | decisions per page of the selection table (default 30)                                                                                                           |
-| `MIN_CONFIDENCE`             | meant as the minimum faithfulness score of a RAG answer; currently ignored (default 0)                                                                           |
 | `LITEREV_CHAMBER_NAMES`      | extra sources (comma-separated) added to the Geneva chambers for the corpus commands                                                                             |
 | `PROCESS_ALL_CORPUS_QUERY`   | the query that makes a staff member's project a corpus project shared with every user; not in `.env.tpl` (an empty value would make the empty query that marker) |
 | `CONTAINER_VOLUME_DATA_DIR`  | data directory of the containers (default `/opt/data/literev`)                                                                                                   |

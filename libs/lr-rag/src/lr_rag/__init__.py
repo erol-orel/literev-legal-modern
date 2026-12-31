@@ -1,12 +1,10 @@
 from .core import (
     ClosedAnswerClassification,
-    MinorMajorPair,
     QuestionTypeClassification,
     RAGAnswer,
     SummaryGeneralAnswer,
     build_consideration_model,
     compute_document_cache_key,
-    compute_faithfulness_cache_key,
     flatten_and_sanitize,
     flatten_json_values,
     prepare_chunks,
@@ -16,13 +14,11 @@ from .core import (
 
 __all__ = [
     "ClosedAnswerClassification",
-    "MinorMajorPair",
     "QuestionTypeClassification",
     "RAGAnswer",
     "SummaryGeneralAnswer",
     "build_consideration_model",
     "compute_document_cache_key",
-    "compute_faithfulness_cache_key",
     "flatten_and_sanitize",
     "flatten_json_values",
     "prepare_chunks",

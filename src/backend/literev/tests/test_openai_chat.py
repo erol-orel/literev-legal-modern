@@ -32,12 +32,11 @@ from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
 from django.test import override_settings
 
-from literev.libs import extract_minor_major as minor_major
 from literev.libs import (
     nlp,
     openai_chat,
+    rag_answers,
     rag_classes,
-    rag_pdf,
     scoring,
     search,
     section_rag,
@@ -53,6 +52,7 @@ from literev.libs.openai_chat import (
 from literev.libs.rag_classes import OpenAIChatGen
 from literev.management.commands import count_tokens, faithfulness_metrics
 from literev.management.commands.utils import classify_mineur_majeur
+from literev.models import Document
 
 TEMPERATURE_PREFIXES = ("gpt-4", "gpt-3.5", "chatgpt-4o")
 EFFORTS = ("", "none", "low", "medium", "high", "xhigh", "max")
@@ -401,11 +401,8 @@ class TestCallSites:
 
     def test_table_summary(self, chat_model: str) -> None:
         client = FakeChatClient('{"summary": "s"}')
-        generator = object.__new__(rag_pdf.CustomRagAnswersGenerator)
-        with patch.object(rag_pdf, "openai_client", new=client):
-            reply = generator.create_table_summary(
-                "Question ?", {1: "réponse"}, {1: "majeure"}
-            )
+        with patch.object(section_rag, "openai_client", new=client):
+            reply = section_rag._json_reply("Système", "Question ?", 0.1)
 
         assert reply == '{"summary": "s"}'
         (request,) = client.requests
@@ -416,15 +413,16 @@ class TestCallSites:
     def test_rag_generator_structured_output(self, chat_model: str) -> None:
         client = FakeChatClient('{"answer": "Oui.", "highlight": "Extrait."}')
         with patch.object(rag_classes, "OpenAI", new=client):
-            generator = rag_pdf.get_rag_generator(
-                prompt_template="Q: {query}\n{context}",
-                structured_output=rag_pdf.RAGAnswer,
+            generator = rag_answers.generator(
+                "Q: {query}\n{context}", rag_answers.RAGAnswer
             )
             answer = generator.generate("Question ?", ["Contexte."])
 
         assert isinstance(generator, OpenAIChatGen)
         assert client.init_kwargs == {"api_key": "sk-test"}
-        assert answer == rag_pdf.RAGAnswer(answer="Oui.", highlight="Extrait.")
+        assert answer == rag_answers.RAGAnswer(
+            answer="Oui.", highlight="Extrait."
+        )
         (request,) = client.requests
         assert request["model"] == chat_model
         assert request["response_format"] == {"type": "json_object"}
@@ -444,16 +442,17 @@ class TestCallSites:
         with (
             patch.object(rag_classes, "OpenAI", new=client),
             patch.object(
-                rag_pdf, "closest_passages", return_value=["Le bail."]
+                rag_answers.DOCUMENT_CACHE, "load", return_value=None
             ),
+            patch.object(rag_answers.DOCUMENT_CACHE, "save"),
+            patch.object(rag_answers, "faithfulness", return_value=1.0),
         ):
-            answer = rag_pdf.OpenAIAnswerClient("sk-test").get_answer(
-                "Question ?", ["Le bail.", "Les frais."]
+            answer = rag_answers.answer_decision(
+                "Question ?",
+                Document(pk=1, raw_document_text="Le bail est résilié."),
             )
 
-        # The model reads the passages found, which are kept for the score.
-        assert answer["citation_context"] == ["Le bail."]
-        assert answer["answer"] == "Oui."
+        assert (answer.text, answer.score) == ("Oui.", 1.0)
         (request,) = client.requests
         assert request["model"] == chat_model
         assert request_problems(chat_model, request) == []
@@ -461,19 +460,6 @@ class TestCallSites:
             _visible(request["max_completion_tokens"], chat_model, "none")
             == 16384
         )
-
-    def test_minor_major_classification(
-        self, chat_model: str, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        client = FakeChatClient('{"majeure": [], "mineure": []}')
-        monkeypatch.setattr(minor_major, "_openai_client", client)
-
-        minor_major.openai_llm_call("sys", "user")
-
-        (request,) = client.requests
-        assert request["model"] == chat_model
-        assert request["response_format"] == {"type": "json_object"}
-        assert request_problems(chat_model, request) == []
 
     def test_decision_segmentation_command(
         self, chat_model: str, monkeypatch: pytest.MonkeyPatch
@@ -517,9 +503,8 @@ class TestCallSiteDetails:
     def test_a_reply_that_does_not_fit_the_schema_raises(self) -> None:
         client = FakeChatClient('{"answer": "Oui."}')
         with patch.object(rag_classes, "OpenAI", new=client):
-            generator = rag_pdf.get_rag_generator(
-                prompt_template="{query} {context}",
-                structured_output=rag_pdf.RAGAnswer,
+            generator = rag_answers.generator(
+                "{query} {context}", rag_answers.RAGAnswer
             )
             with pytest.raises(ValueError, match="expected JSON object"):
                 generator.generate("q", ["c"])

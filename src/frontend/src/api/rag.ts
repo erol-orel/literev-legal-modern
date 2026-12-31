@@ -5,10 +5,8 @@ import type { ApiUrls } from "@/lib/context";
 export type RagStatus =
   | "in-progress"
   | "questioning_documents"
-  | "generating_scores"
   | "generating_summary"
   | "generating_statistics"
-  | "tagging_considerations"
   | "completed"
   | "failed";
 

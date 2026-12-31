@@ -54,7 +54,11 @@ class FaithfulnessLLM:
         self.request_options = dict(request_options)
 
     async def _call(self, prompt: str) -> str:
-        resp = await sync_to_async(self.client.chat.completions.create)(
+        # Not « thread sensitive »: asgiref would run the calls of every
+        # thread one after the other, in one thread of the whole process.
+        resp = await sync_to_async(
+            self.client.chat.completions.create, thread_sensitive=False
+        )(
             model=self.model,
             messages=[{"role": "user", "content": prompt}],
             **self.request_options,

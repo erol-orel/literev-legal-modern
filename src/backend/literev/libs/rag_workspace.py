@@ -210,7 +210,7 @@ def _build_current_rag(
             )
 
     has_confidence_score = False
-    # The section-based pipeline (CustomRagAnswersGenerator) stores per-section
+    # The section-based pipeline (section_rag) stores per-section
     # blocks as a dict in ``citation_context``; the generic pipeline stores a
     # list. Deriving ``has_section_ans`` from what was actually produced keeps
     # the section UI consistent with the pipeline that ran — including federal

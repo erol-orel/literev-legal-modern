@@ -225,16 +225,16 @@ def test_the_question_is_asked_of_the_best_candidates_only(
     project = _scored_project(user, tmp_path, 200, "Quel délai ?")
     with (
         override_settings(ARTICLE_DATA=tmp_path),
-        mock.patch("literev.libs.rag_pdf.RagAnswersManager") as manager,
+        mock.patch("literev.libs.rag_answers.WholeDecisionRun") as manager,
     ):
         tasks.get_nl_rag_ans.run(project.id)
-    asked = manager.call_args.kwargs["documents_ids"]
+    asked = manager.call_args.args[1]
     assert len(asked) == (
         tasks.NL_RAG_ANSWERS * tasks.NL_RAG_CANDIDATES_PER_ANSWER
     )
     best = Document.objects.filter(project=project).order_by("-pk")[0]
     assert asked[0] == best.pk
-    manager.return_value.run_pipeline.assert_called_once_with(max_doc_ans=10)
+    manager.return_value.run.assert_called_once_with(max_answers=10)
 
 
 @pytest.mark.django_db
@@ -246,9 +246,9 @@ def test_a_failed_question_fails_its_run_and_lets_the_themes_run(
     project = _scored_project(user, tmp_path, 3, question)
     with (
         override_settings(ARTICLE_DATA=tmp_path),
-        mock.patch("literev.libs.rag_pdf.RagAnswersManager") as manager,
+        mock.patch("literev.libs.rag_answers.WholeDecisionRun") as manager,
     ):
-        manager.return_value.run_pipeline.side_effect = TimeoutError
+        manager.return_value.run.side_effect = TimeoutError
         assert tasks.get_nl_rag_ans.run(project.id) is None
     run = ProjectRAG.objects.get(project=project)
     assert run.query == question

@@ -26,7 +26,7 @@ SEARCH_SOURCE_OPTIONS: tuple[tuple[str, str], ...] = tuple(
 )
 SEARCH_SOURCE_VALUES = {value for value, _label in SEARCH_SOURCE_OPTIONS}
 
-# Sources eligible for the section-based ``CustomRagAnswersGenerator``, whose
+# Sources eligible for the section-based ``section_rag.SectionRun``, whose
 # per-source ``<source>_sections`` index carries the chunks of each section
 # (Majeure / Mineure-Faits / Mineure-Subsommation / Conclusion). A source joins
 # transparently once its section index is built and otherwise falls back to

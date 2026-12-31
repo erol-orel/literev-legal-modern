@@ -110,15 +110,11 @@ def test_mixed_source_project_rag_answers_every_document_generically(
             "literev.libs.es_section_retrieval.has_section_index",
             return_value=True,
         ),
-        mock.patch("literev.libs.rag_pdf.RagAnswersManager") as generic,
-        mock.patch(
-            "literev.libs.rag_pdf.CustomRagAnswersGenerator"
-        ) as section,
+        mock.patch("literev.libs.rag_answers.WholeDecisionRun") as generic,
+        mock.patch("literev.libs.section_rag.SectionRun") as section,
     ):
         tasks.task_rag_result_table(project_rag.id, document_ids)
 
     section.assert_not_called()
-    generic.assert_called_once_with(
-        project_rag_id=project_rag.id, documents_ids=document_ids
-    )
-    generic.return_value.run_pipeline.assert_called_once_with()
+    generic.assert_called_once_with(project_rag.id, document_ids)
+    generic.return_value.run.assert_called_once_with()

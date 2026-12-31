@@ -19,7 +19,7 @@ import pytest
 
 from django.test import override_settings
 
-from literev.libs import rag_pdf
+from literev.libs import section_rag
 from literev.libs.es_section_retrieval import SECTION_NAMES
 from literev.models import Document, ProjectDocumentRAG, ProjectRAG
 from lr_legal import question_section_chunks
@@ -67,10 +67,7 @@ class ExportOnlyIndex:
 
 
 def fake_answer(question: str, blocks: dict[str, list[str]]) -> str:
-    """Answers like ``llm_answer``: nothing without context outside the
-    Majeure, else the first chunk of the reasoning."""
-    if not rag_pdf.has_section_context(blocks):
-        return "No relevant context was found for this document."
+    """Answers with the first chunk of the reasoning."""
     return json.dumps(
         {
             "Examen des faits": "",
@@ -98,32 +95,23 @@ def test_an_added_decision_is_answered_from_its_own_text(project) -> None:
         raw_document_text=NEW_TEXT,
     )
     project_rag = ProjectRAG.objects.create(project=project, query=QUESTION)
-    generator = rag_pdf.CustomRagAnswersGenerator.__new__(
-        rag_pdf.CustomRagAnswersGenerator
-    )
-    generator.project_rag = project_rag
-    generator.documents_ids = [export.id, added.id]
-    generator.chambre_name = "chambre_penale"
     index = ExportOnlyIndex()
-    summary = json.dumps(
-        {"summary": "s", "key_elements": [], "law_articles": []}
-    )
     with (
-        mock.patch.object(rag_pdf, "embed_section_query", return_value=[0.0]),
         mock.patch.object(
-            rag_pdf, "get_best_section_chunks_es", side_effect=index.chunks
-        ),
-        mock.patch.object(rag_pdf, "llm_answer", side_effect=fake_answer),
-        mock.patch.object(
-            rag_pdf, "compute_faithfulness_scores", return_value={}
+            section_rag, "embed_section_query", return_value=[0.0]
         ),
         mock.patch.object(
-            rag_pdf.CustomRagAnswersGenerator,
-            "create_table_summary",
-            return_value=summary,
+            section_rag, "get_best_section_chunks_es", side_effect=index.chunks
+        ),
+        mock.patch.object(section_rag, "llm_answer", side_effect=fake_answer),
+        mock.patch.object(section_rag, "faithfulness", return_value=1.0),
+        mock.patch.object(
+            section_rag, "_json_reply", return_value='{"summary": "s"}'
         ),
     ):
-        generator.get_and_save_answers_from_documents()
+        section_rag.SectionRun(
+            project_rag.id, [export.id, added.id], "chambre_penale"
+        ).run()
 
     assert sorted(index.asked) == sorted([EXPORT_KEY, NEW_KEY])
     answers = {
@@ -182,39 +170,31 @@ def test_the_caption_is_never_given_as_the_legal_rule() -> None:
     assert question_section_chunks(CAPTIONED_TEXT, QUESTION, top_k=8)[
         "Majeure"
     ]
-    payload = {"id": 1, "record_key": NEW_KEY, "text": CAPTIONED_TEXT}
-    with (
-        mock.patch.object(rag_pdf, "llm_answer", side_effect=fake_answer),
-        mock.patch.object(
-            rag_pdf,
-            "get_best_section_chunks_es",
-            side_effect=ExportOnlyIndex().chunks,
-        ),
+    document = Document(record_key=NEW_KEY, raw_document_text=CAPTIONED_TEXT)
+    with mock.patch.object(
+        section_rag,
+        "get_best_section_chunks_es",
+        side_effect=ExportOnlyIndex().chunks,
     ):
-        _, blocks, answer, _failed = rag_pdf.get_answer_document_worker(
-            payload, QUESTION, [0.0], "chambre_penale"
+        blocks = section_rag.section_chunks(
+            document, QUESTION, [0.0], "chambre_penale"
         )
 
     assert blocks["Majeure"] == []
     assert "célérité" in blocks["Mineure-Subsommation"][0]
-    assert json.loads(answer)["Analyse juridique (subsomption)"]
 
 
-def test_a_decision_without_text_keeps_the_empty_answer() -> None:
+def test_a_decision_without_text_has_an_empty_answer() -> None:
     with mock.patch.object(
-        rag_pdf,
+        section_rag,
         "get_best_section_chunks_es",
         side_effect=ExportOnlyIndex().chunks,
     ):
-        _, blocks, answer, _failed = rag_pdf.get_answer_document_worker(
-            {"id": 1, "record_key": NEW_KEY, "text": ""},
+        answer = section_rag.answer_sections(
+            Document(record_key=NEW_KEY, raw_document_text=""),
             QUESTION,
             [0.0],
             "chambre_penale",
         )
-    assert not rag_pdf.has_section_context(blocks)
-    assert json.loads(answer) == {
-        "Examen des faits": [],
-        "Analyse juridique (subsomption)": [],
-        "Décision finale": [],
-    }
+    assert (answer.valid, answer.failed) == (False, False)
+    assert set(json.loads(answer.text).values()) == {""}

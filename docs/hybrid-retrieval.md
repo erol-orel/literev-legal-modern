@@ -232,7 +232,7 @@ about three times the merged size.
 
 ### Section RAG retrieval on Elasticsearch
 
-The section-RAG worker (`rag_pdf.get_answer_document_worker`) reads each decision's chunks from
+The section answers (`section_rag.section_chunks`) read each decision's chunks from
 Elasticsearch through
 `literev.libs.es_section_retrieval.get_best_section_chunks_es`:
 

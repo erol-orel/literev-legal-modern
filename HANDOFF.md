@@ -578,7 +578,7 @@ October 2025; entscheidsuche.ch publishes the same court chamber by chamber.
 - **Section RAG on the added decisions**: they are not in the chambers'
   `<source>_sections`; a single-chamber project answers them from their own text
   cut into sections (`lr_legal.question_section_chunks`, in
-  `rag_pdf.get_answer_document_worker`).
+  `section_rag.section_chunks`).
 - **One decision per source**: research (`lr_research.duplicates`, one call in
   `merge_hits`) and project collections (`libs/project_documents.py`) merge the
   copies of one decision two sources hold, by `lr_legal.decision_identity`
@@ -714,18 +714,14 @@ No paid run was needed; the effect on a new G1 run is not measured yet.
    candidate generation would need client-side fusion or a licence decision.
 5. **The sentence-classification pipeline**: removed (item 105).
 6. **Native cluster map**: done (item 68, the React theme map).
-7. **`MIN_CONFIDENCE` has no effect** (`rag_pdf.py` reads `RAG_MIN_CONFIDENCE`,
-   which is never defined). Decide which name wins; turning it on hides
-   low-confidence answers users see today.
+7. **`MIN_CONFIDENCE`**: removed, it had no effect.
 8. **Dependencies held back on purpose** (the December 2026 update took every
    other Dependabot bump, frontend toolchain included):
    - `langchain < 0.4`: ragas imports its 0.3 modules (our own code imports
      `langchain_core` and `langchain_text_splitters` only).
    - `postgres:14` (`containers/postgresql/`): a major version needs a dump and
      restore of the data directory; plan it with a maintenance window.
-9. **Comments still describing RRF on Hactar embeddings** in `rag_pdf.py` and
-   the `HYBRID_*` settings block (comment-only fix; `lr_search.hybrid` and
-   `embed_sections_to_es.py` are done).
+9. **Comments still describing RRF**: gone with `rag_pdf.py` (item 107).
 10. **Doc gaps**: done (#210: every `makim` task the docs name is checked
     against `.makim.yaml` by `scripts/check_docs_consistency.py`).
 11. **Accessibility**: in dark mode the destructive text colour is about 3.5:1
@@ -762,16 +758,8 @@ No paid run was needed; the effect on a new G1 run is not measured yet.
     `/ollama/api/chat` (options `temperature`/`num_predict`/`num_ctx`, and
     `format: "json"` for the description), like the research assistant; this
     route has not been tried from the clustering task against the live gateway.
-18. **Section RAG answers in French for German/Italian decisions.** The section
-    pipeline (single-source projects on a source with section embeddings,
-    federal courts included) tells the model to answer in French:
-    `section_rag.STRICT_GUARD` and the `PROMPTS` user template, and
-    `CustomRagAnswersGenerator.get_prompt_summary` in `rag_pdf.py` (« Toutes les
-    réponses doivent être rédigées en français »). The generic pipeline already
-    answers in the decision's language. The JSON keys (« Examen des faits »…)
-    must stay as they are: the parsers and the Word export read them. The answer
-    date in both prompts is computed at import time and its month name depends
-    on the server locale.
+18. **Section RAG answers in French for German/Italian decisions**: done, and
+    the summary is in the question's language (item 107).
 19. **Geneva-only project filters.** The Chamber filter is offered only when
     `selected_indices == ["civil_court"]` (`project_overview.py`), a legacy
     index name, so it never shows; a court filter for multi-source projects
@@ -860,7 +848,8 @@ No paid run was needed; the effect on a new G1 run is not measured yet.
     `lr_query.parsing.extract_after_endroit` (French « en droit » only) and the
     Geneva-only headings of `management/commands/utils/split_document.py`, which
     feed the stored section collections (`lr_rag` `prepare_chunks`, via
-    `rag_pdf.py` and `nlp.py`). Switching means rebuilding those collections.
+    `rag_answers.py` and `nlp.py`). Switching means rebuilding those
+    collections.
 33. **`RESEARCH_LLM_MAX_CONTEXT` must match the model**: the 128,000 default was
     set for `gpt-4.1-mini`; a `RESEARCH_LLM_MODEL` with a smaller window needs a
     smaller value, or writing calls fail on context length. The new default,
@@ -1939,6 +1928,18 @@ No paid run was needed; the effect on a new G1 run is not measured yet.
      theme cite the same articles more, themes are steadier, none is left out.
      `hdbscan_score` in the selection table is the decision's centrality in its
      theme; the name is the API's.
+
+107. **« Interroger » rewritten (31 December 2026).** `rag_pdf.py` (1,900 lines)
+     became `rag_answers.py` and `section_rag.py` on one shared run (900 lines).
+     A decision is read whole; before, a model call sorted its sentences into
+     rule and case first, which took longer than the answer and lost facts.
+     Decisions are read several at once on every path, and the faithfulness
+     scores too: asgiref ran them one by one in one thread (`thread_sensitive`).
+     12 decisions of seven courts: 51 s instead of 285 s the first time, 26 s
+     instead of 131 s for a second question; 8 Geneva decisions by sections: 53
+     s instead of 161 s. The summary is in the question's language, and «
+     considerations » are asked for (they came back empty). Answers cached
+     before are asked again.
 
 ## Frontend contract (still applies)
 

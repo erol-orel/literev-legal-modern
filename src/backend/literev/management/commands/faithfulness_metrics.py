@@ -149,7 +149,7 @@ class Command(BaseCommand):
         docs_qs: QuerySet[ProjectDocumentRAG] = (
             ProjectDocumentRAG.objects.filter(project_rag=project_rag)
             .exclude(answer__in=INVALID_ANSWERS)
-            .only("document_id", "answer", "citation", "citation_context")
+            .select_related("document")
         )
         if not docs_qs:
             raise CommandError("No valid answers found for this RAG.")
@@ -158,7 +158,8 @@ class Command(BaseCommand):
             {
                 "document_id": d.document_id,
                 "answer": d.answer.strip(),
-                "context": d.citation_context or [d.citation],
+                "context": d.citation_context
+                or [d.document.raw_document_text],
             }
             for d in docs_qs
         ]
