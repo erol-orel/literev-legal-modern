@@ -1292,7 +1292,7 @@ def test_echr_is_a_searchable_international_source() -> None:
     assert info.label == ECHR_LABEL
     assert info.level == "international"
     assert info.canton == ""
-    assert not info.section_rag
+    assert not info.section_index
     assert "echr" in SEARCH_SOURCE_VALUES
     assert "echr" not in SECTION_SOURCES
     assert validate_selected_indices(["echr", "bundesgericht"]) == [
@@ -1307,16 +1307,6 @@ def test_echr_is_a_searchable_international_source() -> None:
     assert option["canton"] == ""
 
 
-def test_echr_projects_use_the_generic_rag_pipeline() -> None:
-    from literev.tasks import _section_source_for
-
-    with mock.patch(
-        "literev.libs.es_section_retrieval.has_section_index",
-        side_effect=AssertionError("echr has no section index"),
-    ):
-        assert _section_source_for(["echr"]) is None
-
-
 def test_embed_sections_skips_echr_by_default() -> None:
     from literev.management.commands.embed_sections_to_es import (
         Command as EmbedCommand,
@@ -1325,26 +1315,6 @@ def test_embed_sections_skips_echr_by_default() -> None:
     sources = EmbedCommand()._sources("")
     assert "echr" not in sources
     assert "chambre_penale" in sources
-
-
-def test_rag_section_status_lists_echr_as_generic_by_design() -> None:
-    from literev.management.commands import rag_section_status
-
-    out = StringIO()
-    with (
-        mock.patch.object(
-            rag_section_status, "has_section_index", return_value=True
-        ),
-        mock.patch.object(
-            rag_section_status, "section_index_count", return_value=3
-        ),
-    ):
-        call_command("rag_section_status", stdout=out)
-    lines = out.getvalue().splitlines()
-    prefix = "  Generic pipeline by design (no section embeddings): "
-    generic = next(line for line in lines if line.startswith(prefix))
-    assert "echr" in generic[len(prefix) :].split(", ")
-    assert not any(line.split()[:1] == ["echr_sections"] for line in lines)
 
 
 def test_echr_documents_fit_the_project_document_model(project: Any) -> None:

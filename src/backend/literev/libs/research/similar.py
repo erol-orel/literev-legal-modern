@@ -40,7 +40,7 @@ from typing import Any, Callable, Sequence
 
 from django.conf import settings
 
-from literev.libs.es_section_retrieval import embed_section_queries
+from literev.libs.embeddings import embed_texts
 from literev.libs.research.case_law import (
     HIT_SOURCE_FIELDS,
     KNOWN_LANGUAGES,
@@ -84,7 +84,10 @@ class SimilarSearchUnavailable(RuntimeError):
 
 def embed_queries(texts: list[str]) -> list[list[float]]:
     """Embed ``texts`` for the section indexes, within ``EMBED_TIMEOUT_S``."""
-    return embed_section_queries(texts, timeout=EMBED_TIMEOUT_S)
+    # The engine the section indexes were built with: vectors of two engines
+    # do not compare.
+    engine = str(getattr(settings, "HYBRID_EMBED_ENGINE", "openai"))
+    return embed_texts(texts, engine, timeout=EMBED_TIMEOUT_S)
 
 
 def knn_body(

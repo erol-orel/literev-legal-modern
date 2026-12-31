@@ -737,9 +737,6 @@ stops at its next progress update, as after a delete.
 The corpus, clustering and evaluation helpers below predate the research
 assistant; most are run through a `makim django.*` task.
 
-- `rag_section_status`: which sources have a usable `<source>_sections` index
-  (section RAG) and which fall back to the generic RAG pipeline (see
-  [hybrid-retrieval.md](../hybrid-retrieval.md)).
 - `process_corpus`: starts the processing of every decision of an index over a
   date range (a corpus project; `makim elasticsearch.process-documents`).
 - `fill_order_cluster`: fills the display order of existing clusters

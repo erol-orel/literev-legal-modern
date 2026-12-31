@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import re
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
 from typing import Any, TypedDict
 
 from django.utils.html import escape
@@ -100,74 +100,77 @@ def split_into_sentences(text: str) -> list[str]:
     ]
 
 
-def highlight_sentences_fuzzy(
-    document_text: str,
-    highlight_sents: Iterable[str],
-    threshold: int = 65,
-) -> str:
-    """Mark the document sentences that fuzzily match target sentences.
+def _similar_sentences(
+    text: str, sentences: list[str], threshold: int = 65
+) -> Iterator[tuple[int, int]]:
+    """The spans of the sentences of ``text`` that resemble one of
+    ``sentences`` (``token_sort_ratio``, from ``threshold``)."""
+    for match in re.finditer(r"\S.*?(?:[.!?](?=\s)|\Z)", text, re.DOTALL):
+        sentence = " ".join(match[0].split())
+        if any(
+            fuzz.token_sort_ratio(sentence, target) >= threshold
+            for target in sentences
+        ):
+            yield match.span()
+
+
+def highlight_passages(text: str, passages: Iterable[str]) -> str:
+    """Mark in a decision the passages an answer quotes.
 
     Parameters
     ----------
-    document_text : str
-        Plain document text.
-    highlight_sents : Iterable[str]
-        Sentences to find in the document.
-    threshold : int, default=65
-        Minimum ``token_sort_ratio`` for a document sentence to be marked.
+    text : str
+        The decision's text.
+    passages : Iterable[str]
+        The passages: marked where they stand word for word, whatever the
+        line breaks. For one that does not, the sentences that resemble its
+        own are marked.
 
     Returns
     -------
     str
-        HTML: the escaped text, line breaks kept as they are, each matching
-        sentence in a ``<mark>`` (styled by the frontend's ``legal-prose``).
+        HTML: the escaped text, line breaks kept as they are, the passages
+        in ``<mark>`` (styled by the frontend's ``legal-prose``).
     """
-    targets = [sentence for sentence in highlight_sents if sentence.strip()]
-    # The separators are kept (odd indexes), so the text keeps its layout.
-    parts = re.split(r"(?<=[.!?])(\s+)", document_text)
-    marked: list[str] = []
-    for index, part in enumerate(parts):
-        html: str = escape(part)
-        sentence = " ".join(part.split())
-        if (
-            index % 2 == 0
-            and sentence
-            and any(
-                fuzz.token_sort_ratio(sentence, target) >= threshold
-                for target in targets
-            )
-        ):
-            html = f"<mark>{html}</mark>"
-        marked.append(html)
-    return "".join(marked)
+    spans: list[tuple[int, int]] = []
+    reworded: list[str] = []
+    for passage in passages:
+        words = passage.split()
+        if not words:
+            continue
+        found = re.search(r"\s+".join(map(re.escape, words)), text)
+        if found:
+            spans.append(found.span())
+        else:
+            reworded += split_into_sentences(passage)
+    if reworded:
+        spans += _similar_sentences(text, reworded)
+    html: list[str] = []
+    position = 0
+    for start, end in sorted(spans):
+        start = max(start, position)
+        if end <= start:  # inside a passage already marked
+            continue
+        html.append(escape(text[position:start]))
+        html.append(f"<mark>{escape(text[start:end])}</mark>")
+        position = end
+    html.append(escape(text[position:]))
+    return "".join(html)
 
 
-def cited_sentences(document_rag: ProjectDocumentRAG) -> list[str]:
-    """Return the sentences an answer cited from its decision.
+def cited_passages(document_rag: ProjectDocumentRAG) -> list[str]:
+    """The passages of its decision an answer rests on.
 
-    Parameters
-    ----------
-    document_rag : ProjectDocumentRAG
-        One document's answer.
-
-    Returns
-    -------
-    list[str]
-        The section pipeline's minor-premise sentences (``citation_context``
-        is then a dict of sections), then the sentences of the verbatim
-        ``citation`` the generic pipeline stores.
+    An answer in three parts keeps them in ``citation_context``, then a dict
+    (the answers of before hold there the chunks they were read from); the
+    others quote one, ``citation``.
     """
-    sentences: list[str] = []
-    citation_context = document_rag.citation_context
-    if isinstance(citation_context, dict):
-        # The Geneva chambers' indexed chunks are single sentences; a
-        # decision answered from its own text has chunks of many sentences,
-        # which no sentence of the document matches as a whole.
-        for section in ("Mineure-Faits", "Mineure-Subsommation"):
-            for item in citation_context.get(section, []):
-                sentences += split_into_sentences(str(item))
-    sentences += split_into_sentences(document_rag.citation or "")
-    return sentences
+    passages: list[str] = []
+    context = document_rag.citation_context
+    if isinstance(context, dict):
+        for section in ("Passages", "Mineure-Faits", "Mineure-Subsommation"):
+            passages += [str(item) for item in context.get(section, [])]
+    return [*passages, document_rag.citation or ""]
 
 
 def _build_document_summary(document: Document) -> DocumentSummary:
@@ -230,8 +233,8 @@ def build_highlighted_document_content_payload(
 
     raw_document_text = document_rag.document.raw_document_text or ""
     html_text = document_rag.document.document_html_text or ""
-    highlighted_text = highlight_sentences_fuzzy(
-        raw_document_text, cited_sentences(document_rag)
+    highlighted_text = highlight_passages(
+        raw_document_text, cited_passages(document_rag)
     )
 
     return {
@@ -247,7 +250,7 @@ def build_highlighted_document_content_payload(
 __all__ = [
     "build_document_content_payload",
     "build_highlighted_document_content_payload",
-    "cited_sentences",
-    "highlight_sentences_fuzzy",
+    "cited_passages",
+    "highlight_passages",
     "split_into_sentences",
 ]

@@ -574,11 +574,9 @@ What the scheduled runs leave as it is:
 ## Search and RAG behaviour
 
 - `echr` is registered with `level="international"`, `canton=""` and
-  `section_rag=False`: it appears in the source options, passes
-  `validate_selected_indices`, and RAG over an `echr` project uses the generic
-  pipeline (`tasks._section_source_for` never looks for a section index).
-  `embed_sections_to_es` skips it unless named explicitly, and
-  `rag_section_status` lists it as "generic pipeline by design".
+  `section_index=False`: it appears in the source options, passes
+  `validate_selected_indices`, and `embed_sections_to_es` skips it unless named
+  explicitly.
 - The project workflow's preprocessing (TF-IDF, clustering) only handles French,
   German and Italian and discards English texts, as it does for any source. The
   search preview (`/api/project/search/preview/`) therefore counts the English

@@ -442,11 +442,9 @@ add a daily cron line running `manage.py purge_research` (or
 
 ## Deployment state the repo cannot tell you
 
-1. **Which sources have a section index?** Section RAG reads Elasticsearch
-   `<source>_sections` only (ChromaDB was removed in December 2026, ADR 0001);
-   `manage.py rag_section_status` lists each section source's index, its chunk
-   count and the pipeline it gets. A source without one uses the generic
-   pipeline. To resume a build, run
+1. **Which sources have a section index?** `GET _cat/indices/*_sections`: the
+   three Geneva chambers and the ATF on 31 December 2026. Only the searches by
+   meaning use them (item 108). To resume a build, run
    `python manage.py embed_sections_to_es --skip-existing` directly
    (`makim django.embed-sections` does not pass that flag).
 2. **The old Chroma store**: a duplicate of the Geneva section indexes, removed
@@ -575,10 +573,6 @@ October 2025; entscheidsuche.ch publishes the same court chamber by chamber.
   another decision number is written again. Resumable, safe weekly; it lifts the
   chambers' write block for the writing only
   ([docs/geneva-corpus.md](docs/geneva-corpus.md#keeping-the-chambers-current-from-entscheidsuchech)).
-- **Section RAG on the added decisions**: they are not in the chambers'
-  `<source>_sections`; a single-chamber project answers them from their own text
-  cut into sections (`lr_legal.question_section_chunks`, in
-  `section_rag.section_chunks`).
 - **One decision per source**: research (`lr_research.duplicates`, one call in
   `merge_hits`) and project collections (`libs/project_documents.py`) merge the
   copies of one decision two sources hold, by `lr_legal.decision_identity`
@@ -736,12 +730,8 @@ No paid run was needed; the effect on a new G1 run is not measured yet.
     allauth's e-mails (password reset, e-mail confirmation) keep allauth's own
     text templates, in English too. A French or German interface would cover
     both.
-15. **Section RAG for multi-source projects**: a project over several sources
-    now uses the generic RAG pipeline for all its decisions (before, decisions
-    from all but one source silently got answers without context). Running the
-    section pipeline per source needs a `Document.source` field (migration and
-    backfill: `chamber` holds the importer's collector name, e.g. `ata`, not the
-    source key) and a merged answer/summary format in the RAG workspace.
+15. **Answers in three parts for several sources**: not planned; a project over
+    several sources gets one answer per decision (`rag_answers.py`).
 16. **Research capacity defaults**: `RESEARCH_MAX_RUNNING_GLOBAL=6` of the
     worker's 8 slots (2 and 4 before 30 December 2026), so two stay free for
     project jobs, and `RESEARCH_MAX_RUNNING_PER_USER=3`. Beyond, route research
@@ -839,8 +829,8 @@ No paid run was needed; the effect on a new G1 run is not measured yet.
 31. **Hactar `mxbai-embed-large` is queried without its query prompt**
     ("Represent this sentence for searching relevant passages: "). Adding it
     needs query and document embedding told apart in `embeddings` /
-    `es_section_retrieval`; not done since no deployed source uses Hactar
-    embeddings (`HYBRID_EMBED_ENGINE` defaults to OpenAI).
+    `research/similar`; not done since no deployed source uses Hactar embeddings
+    (`HYBRID_EMBED_ENGINE` defaults to OpenAI).
 32. **Project RAG still splits decisions the old way.**
     `lr_legal.split_decision` (used by the research reading stage and the
     decision API's `sections`) finds the reasoning of most federal, cantonal and
@@ -1938,6 +1928,13 @@ No paid run was needed; the effect on a new G1 run is not measured yet.
      s instead of 161 s. The summary is in the question's language, and «
      considerations » are asked for (they came back empty). Answers cached
      before are asked again.
+
+108. **Geneva and ATF decisions read whole too (31 December 2026).** Same layout
+     (facts, reasoning, outcome), no chunk retrieval. 64 answers compared blind,
+     same model as judge: whole decision better in 52, chunks in 4; faithfulness
+     0.98 against 0.94. The rules applied and the quotes come with the answer
+     and are kept only when the decision has them; the document page marks those
+     quotes alone. Ten decisions at once (`RAG_MAX_WORKERS`, six before).
 
 ## Frontend contract (still applies)
 

@@ -385,19 +385,6 @@ class TestCallSites:
             == 250
         )
 
-    def test_section_answer(self, chat_model: str) -> None:
-        client = FakeChatClient('{"answer": "a"}')
-        with patch.object(section_rag, "openai_client", new=client):
-            reply = section_rag.llm_answer(
-                "Question ?", {"Mineure-Faits": ["Le bail a été résilié."]}
-            )
-
-        assert reply == '{"answer": "a"}'
-        (request,) = client.requests
-        assert request["model"] == chat_model
-        assert request["response_format"] == {"type": "json_object"}
-        assert request_problems(chat_model, request) == []
-
     def test_table_summary(self, chat_model: str) -> None:
         client = FakeChatClient('{"summary": "s"}')
         with patch.object(section_rag, "openai_client", new=client):

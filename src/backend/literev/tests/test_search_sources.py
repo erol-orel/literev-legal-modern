@@ -87,7 +87,7 @@ def test_all_federal_courts_have_a_registered_source() -> None:
         assert (info.level, info.canton) == ("federal", "CH")
 
 
-def test_section_rag_only_for_sources_with_section_embeddings() -> None:
+def test_only_the_first_sources_have_a_section_index() -> None:
     for source_key in ("atf", "bundespatentgericht", "chambre_civile"):
         assert source_key in SECTION_SOURCES
     for source_key in ("atf_avant_1954", "zh_og", "ti_trap", "ge_cj_014"):

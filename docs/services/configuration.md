@@ -141,8 +141,6 @@ Section RAG retrieval from the Elasticsearch `<source>_sections` indexes; see
 | Variable                   | Default  | Description                                                                                                                                         |
 | -------------------------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `HYBRID_EMBED_ENGINE`      | `openai` | embedding engine (`openai` or `hactar`) used both to build the section indexes and to embed queries; must match the engine the index was built with |
-| `HYBRID_TOP_K_PER_SECTION` | `8`      | chunks kept per section for each decision                                                                                                           |
-| `HYBRID_SEARCH_SIZE`       | `40`     | kNN hits retrieved per decision before grouping them by section                                                                                     |
 
 ### Federal Statutes
 
@@ -359,7 +357,7 @@ natural-language → boolean conversion answer « service unavailable » instead
 | ----------------------------------------------------------------------------------- | ------- | ------------------------------------------------------------------------------ |
 | `CELERY_WORKER_CONCURRENCY`                                                         | `8`     | Celery slots per worker                                                        |
 | `CELERY_WORKER_PREFETCH_MULTIPLIER`                                                 | `1`     | tasks each slot reserves; keep 1 for long jobs                                 |
-| `RAG_MAX_WORKERS`                                                                   | `6`     | documents answered (and scored) in parallel inside one project RAG run         |
+| `RAG_MAX_WORKERS`                                                                   | `10`    | documents answered (and scored) in parallel inside one project RAG run         |
 | `RAG_ACTIVE_RUN_MAX_AGE_S`                                                          | `21600` | a RAG run in progress longer than this no longer blocks a new run (HTTP 409)   |
 | `PROJECT_MAX_DOCUMENTS`                                                             | `10000` | decisions a keyword analysis may collect; a query matching more is refused     |
 | `PROJECT_STALE_AFTER_S`                                                             | `7200`  | a running project pipeline without progress this long is marked failed         |

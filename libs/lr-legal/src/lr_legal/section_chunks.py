@@ -1,4 +1,4 @@
-"""Cut a court decision into section chunks for the section RAG index.
+"""Cut a court decision into section chunks for its source's vector index.
 
 The Geneva section index was built by classifying every sentence with a model
 (Majeure, Mineure-Faits, Mineure-Subsommation, Conclusion). For decisions
@@ -16,10 +16,6 @@ and :func:`section_chunks` maps them
 A decision whose parts cannot be placed is one ``Mineure-Subsommation``
 block. Each part is cut at line breaks into chunks of at most ``max_chars``
 characters; a longer line is cut at sentence ends, then at a space.
-
-:func:`question_section_chunks` picks, per section, the chunks of one
-decision that share the most words with a question: the section context of
-a decision that has no chunks in the section index yet.
 """
 
 from __future__ import annotations
@@ -31,7 +27,6 @@ from .structure import split_decision
 __all__ = [
     "DEFAULT_CHUNK_CHARS",
     "SECTIONS",
-    "question_section_chunks",
     "section_chunks",
 ]
 
@@ -43,9 +38,6 @@ SECTIONS: tuple[str, ...] = (
     "Mineure-Subsommation",
     "Conclusion",
 )
-# A question word: four letters or more, so that articles and prepositions
-# ("le", "der", "di") do not rank the chunks.
-_WORD = re.compile(r"\w{4,}")
 _SENTENCE_END = re.compile(r"(?<=[.;:!?])\s+")
 _BLANKS = re.compile(r"[ \t\xa0]+")
 
@@ -130,56 +122,3 @@ def section_chunks(
         for section, (start, end) in spans
         for chunk in _chunks(text[start:end], max_chars)
     ]
-
-
-def _words(text: str) -> set[str]:
-    return set(_WORD.findall(text.casefold()))
-
-
-def question_section_chunks(
-    text: str,
-    question: str,
-    *,
-    top_k: int,
-    max_chars: int = DEFAULT_CHUNK_CHARS,
-) -> dict[str, list[str]]:
-    """A decision's chunks per section, those closest to ``question`` first.
-
-    Parameters
-    ----------
-    text
-        The decision's full text.
-    question
-        The question asked of the decision.
-    top_k
-        Most chunks kept per section.
-    max_chars
-        Longest chunk, in characters (:func:`section_chunks`).
-
-    Returns
-    -------
-    dict[str, list[str]]
-        Each of :data:`SECTIONS` → its ``top_k`` chunks sharing the most
-        words of four letters or more with ``question`` (ties: the first in
-        the text), in text order; ``[]`` for a section the text lacks.
-    """
-    terms = _words(question)
-    ranked: dict[str, list[tuple[int, int, str]]] = {
-        section: [] for section in SECTIONS
-    }
-    for position, (section, chunk) in enumerate(
-        section_chunks(text, max_chars)
-    ):
-        if section in ranked:
-            ranked[section].append(
-                (-len(terms & _words(chunk)), position, chunk)
-            )
-    return {
-        section: [
-            chunk
-            for _, _, chunk in sorted(
-                sorted(chunks)[:top_k], key=lambda item: item[1]
-            )
-        ]
-        for section, chunks in ranked.items()
-    }

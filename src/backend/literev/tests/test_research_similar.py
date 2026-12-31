@@ -23,7 +23,6 @@ from django.test import override_settings
 from elasticsearch import ConnectionError as ESConnectionError
 from elasticsearch import Elasticsearch
 
-from literev.libs import es_section_retrieval
 from literev.libs.research import case_law, similar
 from literev.libs.research.similar import (
     ElasticsearchSimilarCaseLaw,
@@ -444,25 +443,16 @@ class TestSimilar:
 
 
 class TestEmbedding:
-    def test_queries_are_embedded_within_the_timeout(self) -> None:
+    @override_settings(HYBRID_EMBED_ENGINE="hactar")
+    def test_queries_use_the_index_engine_within_the_timeout(self) -> None:
         with patch.object(
-            similar, "embed_section_queries", return_value=[[1.0]]
+            similar, "embed_texts", return_value=[[1.0]]
         ) as embed:
             assert similar.embed_queries(["a"]) == [[1.0]]
 
-        embed.assert_called_once_with(["a"], timeout=similar.EMBED_TIMEOUT_S)
-
-    @override_settings(HYBRID_EMBED_ENGINE="hactar")
-    def test_section_queries_use_the_index_engine(self) -> None:
-        with patch.object(
-            es_section_retrieval, "embed_texts", return_value=[[1.0], [2.0]]
-        ) as embed:
-            vectors = es_section_retrieval.embed_section_queries(
-                ["a", "b"], timeout=3.0
-            )
-
-        assert vectors == [[1.0], [2.0]]
-        embed.assert_called_once_with(["a", "b"], "hactar", timeout=3.0)
+        embed.assert_called_once_with(
+            ["a"], "hactar", timeout=similar.EMBED_TIMEOUT_S
+        )
 
 
 class TestBuildSimilarPort:

@@ -4,7 +4,7 @@ Framework-free, side-effect-free builders: one section document carries the
 BM25-searchable ``text`` and the quantized ``section_vector``, so lexical and
 dense retrieval query one store.
 ``lr_search.indexing`` builds the documents that go into these indexes;
-``literev.libs.es_section_retrieval`` queries them with a plain ``knn`` search.
+``literev.libs.research.similar`` queries them with a plain ``knn`` search.
 
 The vector is indexed but left out of the stored ``_source``: Lucene keeps
 the raw float32 vectors (and their int8 copy and HNSW graph) for the ``knn``

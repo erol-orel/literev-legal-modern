@@ -387,34 +387,38 @@ class DeletedRunStopsTests(TransactionTestCase):
         self.document = Document.objects.create(project=self.project)
         self.run = ProjectRAG.objects.create(project=self.project, query="Q")
 
-    def test_the_generic_pipeline_stops_without_recreating_the_run(
-        self,
-    ) -> None:
-        run_id = self.run.id
-
-        def delete_the_run(*_args: object, **_kwargs: object) -> None:
-            ProjectRAG.objects.filter(id=run_id).delete()
-
-        with (
-            mock.patch(
-                "literev.libs.es_section_retrieval.has_section_index",
-                return_value=False,
-            ),
-            mock.patch(
-                "literev.libs.rag_answers.is_closed_question",
-                return_value=False,
-            ),
-            mock.patch(
-                "literev.libs.rag_answers.answer_decision",
-                side_effect=lambda *_: (
-                    delete_the_run() or Answer("Oui.", valid=True)
-                ),
-            ),
+    def test_a_run_stops_without_recreating_itself(self) -> None:
+        for sources, worker in (
+            (["chambre_penale"], "section_rag.answer_in_parts"),
+            (["bundesgericht"], "rag_answers.answer_decision"),
         ):
-            result = tasks.task_rag_result_table(run_id, [self.document.id])
+            with self.subTest(worker=worker):
+                self.project.selected_indices = sources
+                self.project.save()
+                run_id = ProjectRAG.objects.create(
+                    project=self.project, query="Q"
+                ).pk
 
-        self.assertEqual(result, run_id)
-        self.assertFalse(ProjectRAG.objects.filter(id=run_id).exists())
+                def answer(*_args: object, run_id: int = run_id) -> Answer:
+                    ProjectRAG.objects.filter(id=run_id).delete()
+                    return Answer("Oui.", valid=True)
+
+                with (
+                    mock.patch(
+                        "literev.libs.rag_answers.is_closed_question",
+                        return_value=False,
+                    ),
+                    mock.patch(
+                        f"literev.libs.{worker}", side_effect=answer
+                    ) as asked,
+                ):
+                    result = tasks.task_rag_result_table(
+                        run_id, [self.document.id]
+                    )
+
+                asked.assert_called_once()
+                self.assertEqual(result, run_id)
+                self.assertFalse(ProjectRAG.objects.filter(id=run_id).exists())
 
     def test_a_run_deleted_before_it_starts_is_skipped(self) -> None:
         run_id = self.run.id

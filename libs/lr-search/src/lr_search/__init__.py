@@ -44,7 +44,6 @@ from .hybrid import (
 from .indexing import (
     batched,
     bulk_index_action,
-    group_hits_by_section,
     iter_batches,
     iter_section_bulk_actions,
     section_doc_id,
@@ -78,7 +77,6 @@ __all__ = [
     "citing_query",
     "dense_vector_field",
     "detached_versions",
-    "group_hits_by_section",
     "is_version_of",
     "iter_batches",
     "iter_section_bulk_actions",

@@ -142,11 +142,10 @@ do not hold yet:
   the chambers keep their own command because the presence check and the
   chamber's shape are theirs. Unlike the other sources, a chamber keeps no
   `_meta` mark: its start comes from the records the updates wrote.
-- **Section RAG.** The chambers' section indexes (`<source>_sections`, migrated
+- **Vectors.** The chambers' section indexes (`<source>_sections`, migrated
   from the ChromaDB collections the app used before) hold the export's
-  decisions only. A project question over one chamber answers an added decision from its
-  own text, cut into the four sections (`lr_legal.question_section_chunks`, the
-  chunks sharing most words with the question). No section build is scheduled:
+  decisions only: the searches by meaning do not see the added ones.
+  No section build is scheduled:
   `embed_sections_to_es --skip-existing` over a chamber would cut
   the export's decisions again too and add chunks beside the migrated ones
   wherever the two cuttings differ.

@@ -30,9 +30,10 @@ Elasticsearch BM25 (lexical)  →  cross-encoder rerank of top-K  →  top-N
 - **Reranking** (`libs/reranking.py`, shipped, `RERANK_ENABLED`) reorders the
   BM25 top-K by semantic relevance with a cross-encoder. See
   [`reranking.md`](./reranking.md).
-- The **dense** vectors that do exist serve the RAG answer path, not candidate
-  generation for the results table: the section embeddings in the
-  Elasticsearch `<source>_sections` indexes (`libs/es_section_retrieval.py`).
+- The **dense** vectors that do exist, the section embeddings in the
+  Elasticsearch `<source>_sections` indexes, serve « similar decisions » and the
+  research's dense leg (`libs/research/similar.py`), not candidate generation
+  for the results table.
 
 The key consequence: **reranking cannot recover a decision BM25 never
 returned.** It fixes _ordering_, not _recall_. If the query and a relevant
@@ -230,36 +231,14 @@ included, as Elasticsearch's recovery source (see
 [Compact section indexes](#compact-section-indexes-reindex_sections)), up to
 about three times the merged size.
 
-### Section RAG retrieval on Elasticsearch
+### Questions to the decisions do not use the vectors
 
-The section answers (`section_rag.section_chunks`) read each decision's chunks from
-Elasticsearch through
-`literev.libs.es_section_retrieval.get_best_section_chunks_es`:
-
-- The question is embedded once per RAG run (`embed_section_query`) with
-  `HYBRID_EMBED_ENGINE`, the engine the index was built with.
-- For each decision, one plain dense `knn` query runs over `section_vector` in
-  `<source>_sections`, filtered to that decision's `record_key`. It returns
-  `HYBRID_SEARCH_SIZE` hits (default 40, with
-  `num_candidates = max(3 × size, 100)`).
-- The hits are grouped into `{section: [text, …]}` blocks, with at most `HYBRID_TOP_K_PER_SECTION` chunks per section
-  (default 8).
-
-There is no BM25 leg and no RRF. The RRF retriever returned 403 on the VM's
-basic license (#79), and within a single decision the dense leg already picks
-out the relevant chunks. If retrieval fails for a decision, that decision gets
-the worker's empty default answer. A decision the index holds no
-chunk of (outside the Majeure), such as one a Geneva chamber received from
-entscheidsuche after its index was built, is cut into sections from its own
-text instead (`lr_legal.question_section_chunks`: per section the 8 chunks
-sharing most words with the question, in text order).
-
-A single-source project gets the section pipeline when its source's
-`<source>_sections` index exists and is non-empty
-(`es_section_retrieval.has_section_index`); otherwise it uses the generic
-pipeline, which reads each decision's own text. `manage.py rag_section_status`
-lists each section source's index, its chunk count and the pipeline it gets,
-and flags a Geneva chamber without one.
+Until 31 December 2026 a project over one source with a section index was
+answered from the chunks closest to the question, about 40 % of a decision. Each
+decision is now read whole. On 64 answers over 32 decisions (Geneva chambers and
+ATF), a blind comparison preferred the whole decision for 52 and the chunks for
+4; faithfulness rose from 0.94 to 0.98. The `<source>_sections` indexes serve «
+similar decisions » on the theme map and the dense leg below.
 
 ### The research assistant's dense leg
 
@@ -270,7 +249,7 @@ indexes serve candidate generation across decisions (the contract is in
 
 - The texts are each issue's statement with the facts as stated, and the
   whole question: at most nine, embedded in **one** request with
-  `HYBRID_EMBED_ENGINE` (`es_section_retrieval.embed_section_queries`, 20 s
+  `HYBRID_EMBED_ENGINE` (`similar.embed_queries`, 20 s
   timeout), only when a selected source's section index holds chunks (one
   `count` over the `<source>_sections` aliases first).
 - One plain `knn` sub-search per text and court level (federal, cantonal,
@@ -297,8 +276,8 @@ courts' (`bundesgericht`) follows when it is. Measure it with the replay
 
 ### Building a source's section index on a deployment
 
-A source joins the section pipeline as soon as its `<source>_sections` index
-holds chunks; there is no flag. Build it on the target after a normal deploy:
+The searches by meaning take in a source as soon as its `<source>_sections`
+index holds chunks; there is no flag. Build it on the target after a normal deploy:
 
 ```bash
 # 1. Build the ES section index(es): cut the source's decisions and embed them
@@ -314,9 +293,6 @@ python manage.py embed_sections_to_es --source atf --skip-existing
 #     or in the app container (what the makim task does with USE_CONTAINER=true):
 sugar compose run --service literev \
   --cmd "python manage.py embed_sections_to_es --source atf --skip-existing" -- --rm
-
-# 2. Check the source now gets the section pipeline.
-python manage.py rag_section_status
 ```
 
 The embed step is deliberately **not** run automatically by `deploy_now.sh`: it
@@ -612,8 +588,7 @@ jq '{knn: {field: "section_vector", k: 5, num_candidates: 100,
 jq '.hits.hits[0]._id' /tmp/atf_probe.json
 ```
 
-Then `python manage.py rag_section_status` (the source's chunk count) and a
-RAG question on a project of that source.
+Then the source's chunk count (`GET <source>_sections/_count`).
 
 **4. Afterwards.** Take a new snapshot if you keep them: one taken before holds
 the old format. Merge `bundesgericht_sections` once its build is complete:

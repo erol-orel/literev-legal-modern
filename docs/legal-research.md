@@ -584,7 +584,7 @@ ECHR. The cap `MAX_SEARCHES` does not apply to them. The Django adapter
   alias works; a source without one is skipped) and, when there are none,
   stops: nothing is embedded;
 - embeds every text in one request with `HYBRID_EMBED_ENGINE`, the engine the
-  section indexes were built with (`embed_section_queries`, 20 s timeout);
+  section indexes were built with (`similar.embed_queries`, 20 s timeout);
 - runs one `knn` sub-search per text and court level in one `msearch`
   (`k` = `RESEARCH_DENSE_K`, 50 chunks; `num_candidates` =
   `RESEARCH_DENSE_NUM_CANDIDATES`, 200), so a large federal index cannot crowd

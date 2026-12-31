@@ -127,10 +127,10 @@ def test_cantonal_courts_are_registered_cantonal_sources() -> None:
         assert court.source in SEARCH_SOURCE_VALUES
 
 
-def test_only_the_previously_eligible_sources_use_section_rag() -> None:
+def test_only_the_first_sources_have_a_section_index() -> None:
     assert SECTION_SOURCES == SECTION_ELIGIBLE
     for source in SOURCES:
-        assert source.section_rag is (source.key in SECTION_ELIGIBLE)
+        assert source.section_index is (source.key in SECTION_ELIGIBLE)
 
 
 def test_every_cantonal_source_is_importable() -> None:
@@ -259,7 +259,7 @@ def test_administrative_bodies_are_administrative_sources() -> None:
     for body in ADMINISTRATIVE_BODIES:
         info = SOURCES_BY_KEY[body.source]
         assert info.level == "administrative", body.source
-        assert not info.section_rag
+        assert not info.section_index
         assert body.source in SEARCH_SOURCE_VALUES
         if info.canton == "CH":
             assert info.label.startswith("Confédération — "), info.label
