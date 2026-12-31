@@ -2,6 +2,12 @@ Release Notes
 ---
 
 
+## [1.27.1](https://github.com/erol-orel/literev-legal-modern/compare/1.27.0...1.27.1) (2026-12-31)
+
+### Performance Improvements
+
+* **rag:** read decisions whole and at once, on one shorter engine ([#240](https://github.com/erol-orel/literev-legal-modern/issues/240)) ([951863e](https://github.com/erol-orel/literev-legal-modern/commit/951863eeea5aa2b3565160515a4b996dfed83437))
+
 ## [1.27.0](https://github.com/erol-orel/literev-legal-modern/compare/1.26.1...1.27.0) (2026-12-31)
 
 ### Features
