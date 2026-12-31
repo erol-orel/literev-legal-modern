@@ -42,7 +42,7 @@ from sklearn.feature_extraction.text import TfidfVectorizer
 from literev.libs.embeddings import embed_texts
 from literev.libs.research.case_law import CaseLawUnavailable
 from literev.libs.research.es_client import elasticsearch_client
-from literev.libs.research.similar import ElasticsearchSimilarCaseLaw
+from literev.libs.research.similar import similar_decisions
 from literev.libs.sources import collection_source
 from literev.models import Cluster, ClusterElement, Document, Project
 from lr_clustering import ClusterDescription, centre_languages, semantic_themes
@@ -405,16 +405,9 @@ def outside_neighbours(
     if vectors is None:
         raise CaseLawUnavailable("The decision could not be embedded.")
     vector = [float(value) for value in vectors[0]]
-    port = ElasticsearchSimilarCaseLaw(
-        elasticsearch_client(),
-        embed=lambda texts: [vector for _ in texts],
-        k=OUTSIDE_CANDIDATES,
-        num_candidates=OUTSIDE_CANDIDATES * 5,
+    hits = similar_decisions(
+        elasticsearch_client(), vector, size=OUTSIDE_CANDIDATES
     )
-    hits = port.similar(
-        [document.decision_type or document.record_key or "decision"],
-        size=OUTSIDE_CANDIDATES,
-    )[0]
     inside = {
         (collection_source(collection or ""), key or "")
         for collection, key in Document.objects.filter(

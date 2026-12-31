@@ -478,15 +478,6 @@ def test_searches_put_first_queries_first_and_skip_queries_run() -> None:
     ran = [
         # The same words, inflected: not run again.
         Search("fr", "pertes de gains prostitution", None, ("I2",), False),
-        # A semantic search does not count.
-        Search(
-            "fr",
-            "faute du prévenu réduction",
-            None,
-            ("I3",),
-            False,
-            kind="similar",
-        ),
     ]
     searches, dropped = after_reading_searches(
         queries,
@@ -554,20 +545,19 @@ def test_decisions_read_are_not_found_again() -> None:
     assert unread(candidates, reads) == [fresh]
 
 
-def test_add_round_records_the_searches_before_the_semantic_ones() -> None:
+def test_add_round_records_the_searches_after_the_others() -> None:
     planned = Search("fr", "tort moral", None, ("I1",), False)
-    similar = Search("fr", "texte", None, ("I1",), False, kind="similar")
     known = _case("6B_1/2020", issues=("I1",))
     result = CaseLawResult(
         selected=[],
         ranked=[known],
-        searches=[planned, similar],
+        searches=[planned],
         sources_searched=[],
         sources_without_results=[],
         warnings=[],
         dropped=[],
-        results=[[known.hit], []],
-        outcomes=[{"hits": 1}, {"hits": 0}],
+        results=[[known.hit]],
+        outcomes=[{"hits": 1}],
     )
     again = _case("6B_1/2020", issues=("I2",))
     new = _case("6B_2/2020", issues=("I2",))
@@ -589,8 +579,8 @@ def test_add_round_records_the_searches_before_the_semantic_ones() -> None:
     )
     add_round(result, round_)
 
-    assert result.searches == [planned, search, similar]
-    assert result.outcomes == [{"hits": 1}, {"hits": 2}, {"hits": 0}]
+    assert result.searches == [planned, search]
+    assert result.outcomes == [{"hits": 1}, {"hits": 2}]
     assert result.results[1] == [again.hit, new.hit]
     assert result.dropped == [left_out]
     # A decision found again is one candidate, with the round's issue.

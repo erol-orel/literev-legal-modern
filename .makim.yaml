@@ -825,7 +825,7 @@ groups:
           smallest first, it prints each index's size, the merge and its
           cost, the disk used during and after, the free disk and the
           watermarks. Indexes built before aliases need
-          --migrate-concrete-index. See docs/hybrid-retrieval.md.
+          --migrate-concrete-index. See docs/section-indexes.md.
           e.g. makim django.reindex-sections --source atf --migrate-concrete-index
           e.g. makim django.reindex-sections --source chambre_civile --migrate-concrete-index --max-segments 10
         env-files: .env

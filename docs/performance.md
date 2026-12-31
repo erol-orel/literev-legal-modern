@@ -50,5 +50,5 @@ regression when the pipeline is reordered.
 
 Route-level code-splitting and the leaner id-only queries + `TableChoice`
 index (perf batch) are already merged; this note is about the *next* tier.
-Measure retrieval latency with `scripts/bench_retrieval.py` and answer quality
+Measure retrieval with `scripts/replay_retrieval.py` and answer quality
 with `scripts/eval_rag.py` before and after any change here.

@@ -94,30 +94,6 @@ def test_embed_texts_empty_is_noop() -> None:
     assert embeddings.embed_texts([], "openai") == []
 
 
-def test_embed_texts_bounds_the_openai_request_when_asked() -> None:
-    response = mock.Mock()
-    response.data = [mock.Mock(embedding=[1.0]), mock.Mock(embedding=[2.0])]
-
-    with mock.patch.object(embeddings, "openai_client") as openai:
-        bounded = openai.with_options.return_value
-        bounded.embeddings.create.return_value = response
-        vectors = embeddings.embed_texts(["a", "b"], "openai", timeout=7.5)
-
-    assert vectors == [[1.0], [2.0]]
-    openai.with_options.assert_called_once_with(timeout=7.5)
-    bounded.embeddings.create.assert_called_once()
-    openai.embeddings.create.assert_not_called()
-
-
-def test_embed_texts_passes_the_timeout_to_hactar() -> None:
-    with mock.patch.object(
-        embeddings, "hactar_embed", return_value=[[3.0]]
-    ) as hactar:
-        assert embeddings.embed_texts(["a"], "hactar", timeout=4.0) == [[3.0]]
-
-    hactar.assert_called_once_with(["a"], timeout=4.0)
-
-
 def test_a_dunder_probe_does_not_build_the_openai_client() -> None:
     """mock.patch probes « __func__ » and « _is_coroutine »: without a key,
     building the client would raise."""

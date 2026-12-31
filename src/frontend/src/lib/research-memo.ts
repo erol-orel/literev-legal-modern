@@ -1740,8 +1740,7 @@ export function methodSources(ctx: MemoContext): {
 }
 
 /**
- * The searches of appendix D, in groups: those run, the semantic searches
- * of the dense leg, those the cap left out.
+ * The searches of appendix D, in groups: those run, those the cap left out.
  */
 export function searchQueryGroups(
   memo: ResearchMemo,
@@ -1750,7 +1749,6 @@ export function searchQueryGroups(
   const trace = memo.search_trace;
   return [
     { label: labels.queries, queries: trace.queries },
-    { label: labels.similarSearches, queries: trace.similar },
     { label: labels.droppedQueries, queries: trace.dropped },
   ].filter((group) => group.queries.length > 0);
 }
@@ -1783,7 +1781,6 @@ export function presentAnnexes(
     method:
       memo.verification !== null ||
       trace.queries.length > 0 ||
-      trace.similar.length > 0 ||
       trace.dropped.length > 0 ||
       trace.sources_searched.length > 0 ||
       memo.gaps.some((gap) => sourceListNote(gap) !== null),

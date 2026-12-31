@@ -245,7 +245,7 @@ Lawyer's question (one sentence, or with the answers to the key questions
 ```
 
 See [legal-research.md](legal-research.md) and `libs/lr-research/README.md`.
-What leaves the server (the LLM provider, an optional reranker) and what never
+What leaves the server (the LLM provider) and what never
 does (Sentry, logs) is listed in
 [legal-research.md](legal-research.md#confidentiality).
 

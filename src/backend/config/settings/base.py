@@ -121,17 +121,10 @@ OPENAI_TEMPERATURE_MODEL_PREFIXES = [
     if prefix.strip()
 ]
 
-# --- Retrieval reranking -----------------------------------------------------
-# Optional cross-encoder reranking of the lexical (BM25) candidate set from
-# Elasticsearch. Disabled by default: with RERANK_ENABLED=False the BM25 order
-# is used unchanged, so this is a no-op until a reranker is configured. When
-# enabled, the top RERANK_TOP_K candidates are reordered by relevance to the
-# natural-language query; any reranker error degrades gracefully to BM25 order.
-# Parsed with plain ``os.environ`` + explicit empty-string fallbacks rather
-# than ``env.int``/``env.bool``: the deployment renders ``.env`` from
-# ``.env.tpl``, so an unset variable arrives as an *empty string*
-# (``RERANK_TOP_K=``) — which ``env.int`` rejects (``invalid literal for
-# int()``), taking the whole settings module (and every test job) down with it.
+# Integers are parsed from plain ``os.environ`` rather than with ``env.int``:
+# the deployment renders ``.env`` from ``.env.tpl``, so an unset variable
+# arrives as an *empty string*, which ``env.int`` rejects, taking the whole
+# settings module down with it.
 
 
 def _env_int(name: str, default: int) -> int:
@@ -142,34 +135,10 @@ def _env_int(name: str, default: int) -> int:
         return default
 
 
-RERANK_ENABLED = os.environ.get("RERANK_ENABLED", "").strip().lower() in (
-    "1",
-    "true",
-    "yes",
-    "on",
-)
-# "local"  = a self-hosted cross-encoder exposing a TEI-style POST /rerank
-#            (recommended: BAAI/bge-reranker-v2-m3 via HuggingFace
-#            Text Embeddings Inference, on the VM — multilingual, on-prem,
-#            no per-query cost). "cohere" = the Cohere Rerank API.
-RERANKER_PROVIDER = os.environ.get("RERANKER_PROVIDER", "").strip() or "local"
-RERANKER_URL = (
-    os.environ.get("RERANKER_URL", "").strip() or "http://literev-reranker:80"
-)
-RERANKER_MODEL = (
-    os.environ.get("RERANKER_MODEL", "").strip() or "rerank-multilingual-v3.0"
-)
-COHERE_API_KEY = os.environ.get("COHERE_API_KEY", "").strip()
-# How many BM25 candidates to rerank, how much of each decision to send to the
-# cross-encoder (it truncates ~512 tokens anyway), and the request timeout.
-RERANK_TOP_K = _env_int("RERANK_TOP_K", 50)
-RERANK_MAX_CHARS = _env_int("RERANK_MAX_CHARS", 2000)
-RERANKER_TIMEOUT_S = _env_int("RERANKER_TIMEOUT_S", 20)
-
 # --- Section indexes (vectors in Elasticsearch) --------------------------------
 # Embedding engine for the section index — used for BOTH the one-time build
-# (``embed_sections_to_es``) and the query-time question embedding, which must
-# match or the dense leg compares vectors from different spaces. Defaults to
+# (``embed_sections_to_es``) and the vectors compared with it (similar
+# decisions), which must match: two engines' vectors do not compare. Defaults to
 # "openai" (``text-embedding-3-large``, 3072-dim): the Geneva section vectors
 # were built with OpenAI, so the ES index and its queries stay in that space.
 # Set to "hactar" only for an index built with Hactar (``mxbai``, ~1024-dim).
@@ -178,7 +147,7 @@ HYBRID_EMBED_ENGINE = os.environ.get("HYBRID_EMBED_ENGINE") or "openai"
 # --- Legal research assistant ------------------------------------------------
 # The research engine (``lr_research``, see docs/legal-research.md) runs in the
 # ``run_legal_research`` Celery task. These settings pick its chat model and
-# bound its cost and runtime. Empty-string-safe like RERANK_* above, because
+# bound its cost and runtime. Empty-string-safe, because
 # the deployment renders ``.env`` from ``.env.tpl`` (unset -> "").
 # Chat model on the OpenAI route (JSON mode). Since the model chooses the
 # decisions to read, gpt-6.1-terra finds more of the gold decisions than
@@ -227,18 +196,6 @@ RESEARCH_MAX_WORKERS = _env_int("RESEARCH_MAX_WORKERS", 8)
 RESEARCH_AFTER_READING_READS = max(
     0, _env_int("RESEARCH_AFTER_READING_READS", 4)
 )
-# Dense leg of the case-law search: one semantic (kNN) search per issue and
-# one for the whole question over the selected sources' ``<source>_sections``
-# indexes, fused with the keyword searches by rank (docs/legal-research.md,
-# « Case-law searches »). Off by default. The texts are embedded with
-# HYBRID_EMBED_ENGINE, the engine the section indexes were built with; with
-# USE_HACTAR_LLM on, the leg stays off unless that engine is Hactar too.
-RESEARCH_DENSE_ENABLED = os.environ.get(
-    "RESEARCH_DENSE_ENABLED", ""
-).strip().lower() in ("1", "true", "yes", "on")
-# Chunks returned per text and court level, and kNN candidates per shard.
-RESEARCH_DENSE_K = _env_int("RESEARCH_DENSE_K", 50)
-RESEARCH_DENSE_NUM_CANDIDATES = _env_int("RESEARCH_DENSE_NUM_CANDIDATES", 200)
 # Pending or running research jobs one user may have at once; the API answers
 # HTTP 429 above it.
 RESEARCH_MAX_RUNNING_PER_USER = _env_int("RESEARCH_MAX_RUNNING_PER_USER", 3)

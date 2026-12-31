@@ -2,7 +2,7 @@
 
 In legal work a wrong answer is a liability, not a bug ticket. You cannot
 improve — or safely change — what you do not measure, so every change to
-retrieval, prompts, the embedding model or the reranker should be scored
+retrieval, prompts, or the embedding model should be scored
 against a **fixed gold set** before it ships. `scripts/eval_rag.py` is that
 scorer: standalone (no Django, no app imports), it reports the three axes a
 jurist actually cares about.
@@ -15,9 +15,8 @@ jurist actually cares about.
 | **Citation precision / recall** | Of the decisions cited, how many were relevant; of the relevant decisions, how many were surfaced? (micro = pooled, macro = per-case average) |
 | **Faithfulness** | Mean Ragas grounding score across the cited answers (already stored as `confidence_score`). |
 
-Citation **recall** is the retrieval-quality signal — it is exactly what
-hybrid retrieval (see [hybrid-retrieval.md](hybrid-retrieval.md)) is meant to
-move. Citation **precision** and **verdict accuracy** are the answering-quality
+Citation **recall** is the retrieval-quality signal — it is what search
+changes move. Citation **precision** and **verdict accuracy** are the answering-quality
 signals — what prompt and model changes move. Watching them separately tells
 you *which* stage a change helped or hurt.
 
@@ -52,7 +51,7 @@ change.
 # 1. Baseline on the current main:
 python scripts/eval_rag.py --gold gold.json --predictions before.json --json before.metrics.json
 
-# 2. Make a change (e.g. enable reranking, swap the prompt), re-run the pipeline,
+# 2. Make a change (e.g. swap the prompt), re-run the pipeline,
 #    dump after.json, then:
 python scripts/eval_rag.py --gold gold.json --predictions after.json --json after.metrics.json
 
@@ -62,9 +61,7 @@ python scripts/eval_rag.py --gold gold.json --predictions after.json --json afte
 
 Start with 20–50 hand-labelled cases spanning the chambers and the Tribunal
 fédéral, in all three languages; grow the set whenever a real answer is wrong
-(add it as a case so the mistake can't silently return). Pair this with
-`scripts/bench_retrieval.py` (latency + recall on the raw index) and you can
-measure both halves of the system — retrieval and answering — on every change.
+(add it as a case so the mistake can't silently return).
 
 ## Research memos (`lr-research`)
 
@@ -200,7 +197,7 @@ same engine version.
 
 Decisions recall mixes the planner, the search, citation chaining and the
 search after reading. To measure a retrieval change alone (query building, rank
-fusion, the reading-set quotas, the Elasticsearch body, the reranker), replay
+fusion, the reading-set quotas, the Elasticsearch body), replay
 the case-law stage without the model: the script runs a stored research's
 recorded searches again (`lr_research.case_law.run_searches`; not those of the
 search after reading, kind `after_reading`, which the reads wrote), or validates a hand-written plan as a
@@ -243,9 +240,8 @@ python scripts/replay_retrieval.py research-42.json --case G1-crim-detention-com
 # Why each gold decision is missed:
 python scripts/diagnose_gold.py research-42.json --case G1-crim-detention-compensation --rebuild
 
-# What the forum canton's searches bring; the reranker on or off:
+# What the forum canton's searches bring:
 python scripts/replay_retrieval.py plan.json --no-forum
-python scripts/replay_retrieval.py plan.json --rerank --json replay.json
 
 # Try a constant before changing it:
 python scripts/replay_retrieval.py plan.json --set lr_research.case_law:MAX_SEARCHES=80
@@ -293,9 +289,25 @@ ATF 143 IV 339, on compensation for detention, first among the federal decisions
 and had it read: the two French passages matched it on common words. HyDE is
 meant for dense retrieval, where the passage's embedding is compared with the
 documents'; as a BM25 query its common words match everywhere, and rank fusion
-gives the first hit of every search full weight. Do not bring it back without
-the dense leg of [hybrid retrieval](hybrid-retrieval.md), and measure it here
-first.
+gives the first hit of every search full weight. Do not bring it back.
+
+**What was tried: search by meaning and reranking (December 2026).** None did
+better than the keyword searches with rank fusion (the dense leg read one more
+gold decision, had one fewer in the pool and took three to seven times longer);
+all were removed on 31 December 2026.
+
+| Tried | Measured on | Result | Keyword searches |
+| ----- | ----------- | ------ | ---------------- |
+| kNN over section chunks fused by rank (the « dense leg ») | 12 stored plans, 41 gold decisions | 11 read, 28 in the chooser's pool, 50 to 120 s a plan, two plans timed out | 10 read, 29 in the pool, 17 s |
+| One vector per decision, alone | 24 questions, 60 gold decisions: how many among the first 10 | 17 | 42 |
+| The same, fused with the keyword ranking | same | 32 | 42 |
+| Cross-encoder, small (`mMARCO MiniLM`), best mix | same, 300 candidates each | 41 | 42 |
+| Cross-encoder, large (`bge-reranker-v2-m3`), best mix | same | 42 | 42 |
+| The same, scored per issue, best mix | same | 43 (29 among the first 5, about 45 s an issue) | 42 (31 among the first 5) |
+
+The reranked candidates were those the keyword searches had found, and the gold
+decisions are often leading cases: a set of hard questions validated by lawyers
+is what could change this verdict, not another model.
 
 **Recall levers.** Replayed on the server (9 plans, 41 gold decisions, the
 production indexes), gold decisions read by the quotas (the replay runs no

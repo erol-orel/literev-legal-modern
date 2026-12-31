@@ -83,7 +83,7 @@ one. Writes into a section index during its copy are not carried over
 the swap leaves the copy in place, complete and searchable but not yet
 smaller; the command exits with an error and running it again for that
 source merges it. Stopping the command during a merge does not stop the
-merge in Elasticsearch. See docs/hybrid-retrieval.md.
+merge in Elasticsearch. See docs/section-indexes.md.
 """
 
 from __future__ import annotations

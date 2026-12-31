@@ -472,14 +472,6 @@
         "issues": ["I1"]
       }
     ],
-    "similar": [
-      {
-        "language": "fr",
-        "query": "Indemnité pour 137 jours de détention provisoire après un acquittement",
-        "kind": "similar",
-        "issues": []
-      }
-    ],
     "sources_searched": ["bundesgericht", "chambre_penale", "vd_tc"],
     "levels": {
       "federal": {

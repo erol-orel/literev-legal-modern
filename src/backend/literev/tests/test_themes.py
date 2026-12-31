@@ -198,22 +198,20 @@ class BuildThemesTests(TestCase):
             {(n["source"], n["record_key"]) for n in near},
         )
         port = MagicMock()
-        port.return_value.similar.return_value = [
-            [
-                SimpleNamespace(
-                    source="chambre_civile",
-                    record_key=key,
-                    citation=key,
-                    court="",
-                    title="",
-                    decision_date="",
-                    score=1.0,
-                )
-                for key in ("k0", "k1", "elsewhere")
-            ]
+        port.return_value = [
+            SimpleNamespace(
+                source="chambre_civile",
+                record_key=key,
+                citation=key,
+                court="",
+                title="",
+                decision_date="",
+                score=1.0,
+            )
+            for key in ("k0", "k1", "elsewhere")
         ]
         with (
-            patch.object(themes, "ElasticsearchSimilarCaseLaw", port),
+            patch.object(themes, "similar_decisions", port),
             patch.object(themes, "elasticsearch_client"),
         ):
             found = themes.outside_neighbours(self.project, document.pk)
@@ -246,15 +244,13 @@ class BuildThemesTests(TestCase):
             )
 
         port = MagicMock()
-        port.return_value.similar.return_value = [
-            [
-                hit(inside.chamber or "", "k1", 0.9),
-                hit("atf", "ATF_1", 0.8),
-                hit("chambre_civile", "ACJC_2", 0.7),
-            ]
+        port.return_value = [
+            hit(inside.chamber or "", "k1", 0.9),
+            hit("atf", "ATF_1", 0.8),
+            hit("chambre_civile", "ACJC_2", 0.7),
         ]
         with (
-            patch.object(themes, "ElasticsearchSimilarCaseLaw", port),
+            patch.object(themes, "similar_decisions", port),
             patch.object(themes, "elasticsearch_client"),
         ):
             found = themes.outside_neighbours(self.project, document.pk)
@@ -265,8 +261,7 @@ class BuildThemesTests(TestCase):
         )
         self.assertEqual(found[0]["year"], 2021)
         # The cached vector is the query: nothing new is embedded.
-        embed = port.call_args.kwargs["embed"]
-        self.assertEqual(len(embed(["x"])[0]), 16)
+        self.assertEqual(len(port.call_args.args[1]), 16)
         self.assertIsNone(themes.outside_neighbours(self.project, 10**9))
 
     def test_keywords_leave_function_words_out(self) -> None:

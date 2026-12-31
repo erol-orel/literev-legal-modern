@@ -420,9 +420,7 @@ def test_the_memo_traces_the_plan_searches_chooser_and_model_calls() -> None:
     assert bases["art. 429 al. 1 let. c CPP"]["queried"] is True
     assert bases["art. 431 al. 2 CPP"]["queried"] is False
     assert trace["plan"]["dropped"] == []
-    assert len(trace["search_outcomes"]) == len(trace["queries"]) + len(
-        trace["similar"]
-    )
+    assert len(trace["search_outcomes"]) == len(trace["queries"])
     assert all(not outcome["failed"] for outcome in trace["search_outcomes"])
     assert trace["statutes_cut"] == []
     # Twelve decisions to read and fewer found: nothing to choose.

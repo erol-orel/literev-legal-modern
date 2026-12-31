@@ -476,9 +476,8 @@ export interface MemoVerification {
 
 /**
  * What a case-law search looked for (see docs/legal-research.md): `leading`
- * runs on the leading decisions alone, `similar` is a semantic search of the
- * dense leg, `after_reading` a query written after the reading for an issue
- * still without a source.
+ * runs on the leading decisions alone, `after_reading` is a query written after
+ * the reading for an issue still without a source.
  */
 export const SEARCH_KINDS = [
   "forum",
@@ -487,7 +486,6 @@ export const SEARCH_KINDS = [
   "adverse",
   "echr",
   "after_reading",
-  "similar",
 ] as const;
 export type SearchKind = (typeof SEARCH_KINDS)[number];
 
@@ -529,8 +527,6 @@ export interface MemoSearchTrace {
   queries: SearchTraceQuery[];
   /** Searches the cap on the number of searches left out. */
   dropped: SearchTraceQuery[];
-  /** Semantic searches of the dense leg; empty when it was off. */
-  similar: SearchTraceQuery[];
   /** Canton whose courts the forum searches covered; "" for none. */
   forum_canton: string;
   regime_changes: RegimeChange[];
@@ -1366,7 +1362,6 @@ export function normalizeMemo(raw: unknown): ResearchMemo {
     search_trace: {
       queries: searchQueries(trace.queries),
       dropped: searchQueries(trace.dropped),
-      similar: searchQueries(trace.similar),
       forum_canton: str(trace.forum_canton),
       lawyer: normalizeLawyerTrace(trace.lawyer),
       regime_changes: list(trace.regime_changes, (change) => ({

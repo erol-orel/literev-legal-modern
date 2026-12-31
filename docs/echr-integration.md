@@ -593,8 +593,7 @@ What the scheduled runs leave as it is:
   first, then the Grand Chamber and key cases, then level 1 cases, then an
   ordinary judgment against another State, which outranks a Swiss case only when
   its text matches more than twice as well. It is a ranking signal, not a
-  filter; the federal and cantonal sub-searches are not changed, and the
-  cross-encoder (when `RERANK_ENABLED`) gets the same factors. The research
+  filter; the federal and cantonal sub-searches are not changed. The research
   engine treats a Grand Chamber case as a leading decision when it is against
   Switzerland or a key case (`respondents` and `importance` are passed on with
   each hit), and weights the international level's ranks by its best text

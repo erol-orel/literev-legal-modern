@@ -35,7 +35,6 @@ from .grounding import Grounding, apply_grounding, ground_sentences
 from .i18n import SWISS_LANGUAGES, guess_language, t
 from .lawyer import (
     ExcludingCaseLaw,
-    ExcludingSimilarCaseLaw,
     keep_known,
     lawyer_first,
 )
@@ -315,11 +314,6 @@ def _run(
         ports = replace(
             ports,
             case_law=ExcludingCaseLaw(ports.case_law, excluded),
-            similar_case_law=(
-                ExcludingSimilarCaseLaw(ports.similar_case_law, excluded)
-                if ports.similar_case_law is not None
-                else None
-            ),
         )
     # The European Court's case law is searched only when the sources hold
     # it: the planner writes no ECtHR searches otherwise, and the engine
@@ -407,8 +401,6 @@ def _run(
                     total=total,
                 ),
             ),
-            question=text,
-            similar_port=ports.similar_case_law,
         ),
     )
 

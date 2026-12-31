@@ -22,9 +22,7 @@ EMBEDDING_MODEL = "text-embedding-3-large"
 HACTAR_EMBED_TIMEOUT_S = 120
 
 
-def hactar_embed(
-    texts: list[str], *, timeout: float = HACTAR_EMBED_TIMEOUT_S
-) -> list[list[float]]:
+def hactar_embed(texts: list[str]) -> list[list[float]]:
     """Embed ``texts`` through Hactar's Ollama gateway.
 
     POSTs to ``{HACTAR_BASE_URL}/ollama/api/embed`` with the
@@ -34,8 +32,6 @@ def hactar_embed(
     ----------
     texts
         The texts, in order.
-    timeout
-        Longest wait for the request, in seconds.
 
     Returns
     -------
@@ -59,7 +55,7 @@ def hactar_embed(
             "input": texts,
         },
         verify=settings.HACTAR_VERIFY_SSL,  # nosec B501 - self-signed Hactar
-        timeout=timeout,
+        timeout=HACTAR_EMBED_TIMEOUT_S,
     )
     response.raise_for_status()
     payload = response.json()
@@ -73,7 +69,6 @@ def embed_texts(
     texts: list[str],
     engine: str,
     *,
-    timeout: float | None = None,
     model: str = EMBEDDING_MODEL,
 ) -> list[list[float]]:
     """Embed ``texts`` with the requested engine.
@@ -84,10 +79,6 @@ def embed_texts(
         The texts, in order.
     engine
         ``"hactar"``, or anything else for OpenAI.
-    timeout
-        Longest wait for each request, in seconds; ``None`` keeps the
-        engine's default (``HACTAR_EMBED_TIMEOUT_S``, or the OpenAI
-        client's own).
     model
         The OpenAI model; Hactar's is ``HACTAR_EMBED_MODEL``.
 
@@ -99,13 +90,6 @@ def embed_texts(
     if not texts:
         return []
     if engine == "hactar":
-        if timeout is None:
-            return hactar_embed(texts)
-        return hactar_embed(texts, timeout=timeout)
-    client = (
-        openai_client
-        if timeout is None
-        else openai_client.with_options(timeout=timeout)
-    )
-    response = client.embeddings.create(model=model, input=texts)
+        return hactar_embed(texts)
+    response = openai_client.embeddings.create(model=model, input=texts)
     return [record.embedding for record in response.data]

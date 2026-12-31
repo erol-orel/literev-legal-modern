@@ -149,9 +149,9 @@ sugar compose-ext restart -- -d
 
 The chambers' section indexes (`chambre_civile_sections`, …) come with the
 Elasticsearch snapshot restored in the earlier phases. Only « similar decisions »
-and the research's dense leg need them. To build one on the VM (re-runs OpenAI
+needs them. To build one on the VM (re-runs OpenAI
 embeddings: time and cost), run `makim django.embed-sections --source <chamber>`
-(see [hybrid-retrieval.md](hybrid-retrieval.md)).
+(see [section-indexes.md](section-indexes.md)).
 
 ## Phase 8 — Add the Tribunal fédéral (French first) ☁️ [VM]
 
@@ -212,7 +212,7 @@ project.
 | Frontend or backend code                                         | rebuild the images, recreate the containers | ✅                          |
 | New dependency (Python or npm)                                   | rebuild the images                          | ✅                          |
 | New/changed Django model                                         | `migrate` in the new image                  | ✅                          |
-| New settings flag (e.g. `RERANK_ENABLED`, `HYBRID_EMBED_ENGINE`) | set it in `.env` or the override first      | ⚠️ set the flag first       |
+| New settings flag (e.g. `HYBRID_EMBED_ENGINE`)                   | set it in `.env` or the override first      | ⚠️ set the flag first       |
 
 Rollback: `sudo -n docker tag literev-legal-literev:rollback-<sha>
 literev-legal-literev:latest` (same for `literev-legal-literev-celery`), then
@@ -233,9 +233,6 @@ Tunnel in (`ssh -L 8000:localhost:8000 deploy@<IP>`) and confirm:
       the evidence rail, and the report panel.
 - [ ] In the report panel, **Word** downloads a `.docx` that opens in Word with
       the question, summary, verdict, tables and cited decisions.
-- [ ] (If reranking is enabled) `RERANK_ENABLED=true` in `.env` and the
-      reranker container is reachable — a natural-language search reorders
-      sensibly. See [reranking.md](reranking.md).
 
 ---
 

@@ -2,8 +2,8 @@
 
 The Elasticsearch client is a mock: these pin the query the adapter sends
 (one sub-search per court level, language as a preference, highlighted
-passages), how hits map to ``CaseLawHit`` and decision objects, the
-cross-encoder reranking hook and the document lookup fallbacks.
+passages), how hits map to ``CaseLawHit`` and decision objects, and the
+document lookup fallbacks.
 """
 
 from __future__ import annotations
@@ -15,7 +15,6 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from django.test import override_settings
 from elasticsearch import (
     ApiError,
     BadRequestError,
@@ -1074,71 +1073,6 @@ class TestHitMapping:
         )
 
 
-class TestReranking:
-    @override_settings(RERANK_ENABLED=True, RERANK_TOP_K=30)
-    def test_reranks_each_level_and_widens_the_pool(self) -> None:
-        client = MagicMock()
-        client.msearch.return_value = _responses(
-            [_hit("bundesgericht", "F1", 9), _hit("bundesgericht", "F2", 8)],
-            [_hit("vd_tc", "C1", 7), _hit("vd_tc", "C2", 6)],
-        )
-        with patch.object(
-            case_law, "rerank_scores", return_value=[0.1, 0.9, 0.8, 0.2]
-        ) as rerank:
-            hits = case_law.ElasticsearchCaseLawSearch(client).search(
-                "détention", sources=["bundesgericht", "vd_tc"], size=4
-            )
-
-        assert client.msearch.call_args.kwargs["searches"][1]["size"] == 30
-        assert rerank.call_args.args[0] == "détention"
-        assert [hit.record_key for hit in hits] == ["F2", "C1", "F1", "C2"]
-        assert [hit.score for hit in hits] == [0.9, 0.8, 0.1, 0.2]
-
-    @override_settings(RERANK_ENABLED=True)
-    def test_reranker_failure_keeps_bm25_order(self) -> None:
-        client = MagicMock()
-        client.msearch.return_value = _responses(
-            [_hit("bundesgericht", "F1", 9), _hit("bundesgericht", "F2", 8)],
-        )
-        with patch.object(case_law, "rerank_scores", return_value=None):
-            hits = case_law.ElasticsearchCaseLawSearch(client).search(
-                "détention", sources=["bundesgericht"], size=5
-            )
-
-        assert [hit.record_key for hit in hits] == ["F1", "F2"]
-        assert [hit.score for hit in hits] == [9, 8]
-
-    @override_settings(RERANK_ENABLED=True, RERANK_TOP_K=30)
-    def test_a_lookup_by_reference_is_not_reranked(self) -> None:
-        client = MagicMock()
-        client.msearch.return_value = _responses(
-            [_hit("atf", "ATF_143_IV_339"), _hit("bundesgericht", "F2")]
-        )
-        with patch.object(case_law, "rerank_scores") as rerank:
-            hits = case_law.ElasticsearchCaseLawSearch(client).search(
-                "ATF 143 IV 339", size=5
-            )
-
-        # The cross-encoder reads the citation as text and could drop the
-        # decision it names.
-        rerank.assert_not_called()
-        assert client.msearch.call_args.kwargs["searches"][1]["size"] == 5
-        assert hits[0].record_key == "ATF_143_IV_339"
-
-    @override_settings(RERANK_ENABLED=False)
-    def test_reranker_not_called_when_disabled(self) -> None:
-        client = MagicMock()
-        client.msearch.return_value = _responses(
-            [_hit("atf", "F1"), _hit("atf", "F2")]
-        )
-        with patch.object(case_law, "rerank_scores") as rerank:
-            case_law.ElasticsearchCaseLawSearch(client).search(
-                "bail", sources=["atf"], size=3
-            )
-        rerank.assert_not_called()
-        assert client.msearch.call_args.kwargs["searches"][1]["size"] == 3
-
-
 # Identical text, so only the authority factor tells these documents apart.
 GARDE_A_VUE = (
     "Le requérant n'a pas eu l'assistance d'un avocat pendant sa garde à vue."
@@ -1219,53 +1153,6 @@ class TestAuthorityRanking:
             "importance",
         ]
 
-    @pytest.mark.parametrize(
-        "document, factor",
-        [
-            (EQUAL_TEXT_CASES["swiss"], 2.0),
-            # A Swiss Grand Chamber key case: the largest factor, not a
-            # product.
-            (
-                {
-                    "respondents": ["CHE", "ITA"],
-                    "importance": 1,
-                    "grand_chamber": True,
-                },
-                2.0,
-            ),
-            (EQUAL_TEXT_CASES["grand_chamber"], 1.5),
-            (EQUAL_TEXT_CASES["key_case"], 1.5),
-            (EQUAL_TEXT_CASES["level_1"], 1.25),
-            (EQUAL_TEXT_CASES["chamber"], 1.0),
-            (EQUAL_TEXT_CASES["other_court"], 1.0),
-            ({"respondents": "CHE"}, 2.0),
-        ],
-    )
-    def test_authority_factor(
-        self, document: dict[str, object], factor: float
-    ) -> None:
-        assert case_law.authority_factor(document) == factor
-
-    @override_settings(RERANK_ENABLED=True)
-    def test_reranked_international_hits_keep_the_factor(self) -> None:
-        client = MagicMock()
-        client.msearch.return_value = _responses(
-            [
-                _hit("echr", "E1", 9, **EQUAL_TEXT_CASES["chamber"]),
-                _hit("echr", "E2", 8, **EQUAL_TEXT_CASES["key_case"]),
-                _hit("echr", "E3", 7, **EQUAL_TEXT_CASES["swiss"]),
-            ]
-        )
-        with patch.object(
-            case_law, "rerank_scores", return_value=[0.6, 0.45, 0.4]
-        ):
-            hits = case_law.ElasticsearchCaseLawSearch(client).search(
-                "garde à vue", sources=["echr"], size=3
-            )
-
-        assert [hit.record_key for hit in hits] == ["E3", "E2", "E1"]
-        assert [hit.score for hit in hits] == pytest.approx([0.8, 0.675, 0.6])
-
     def test_swiss_and_leading_cases_rank_first_on_elasticsearch(
         self,
     ) -> None:
@@ -1331,10 +1218,18 @@ class TestAuthorityRanking:
             es.indices.delete(index=index, ignore_unavailable=True)
 
         assert set(ranked) == set(documents)
-        # Elasticsearch applies the factors authority_factor computes.
-        for key, document in documents.items():
+        # The largest factor a document matches, 1 without any.
+        factors = {
+            "swiss": 2.0,
+            "swiss_strong": 2.0,
+            "swiss_weak": 2.0,
+            "grand_chamber": 1.5,
+            "key_case": 1.5,
+            "level_1": 1.25,
+        }
+        for key in documents:
             assert ranked[key] == pytest.approx(
-                plain[key] * case_law.authority_factor(document), rel=1e-5
+                plain[key] * factors.get(key, 1.0), rel=1e-5
             )
         # Same text: Swiss, then Grand Chamber and key cases, then level 1,
         # then an ordinary judgment against another State (or no fields).

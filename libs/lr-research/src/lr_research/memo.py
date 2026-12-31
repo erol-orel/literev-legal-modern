@@ -348,8 +348,7 @@ def search_trace(
     ``sources_without_results`` lists the searched sources that returned
     nothing. ``queries`` (the keyword searches run, with their kind and
     issues: ``after_reading`` for those written after the reading), ``dropped``
-    (those a cap left out), ``similar`` (the semantic searches of the dense
-    leg, empty without it), ``forum_canton`` and ``regime_changes`` let the
+    (those a cap left out), ``forum_canton`` and ``regime_changes`` let the
     retrieval be replayed without the model
     (``scripts/replay_retrieval.py``, which leaves the ``after_reading``
     searches out). ``after_reading`` records the search after reading
@@ -359,7 +358,7 @@ def search_trace(
 
     What failed open is recorded too: ``plan`` (:func:`plan_record`),
     ``statutes_cut`` (the articles the statutes' cap left out),
-    ``search_outcomes`` (one per entry of ``queries`` then ``similar``:
+    ``search_outcomes`` (one per entry of ``queries``:
     :func:`lr_research.case_law.search_outcome`), ``chooser`` (who chose
     the decisions read), ``llm_calls`` (per stage, the model call's caps,
     repair retry and truncations: :class:`lr_research.llm.CallTrace`) and
@@ -388,17 +387,8 @@ def search_trace(
             {"act": change.act, "since": change.since}
             for change in plan.regime_changes
         ],
-        "queries": [
-            search_record(search)
-            for search in case_law.searches
-            if search.kind != "similar"
-        ],
+        "queries": [search_record(search) for search in case_law.searches],
         "dropped": [search_record(search) for search in case_law.dropped],
-        "similar": [
-            search_record(search)
-            for search in case_law.searches
-            if search.kind == "similar"
-        ],
         "sources_searched": list(case_law.sources_searched),
         "decisions_considered": len(case_law.ranked),
         "statutes_considered": statutes_considered,

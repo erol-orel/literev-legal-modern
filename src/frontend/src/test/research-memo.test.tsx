@@ -1637,14 +1637,13 @@ describe("Nothing left out of the page, the print or the copy", () => {
     );
   });
 
-  it("prints and copies the searches, semantic and dropped ones included", () => {
+  it("prints and copies the searches, dropped ones included", () => {
     renderMemo(v2Memo());
     const method = screen.getByRole("region", {
       name: "D. Méthode et vérification",
     });
     for (const heading of [
       "Requêtes (1)",
-      "Recherches sémantiques (1)",
       "Requêtes non lancées (plafond) (1)",
     ]) {
       const label = within(method).getByText(heading);
@@ -1653,9 +1652,6 @@ describe("Nothing left out of the page, the print or the copy", () => {
     const text = memoToText(v2Memo(), FIXTURE_QUESTION);
     expect(text).toContain(
       "Requêtes (1)\n- FR · Règle · indemnité détention provisoire injustifiée tort moral · question 1",
-    );
-    expect(text).toContain(
-      "Recherches sémantiques (1)\n- FR · Sémantique · Indemnité pour 137 jours de détention provisoire après un acquittement",
     );
     expect(text).toContain(
       "Requêtes non lancées (plafond) (1)\n- DE · For · Genugtuung Untersuchungshaft Tagessatz · question 1",
@@ -1836,12 +1832,6 @@ describe("Nothing left out of the page, the print or the copy", () => {
   });
 
   it("lists the method appendix for searches alone, as the Word file does", () => {
-    const similar = normalizeMemo({
-      search_trace: {
-        similar: [{ language: "fr", query: "q", kind: "similar" }],
-      },
-    });
-    expect(presentAnnexes(similar).map((a) => a.key)).toEqual(["method"]);
     const dropped = normalizeMemo({
       search_trace: { dropped: [{ language: "fr", query: "q" }] },
     });

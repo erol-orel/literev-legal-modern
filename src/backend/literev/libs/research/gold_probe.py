@@ -21,9 +21,6 @@ both, read-only:
   both. The query's words (as the decision's index analyses them) are
   checked one by one against the decision's searched fields, to name the
   words it lacks.
-
-Ranks are Elasticsearch's, before the cross-encoder (``RERANK_ENABLED``)
-reorders a level's hits.
 """
 
 from __future__ import annotations

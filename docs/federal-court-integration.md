@@ -66,7 +66,7 @@ decision counts as undated there, whatever the range.
 The sources registered before the full cantonal coverage keep
 `section_index=True`: `embed_sections_to_es` builds their `<source>_sections`
 vector index when no source is named
-([hybrid-retrieval.md](hybrid-retrieval.md)).
+([section-indexes.md](section-indexes.md)).
 
 ---
 
@@ -546,10 +546,9 @@ scrape dates afterwards.
 indexes, which is all that search, the research assistant's lexical search,
 « Cited by » and the generic RAG pipeline read. They do not build:
 
-- **Section embeddings** (`<source>_sections`), read by the research
-  assistant's dense leg (`RESEARCH_DENSE_ENABLED`, off by default) and by
-  « similar decisions »: neither sees a decision without them. To add them, run `embed_sections_to_es --source <key> --skip-existing`
-  per source after the update ([hybrid-retrieval.md](hybrid-retrieval.md)): it
+- **Section embeddings** (`<source>_sections`), read by
+  « similar decisions », which does not see a decision without them. To add them, run `embed_sections_to_es --source <key> --skip-existing`
+  per source after the update ([section-indexes.md](section-indexes.md)): it
   embeds only the chunks its index lacks, but each new decision costs embedding
   calls to OpenAI (or Hactar, `--engine`), so it is not scheduled. Not for the Geneva chambers (see
   [geneva-corpus.md](geneva-corpus.md)).

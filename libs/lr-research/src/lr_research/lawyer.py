@@ -5,8 +5,7 @@ decisions the lawyer set aside (``ResearchOptions.lawyer_reads`` and
 ``lawyer_excluded``):
 
 - the decisions set aside are dropped from every search, by wrapping the
-  case-law ports (:class:`ExcludingCaseLaw`, :class:`ExcludingSimilarCaseLaw`),
-  so no later round (citation chaining, the search after reading, the
+  case-law port (:class:`ExcludingCaseLaw`), so no later round (citation chaining, the search after reading, the
   forum's daily rate) brings them back;
 - the decisions chosen are read first (:func:`lawyer_first`): taken from the
   decisions found when the searches found them again, else looked up by their
@@ -33,7 +32,6 @@ from lr_contracts.research import (
     CaseLawHits,
     CaseLawSearchPort,
     CourtLevel,
-    SimilarCaseLawPort,
 )
 
 from .case_law import is_leading
@@ -108,32 +106,6 @@ class ExcludingCaseLaw:
 
     def fetch_text(self, source: str, record_key: str) -> str:
         return self._port.fetch_text(source, record_key)
-
-
-class ExcludingSimilarCaseLaw:
-    """A semantic port whose results never hold the ``excluded``
-    decisions."""
-
-    def __init__(
-        self, port: SimilarCaseLawPort, excluded: frozenset[DecisionKey]
-    ) -> None:
-        self._port = port
-        self._excluded = excluded
-
-    def similar(
-        self,
-        texts: Sequence[str],
-        *,
-        languages: Sequence[str] = (),
-        sources: Sequence[str] | None = None,
-        size: int = 20,
-    ) -> list[list[CaseLawHit]]:
-        return [
-            _kept(hits, self._excluded)
-            for hits in self._port.similar(
-                texts, languages=languages, sources=sources, size=size
-            )
-        ]
 
 
 def _look_up(

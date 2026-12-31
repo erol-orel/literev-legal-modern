@@ -15,8 +15,7 @@ authorities and the sports tribunals beside them (levels `administrative` and
 `arbitration`: practice, never case law). Decisions are in French, German or
 Italian. Its core workflow:
 
-1. Query Elasticsearch (boolean queries, BM25) to retrieve relevant decisions,
-   optionally reranked by a cross-encoder
+1. Query Elasticsearch (boolean queries, BM25) to retrieve relevant decisions
 2. Preprocess and normalize the text per language (encoding fixes,
    abbreviations, mojibake)
 3. Group the decisions into themes by meaning: embeddings centred per language →
@@ -70,7 +69,6 @@ For the current state of the work and open items, read [HANDOFF.md](HANDOFF.md).
 | ECtHR case law   | `lr-echr`: HUDOC client and mapper into the `echr` index (judgments and decisions, fr/en)                                                 |
 | Doctrine         | `lr-commentary`: Onlinekommentar.ch commentaries (CC BY 4.0), one ES document per margin paragraph and language (`commentary_paragraphs`) |
 | PDF text         | pypdf ≥5 (full text of long entscheidsuche originals, OCR layer of scanned HUDOC decisions)                                               |
-| Reranking        | Cross-encoder over the BM25 top-K (local, remote URL, or Cohere), behind `RERANK_ENABLED`                                                 |
 | NLP              | scikit-learn ≥1.5 (theme keywords), lingua-language-detector 2                                                                            |
 | Clustering       | UMAP (umap-learn ≥0.5.9), scikit-learn k-means over decision embeddings (themes by meaning)                                               |
 | LLM / RAG        | OpenAI API ≥1.20 (`CHAT_MODEL`, text-embedding-3-large), langchain ≥0.3.6,<0.4 (ragas imports its 0.3 modules)                            |
@@ -141,7 +139,7 @@ src/
                            day, counted again when import_fedlex, import_silgeneve, import_cantonal_statutes or import_commentaries ends)
         text_cleaning.py   Sanitising text for Postgres JSON and Word (control characters, NaN)
         account_emails.py  Records User.email as an allauth address at sign-in (users made outside allauth)
-        research/          Legal research assistant: ES case-law port, similar-decision (dense) port,
+        research/          Legal research assistant: ES case-law port, similar decisions (kNN),
                            LLM port (OpenAI/Hactar), statute port, Celery runner, service layer,
                            feedback, Word memo (note or full dossier) and its PDF (LibreOffice), gold-decision probe (scripts/diagnose_gold.py)
         etl.py             Loading documents into Elasticsearch
@@ -165,7 +163,6 @@ src/
         file_cache.py      Results kept in files (vectors, cut texts, answers, scores)
         embeddings.py      Embedding engines (OpenAI, Hactar) for the section indexes and their queries
         openai_client.py   The shared OpenAI client, built on first use
-        reranking.py       Cross-encoder reranking of the BM25 candidates
         response_cache.py  Opt-in per-user document response cache
         report_docx.py     Word memo export
         parsing.py         Re-export of lr_query.parsing (boolean query parser)
@@ -250,8 +247,7 @@ docs/
   statutes.md              Fedlex statute index, importer, versions, citation parser
   echr-integration.md      HUDOC import, citations, licence
   doctrine.md              Onlinekommentar.ch doctrine: licence and attribution, API, index, import
-  hybrid-retrieval.md      ES section retrieval and hybrid search plan
-  reranking.md             Cross-encoder reranking
+  section-indexes.md       Section vector indexes (similar decisions): build, compaction
   rag-evaluation.md        Offline RAG quality harness
   federal-court-integration.md  Federal court import (DE/FR/IT)
   geneva-corpus.md         Geneva chambers: rebuild from the court export, recovery
@@ -291,9 +287,6 @@ User query
 Elasticsearch BM25 (boolean queries) ──► Document collection
     │
     ▼
-Optional: cross-encoder rerank of the top-K (RERANK_ENABLED)
-    │
-    ▼
 Decision embeddings (cached), each language's mean taken out (libs/themes.py)
     │
     ▼
@@ -327,8 +320,6 @@ lr_research.run_research(question, ports, options, on_progress, on_snapshot)
     ├── case_law   CaseLawSearchPort.search → every case-law index, per court level (+ echr in fr/en);
     │              searches budgeted per language (MAX_SEARCHES), the forum's never cut;
     │              practice (authorities, sports tribunals) after the courts, at most a quarter;
-    │              with RESEARCH_DENSE_ENABLED, SimilarCaseLawPort.similar → kNN over the courts'
-    │              <source>_sections, fused by rank;
     │              co-citation: decisions the found ones cite rank higher, unfound ones looked up;
     │              a third of the reading slots for the forum's courts (FORUM_SHARE);
     │              LLM chooses the decisions to read among the best 54 others, and in a call
@@ -526,10 +517,10 @@ All models live in
 - **Reading**: each decision is read whole; of one too long for the model, the
   passages closest to the question (`libs/passages.py`)
 - **Vectors**: `text-embedding-3-large` (3072-dim) section chunks in the
-  Elasticsearch `<source>_sections` indexes serve « similar decisions » and the
-  research's dense leg, not the answers. Built with
-  `manage.py embed_sections_to_es` (`--skip-existing` resumes an interrupted
-  run) by `HYBRID_EMBED_ENGINE`, the same for the build and the queries
+  Elasticsearch `<source>_sections` indexes serve « similar decisions » alone,
+  not the searches nor the answers. Built with `manage.py embed_sections_to_es`
+  (`--skip-existing` resumes an interrupted run) by `HYBRID_EMBED_ENGINE`, the
+  same for the build and the queries
 - **Generation**: `CHAT_MODEL` (default `gpt-6.1-terra`) or Hactar, the
   UNIGE-hosted Ollama gateway (`USE_HACTAR_LLM`). Every OpenAI chat call takes
   its model from the settings and its model-dependent options
@@ -595,9 +586,6 @@ Select via `DJANGO_SETTINGS_MODULE`:
 | `HACTAR_API_KEY` / `HACTAR_BASE_URL` / `HACTAR_VERIFY_SSL`                    | Hactar (UNIGE Ollama gateway) access                                                          |
 | `USE_HACTAR_LLM` / `USE_HACTAR_LLM_FOR_BOOLEAN_QUERY`                         | Route generation / NL→boolean conversion to Hactar                                            |
 | `HACTAR_EMBED_MODEL` / `HACTAR_BOOLEAN_QUERY_MODEL`                           | Hactar model names                                                                            |
-| `RERANK_ENABLED`                                                              | Turn on cross-encoder reranking (default off)                                                 |
-| `RERANKER_PROVIDER` / `RERANKER_URL` / `RERANKER_MODEL` / `COHERE_API_KEY`    | Reranker backend (`local` default, remote URL, or Cohere)                                     |
-| `RERANK_TOP_K` / `RERANK_MAX_CHARS` / `RERANKER_TIMEOUT_S`                    | Reranker tuning (defaults 50 / 2000 / 20)                                                     |
 | `HYBRID_EMBED_ENGINE`                                                         | Embedding engine for the ES section index and its queries (default `openai`)                  |
 | `RESPONSE_CACHE_ENABLED` / `RESPONSE_CACHE_TTL`                               | Opt-in per-user document response cache (TTL default 300 s)                                   |
 | `RESEARCH_LLM_MODEL` / `RESEARCH_HACTAR_MODEL`                                | Research-assistant chat model (default `gpt-6.1-terra`), Hactar model when `USE_HACTAR_LLM`   |
@@ -611,8 +599,6 @@ Select via `DJANGO_SETTINGS_MODULE`:
 | `PROJECT_STALE_AFTER_S`                                                       | A running project pipeline without progress this long is marked failed (default 7200)         |
 | `RESEARCH_MAX_DECISIONS` / `RESEARCH_MAX_WORKERS`                             | Decisions read in depth / parallel reads per research (defaults 12 / 8)                       |
 | `RESEARCH_AFTER_READING_READS`                                                | Decisions read after a search for the issues without a source (default 4; 0 turns it off)     |
-| `RESEARCH_DENSE_ENABLED`                                                      | Add the research dense leg: kNN over `<source>_sections`, fused by rank (default off)         |
-| `RESEARCH_DENSE_K` / `RESEARCH_DENSE_NUM_CANDIDATES`                          | Chunks per semantic text and court level / kNN candidates per shard (defaults 50 / 200)       |
 | `RESEARCH_MAX_RUNNING_PER_USER`                                               | Pending or running research per user before HTTP 429 (default 3, at most global cap - 1)      |
 | `RESEARCH_MAX_RUNNING_GLOBAL`                                                 | Pending or running research across all users before HTTP 429 (default 6)                      |
 | `RESEARCH_TIME_LIMIT_S`                                                       | Wall-clock limit of one research job, enforced by the job itself (default 1800)               |
@@ -684,7 +670,6 @@ makim django.update-geneva      # add the Geneva decisions published since (ents
 makim elasticsearch.index-json  # index documents
 python scripts/eval_research.py # score research memos against scripts/research_gold_set.json
 python scripts/replay_retrieval.py scripts/retrieval_plans/*.json  # replay and score the case-law search
-python scripts/replay_retrieval.py scripts/retrieval_plans/*.json --dense  # the same with the dense leg
 python scripts/diagnose_gold.py scripts/retrieval_plans/*.json  # why each gold decision is missed (read-only)
 ```
 
@@ -917,8 +902,7 @@ Start at [docs/index.md](docs/index.md).
 | [docs/echr-integration.md](docs/echr-integration.md)                   | HUDOC import, ECtHR citations, licence                                 | ECHR importer, mapping, citations                                |
 | [docs/billing.md](docs/billing.md)                                     | Paid access: codes, credits, Stripe, opening it                        | Offers, credits, payments, sign-up codes                         |
 | [docs/doctrine.md](docs/doctrine.md)                                   | Onlinekommentar.ch doctrine: licence, attribution, index, import       | Commentary importer, mapping, index, statute API commentaries    |
-| [docs/hybrid-retrieval.md](docs/hybrid-retrieval.md)                   | ES section retrieval, hybrid search plan, rollout, benchmark           | Section retrieval, ES section indexes, embedding engines         |
-| [docs/reranking.md](docs/reranking.md)                                 | Cross-encoder reranking: providers and enabling it                     | Reranking logic or settings                                      |
+| [docs/section-indexes.md](docs/section-indexes.md)                     | Section vector indexes (similar decisions): build, compaction, runbook | Section retrieval, ES section indexes, embedding engines         |
 | [docs/rag-evaluation.md](docs/rag-evaluation.md)                       | Offline RAG quality harness and metrics                                | RAG prompts, scoring, evaluation scripts                         |
 | [docs/federal-court-integration.md](docs/federal-court-integration.md) | Federal court sources, ES schema, multilingual steps                   | Sources, importer, language handling                             |
 | [docs/geneva-corpus.md](docs/geneva-corpus.md)                         | Geneva chambers: origin, rebuild from the export, image recovery       | Geneva import, chamber series                                    |
@@ -942,8 +926,8 @@ Start at [docs/index.md](docs/index.md).
   (and section 6 of this file for commonly used tasks)
 - **New Celery task** → update `docs/services/celery.md`
 - **Retrieval, RAG or algorithm change** → update the matching topic doc
-  (`hybrid-retrieval.md`, `reranking.md`, `rag-evaluation.md`, …) and
-  `docs/architecture.md` if the data flow changes
+  (`section-indexes.md`, `rag-evaluation.md`, …) and `docs/architecture.md` if
+  the data flow changes
 - **New dependency** → update `AGENTS.md` section 2 (technology stack table)
 - **Research assistant change** → update `docs/legal-research.md` first (it is
   the contract between the engine, Django and the frontend)
@@ -988,7 +972,6 @@ Start at [docs/index.md](docs/index.md).
 | [src/backend/literev/libs/openai_chat.py](src/backend/literev/libs/openai_chat.py)                                                 | Model-dependent options of every OpenAI chat request              |
 | [src/backend/literev/libs/section_rag.py](src/backend/literev/libs/section_rag.py)                                                 | Answers in three parts: the Geneva chambers and the ATF           |
 | [src/backend/literev/libs/embeddings.py](src/backend/literev/libs/embeddings.py)                                                   | Embedding engines (OpenAI, Hactar)                                |
-| [src/backend/literev/libs/reranking.py](src/backend/literev/libs/reranking.py)                                                     | Cross-encoder reranking                                           |
 | [src/backend/literev/libs/response_cache.py](src/backend/literev/libs/response_cache.py)                                           | Opt-in per-user document response cache                           |
 | [src/backend/literev/libs/report_docx.py](src/backend/literev/libs/report_docx.py)                                                 | Word memo export                                                  |
 | [libs/lr-query/src/lr_query/](libs/lr-query/src/lr_query/)                                                                         | Boolean parser, ES query construction, NL concept-group builder   |
