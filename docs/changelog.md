@@ -2,6 +2,12 @@ Release Notes
 ---
 
 
+## [1.27.0](https://github.com/erol-orel/literev-legal-modern/compare/1.26.1...1.27.0) (2026-12-31)
+
+### Features
+
+* **themes:** group decisions with UMAP and k-means ([#239](https://github.com/erol-orel/literev-legal-modern/issues/239)) ([e260377](https://github.com/erol-orel/literev-legal-modern/commit/e260377808bec8444a5961af7643547195350859))
+
 ## [1.26.1](https://github.com/erol-orel/literev-legal-modern/compare/1.26.0...1.26.1) (2026-12-30)
 
 ### Bug Fixes
