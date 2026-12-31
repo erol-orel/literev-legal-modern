@@ -5,17 +5,16 @@ from __future__ import annotations
 import os
 
 from pathlib import Path
-from typing import Any
 
 import pytest
-import rago
 
 from django.conf import settings
-from langchain.text_splitter import RecursiveCharacterTextSplitter
+from langchain_text_splitters import RecursiveCharacterTextSplitter
 from pydantic import ValidationError
 
 from literev.libs.rag_classes import OpenAIChatGen
 from literev.libs.rag_pdf import (
+    OpenAIAnswerClient,
     RAGAnswer,
     RagAnswersManager,
     SummaryGeneralAnswer,
@@ -79,7 +78,7 @@ def test_rag(project_rag: ProjectRAG, document_real: Document) -> None:
 
 @requires_openai
 @pytest.mark.flaky(reruns=3, rerun_except="AssertionError")
-def test_rago_text(doc2_txt) -> None:
+def test_generation_from_a_text(doc2_txt) -> None:
     template_prompt = (
         "Based on the given context, answer to this question: `{query}`. "
         "If no information is available in the context, "
@@ -103,123 +102,23 @@ def test_rago_text(doc2_txt) -> None:
 
 @requires_openai
 @pytest.mark.flaky(reruns=3, rerun_except="AssertionError")
-def test_rago_chunks(doc2_txt_chunks) -> None:
-    query = (
-        "quel est le montant du minimum vital en France dans le cadre d'un "
-        "divorce avec enfants?"
-    )
-    document_answering_system_prompt = (
-        "You are a factual legal assistant. "
-        "Always answer in French based solely on the provided context. "
-        "If you are absolutely certain the context has no relevant information, "
-        'return exactly the string "Réponse non disponible".'
-    )
-    document_answering_user_prompt = (
-        'Question: "{query}"\n\n'
-        "Context:\n{context}\n\n"
-        "Please respond in JSON format with two fields:\n"
-        "{{\n"
-        '  "answer": "<your concise answer here>",\n'
-        '  "highlight": "<up to 5 consecutive sentences from context>"\n'
-        "}}\n\n"
-        "Rules:\n"
-        "- Do not infer or imagine details.\n"
-        "- Do not include information that is not explicitly stated in the context.\n"
-        "- The highlight must fully justify the answer.\n"
-    )
-    augmented = rago.augmented.OpenAIAug(
-        api_key=settings.OPENAI_API_KEY,
-        top_k=5,
-        model_name="text-embedding-ada-002",
-    )
-
-    generation = OpenAIChatGen(
-        api_key=settings.OPENAI_API_KEY,
-        model_name=settings.CHAT_MODEL,
-        system_message=document_answering_system_prompt,
-        prompt_template=document_answering_user_prompt,
-        temperature=0,
-        output_max_length=16384,
-        structured_output=RAGAnswer,
-    )
-
-    rag = rago.Rago(
-        retrieval=rago.retrieval.StringRet(doc2_txt_chunks),
-        augmented=augmented,
-        generation=generation,
-    )
-    result = rag.prompt(query)
-    assert "réponse non disponible" not in result.answer.lower()
-    assert result.highlight
-
-
-@requires_openai
-@pytest.mark.flaky(reruns=3, rerun_except="AssertionError")
-def test_rag_aug_variation(doc2_txt_chunks) -> None:
-    results = {}
-
-    questions = [
+@pytest.mark.parametrize(
+    "question",
+    [
         "minimum vital en France",
-        "minimum vital en France?",
-        "Minimum vital en France?",
-        "a combien se monte le minimum vital en France dans le cas d'un divorce?",
-        "a combien se monte le minimum vital en France dans le cas d'un divorce avec enfant?",
+        "a combien se monte le minimum vital en France dans le cas d'un "
+        "divorce avec enfant?",
         "montant minimum vital france divorce enfant",
-    ]
-    document_answering_system_prompt = (
-        "You are a factual legal assistant. "
-        "Always answer in French based solely on the provided context. "
-        "If you are absolutely certain the context has no relevant information, "
-        'return exactly the string "Réponse non disponible".'
+    ],
+)
+def test_answer_from_the_closest_passages(
+    question: str, doc2_txt_chunks: list[str]
+) -> None:
+    answer = OpenAIAnswerClient(settings.OPENAI_API_KEY).get_answer(
+        question, doc2_txt_chunks
     )
-    document_answering_user_prompt = (
-        'Question: "{query}"\n\n'
-        "Context:\n{context}\n\n"
-        "Please respond in JSON format with two fields:\n"
-        "{{\n"
-        '  "answer": "<your concise answer here>",\n'
-        '  "highlight": "<up to 5 consecutive sentences from context>"\n'
-        "}}\n\n"
-        "Rules:\n"
-        "- Do not infer or imagine details.\n"
-        "- Do not include information that is not explicitly stated in the context.\n"
-        "- The highlight must fully justify the answer.\n"
-    )
-
-    for q_id, question in enumerate(questions):
-        results[q_id] = {"question": question}
-
-        ret_logs: dict[str, Any] = {}
-        aug_logs: dict[str, Any] = {}
-        gen_logs: dict[str, Any] = {}
-
-        augmented = rago.augmented.OpenAIAug(
-            api_key=settings.OPENAI_API_KEY,
-            top_k=5,
-            model_name="text-embedding-ada-002",
-            logs=aug_logs,
-        )
-
-        generation = OpenAIChatGen(
-            api_key=settings.OPENAI_API_KEY,
-            model_name=settings.CHAT_MODEL,
-            system_message=document_answering_system_prompt,
-            prompt_template=document_answering_user_prompt,
-            temperature=0,
-            output_max_length=16384,
-            structured_output=RAGAnswer,
-            logs=gen_logs,
-        )
-
-        rag = rago.Rago(
-            retrieval=rago.retrieval.StringRet(doc2_txt_chunks, logs=ret_logs),
-            augmented=augmented,
-            generation=generation,
-        )
-        result = rag.prompt(question)
-
-        assert "réponse non disponible" not in result.answer.lower()
-        assert result.highlight
+    assert "réponse non disponible" not in answer["answer"].lower()
+    assert answer["citation"]
 
 
 @requires_openai

@@ -449,11 +449,12 @@ add a daily cron line running `manage.py purge_research` (or
    pipeline. To resume a build, run
    `python manage.py embed_sections_to_es --skip-existing` directly
    (`makim django.embed-sections` does not pass that flag).
-2. **Is the old Chroma store still on the VM?** The app no longer reads
-   `$LITEREV_CACHE_DIR/chroma_db`; once the section indexes are confirmed
-   (item 1) and an Elasticsearch snapshot holds them, it can be archived and
-   deleted. `HYBRID_RETRIEVAL_ENABLED` and `FEDERAL_EMBED_ENGINE` are no longer
-   read: remove them from `.env`.
+2. **The old Chroma store**: a duplicate of the Geneva section indexes, removed
+   from the VM on 31 December 2026 (same counts, 1,200 passages compared). No
+   Elasticsearch snapshot exists: the indexes can be rebuilt from the decisions
+   (`embed_sections_to_es`), with another cutting and at the cost of the
+   embeddings. `HYBRID_RETRIEVAL_ENABLED` and `FEDERAL_EMBED_ENGINE` are no
+   longer read: remove them from `.env`.
 3. **Is `RERANK_ENABLED` on, and with which provider?** The research assistant
    uses it too when enabled.
 4. **Have the section indexes been compacted?** On 2026-12-08 the four
@@ -724,9 +725,8 @@ No paid run was needed; the effect on a new G1 run is not measured yet.
    low-confidence answers users see today.
 8. **Dependencies held back on purpose** (the December 2026 update took every
    other Dependabot bump, frontend toolchain included):
-   - `rago < 0.14.5`: 0.14.5 renamed `generate(context=)` to `generate(data=)`.
-   - `langchain < 0.4`: rago 0.14 and ragas import its 0.3 modules (our own code
-     imports `langchain_core` and `langchain_text_splitters` only).
+   - `langchain < 0.4`: ragas imports its 0.3 modules (our own code imports
+     `langchain_core` and `langchain_text_splitters` only).
    - `postgres:14` (`containers/postgresql/`): a major version needs a dump and
      restore of the data directory; plan it with a maintenance window.
 9. **Comments still describing RRF on Hactar embeddings** in `rag_pdf.py` and
@@ -1921,6 +1921,13 @@ No paid run was needed; the effect on a new G1 run is not measured yet.
      that rago's default FAISS index is one object for the whole process: a
      parallel job could make a theme title or an answer of the generic RAG read
      the wrong passages of its own decision. Each search now has its own index.
+
+104. **rago removed (31 December 2026).** It only ranked a decision's passages
+     and kept results in files: `libs/passages.py` and `libs/file_cache.py` do
+     it, and read the files it wrote. Same passages, same order, on 120 searches
+     over real decisions. Theme titles now read each decision's closest passage
+     (they read the fifth). `cache_embeddings` went with it: it filled the
+     answers' vector cache with another model's vectors.
 
 ## Frontend contract (still applies)
 

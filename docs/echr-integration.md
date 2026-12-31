@@ -611,8 +611,7 @@ What the scheduled runs leave as it is:
 
 ## Library
 
-`lr_echr` has no Django dependency (`requests`, and `pypdf` for scans, which the
-app already installs through `rago`):
+`lr_echr` has no Django dependency (`requests`, and `pypdf` for scans):
 
 | Module     | Contents                                                                                                                                                                                  |
 | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

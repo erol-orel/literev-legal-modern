@@ -110,8 +110,7 @@ accepts from `libs/openai_chat.py` (`max_completion_tokens` with reasoning
 headroom, `temperature` or `reasoning_effort`); the framework-free libraries
 that call a model (`lr_query.convert_nl_to_boolean`, `lr_legal.openai_llm_call`)
 take those options from their caller as `request_options`, and
-`libs/rag_classes.OpenAIChatGen` replaces rago's `OpenAIGen`, which sends
-`max_tokens` and `temperature` to every model. An unknown
+`libs/rag_classes.OpenAIChatGen` answers the project RAG with them. An unknown
 `CHAT_REASONING_EFFORT` or `RESEARCH_LLM_REASONING_EFFORT` stops the app at
 start-up (`LiterevConfig.ready`). Django entrypoints rely on the installed
 environment to resolve those libraries, rather than mutating `sys.path` at
@@ -751,8 +750,6 @@ assistant; most are run through a `makim django.*` task.
   (`makim django.fill-order-clusters`).
 - `count_tokens`: token statistics of a project's decisions
   (`makim django.count-tokens`).
-- `cache_embeddings`: builds and caches the FAISS index of the decision
-  embeddings (`makim django.cache-embeddings`, see [celery.md](celery.md)).
 - `faithfulness_metrics`: benchmarks the faithfulness scores of stored RAG
   answers with one or more models, with the time per decision
   (`makim django.faithfulness-benchmark`).

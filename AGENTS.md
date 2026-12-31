@@ -73,7 +73,7 @@ For the current state of the work and open items, read [HANDOFF.md](HANDOFF.md).
 | Reranking        | Cross-encoder over the BM25 top-K (local, remote URL, or Cohere), behind `RERANK_ENABLED`                                                 |
 | NLP              | spacy 3.8 (FR/DE/IT models), scikit-learn ≥1.5, lingua-language-detector 2                                                                |
 | Clustering       | HDBSCAN ≥0.8.33, PaCMAP ≥0.7.2 over decision embeddings (themes by meaning)                                                               |
-| LLM / RAG        | OpenAI API ≥1.20 (`CHAT_MODEL`, text-embedding-3-large), langchain ≥0.3.6,<0.4, rago ≥0.14.3,<0.14.5 (0.14.5 broke `generate()`)          |
+| LLM / RAG        | OpenAI API ≥1.20 (`CHAT_MODEL`, text-embedding-3-large), langchain ≥0.3.6,<0.4 (ragas imports its 0.3 modules)                            |
 | Hactar LLM       | UNIGE-hosted Ollama gateway (ollama ≥0.4.7) for generation, boolean-query conversion and embeddings                                       |
 | RAG evaluation   | ragas ≥0.2.14, plus the offline harness `scripts/eval_rag.py`                                                                             |
 | Fuzzy matching   | rapidfuzz ≥3.14.3                                                                                                                         |
@@ -163,6 +163,8 @@ src/
         rag_workspace.py   RAG workspace context shaping
         rag_runs.py        RAG runs: document checks, reuse, one run per project, task id, revoke on delete
         section_rag.py     Section-RAG answer prompt and model call (one per decision)
+        passages.py        The passages of a decision closest to a question (no section index)
+        file_cache.py      Results kept in files (vectors, cut texts, answers, scores)
         embeddings.py      Embedding engines (OpenAI, Hactar) for the section indexes and their queries
         openai_client.py   The shared OpenAI client, built on first use
         es_section_retrieval.py Section-chunk retrieval from ES (dense kNN)
@@ -544,9 +546,12 @@ All models live in
   `reasoning_effort`) from
   [libs/openai_chat.py](src/backend/literev/libs/openai_chat.py)
 - **Language**: answers are written in the decision's language (de/fr/it)
-- **Orchestration**: `rago` framework with pluggable backends
-- **Caching**: `rago.extensions.cache.CacheFile` — separate caches for
-  retrieval, augmentation, generation, documents (path: `LITEREV_CACHE_DIR`)
+- **Passages without a section index**: `libs/passages.py` embeds a decision's
+  passages when asked and keeps the closest to the question (generic pipeline,
+  theme titles)
+- **Caching**: `libs/file_cache.FileCache`, one folder each for cut texts,
+  vectors, answers and scores (in `LITEREV_CACHE_DIR/rago`, named after the
+  library that first wrote it)
 - **Citations**: fuzzy-matched via `rapidfuzz`; Swiss case-law citations are
   extracted into a citation graph (`manage.py build_citation_graph`)
 - **Confidence**: `ragas` faithfulness metric per answer, scored in parallel

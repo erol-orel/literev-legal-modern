@@ -21,14 +21,11 @@ import requests
 import tiktoken
 
 from django.conf import settings
-from rago.augmented import AugmentedBase, OpenAIAug
-from rago.augmented.db import FaissDB
-from rago.extensions.cache import CacheFile
-from rago.retrieval import StringRet
 
+from literev.libs.file_cache import FileCache
 from literev.libs.openai_chat import chat_model_request
 from literev.libs.openai_client import openai_client
-from literev.libs.rag_classes import HactarAug
+from literev.libs.passages import closest_passages
 from literev.libs.rag_pdf import prepare_chunks
 from literev.libs.research.llm import LLMServiceError, context_window
 from literev.libs.sources import source_info
@@ -56,7 +53,9 @@ CACHE_DIR = settings.LITEREV_CACHE_DIR / "rago"
 
 MODULE_NAME = "hactar" if settings.USE_HACTAR_LLM else "openai"
 
-AUG_CACHE = CacheFile(target_dir=CACHE_DIR / f"aug_nlp_{MODULE_NAME}")
+AUG_CACHE = FileCache(target_dir=CACHE_DIR / f"aug_nlp_{MODULE_NAME}")
+# The OpenAI model of the vectors in that cache.
+PASSAGE_MODEL = "text-embedding-ada-002"
 
 USE_HACTAR_LLM = settings.USE_HACTAR_LLM
 HACTAR_VERIFY_SSL = settings.HACTAR_VERIFY_SSL
@@ -448,36 +447,6 @@ def documents_language(documents: Sequence[Document]) -> str:
     return dominant_language(languages)
 
 
-def _augmenter() -> AugmentedBase:
-    """Embedding search over one decision's chunks (top 5).
-
-    With an index of its own: rago's default is one object shared by the
-    whole process, which a job in another thread fills with another
-    decision's chunks between this one's indexing and its search.
-    """
-    if settings.USE_HACTAR_LLM:
-        return cast(
-            AugmentedBase,
-            HactarAug(
-                api_key=settings.HACTAR_API_KEY,
-                top_k=5,
-                model_name="mxbai-embed-large:latest",
-                cache=AUG_CACHE,
-                db=FaissDB(),
-            ),
-        )
-    return cast(
-        AugmentedBase,
-        OpenAIAug(
-            api_key=settings.OPENAI_API_KEY,
-            top_k=5,
-            model_name="text-embedding-ada-002",
-            cache=AUG_CACHE,
-            db=FaissDB(),
-        ),
-    )
-
-
 def build_cluster_prompt(
     cluster: Cluster,
     language: str = "",
@@ -540,7 +509,6 @@ def build_cluster_prompt(
         len(rag_query),
     )
 
-    augmented = _augmenter()
     excerpts: list[str] = []
     for document in documents:
         chunks = prepare_chunks(
@@ -549,9 +517,13 @@ def build_cluster_prompt(
         if not chunks:
             continue
         try:
-            document_context = augmented.search(
-                rag_query, StringRet(chunks).get(rag_query)
-            )
+            passage = closest_passages(
+                rag_query,
+                chunks,
+                count=1,
+                cache=AUG_CACHE,
+                model=PASSAGE_MODEL,
+            )[0]
         except Exception:  # one decision must not leave the theme untitled
             logger.warning(
                 "Cluster %s: no passage from document %s.",
@@ -560,10 +532,7 @@ def build_cluster_prompt(
                 exc_info=True,
             )
             continue
-        if not document_context:
-            continue
-        # For now only get the chunk which got the best score
-        excerpts.append(" ".join(document_context[-1].split()))
+        excerpts.append(" ".join(passage.split()))
 
         prompt = build_description_prompt(
             keywords, excerpts, language, courts, other_themes

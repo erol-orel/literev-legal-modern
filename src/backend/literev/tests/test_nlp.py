@@ -37,19 +37,9 @@ FRENCH_TEXT = (
 )
 
 
-def test_each_search_has_its_own_index() -> None:
-    """rago's default index is one object for every thread: a job running
-    beside another searched the other's chunks."""
-    with override_settings(USE_HACTAR_LLM=False, OPENAI_API_KEY="sk-test"):
-        first, second = nlp._augmenter(), nlp._augmenter()
-    assert first.db is not second.db
-
-
-class FakeAugmenter:
-    """Stands in for the embedding search: returns the chunks unchanged."""
-
-    def search(self, query: str, data: list[str]) -> list[str]:
-        return list(data)
+def first_passage(query: str, passages: list[str], **_: Any) -> list[str]:
+    """Stands in for the embedding search."""
+    return passages[:1]
 
 
 class ScriptedLLM:
@@ -149,7 +139,7 @@ class NLPTest(TestCase):
         )
         with (
             patch.object(nlp, "call_chatgpt", side_effect=llm) as chatgpt,
-            patch.object(nlp, "_augmenter", return_value=FakeAugmenter()),
+            patch.object(nlp, "closest_passages", new=first_passage),
         ):
             description = nlp_topic_description(self.cluster)
 
@@ -195,18 +185,16 @@ class NLPTest(TestCase):
         first.save()
         seen: list[int] = []
 
-        class Augmenter:
-            def search(self, query: str, data: list[str]) -> list[str]:
-                total = sum(len(chunk) for chunk in data)
-                seen.append(total)
-                if len(seen) == 1:
-                    raise RuntimeError("max_tokens_per_request")
-                return list(data)
+        def search(query: str, passages: list[str], **_: Any) -> list[str]:
+            seen.append(sum(len(passage) for passage in passages))
+            if len(seen) == 1:
+                raise RuntimeError("max_tokens_per_request")
+            return passages[:1]
 
         llm = ScriptedLLM(json.dumps({"label": "Kündigung", "summary": "S."}))
         with (
             patch.object(nlp, "call_chatgpt", side_effect=llm),
-            patch.object(nlp, "_augmenter", return_value=Augmenter()),
+            patch.object(nlp, "closest_passages", new=search),
         ):
             description = nlp_topic_description(self.cluster)
         self.assertEqual(description.label, "Kündigung")
@@ -221,7 +209,7 @@ class NLPTest(TestCase):
         llm = ScriptedLLM("Les décisions portent sur le bail.")
         with (
             patch.object(nlp, "call_chatgpt", side_effect=llm),
-            patch.object(nlp, "_augmenter", return_value=FakeAugmenter()),
+            patch.object(nlp, "closest_passages", new=first_passage),
         ):
             description = nlp_topic_description(self.cluster)
 
@@ -251,7 +239,7 @@ class NLPTest(TestCase):
         )
         with (
             patch.object(nlp.requests, "post") as post,
-            patch.object(nlp, "_augmenter", return_value=FakeAugmenter()),
+            patch.object(nlp, "closest_passages", new=first_passage),
         ):
             post.return_value.json.side_effect = lambda: next(replies)
             description = nlp_topic_description(self.cluster)
@@ -292,7 +280,7 @@ class NLPTest(TestCase):
         """Asked in a web request, both calls together stay in the budget."""
         with (
             patch.object(nlp.requests, "post") as post,
-            patch.object(nlp, "_augmenter", return_value=FakeAugmenter()),
+            patch.object(nlp, "closest_passages", new=first_passage),
         ):
             post.return_value.json.return_value = {
                 "message": {"content": '{"label": "Bail", "summary": "R."}'}

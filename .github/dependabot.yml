@@ -14,7 +14,7 @@ updates:
       # version moves with the Elasticsearch server's (ES_STACK_VERSION).
       - dependency-name: elasticsearch
         versions: [">=9"]
-      # rago 0.14 and ragas import langchain's 0.3 modules (pyproject.toml).
+      # ragas imports langchain's 0.3 modules (pyproject.toml).
       - dependency-name: "langchain*"
         versions: [">=0.4"]
       # Client data is kept from Sentry by hooks on the 2.x events

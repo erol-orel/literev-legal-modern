@@ -1,22 +1,17 @@
-"""rago components: Hactar embeddings and generation, OpenAI chat generation."""
+"""Chat generation for the project RAG: OpenAI, or Hactar's gateway."""
 
 from __future__ import annotations
 
 import json
 import logging
 
-from hashlib import sha256
 from typing import Any, cast
 
-import numpy as np
 import requests
 
 from django.conf import settings
 from openai import OpenAI
 from pydantic import BaseModel, ValidationError
-from rago.augmented.base import AugmentedBase, EmbeddingType
-from rago.generation.base import GenerationBase
-from typeguard import typechecked
 
 from literev.libs.openai_chat import chat_request_options
 
@@ -51,101 +46,47 @@ class HactarConnectionHelper:
             raise ValueError(f"Failed to connect to Hactar API: {e}")
 
 
-@typechecked
-class HactarAug(HactarConnectionHelper, AugmentedBase):
-    """Class for augmentation with Hactar embeddings."""
+class ChatGenerator:
+    """A question asked to a chat model about given passages."""
 
-    default_model_name = "mxbai-embed-large:latest"
-    default_top_k = 3
-    api_base_url = "https://hactar.unige.ch"
+    default_model_name = ""
+    default_api_params: dict[str, Any] = {}
+
+    def __init__(
+        self,
+        *,
+        api_key: str,
+        prompt_template: str,
+        model_name: str | None = None,
+        temperature: float = 0.0,
+        output_max_length: int = 500,
+        system_message: str = "",
+        structured_output: type[BaseModel] | None = None,
+        api_params: dict[str, Any] | None = None,
+    ) -> None:
+        self.api_key = api_key
+        self.prompt_template = prompt_template
+        self.model_name = (
+            self.default_model_name if model_name is None else model_name
+        )
+        self.temperature = temperature
+        self.output_max_length = output_max_length
+        self.system_message = system_message
+        self.structured_output = structured_output
+        self.api_params = api_params or dict(self.default_api_params)
+        self.logs: dict[str, Any] = {}
+        self._setup()
 
     def _setup(self) -> None:
-        """Set up connection with initial parameters."""
+        """Prepare the connection to the model."""
 
-        if not self.api_key:
-            raise ValueError("API key for Hactar is required.")
-
-        self.api_base_url = settings.HACTAR_BASE_URL
-        self.headers = {
-            "Authorization": f"Bearer {self.api_key}",
-            "Content-Type": "application/json",
-        }
-        # Test connection
-        self.check_hactar_api_connection(
-            self.api_base_url,
-            self.headers,
-            verify_ssl=HACTAR_VERIFY_SSL,
-        )
-
-    def get_embedding(self, content: list[str]) -> EmbeddingType:
-        """Retrieve the embedding for a given text using Hactar API.
-        \nSources:
-        - https://docs.openwebui.com/getting-started/api-endpoints/
-        - https://github.com/ollama/ollama/blob/main/docs/api.md#generate-embeddings
-        """
-
-        self._REQUEST_TIMEOUT_S = 120
-
-        cache_key = sha256("".join(content).encode("utf-8")).hexdigest()
-        cached = self._get_cache(cache_key)
-        if cached is not None:
-            return cast(EmbeddingType, cached)
-
-        url = f"{self.api_base_url}/ollama/api/embed"
-        data = {"model": self.model_name, "input": content}
-
-        logger.info("Requesting embeddings from Hactar...")
-
-        response = requests.post(
-            url,
-            headers=self.headers,
-            json=data,
-            verify=settings.HACTAR_VERIFY_SSL,
-            timeout=self._REQUEST_TIMEOUT_S,
-        )
-        response.raise_for_status()
-        result_json = response.json()
-
-        if "embeddings" not in result_json:
-            raise ValueError(f"Unexpected API response format: {result_json}")
-
-        result = np.array(result_json["embeddings"], dtype=np.float32)
-        if result.ndim == 1:
-            result = result.reshape(1, -1)
-
-        self._save_cache(cache_key, result)
-
-        return result
-
-    def search(
-        self, query: str, documents: list[str], top_k: int = 0
-    ) -> list[str]:
-        """Search an encoded query into vector database."""
-        if not hasattr(self, "db") or not self.db:
-            raise Exception("Vector database (db) is not initialized.")
-
-        document_encoded = self.get_embedding(documents)
-        query_encoded = self.get_embedding([query])
-        top_k = top_k or self.top_k or self.default_top_k or 1
-
-        self.db.embed(document_encoded)
-        scores, indices = self.db.search(query_encoded, top_k=top_k)
-
-        self.logs["indices"] = indices
-        self.logs["scores"] = scores
-        self.logs["search_params"] = {
-            "query_encoded": query_encoded,
-            "top_k": top_k,
-        }
-
-        logger.info(f"Confidence : {scores}")
-        retrieved_docs = [documents[int(i)] for i in indices if int(i) >= 0]
-
-        return retrieved_docs
+    def generate(self, query: str, context: list[str]) -> str | BaseModel:
+        """Answer ``query`` from ``context``: text, or an instance of
+        ``structured_output``."""
+        raise NotImplementedError
 
 
-@typechecked
-class HactarGen(HactarConnectionHelper, GenerationBase):
+class HactarGen(HactarConnectionHelper, ChatGenerator):
     """API endpoint generation model for text generation."""
 
     default_model_name = "mistral-small3.1:24b"
@@ -306,13 +247,11 @@ class HactarGen(HactarConnectionHelper, GenerationBase):
         return cast(str, result.get("message", {}).get("content", ""))
 
 
-@typechecked
-class OpenAIChatGen(GenerationBase):
+class OpenAIChatGen(ChatGenerator):
     """Generation over the OpenAI chat completions API, for any chat model.
 
-    Replaces ``rago.generation.OpenAIGen``, which sends ``max_tokens`` and
-    ``temperature`` to every model: models after gpt-4.1 reject one or both.
-    The model-dependent options of the request come from
+    Models after gpt-4.1 reject ``max_tokens``, ``temperature`` or both: the
+    model-dependent options of the request come from
     :func:`literev.libs.openai_chat.chat_request_options`
     (``CHAT_REASONING_EFFORT``, ``OPENAI_TEMPERATURE_MODEL_PREFIXES``):
     ``output_max_length`` caps the visible reply and ``temperature`` reaches
