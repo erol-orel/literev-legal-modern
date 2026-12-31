@@ -2,6 +2,12 @@ Release Notes
 ---
 
 
+## [1.28.0](https://github.com/erol-orel/literev-legal-modern/compare/1.27.1...1.28.0) (2026-12-31)
+
+### Features
+
+* **rag:** read Geneva and ATF decisions whole too ([#241](https://github.com/erol-orel/literev-legal-modern/issues/241)) ([6e5fcc4](https://github.com/erol-orel/literev-legal-modern/commit/6e5fcc4cb65a6be14c7d6ed5ab393e37f86bca29))
+
 ## [1.27.1](https://github.com/erol-orel/literev-legal-modern/compare/1.27.0...1.27.1) (2026-12-31)
 
 ### Performance Improvements
