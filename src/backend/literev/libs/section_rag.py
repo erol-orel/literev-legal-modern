@@ -1,39 +1,42 @@
-"""Section answers: a question to the decisions of a source with a section
-index (``<source>_sections``).
+"""Answers in three parts: the Geneva chambers and the ATF.
 
-Each decision answers in three parts, its facts, the court's reasoning and
-the outcome, from the chunks of its sections closest to the question
-(:mod:`literev.libs.es_section_retrieval`), in its own language with the JSON
-keys in French. One call then writes the summary, its key elements and the
-articles applied, with the decisions each rests on.
+A project over one of these sources gets, for each decision read whole, its
+facts, the court's reasoning and the outcome, in the decision's language with
+the JSON keys in French, and with them the rules the court applied and the
+sentences the answer rests on, both checked against the text. One call then
+writes the summary, its key elements and the articles applied, with the
+decisions each rests on.
 """
 
 from __future__ import annotations
 
 import json
 import logging
+import re
 
 from datetime import datetime
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from literev.libs.es_section_retrieval import (
-    SECTION_NAMES,
-    embed_section_query,
-    get_best_section_chunks_es,
-)
+from literev.libs.geneva_update import GENEVA_CHAMBER_SOURCES
 from literev.libs.openai_chat import chat_model_request
 from literev.libs.openai_client import openai_client
-from literev.libs.rag_answers import Answer, QuestionRun, faithfulness
+from literev.libs.rag_answers import (
+    Answer,
+    QuestionRun,
+    answer_cache_key,
+    cached_answer,
+    faithfulness,
+    read_decision,
+)
 from literev.models import Document, ProjectDocumentRAG
-from lr_legal import question_section_chunks
 from lr_preprocessing import detect_language
 from lr_rag import flatten_and_sanitize, sanitize_replace
 
 logger = logging.getLogger(__name__)
 
-# Chunks kept per section when a decision is cut from its own text.
-N_TOP_CHUNKS = 8
+# The sources whose decisions answer in three parts.
+THREE_PART_SOURCES = frozenset({*GENEVA_CHAMBER_SOURCES, "atf"})
 
 STRICT_GUARD = """
 Date de la réponse : {date}
@@ -69,6 +72,10 @@ Exemple attendu :
 Dans « Examen des faits », rapporte les faits tels que la juridiction les constate et signale les faits seulement allégués par une partie.
 Dans « Analyse juridique (subsomption) », attribue chaque argument à son auteur et ne présente comme motif de la juridiction que ce qu'elle retient elle-même ; indique les questions qu'elle laisse ouvertes.
 Dans « Décision finale », reprends l'issue telle que la juridiction la prononce (admis, rejeté, irrecevable, renvoi), sans l'étendre.
+
+Ajoute à l'objet JSON deux clés :
+- "Règles appliquées" : une LISTE de chaînes, une par disposition légale que la juridiction énonce ou applique et qui est utile à la question, sous la forme « art. X LOI : ce que la décision en dit » ;
+- "Passages déterminants" : une LISTE de 3 à 6 phrases du contexte, copiées mot à mot, qui fondent la réponse.
 
 Retourne uniquement ce JSON, sans ajout d'explications ni de texte supplémentaire.
 """
@@ -120,6 +127,8 @@ REASONING = (
 )
 OUTCOME = ("Décision finale", "Conclusion")
 PARTS = (FACTS, REASONING, OUTCOME)
+RULES = "Règles appliquées"
+PASSAGES = "Passages déterminants"
 
 FRENCH_ONLY = "Veuillez répondre strictement en français."
 # The language a section answer is written in, named in French because the
@@ -172,88 +181,82 @@ def _json_reply(system: str, prompt: str, temperature: float) -> str:
     return response.choices[0].message.content or ""
 
 
-def read_sections(blocks: dict[str, list[str]]) -> dict[str, list[str]]:
-    """The sections the answer is read from: not the ``Majeure``, whose
-    rules are not about the case."""
-    return {
-        name: chunks
-        for name, chunks in blocks.items()
-        if chunks and name != "Majeure"
-    }
-
-
-def llm_answer(question: str, blocks: dict[str, list[str]]) -> str:
-    """The decision's answer, as JSON, from its sections."""
-    context = "\n\n".join(
-        f"## {name}\n" + "\n".join(chunks)
-        for name, chunks in read_sections(blocks).items()
-    )
-    return _json_reply(
-        section_system_prompt(STRICT_GUARD.format(date=_now()), context),
-        ANSWER_PROMPT.format(question=question, context=context),
-        temperature=0.1,
-    )
-
-
 def answer_part(answer: str, part: tuple[str, ...]) -> str:
     """One part of a stored answer, under any of its names."""
     block = json.loads(answer)
     return next((str(block[name]) for name in part if block.get(name)), "")
 
 
-def section_chunks(
-    document: Document, question: str, vector: list[float], source: str
-) -> dict[str, list[str]]:
-    """The decision's chunks closest to the question, by section.
-
-    A decision the index lacks, such as one a Geneva chamber received from
-    entscheidsuche after its index was built (``update_geneva_chambers``), is
-    cut into sections from its own text, keeping per section the chunks that
-    share the most words with the question
-    (:func:`lr_legal.question_section_chunks`).
-    """
-    blocks = get_best_section_chunks_es(
-        document.record_key or "", question, vector, source
-    )
-    if read_sections(blocks) or not document.raw_document_text:
-        return blocks
-    blocks = question_section_chunks(
-        document.raw_document_text, question, top_k=N_TOP_CHUNKS
-    )
-    # Before the facts, a cantonal decision has its caption (bench, parties,
-    # counsel), not a headnote: the summary would read it as the legal rule.
-    return {**blocks, "Majeure": []}
+def _texts(value: Any) -> list[str]:
+    """The non-empty texts of a list the model wrote."""
+    listed = value if isinstance(value, list) else [value]
+    return [" ".join(t.split()) for t in listed if isinstance(t, str) and t]
 
 
-def answer_sections(
-    document: Document, question: str, vector: list[float], source: str
-) -> Answer:
+def quoted(passages: Any, text: str) -> list[str]:
+    """The passages copied word for word from ``text``."""
+    plain = " ".join(text.split())
+    return [passage for passage in _texts(passages) if passage in plain]
+
+
+def cited_rules(rules: Any, text: str) -> list[str]:
+    """The rules whose article number is in ``text``."""
+    kept = []
+    for rule in _texts(rules):
+        number = re.search(r"\d+[a-z]*", rule, re.IGNORECASE)
+        if number and re.search(
+            rf"(?<!\w){number[0]}(?!\w)", text, re.IGNORECASE
+        ):
+            kept.append(rule)
+    return kept
+
+
+def answer_in_parts(question: str, document: Document) -> Answer:
     """One decision's answer in three parts, and its score. Reads no
     database: it runs in a thread."""
+    text = (document.raw_document_text or "").strip()
     empty = json.dumps({part[0]: "" for part in PARTS}, ensure_ascii=False)
-    blocks: dict[str, list[str]] = {name: [] for name in SECTION_NAMES}
-    try:
-        blocks |= section_chunks(document, question, vector, source)
-        if not read_sections(blocks):
-            return Answer(empty, context=blocks)
-        answer = flatten_and_sanitize(llm_answer(question, blocks))
-        parts = [text for p in PARTS if (text := answer_part(answer, p))]
-    except Exception as error:
-        logger.warning(
-            "Answering doc %s failed (%s).",
-            document.pk,
-            type(error).__name__,
+    if not text:
+        return Answer(empty, context={})
+
+    def ask() -> Answer:
+        try:
+            context = read_decision(question, text)
+            read = "\n\n".join(context)
+            reply = json.loads(
+                _json_reply(
+                    section_system_prompt(
+                        STRICT_GUARD.format(date=_now()), read
+                    ),
+                    ANSWER_PROMPT.format(question=question, context=read),
+                    temperature=0.1,
+                )
+            )
+            found = {
+                "Majeure": cited_rules(reply.pop(RULES, []), text),
+                "Passages": quoted(reply.pop(PASSAGES, []), text),
+            }
+            answer = flatten_and_sanitize(reply)
+            parts = [t for part in PARTS if (t := answer_part(answer, part))]
+        except Exception as error:
+            logger.warning(
+                "Answering doc %s failed (%s).",
+                document.pk,
+                type(error).__name__,
+            )
+            return Answer(empty, context={}, failed=True)
+        return Answer(
+            answer,
+            context=sanitize_replace(found),
+            score=(
+                faithfulness(question, "\n".join(parts), context)
+                if parts
+                else None
+            ),
+            valid=bool(parts),
         )
-        return Answer(empty, context=sanitize_replace(blocks), failed=True)
-    read = [c for chunks in read_sections(blocks).values() for c in chunks]
-    return Answer(
-        answer,
-        context=sanitize_replace(blocks),
-        score=(
-            faithfulness(question, "\n".join(parts), read) if parts else None
-        ),
-        valid=bool(parts),
-    )
+
+    return cached_answer(answer_cache_key(question, document.pk, "parts"), ask)
 
 
 def summary_prompt(question: str, rows: list[ProjectDocumentRAG]) -> str:
@@ -277,26 +280,15 @@ def summary_prompt(question: str, rows: list[ProjectDocumentRAG]) -> str:
     )
 
 
-class SectionRun(QuestionRun):
-    """The question to decisions of one source with a section index."""
-
-    def __init__(
-        self, project_rag_id: int, documents_ids: list[int], source: str
-    ) -> None:
-        super().__init__(project_rag_id, documents_ids)
-        self.source = source
+class ThreePartRun(QuestionRun):
+    """The question to decisions of one of :data:`THREE_PART_SOURCES`."""
 
     def run(self, max_answers: int | None = None) -> None:
         """Ask and summarise; only the best ``max_answers`` decisions when
         given."""
-        query = self.query
-        # The question is embedded once for all the decisions.
-        vector = embed_section_query(query)
         rows = self.ask(
             self.documents(best_first=max_answers is not None)[:max_answers],
-            lambda document: answer_sections(
-                document, query, vector, self.source
-            ),
+            lambda document: answer_in_parts(self.query, document),
         )
         self.save(status="generating_summary")
         self.finish(self.summarise(rows))

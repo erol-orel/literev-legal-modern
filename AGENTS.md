@@ -160,12 +160,11 @@ src/
         openai_chat.py     Model-dependent options of every OpenAI chat request (tokens, temperature, effort)
         rag_workspace.py   RAG workspace context shaping
         rag_runs.py        RAG runs: document checks, reuse, one run per project, task id, revoke on delete
-        section_rag.py     The same by sections, for a source with a section index
+        section_rag.py     The same in three parts (facts, reasoning, outcome): Geneva chambers, ATF
         passages.py        The passages of a decision closest to a question (no section index)
         file_cache.py      Results kept in files (vectors, cut texts, answers, scores)
         embeddings.py      Embedding engines (OpenAI, Hactar) for the section indexes and their queries
         openai_client.py   The shared OpenAI client, built on first use
-        es_section_retrieval.py Section-chunk retrieval from ES (dense kNN)
         reranking.py       Cross-encoder reranking of the BM25 candidates
         response_cache.py  Opt-in per-user document response cache
         report_docx.py     Word memo export
@@ -304,18 +303,16 @@ UMAP (2D map, 8D for clustering) → k-means → themes titled by the LLM
 Cluster + ClusterElement records → React theme map
     │
     ▼
-Optional: section-based RAG pipeline
-    ├── Section chunks: ES `<source>_sections` dense kNN
-    │   (text-embedding-3-large)
+Optional: questions to the decisions (« Interroger »), each read whole,
+    RAG_MAX_WORKERS at once
     ├── LLM generation (CHAT_MODEL, default gpt-6.1-terra, or Hactar)
-    ├── Citation extraction (rapidfuzz)
+    ├── Quotes checked against the decision's text
     └── Confidence scoring (ragas faithfulness)
 ```
 
-Sources without section embeddings fall back to a generic (non-section) RAG
-pipeline; `manage.py rag_section_status` shows which sources do. A project over
-several sources always uses the generic pipeline (the section pipeline reads one
-source's collection).
+A project over one Geneva chamber or the ATF is answered in three parts (facts,
+reasoning, outcome; `libs/section_rag.py`), any other with one answer per
+decision (`libs/rag_answers.py`).
 
 ### Legal Research Assistant Pipeline
 
@@ -526,13 +523,13 @@ All models live in
 
 ### RAG Architecture
 
-- **Embeddings**: `text-embedding-3-large` (3072-dim) section chunks in
-  Elasticsearch `<source>_sections` indexes, read with a dense `knn` query
-  filtered to the decision. Native RRF fusion is a paid ES feature and is not
-  used. The indexes are built with `manage.py embed_sections_to_es` (cuts a
-  case-law index's decisions into their parts; `--skip-existing` resumes an
-  interrupted run). The Hactar embedding engine is optional
-  (`HYBRID_EMBED_ENGINE`, the same for the build and the queries)
+- **Reading**: each decision is read whole; of one too long for the model, the
+  passages closest to the question (`libs/passages.py`)
+- **Vectors**: `text-embedding-3-large` (3072-dim) section chunks in the
+  Elasticsearch `<source>_sections` indexes serve « similar decisions » and the
+  research's dense leg, not the answers. Built with
+  `manage.py embed_sections_to_es` (`--skip-existing` resumes an interrupted
+  run) by `HYBRID_EMBED_ENGINE`, the same for the build and the queries
 - **Generation**: `CHAT_MODEL` (default `gpt-6.1-terra`) or Hactar, the
   UNIGE-hosted Ollama gateway (`USE_HACTAR_LLM`). Every OpenAI chat call takes
   its model from the settings and its model-dependent options
@@ -554,7 +551,6 @@ All models live in
 - Core logic:
   [src/backend/literev/libs/rag_answers.py](src/backend/literev/libs/rag_answers.py),
   [src/backend/literev/libs/rag_classes.py](src/backend/literev/libs/rag_classes.py),
-  [src/backend/literev/libs/es_section_retrieval.py](src/backend/literev/libs/es_section_retrieval.py),
   [src/backend/literev/libs/section_rag.py](src/backend/literev/libs/section_rag.py)
 
 ---
@@ -603,7 +599,6 @@ Select via `DJANGO_SETTINGS_MODULE`:
 | `RERANKER_PROVIDER` / `RERANKER_URL` / `RERANKER_MODEL` / `COHERE_API_KEY`    | Reranker backend (`local` default, remote URL, or Cohere)                                     |
 | `RERANK_TOP_K` / `RERANK_MAX_CHARS` / `RERANKER_TIMEOUT_S`                    | Reranker tuning (defaults 50 / 2000 / 20)                                                     |
 | `HYBRID_EMBED_ENGINE`                                                         | Embedding engine for the ES section index and its queries (default `openai`)                  |
-| `HYBRID_TOP_K_PER_SECTION` / `HYBRID_SEARCH_SIZE`                             | ES section retrieval tuning (defaults 8 / 40)                                                 |
 | `RESPONSE_CACHE_ENABLED` / `RESPONSE_CACHE_TTL`                               | Opt-in per-user document response cache (TTL default 300 s)                                   |
 | `RESEARCH_LLM_MODEL` / `RESEARCH_HACTAR_MODEL`                                | Research-assistant chat model (default `gpt-6.1-terra`), Hactar model when `USE_HACTAR_LLM`   |
 | `RESEARCH_LLM_REASONING_EFFORT`                                               | Research model's reasoning effort (default empty: the model's own)                            |
@@ -611,7 +606,7 @@ Select via `DJANGO_SETTINGS_MODULE`:
 | `RESEARCH_LLM_TIMEOUT_S` / `RESEARCH_LLM_DEADLINE_S`                          | Wait for one output, plus prompt reading / budget of one call incl. retries (240 / 420)       |
 | `RESEARCH_LLM_MAX_OUTPUT_TOKENS`                                              | Cap on visible output tokens per call, plus reasoning headroom (default 16384)                |
 | `CELERY_WORKER_CONCURRENCY` / `CELERY_WORKER_PREFETCH_MULTIPLIER`             | Celery slots per worker / tasks reserved per slot (defaults 8 / 1)                            |
-| `RAG_MAX_WORKERS` / `RAG_ACTIVE_RUN_MAX_AGE_S`                                | Parallel documents per RAG run / age a run stops blocking (6 / 21600)                         |
+| `RAG_MAX_WORKERS` / `RAG_ACTIVE_RUN_MAX_AGE_S`                                | Parallel documents per RAG run / age a run stops blocking (10 / 21600)                        |
 | `PROJECT_MAX_DOCUMENTS`                                                       | Decisions a keyword project or analysis may collect; more are refused (default 10000)         |
 | `PROJECT_STALE_AFTER_S`                                                       | A running project pipeline without progress this long is marked failed (default 7200)         |
 | `RESEARCH_MAX_DECISIONS` / `RESEARCH_MAX_WORKERS`                             | Decisions read in depth / parallel reads per research (defaults 12 / 8)                       |
@@ -991,9 +986,8 @@ Start at [docs/index.md](docs/index.md).
 | [src/backend/literev/libs/rag_answers.py](src/backend/literev/libs/rag_answers.py)                                                 | Questions to a project's decisions (core of « Interroger »)       |
 | [src/backend/literev/libs/rag_classes.py](src/backend/literev/libs/rag_classes.py)                                                 | RAG wrapper and config classes, Hactar (Ollama) client            |
 | [src/backend/literev/libs/openai_chat.py](src/backend/literev/libs/openai_chat.py)                                                 | Model-dependent options of every OpenAI chat request              |
-| [src/backend/literev/libs/section_rag.py](src/backend/literev/libs/section_rag.py)                                                 | Section answers, for a source with a section index                |
+| [src/backend/literev/libs/section_rag.py](src/backend/literev/libs/section_rag.py)                                                 | Answers in three parts: the Geneva chambers and the ATF           |
 | [src/backend/literev/libs/embeddings.py](src/backend/literev/libs/embeddings.py)                                                   | Embedding engines (OpenAI, Hactar)                                |
-| [src/backend/literev/libs/es_section_retrieval.py](src/backend/literev/libs/es_section_retrieval.py)                               | ES section-chunk retrieval (dense kNN)                            |
 | [src/backend/literev/libs/reranking.py](src/backend/literev/libs/reranking.py)                                                     | Cross-encoder reranking                                           |
 | [src/backend/literev/libs/response_cache.py](src/backend/literev/libs/response_cache.py)                                           | Opt-in per-user document response cache                           |
 | [src/backend/literev/libs/report_docx.py](src/backend/literev/libs/report_docx.py)                                                 | Word memo export                                                  |

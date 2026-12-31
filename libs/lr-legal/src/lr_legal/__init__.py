@@ -53,7 +53,6 @@ from .outcome import (
 from .section_chunks import (
     DEFAULT_CHUNK_CHARS,
     SECTIONS,
-    question_section_chunks,
     section_chunks,
 )
 from .structure import DecisionParts, split_decision
@@ -94,7 +93,6 @@ __all__ = [
     "most_severe",
     "number_variants",
     "outcome_from_label",
-    "question_section_chunks",
     "resolve",
     "resolve_citation",
     "resolve_norm_token",

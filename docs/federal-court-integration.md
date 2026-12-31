@@ -20,7 +20,7 @@ after the source key. The single list of sources is the registry
 [`src/backend/literev/libs/sources.py`](../src/backend/literev/libs/sources.py)
 (`SOURCES`: key, French label, level `federal` / `cantonal` / `international`
 for the courts or `administrative` / `arbitration` for the bodies that are not
-courts, canton, `section_rag`). Everything else derives from it:
+courts, canton, `section_index`). Everything else derives from it:
 
 - `literev.libs.search` — `SEARCH_SOURCE_OPTIONS` / `SEARCH_SOURCE_VALUES` (the
   validation gate) and `get_search_source_options()`, which Django passes to the
@@ -63,12 +63,10 @@ a document without `decision_date` matches every year range, and excluding a
 range does not drop it. `Document` stores no `decision_year`, so a year-only
 decision counts as undated there, whatever the range.
 
-Per-source section RAG reads the source's `<source>_sections` Elasticsearch
-index (`src/backend/literev/libs/es_section_retrieval.py`). Only the sources registered before the full cantonal coverage keep
-`section_rag=True` (Geneva chambers, the five original federal courts and the
-nine original cantonal courts); every source added since uses the generic RAG
-pipeline until its section embeddings are built and `section_rag` is switched
-on.
+The sources registered before the full cantonal coverage keep
+`section_index=True`: `embed_sections_to_es` builds their `<source>_sections`
+vector index when no source is named
+([hybrid-retrieval.md](hybrid-retrieval.md)).
 
 ---
 
@@ -549,11 +547,8 @@ indexes, which is all that search, the research assistant's lexical search,
 « Cited by » and the generic RAG pipeline read. They do not build:
 
 - **Section embeddings** (`<source>_sections`), read by the research
-  assistant's dense leg (`RESEARCH_DENSE_ENABLED`, off by default) and by the
-  project section RAG. A project question over a
-  decision without sections cuts its own text at question time
-  (`lr_legal.question_section_chunks`); the dense leg does not see it. To add
-  them, run `embed_sections_to_es --source <key> --skip-existing`
+  assistant's dense leg (`RESEARCH_DENSE_ENABLED`, off by default) and by
+  « similar decisions »: neither sees a decision without them. To add them, run `embed_sections_to_es --source <key> --skip-existing`
   per source after the update ([hybrid-retrieval.md](hybrid-retrieval.md)): it
   embeds only the chunks its index lacks, but each new decision costs embedding
   calls to OpenAI (or Hactar, `--engine`), so it is not scheduled. Not for the Geneva chambers (see
@@ -926,7 +921,7 @@ sports tribunals as « Arbitrage — … »; research treats their decisions as
 practice, never as case law (see [legal-research.md](legal-research.md),
 "Practice"), and the source picker lists them apart, under "Administrative
 practice" and "Arbitration". None has section embeddings
-(`section_rag=False`).
+(`section_index=False`).
 
 | Level            | `hierarchy`                           | Source key | Label                                                                                                                     | Citation                            | Decisions |
 | ---------------- | ------------------------------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- | --------- |
@@ -1031,7 +1026,7 @@ Chambers left out of a registered body (`excluded_codes`):
 
 Registration makes a source **searchable**. Building its section embeddings is a
 separate, per-source step (`makim django.embed-sections`) whose cost/quality should be weighed
-per court; switch the source's `section_rag` on afterwards.
+per court.
 
 ### Duplicates across sources
 
@@ -1135,20 +1130,10 @@ preprocessing runtime and (optionally) persistence:
   registered court, federal or cantonal (§3).
 - **Language-aware preprocessing** — DE/FR/IT are detected and preprocessed;
   non-supported languages are discarded, DE/IT are kept (§6).
-- **Section-based RAG** — `literev.tasks` (`get_nl_rag_ans`,
-  `task_rag_result_table`) dispatches via
-  `_section_source_for(selected_indices)` to the section-based
-  `section_rag.SectionRun` only for a **single-source** project whose source
-  is in `search.SECTION_SOURCES` (`section_rag=True`, §1) and has a non-empty
-  `<source>_sections` index (`es_section_retrieval.has_section_index`).
-  Every other project — a source without section embeddings, or **several
-  sources** — uses `rag_answers.WholeDecisionRun`, which reads each decision's
-  own text, so every decision always gets an answer with context. The section
-  pipeline cannot serve a multi-source project: it reads all decisions from one
-  source's section index, and `Document.chamber` (the importer's `collector_name`,
-  e.g. `ata` for Geneva) does not identify the source of a decision. Section
-  answers for multi-source projects need a per-document source on `Document` and
-  a summary format that merges both pipelines.
+- **Questions to the decisions** — `literev.tasks._question_run`: in three parts
+  for a project over one Geneva chamber or the ATF (`section_rag.ThreePartRun`),
+  one answer per decision for any other (`rag_answers.WholeDecisionRun`). Both
+  read each decision whole.
 
 ---
 
@@ -1156,11 +1141,8 @@ preprocessing runtime and (optionally) persistence:
 
 1. Import the decisions — `makim federal.import --source bundesgericht` (or
    `--all`, `--canton …`, §3). The sources are already registered.
-2. Build the section index (`makim django.embed-sections --source <source>`)
-   with `OPENAI_API_KEY` set, per source, then switch the source's `section_rag`
-   on. Once a source's `<source>_sections` index carries per-section (`Majeure` / `Mineure-Faits` /
-   `Mineure-Subsommation` / `Conclusion`) chunks, it uses the section-based RAG
-   pipeline (§7); until then it uses the generic one.
+2. Optional: build the vector index (`makim django.embed-sections --source
+   <source>`, with `OPENAI_API_KEY` set), for the searches by meaning.
 3. Per-document RAG answers are already returned in the decision's language; the
    section-summary/boolean-query prompts remain an optional follow-up (§6).
 4. Keep the imported sources current with the weekly `update_entscheidsuche`

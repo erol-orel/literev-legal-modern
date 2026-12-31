@@ -298,7 +298,7 @@ limits now are:
 | ----------------------------------------------------------------------------------- | ------- | ------------------------------------------------------------------------------------ |
 | `CELERY_WORKER_CONCURRENCY`                                                         | 8       | Celery slots per worker                                                              |
 | `CELERY_WORKER_PREFETCH_MULTIPLIER`                                                 | 1       | tasks a slot reserves; 1 keeps queued long jobs free for the next idle slot          |
-| `RAG_MAX_WORKERS`                                                                   | 6       | documents answered (and faithfulness scores computed) in parallel inside one RAG run |
+| `RAG_MAX_WORKERS`                                                                   | 10      | documents answered (and faithfulness scores computed) in parallel inside one RAG run |
 | `RAG_ACTIVE_RUN_MAX_AGE_S`                                                          | 21600   | a RAG run older than this no longer blocks a new run of its project                  |
 | `OMP_NUM_THREADS`, `OPENBLAS_NUM_THREADS`, `MKL_NUM_THREADS`, `NUMEXPR_NUM_THREADS` | 1       | native thread pools; set in the compose file and as defaults in `config/celery.py`   |
 | `TOKENIZERS_PARALLELISM`                                                            | false   | Hugging Face tokenizers thread pool                                                  |

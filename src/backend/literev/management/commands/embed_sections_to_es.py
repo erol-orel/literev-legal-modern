@@ -5,7 +5,7 @@ Scrolls each source's case-law index, cuts every decision into its parts
 (``settings.HYBRID_EMBED_ENGINE``, OpenAI ``text-embedding-3-large`` by
 default) and bulk-indexes ``text`` + ``section_vector`` into one Elasticsearch
 section index per source (``<source>_sections``), which the section RAG
-pipeline reads (:mod:`literev.libs.es_section_retrieval`).
+pipeline reads (:mod:`literev.libs.research.similar`).
 
 ``<source>_sections`` is an alias over one version
 ``<source>_sections-<timestamp>`` (:mod:`lr_search.aliases`), created with

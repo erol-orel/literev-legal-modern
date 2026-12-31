@@ -32,7 +32,7 @@ from literev.task_clustering import back_building_themes
 
 if TYPE_CHECKING:
     from literev.libs.rag_answers import WholeDecisionRun
-    from literev.libs.section_rag import SectionRun
+    from literev.libs.section_rag import ThreePartRun
 
 logger = logging.getLogger(__name__)
 
@@ -351,75 +351,19 @@ def get_top_docs_by_es(
     return []
 
 
-def _section_source_for(selected_indices: list[str]) -> str | None:
-    """Return the source that should drive the section-based RAG pipeline.
-
-    Only a single-source project can use it: ``section_rag.SectionRun``
-    reads every document's sections from ONE source's ``<source>_sections``
-    index, so the decisions of any other source would be
-    answered without context. A project over several sources therefore uses
-    ``rag_answers.WholeDecisionRun``, which reads each decision's own text
-    (``None``). ``Document.chamber`` cannot split a project by source instead:
-    it holds the importer's ``collector_name`` (``ata`` for Geneva), not the
-    source key.
-
-    The single source qualifies only when it is section-capable *and* its
-    ``<source>_sections`` index actually exists and is non-empty. This lets
-    a source join the section pipeline transparently once its section index
-    is built, while falling back to the generic pipeline until then — so a
-    project always yields answers.
-    """
-    from literev.libs.es_section_retrieval import has_section_index
-    from literev.libs.geneva_update import GENEVA_CHAMBER_SOURCES
-    from literev.libs.search import SECTION_SOURCES
-
-    sources = list(dict.fromkeys(str(source) for source in selected_indices))
-    if len(sources) > 1:
-        logging.info(
-            "Project searches %d sources (%s); using the generic RAG pipeline, "
-            "which reads each decision's own text.",
-            len(sources),
-            ", ".join(sources),
-        )
-        return None
-    for source in sources:
-        if source not in SECTION_SOURCES:
-            continue
-        if has_section_index(source):
-            return source
-        # Section-eligible source without a usable section index: the
-        # project will fall back to the generic (lower-quality) RAG pipeline.
-        # For the Geneva chambers this should never happen in a correct
-        # deployment, so flag it loudly; a missing chamber index is the usual
-        # cause of "answers/summaries look thinner than production".
-        if source in GENEVA_CHAMBER_SOURCES:
-            logging.warning(
-                "Section index missing/empty for Geneva chamber %r; falling "
-                "back to the generic RAG pipeline (thinner answers and "
-                "summaries). Restore its <source>_sections index to restore "
-                "full-quality section answers.",
-                source,
-            )
-        else:
-            logging.info(
-                "Section index not built for %r yet; using the generic "
-                "RAG pipeline until they are.",
-                source,
-            )
-    return None
-
-
 def _question_run(
     project_rag: ProjectRAG, document_ids: list[int]
-) -> SectionRun | WholeDecisionRun:
-    """The run that answers a question: by sections when the project's
-    source has a section index, else from the decisions read whole."""
+) -> ThreePartRun | WholeDecisionRun:
+    """The run that answers a question: in three parts for a project over
+    one Geneva chamber or the ATF, which OpenAI alone writes; else one
+    answer per decision."""
     from literev.libs.rag_answers import WholeDecisionRun
-    from literev.libs.section_rag import SectionRun
+    from literev.libs.section_rag import THREE_PART_SOURCES, ThreePartRun
 
-    source = _section_source_for(project_rag.project.selected_indices)
-    if source:
-        return SectionRun(project_rag.id, document_ids, source)
+    sources = set(project_rag.project.selected_indices)
+    in_parts = len(sources) == 1 and sources <= THREE_PART_SOURCES
+    if in_parts and not settings.USE_HACTAR_LLM:
+        return ThreePartRun(project_rag.id, document_ids)
     return WholeDecisionRun(project_rag.id, document_ids)
 
 

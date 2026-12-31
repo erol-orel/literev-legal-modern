@@ -26,13 +26,8 @@ SEARCH_SOURCE_OPTIONS: tuple[tuple[str, str], ...] = tuple(
 )
 SEARCH_SOURCE_VALUES = {value for value, _label in SEARCH_SOURCE_OPTIONS}
 
-# Sources eligible for the section-based ``section_rag.SectionRun``, whose
-# per-source ``<source>_sections`` index carries the chunks of each section
-# (Majeure / Mineure-Faits / Mineure-Subsommation / Conclusion). A source joins
-# transparently once its section index is built and otherwise falls back to
-# the generic RAG manager (see
-# ``literev.libs.es_section_retrieval.has_section_index``).
-SECTION_SOURCES = {source.key for source in SOURCES if source.section_rag}
+# Sources ``embed_sections_to_es`` gives a vector index by default.
+SECTION_SOURCES = {source.key for source in SOURCES if source.section_index}
 # Sources that also publish in English, which the project pipeline discards
 # (the ECHR); the preview counts those documents so clustering is not
 # promised on documents that will be dropped.

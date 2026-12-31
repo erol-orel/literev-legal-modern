@@ -17,6 +17,7 @@ from unittest import mock
 import pytest
 
 from literev.libs import rag_answers, section_rag
+from literev.libs.document_content import cited_passages
 from literev.libs.file_cache import FileCache
 from literev.libs.rag_answers import Answer, WholeDecisionRun
 from literev.libs.rag_runs import ANSWER_ERROR, run_is_incomplete
@@ -363,31 +364,22 @@ def test_a_text_too_long_for_the_model_is_read_by_passages(settings) -> None:
         assert closest.call_args.kwargs["count"] == 30
 
 
-# Section answers ---------------------------------------------------------------
+# Answers in three parts --------------------------------------------------------
 
 REASONING = section_rag.REASONING[0]
 
 
-def section_run(
+def three_part_run(
     run: ProjectRAG, ids: list[int], reply: Callable[..., str]
 ) -> dict:
-    blocks = {"Majeure": ["Règle."], "Mineure-Subsommation": ["Un mois."]}
-    with (
-        mock.patch.object(
-            section_rag, "embed_section_query", return_value=[0.0]
-        ),
-        mock.patch.object(
-            section_rag, "get_best_section_chunks_es", return_value=blocks
-        ),
-        mock.patch.object(section_rag, "_json_reply", side_effect=reply),
-    ):
-        section_rag.SectionRun(run.pk, ids, "chambre_civile").run()
+    with mock.patch.object(section_rag, "_json_reply", side_effect=reply):
+        section_rag.ThreePartRun(run.pk, ids).run()
     run.refresh_from_db()
     return json.loads(run.summary_answer or "{}")
 
 
 @pytest.mark.django_db
-def test_a_section_answer_is_scored_on_what_it_read(run, score) -> None:
+def test_a_decision_answers_in_three_parts(run, score) -> None:
     ids = decisions(run, 2)
     prompts: list[str] = []
 
@@ -395,26 +387,55 @@ def test_a_section_answer_is_scored_on_what_it_read(run, score) -> None:
         prompts.append(prompt)
         if system == section_rag.SUMMARY_SYSTEM:
             return '{"summary": "s", "key_elements": [], "law_articles": []}'
-        return json.dumps({REASONING: ["La Cour retient", "un mois."]})
+        return json.dumps(
+            {
+                REASONING: ["La Cour retient", "un mois."],
+                section_rag.RULES: ["art. 266 CO : inventé"],
+                section_rag.PASSAGES: [
+                    "Le délai  est d'un mois.",
+                    "Phrase inventée.",
+                ],
+            }
+        )
 
-    assert section_run(run, ids, reply)["summary"] == "s"
+    assert three_part_run(run, ids, reply)["summary"] == "s"
     assert (run.status, run.valid_answer_count) == ("completed", 2)
-    row = run.documents.first()
-    assert json.loads(row.answer)[REASONING] == "La Cour retient\nun mois."
-    assert row.confidence_score == 0.8
-    # The rules of the Majeure are not shown to the model that answers, so
-    # they do not back its answer; the summary reads them.
-    query, answer, context = score.await_args.args
-    assert (query, context) == (QUESTION, ["Un mois."])
-    assert answer == "La Cour retient\nun mois."
-    assert "Règle." not in prompts[0]
-    assert "Règle." in prompts[-1]
+    row = run.documents.order_by("document_id").first()
+    assert json.loads(row.answer) == {REASONING: "La Cour retient\nun mois."}
+    # What the decision does not say is dropped.
+    assert row.citation_context == {
+        "Majeure": [],
+        "Passages": ["Le délai est d'un mois."],
+    }
+    assert cited_passages(row) == ["Le délai est d'un mois.", ""]
+    # Read whole, and scored on the whole of it.
+    assert "Le délai est d'un mois." in prompts[0]
+    assert score.await_args.args[2][0].startswith("Décision ")
     assert f"[{ids[0]}]:\nLa Cour retient" in prompts[-1]
+
+    asked = len(prompts)
+    three_part_run(run, ids, reply)
+    assert len(prompts) == asked + 1  # the summary alone
+
+
+def test_only_rules_of_the_decision_are_kept() -> None:
+    text = "Selon l'art. 31B al. 1 LGL et l'art. 271a CO, le délai est de 30 jours."
+    rules = [
+        "art. 31B LGL : barème",
+        "Art. 271A CO : congé",
+        "art. 31C LGL : absent",
+        "art. 271 CO : absent",
+        "art. 3 CO : absent",
+        "principe de la bonne foi",
+        None,
+    ]
+    assert section_rag.cited_rules(rules, text) == rules[:2]
+    assert section_rag.cited_rules("art. 31B LGL : barème", text) == rules[:1]
 
 
 @pytest.mark.django_db
 @pytest.mark.parametrize("bad", ["[ERROR]", "[]", TimeoutError()])
-def test_a_section_run_with_a_failed_summary_is_incomplete(
+def test_a_three_part_run_with_a_failed_summary_is_incomplete(
     run, score, bad
 ) -> None:
     def reply(system: str, prompt: str, temperature: float) -> str:
@@ -424,14 +445,14 @@ def test_a_section_run_with_a_failed_summary_is_incomplete(
             raise bad
         return str(bad)
 
-    section_run(run, decisions(run), reply)
+    three_part_run(run, decisions(run), reply)
     assert run.status == "completed"
     assert run_is_incomplete(run) is True
 
 
 @pytest.mark.django_db
-def test_a_section_answer_that_fails_leaves_the_others(run, score) -> None:
-    ids = decisions(run, 2)
+def test_a_decision_that_fails_leaves_the_others(run, score) -> None:
+    ids = [*decisions(run, 2), Document.objects.create(project=run.project).pk]
     calls = iter([TimeoutError(), json.dumps({REASONING: "Un mois."})])
 
     def reply(system: str, prompt: str, temperature: float) -> str:
@@ -442,6 +463,6 @@ def test_a_section_answer_that_fails_leaves_the_others(run, score) -> None:
             raise answer
         return answer
 
-    assert section_run(run, ids, reply)["incomplete"] is True
+    assert three_part_run(run, ids, reply)["incomplete"] is True
     assert run.valid_answer_count == 1
-    assert run.documents.count() == 2
+    assert run.documents.count() == 3

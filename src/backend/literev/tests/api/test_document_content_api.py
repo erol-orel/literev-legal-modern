@@ -5,7 +5,7 @@ from django.urls import reverse
 from rest_framework import status
 from rest_framework.test import APITestCase
 
-from literev.libs.document_content import highlight_sentences_fuzzy
+from literev.libs.document_content import highlight_passages
 from literev.models import Document, Project, ProjectDocumentRAG, ProjectRAG
 
 
@@ -138,7 +138,7 @@ class DocumentContentApiTests(APITestCase):
 
 
 def test_highlighting_escapes_the_text_and_keeps_its_line_breaks() -> None:
-    html = highlight_sentences_fuzzy(
+    html = highlight_passages(
         "Art. 1 <b>LPA</b> applies.\n\nThe appeal is admitted.",
         ["The appeal is admitted."],
     )
@@ -146,4 +146,24 @@ def test_highlighting_escapes_the_text_and_keeps_its_line_breaks() -> None:
     assert html == (
         "Art. 1 &lt;b&gt;LPA&lt;/b&gt; applies.\n\n"
         "<mark>The appeal is admitted.</mark>"
+    )
+
+
+def test_a_quoted_passage_is_marked_alone_and_whole() -> None:
+    """Only where it stands word for word, across line breaks and
+    abbreviations, not the sentences that resemble it."""
+    text = (
+        "Le délai de art. 271 al. 1 CO\nest de 30 jours. Le délai de "
+        "art. 273 al. 1 CO est de 30 jours."
+    )
+    assert highlight_passages(
+        text,
+        [
+            "Le délai de art. 271 al. 1 CO est de 30 jours.",
+            "est de 30 jours. Le délai",
+            "",
+        ],
+    ) == (
+        "<mark>Le délai de art. 271 al. 1 CO\nest de 30 jours.</mark>"
+        "<mark> Le délai</mark> de art. 273 al. 1 CO est de 30 jours."
     )

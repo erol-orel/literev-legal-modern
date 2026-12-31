@@ -6,8 +6,8 @@ the decision (Ragas); then one summary, and either how many decisions say yes
 or no, or how many support each consideration. Several decisions are read at
 once (``RAG_MAX_WORKERS``), and each answer is saved as it comes.
 
-:class:`QuestionRun` is shared with the section answers
-(:mod:`literev.libs.section_rag`), of the sources that have a section index.
+:class:`QuestionRun` is shared with the answers in three parts
+(:mod:`literev.libs.section_rag`) of the Geneva chambers and the ATF.
 """
 
 from __future__ import annotations
@@ -24,7 +24,7 @@ from concurrent.futures import (
     ThreadPoolExecutor,
     wait,
 )
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from typing import Any, TypeVar, cast
 
 from django.conf import settings
@@ -192,15 +192,17 @@ def is_valid_answer(answer: str) -> bool:
     return bool(lowered) and not lowered.startswith(NOT_VALID_ANSWERS)
 
 
-def answer_cache_key(query: str, document_id: int) -> str:
-    """The cache key of a decision's answer: the question, the decision and
-    the model, whose answers another model does not reuse."""
+def answer_cache_key(
+    query: str, document_id: int, layout: str = "whole"
+) -> str:
+    """The cache key of a decision's answer: the question, the decision, the
+    answer's layout and the model, whose answers another does not reuse."""
     model = (
         f"hactar:{HACTAR_ANSWER_MODEL}"
         if settings.USE_HACTAR_LLM
         else str(settings.CHAT_MODEL)
     )
-    return compute_document_cache_key(query, document_id, f"{model}:whole")
+    return compute_document_cache_key(query, document_id, f"{model}:{layout}")
 
 
 def language_of(text: str) -> str:
@@ -274,47 +276,55 @@ def read_decision(query: str, text: str) -> list[str]:
     )
 
 
+def cached_answer(key: str, ask: Callable[[], Answer]) -> Answer:
+    """The answer kept under ``key``, else what ``ask`` replies: kept unless
+    a model call failed, the scoring's included."""
+    kept = DOCUMENT_CACHE.load(key)
+    if kept is not None:
+        return Answer(**kept)
+    answer = ask()
+    if not answer.failed and not (answer.valid and answer.score is None):
+        DOCUMENT_CACHE.save(key, asdict(answer))
+    return answer
+
+
 def answer_decision(query: str, document: Document) -> Answer:
-    """One decision's answer and its score, kept in the cache unless a model
-    call failed. Reads no database: it runs in a thread."""
-    key = answer_cache_key(query, document.pk)
-    cached = DOCUMENT_CACHE.load(key)
-    if cached is not None:
-        return Answer(**cached)
+    """One decision's answer and its score. Reads no database: it runs in a
+    thread."""
     text = (document.raw_document_text or "").strip()
     if not text:
         return Answer(NO_ANSWER)
-    try:
-        context = read_decision(query, text)
-        reply = cast(
-            RAGAnswer,
-            generator(
-                ANSWER_PROMPT,
+
+    def ask() -> Answer:
+        try:
+            context = read_decision(query, text)
+            reply = cast(
                 RAGAnswer,
-                system=ANSWER_SYSTEM.format(language=language_of(text)),
-                max_length=16384,
-                hactar_model=HACTAR_ANSWER_MODEL,
-            ).generate(query, context),
+                generator(
+                    ANSWER_PROMPT,
+                    RAGAnswer,
+                    system=ANSWER_SYSTEM.format(language=language_of(text)),
+                    max_length=16384,
+                    hactar_model=HACTAR_ANSWER_MODEL,
+                ).generate(query, context),
+            )
+        except Exception as error:
+            logger.warning(
+                "Answering doc %s failed (%s).",
+                document.pk,
+                type(error).__name__,
+            )
+            return Answer(ANSWER_ERROR, failed=True)
+        answer = Answer(
+            sanitize_text_replace(reply.answer.strip()) or NO_ANSWER,
+            citation=sanitize_text_replace(reply.highlight.strip()),
         )
-    except Exception as error:
-        logger.warning(
-            "Answering doc %s failed (%s).",
-            document.pk,
-            type(error).__name__,
-        )
-        return Answer(ANSWER_ERROR, failed=True)
-    kept: dict[str, Any] = {
-        "text": sanitize_text_replace(reply.answer.strip()) or NO_ANSWER,
-        "citation": sanitize_text_replace(reply.highlight.strip()),
-    }
-    if is_valid_answer(kept["text"]):
-        kept |= {
-            "valid": True,
-            "score": faithfulness(query, kept["text"], context),
-        }
-    if not kept.get("valid") or kept["score"] is not None:
-        DOCUMENT_CACHE.save(key, kept)
-    return Answer(**kept)
+        answer.valid = is_valid_answer(answer.text)
+        if answer.valid:
+            answer.score = faithfulness(query, answer.text, context)
+        return answer
+
+    return cached_answer(answer_cache_key(query, document.pk), ask)
 
 
 def is_closed_question(query: str) -> bool:

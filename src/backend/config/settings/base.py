@@ -166,15 +166,7 @@ RERANK_TOP_K = _env_int("RERANK_TOP_K", 50)
 RERANK_MAX_CHARS = _env_int("RERANK_MAX_CHARS", 2000)
 RERANKER_TIMEOUT_S = _env_int("RERANKER_TIMEOUT_S", 20)
 
-# --- Section retrieval (ES dense kNN) ----------------------------------------
-# The section RAG pipeline reads each decision's section chunks from the
-# ``<source>_sections`` Elasticsearch index with a dense ``knn`` query
-# (``literev.libs.es_section_retrieval``); a source without one uses the
-# generic pipeline. Build the indexes with ``manage.py embed_sections_to_es``.
-#
-# Chunks kept per section, and the kNN candidate pool size per decision query.
-HYBRID_TOP_K_PER_SECTION = _env_int("HYBRID_TOP_K_PER_SECTION", 8)
-HYBRID_SEARCH_SIZE = _env_int("HYBRID_SEARCH_SIZE", 40)
+# --- Section indexes (vectors in Elasticsearch) --------------------------------
 # Embedding engine for the section index — used for BOTH the one-time build
 # (``embed_sections_to_es``) and the query-time question embedding, which must
 # match or the dense leg compares vectors from different spaces. Defaults to
@@ -263,7 +255,7 @@ RESEARCH_TIME_LIMIT_S = _env_int("RESEARCH_TIME_LIMIT_S", 1800)
 # Project RAG runs ("Ask the documents"): documents answered in parallel inside
 # one run. Each Celery slot running a RAG task multiplies it, so keep
 # CELERY_WORKER_CONCURRENCY x RAG_MAX_WORKERS well below the CPU and API limits.
-RAG_MAX_WORKERS = max(1, _env_int("RAG_MAX_WORKERS", 6))
+RAG_MAX_WORKERS = max(1, _env_int("RAG_MAX_WORKERS", 10))
 # A RAG run in progress for longer than this no longer blocks a new run of the
 # same project (its worker most likely died).
 RAG_ACTIVE_RUN_MAX_AGE_S = _env_int("RAG_ACTIVE_RUN_MAX_AGE_S", 6 * 3600)

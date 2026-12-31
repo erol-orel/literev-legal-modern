@@ -147,14 +147,11 @@ sugar compose-ext restart -- -d
 
 ## Phase 7 — Geneva RAG embeddings (choose one)
 
-Section-based RAG for the chambers reads their Elasticsearch section indexes
-(`chambre_civile_sections`, …), which come with the Elasticsearch snapshot
-restored in the earlier phases. Search and clustering work without them; only
-chamber RAG answers need them, and a chamber without one uses the generic RAG
-pipeline. `python manage.py rag_section_status` lists them. To build one on
-the VM (re-runs OpenAI embeddings: time and cost), run
-`makim django.embed-sections --source <chamber>` (see
-[hybrid-retrieval.md](hybrid-retrieval.md)).
+The chambers' section indexes (`chambre_civile_sections`, …) come with the
+Elasticsearch snapshot restored in the earlier phases. Only « similar decisions »
+and the research's dense leg need them. To build one on the VM (re-runs OpenAI
+embeddings: time and cost), run `makim django.embed-sections --source <chamber>`
+(see [hybrid-retrieval.md](hybrid-retrieval.md)).
 
 ## Phase 8 — Add the Tribunal fédéral (French first) ☁️ [VM]
 
@@ -170,8 +167,7 @@ other registered court is imported the same way, e.g. `--source atf,vd_tc`,
 `--canton GE` or `--all`; see
 [federal-court-integration.md](federal-court-integration.md));
 `django.embed-sections` cuts the decisions into their parts and embeds them with
-`text-embedding-3-large` into `bundesgericht_sections`. The app then routes
-federal RAG through the section pipeline automatically. Start
+`text-embedding-3-large` into `bundesgericht_sections`, for the searches by meaning. Start
 with `--limit 200` to check quality/cost, then drop the limit and repeat with
 `--language de` / `--language it`.
 

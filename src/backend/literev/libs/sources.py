@@ -65,18 +65,18 @@ class SourceInfo:
         Two-letter canton code for cantonal courts and authorities, ``CH``
         for federal ones and an empty string for international courts and
         private tribunals.
-    section_rag
-        Whether the source is eligible for the section-based RAG pipeline.
-        Sources without a ``<source>_sections`` index fall back to the
-        generic pipeline (see
-        ``literev.libs.es_section_retrieval.has_section_index``).
+    section_index
+        Whether ``embed_sections_to_es`` builds the source's
+        ``<source>_sections`` vector index when no source is named: the
+        decisions of an index are searched by meaning (« similar decisions »
+        and the research's dense leg).
     """
 
     key: str
     label: str
     level: SourceLevel
     canton: str
-    section_rag: bool = True
+    section_index: bool = True
 
     @property
     def languages(self) -> tuple[str, ...]:
@@ -125,14 +125,14 @@ SOURCES: tuple[SourceInfo, ...] = (
         "Tribunal fédéral — arrêts principaux 1875-1953 (ATF)",
         "federal",
         "CH",
-        section_rag=False,
+        section_index=False,
     ),
     SourceInfo(
         "militaerkassationsgericht",
         "Tribunal militaire de cassation (Militärkassationsgericht)",
         "federal",
         "CH",
-        section_rag=False,
+        section_index=False,
     ),
     # Cantonal courts, keyed by the lower-cased entscheidsuche `hierarchy[1]`
     # code and imported the same way. Labels read "<canton> — <court>
@@ -154,10 +154,11 @@ SOURCES: tuple[SourceInfo, ...] = (
     SourceInfo("ge_tp", "Genève — Tribunal pénal", "cantonal", "GE"),
     SourceInfo("be_vg", "Berne — Tribunal administratif", "cantonal", "BE"),
     # Every other cantonal court published on entscheidsuche.ch, by canton.
-    # They have no section embeddings yet, so they use the generic RAG
-    # pipeline until `section_rag` is switched on for a source.
+    # They have no vector index.
     *(
-        SourceInfo(key, label, "cantonal", key[:2].upper(), section_rag=False)
+        SourceInfo(
+            key, label, "cantonal", key[:2].upper(), section_index=False
+        )
         for key, label in (
             ("ag_og", "Argovie — Tribunal supérieur (Obergericht)"),
             (
@@ -393,7 +394,7 @@ SOURCES: tuple[SourceInfo, ...] = (
     # Published practice of federal authorities that are not courts, imported
     # from entscheidsuche.ch (`entscheidsuche.ADMINISTRATIVE_BODIES`).
     *(
-        SourceInfo(key, label, "administrative", "CH", section_rag=False)
+        SourceInfo(key, label, "administrative", "CH", section_index=False)
         for key, label in (
             (
                 "ch_br",
@@ -417,7 +418,7 @@ SOURCES: tuple[SourceInfo, ...] = (
     # their practice, keyed like the cantonal courts.
     *(
         SourceInfo(
-            key, label, "administrative", key[:2].upper(), section_rag=False
+            key, label, "administrative", key[:2].upper(), section_index=False
         )
         for key, label in (
             ("ag_rr", "Argovie — Conseil d'État (Regierungsrat)"),
@@ -478,7 +479,7 @@ SOURCES: tuple[SourceInfo, ...] = (
         "Arbitrage — Tribunal du sport suisse (Schweizer Sportgericht)",
         "arbitration",
         "",
-        section_rag=False,
+        section_index=False,
     ),
     SourceInfo(
         "ta_dzk",
@@ -486,7 +487,7 @@ SOURCES: tuple[SourceInfo, ...] = (
         "(Disziplinarkammer des Schweizer Sports)",
         "arbitration",
         "",
-        section_rag=False,
+        section_index=False,
     ),
     # European Court of Human Rights (and former Commission) decisions from
     # HUDOC, in French and English, populated via `manage.py import_echr
@@ -498,7 +499,7 @@ SOURCES: tuple[SourceInfo, ...] = (
         "et jurisprudence de principe",
         "international",
         "",
-        section_rag=False,
+        section_index=False,
     ),
 )
 
