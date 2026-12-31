@@ -24,6 +24,7 @@ import threading
 from collections import Counter
 from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 from typing import TypedDict
 
 import distinctipy
@@ -37,10 +38,6 @@ from django.db import connection, transaction
 from django.utils import timezone
 from sklearn.decomposition import TruncatedSVD
 from sklearn.feature_extraction.text import TfidfVectorizer
-from spacy.lang.de.stop_words import STOP_WORDS as DE_STOP_WORDS
-from spacy.lang.en.stop_words import STOP_WORDS as EN_STOP_WORDS
-from spacy.lang.fr.stop_words import STOP_WORDS as FR_STOP_WORDS
-from spacy.lang.it.stop_words import STOP_WORDS as IT_STOP_WORDS
 
 from literev.libs.embeddings import embed_texts
 from literev.libs.research.case_law import CaseLawUnavailable
@@ -73,8 +70,9 @@ _WORD_RE = r"(?u)\b[^\W\d_]{4,}\b"
 # Words never a theme's keyword: the function words of the four languages
 # (« pour », « dans », « nicht », « that ») and the abbreviations every
 # decision uses for its reasons (« consid. », « Erw. »).
+# The list is spaCy's (MIT licence), its words of four letters or more.
 _KEYWORD_STOP_WORDS = sorted(
-    {*FR_STOP_WORDS, *DE_STOP_WORDS, *IT_STOP_WORDS, *EN_STOP_WORDS}
+    set((Path(__file__).parent / "stop_words.txt").read_text().split())
     | {
         "consid",
         "considérant",
@@ -251,8 +249,6 @@ def get_color_map(topics: list[str]) -> tuple[list[str], list[str]]:
 _TEXT_FIELDS = (
     "document__raw_document_text",
     "document__document_html_text",
-    "document__prepared_for_ngrams",
-    "document__preprocessed_document",
     "document__descriptors",
     "document__standards",
 )

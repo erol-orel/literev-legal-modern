@@ -209,4 +209,3 @@ allow running the project inside a Jupyter notebook.
    makim django.notebook
    ```
 
-Store experimental notebooks at `docs/notebooks/`.

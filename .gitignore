@@ -176,7 +176,6 @@ src/core
 db.sqlite
 
 # exported normalized judiciary data
-docs/notebooks/judiciary_data.jsonl
 
 # temporary data
 tmp/

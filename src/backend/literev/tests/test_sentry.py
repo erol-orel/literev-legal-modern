@@ -240,7 +240,7 @@ def test_own_packages_are_matched_exactly() -> None:
             "literevil.errors",
             "lr_other",
             "config.sentry",
-            "literev_core.preprocessing",
+            "literev.libs.search",
             "lr_research.llm",
         )
     ]

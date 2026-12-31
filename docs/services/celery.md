@@ -65,8 +65,7 @@ Tasks are defined in `src/backend/literev/tasks.py` and decorated with
 ### Pipeline tasks
 
 Project creation starts one chain (`tasks.launch_process`):
-`back_get_documents` → `get_nl_rag_ans` → `back_building_themes`; a project
-update runs `back_get_update_documents` → `back_building_themes`. A research
+`back_get_documents` → `get_nl_rag_ans` → `back_building_themes`. A research
 whose memo is stored starts the corpus analysis of the decisions it found on
 its own (`runner.start_themes`), which runs the same chain.
 

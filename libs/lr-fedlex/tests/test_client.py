@@ -142,19 +142,6 @@ def test_select_current_falls_back_when_a_language_lags() -> None:
     assert "de" not in current
 
 
-def test_current_versions_posts_the_query() -> None:
-    session = FakeSession(FakeResponse(200, SPARQL_ANSWER))
-    client, _ = _client(session)
-    versions = client.current_versions("312.0", on=dt.date(2026, 11, 30))
-    assert list(versions) == ["fr", "de", "it"]
-    call = session.calls[0]
-    assert call["method"] == "POST"
-    assert call["url"] == SPARQL_URL
-    assert call["headers"]["Accept"] == "application/sparql-results+json"
-    assert '"312.0"' in call["data"]["query"]
-    assert call["timeout"] == client.timeout
-
-
 def test_retries_on_server_errors_and_network_failures() -> None:
     session = FakeSession(
         FakeResponse(503),

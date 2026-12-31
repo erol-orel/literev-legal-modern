@@ -111,12 +111,6 @@ export const dossierMessages = defineMessages({
     it: "Di {name}",
     en: "From {name}",
   },
-  restart: {
-    fr: "Redémarrer",
-    de: "Neu starten",
-    it: "Riavvia",
-    en: "Restart",
-  },
   restartNamed: {
     fr: "Redémarrer « {title} »",
     de: "«{title}» neu starten",

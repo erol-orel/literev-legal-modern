@@ -1,13 +1,11 @@
 import dataclasses
 import logging
 
-from datetime import date
 from typing import Any, Iterator
 
 from celery import chain
 from django.conf import settings
 from django.db import transaction
-from django.db.models.query import QuerySet
 from django.utils import timezone
 
 # Local imports
@@ -20,7 +18,6 @@ from literev.libs.research.runner import execute_research
 from literev.libs.utils import (
     get_shared_projects_ids,
     is_corpus_project,
-    update_es_scores_file,
     update_task_code,
 )
 from literev.models import (
@@ -581,199 +578,6 @@ def task_iterate_selection(
     if user is None or project is None:
         return
     back_process_iterate(user, project, refinement_id, parent_iteration_id)
-
-
-@app.task(bind=True)
-def back_get_update_documents(
-    self,
-    old_project_id: int,
-    new_project_id: int,
-    pair_document_ids: list[tuple[int, int]],
-) -> bool:
-    """
-    Fetches documents based on the project's criteria for each selected index and saves them into the database.
-
-    Parameters
-    ----------
-    old_project_id : int
-        The ID of the project for which documents are being updated.
-    new_project_id : int
-        The ID of the project which will be the updated version for old project
-        and will fetch new documents.
-
-    Returns
-    -------
-    bool
-        True if documents were successfully fetched and saved, False otherwise.
-    """
-
-    old_project = Project.objects.get(id=old_project_id)
-    new_project = Project.objects.get(id=new_project_id)
-
-    update_task_code(new_project, self.request.id)
-
-    indices = new_project.selected_indices
-    new_project_query = new_project.query
-    start_date = old_project.range_end_date
-    end_date = new_project.range_end_date
-
-    logger.info(
-        "Starting document collection for project %s (%d-character query).",
-        old_project_id,
-        len(new_project_query or ""),
-    )
-
-    failed_indices = []
-    saved = ProjectDocuments(new_project)
-
-    for index in indices:
-        logger.info(f"Processing index: {index}")
-        try:
-            collector = ElasticSearchCollector(index_name=index)
-
-            documents = collector.collect_documents(
-                new_project_query, start_date, end_date
-            )
-
-            saved.save(index, documents)
-
-            logger.info(f"Successfully saved documents for index: {index}")
-
-        except Exception as e:
-            logger.error(
-                "Failed to collect documents for index %s (%s).",
-                index,
-                type(e).__name__,
-            )
-            failed_indices.append(index)
-
-    # One document per decision held by two of the indexes.
-    saved.finish()
-
-    if failed_indices:
-        logger.error(
-            f"Document collection failed for indices: {', '.join(failed_indices)}"
-        )
-        return False
-
-    update_es_scores_file(old_project_id, new_project_id, pair_document_ids)
-
-    new_project.step = "preparing"
-    new_project.save()
-    logger.info(
-        f"Document collection and saving completed successfully for project {new_project_id}"
-    )
-    return True
-
-
-def divide_in_chunks_query(
-    query_set: QuerySet[Document], batch_size: int = 500
-) -> Iterator[list[Document]]:
-    """Divides a list into chuncks.
-
-    Parameters
-    ----------
-    query_set : QuerySet[Document]
-        QuerySet containing Document objects.
-    batch_size : int
-        size of chunks
-
-    Returns
-    -------
-    Iterator[list[Document]]
-        A chunked Document list.
-    """
-    total = query_set.count()
-
-    for i in range(0, total, batch_size):
-        end = min(i + batch_size, total)
-        yield list(query_set[i:end])
-
-
-def launch_update_process(
-    old_project: Project, new_name: str, new_number_docs: int
-) -> bool:
-    """
-    Creates a new project which is the updated version of project.
-
-    Parameters
-    ----------
-    project : Project
-        The project instance containing details about the project.
-    new_name: str
-        New name for the updated project.
-    new_number_docs : int
-        The new estimated total number of documents for the
-        updated project.
-
-    Returns
-    -------
-    bool
-        True if the process was successfully started, False otherwise.
-    """
-
-    today = date.today()
-
-    new_project = Project.objects.create(
-        user=old_project.user,
-        name=new_name,
-        query=old_project.query,
-        range_begin_date=old_project.range_begin_date,
-        range_end_date=today,
-        total_documents=new_number_docs,
-        selected_indices=old_project.selected_indices,
-    )
-
-    documents = Document.objects.filter(project=old_project)
-
-    pair_document_ids = []
-    # Copy documents from the old project to the new project
-    for documents_list in divide_in_chunks_query(documents):
-        new_documents_obj = []
-        for document in documents_list:
-            new_documents_obj.append(
-                Document(
-                    project=new_project,
-                    decision_type=document.decision_type,
-                    decision_date=document.decision_date,
-                    procedure_type=document.procedure_type,
-                    descriptors=document.descriptors,
-                    standards=document.standards,
-                    result=document.result,
-                    raw_document_id=document.raw_document_id,
-                    raw_document_text=document.raw_document_text,
-                    document_html_text=document.document_html_text,
-                    procedure_year=document.procedure_year,
-                    chamber=document.chamber,
-                    record_key=document.record_key,
-                    language=document.language,
-                )
-            )
-
-        new_documents = Document.objects.bulk_create(new_documents_obj)
-
-        for new_document, old_document in zip(new_documents, documents_list):
-            pair_document_ids.append((old_document.id, new_document.id))
-
-    with transaction.atomic():
-        if new_project.is_finish or new_project.is_running:
-            return False
-
-        # Pass the selected_indices as an argument to the first task
-        task_chain = chain(
-            back_get_update_documents.si(
-                old_project.id, new_project.id, pair_document_ids
-            ),
-            back_building_themes.si(new_project.id),
-        )
-
-        task_chain.apply_async()
-        new_project.is_running = True
-        new_project.save()
-
-    logger.info(f"Processing workflow initiated for project {new_project.id}.")
-
-    return True
 
 
 # Celery enforces these limits on a prefork worker only; the threads pool the

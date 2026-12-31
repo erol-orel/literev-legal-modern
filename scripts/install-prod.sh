@@ -9,36 +9,4 @@ cd "$SCRIPT_DIR/.."
 # Make uv install into the current interpreter (conda/venv)
 export UV_PYTHON="$(python -c 'import sys; print(sys.executable)')"
 
-OS="$(uname -s || echo unknown)"
-
-case "$OS" in
-  Linux*)
-    # Linux needs explicit CPU wheels and the CPU index
-    uv pip install "torch==2.5.1+cpu" "torchvision==0.20.1+cpu" \
-      --index-url https://download.pytorch.org/whl/cpu
-    ;;
-
-  Darwin*)
-    # macOS PyPI wheels are CPU-only by default
-    ;;
-
-  MINGW*|MSYS*|CYGWIN*)
-    # Windows (Git Bash/MSYS). PyPI wheels are CPU-only by default.
-    ;;
-
-  *)
-    echo "Unsupported OS: $OS" >&2
-    exit 1
-    ;;
-esac
-
 uv pip install -e "."
-
-# Install spaCy model for docs/dev (outside package metadata)
-# prefer downloader to stay version-compatible with installed spacy.
-# A model already installed is not downloaded again (the large one is about
-# 500 MB): re-running this script on a host or in a container is quick.
-for model in fr_core_news_sm fr_core_news_md fr_core_news_lg; do
-  python -c "import spacy.util, sys; sys.exit(not spacy.util.is_package('${model}'))" \
-    || python -m spacy download "${model}"
-done

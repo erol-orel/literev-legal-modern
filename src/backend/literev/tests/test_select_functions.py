@@ -1,5 +1,3 @@
-import json
-
 from django.test import (
     SimpleTestCase,
     TransactionTestCase,
@@ -8,7 +6,6 @@ from django.test import (
 
 from literev.libs.select_functions import (
     get_filtered_document,
-    get_filters,
     validate_filters,
 )
 from literev.models import (
@@ -78,18 +75,6 @@ class RefinementFilterTests(TransactionTestCase):
         ClusterElement.objects.create(
             pos_x=4.0, pos_y=4.0, document=self.doc4, cluster=self.cluster
         )
-
-    def test_get_filters_valid(self):
-        """Test valid filter extraction from POST data."""
-        post_data = {
-            "filter-union-0": json.dumps({"Topic": ["administratif"]}),
-            "filter-exclude-0": json.dumps({"Norm": ["LPAC.20"]}),
-        }
-        expected_filters = {
-            "filter-union-0": {"Topic": ["administratif"]},
-            "filter-exclude-0": {"Norm": ["LPAC.20"]},
-        }
-        self.assertEqual(get_filters(post_data), expected_filters)
 
     def test_filter_by_topic(self):
         """Test filtering by Topic."""

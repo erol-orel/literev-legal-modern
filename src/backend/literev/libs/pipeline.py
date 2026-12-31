@@ -72,9 +72,3 @@ def document_row(project: Project, document: MetaData) -> Document:
         record_key=document.record_key,
         language=convert_to_target_type(document.language),
     )
-
-
-def update_pp_document(pk: int, pp_corpus: str) -> None:
-    document = Document.objects.get(pk=pk)
-    document.preprocessed_document = pp_corpus
-    document.save()

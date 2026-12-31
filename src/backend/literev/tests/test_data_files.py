@@ -1,14 +1,10 @@
 from pathlib import Path
 
-import pandas as pd
-
 from django.test import TestCase, override_settings
 
 from literev.libs.data_files import (
-    get_dataframe_project,
     get_es_scores,
     load_hdbscan_prob,
-    load_tfidf_keywords,
 )
 from literev.models import (
     Project,
@@ -25,18 +21,6 @@ class DataFilesTest(TestCase):
             name="test project",
             query="europe and paris not (trainer or pitbull)",
         )
-
-    def test_load_tfidf_keywords(self):
-        """Test load tfidf_keywords_scores"""
-        keywords_list = load_tfidf_keywords(self.project)
-
-        self.assertTrue(isinstance(keywords_list, set))
-
-    def test_get_dataframe_project(self):
-        """Test get dataframe tfidf"""
-        df = get_dataframe_project(self.project)
-
-        self.assertTrue(isinstance(df, pd.core.frame.DataFrame))
 
     def test_load_hdbscan_prob(self):
         """Loads hdbscan prob scores"""

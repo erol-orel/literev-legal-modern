@@ -36,7 +36,6 @@ __all__ = [
     "Citation",
     "CitationSpan",
     "build_citation_edges",
-    "canonical_key",
     "docket_phrase",
     "extract_citations",
     "find_citation_spans",
@@ -160,11 +159,6 @@ def extract_citations(text: str) -> list[Citation]:
     for _, citation in sorted(matches, key=lambda item: item[0]):
         _add(citation)
     return found
-
-
-def canonical_key(citation: Citation) -> str:
-    """The normalised graph-node identifier for a citation."""
-    return citation.key
 
 
 def format_citation(citation: Citation) -> str:

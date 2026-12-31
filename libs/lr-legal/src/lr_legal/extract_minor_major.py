@@ -27,16 +27,8 @@ PARENS = re.compile(r"\((.*?)\)", re.DOTALL)
 SPLIT_RE = re.compile(r"([.!?]+)(?=(?:\s+)(?:[A-ZÉÈÊÀÂÎÔÛÄËÏÖÜÇ0-9'»\(\[]))")
 
 
-try:
-    from ftfy import fix_text as _ftfy
-except Exception:
-    _ftfy = None
-
-
 def _fix_mojibake(s: str) -> str:
-    """Best-effort encoding repair; uses ftfy if available."""
-    if _ftfy:
-        return _ftfy(s)
+    """Best-effort encoding repair."""
     rep = {
         # RIGHT SINGLE QUOTATION MARK
         "\u00e2\u0080\u0099": "\u2019",

@@ -399,22 +399,6 @@ class FedlexClient:
             raise FedlexError("SPARQL answer is not a JSON object")
         return _rows(payload)
 
-    def current_versions(
-        self,
-        sr: str,
-        *,
-        on: dt.date | None = None,
-        file_format: str = "xml",
-    ) -> dict[str, FedlexManifestation]:
-        """Current consolidated version of act ``sr`` per language.
-
-        ``on`` is the reference date (today by default). Only ``fr``, ``de``
-        and ``it`` are considered.
-        """
-        rows = self.sparql(build_versions_query(sr, on or dt.date.today()))
-        selected = select_current(sr, rows, file_format=file_format)
-        return {lang: selected[lang] for lang in LANGUAGES if lang in selected}
-
     def current_files(
         self, sr: str, *, on: dt.date | None = None
     ) -> dict[str, dict[str, FedlexManifestation]]:

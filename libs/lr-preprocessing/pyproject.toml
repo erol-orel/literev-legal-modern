@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "lr-preprocessing"
 version = "0.12.0"  # semantic-release
-description = "French-language preprocessing, cleanup, and n-gram helpers for literev."
+description = "Language detection for Swiss decisions."
 readme = "README.md"
 requires-python = ">=3.11,<3.12"
 authors = [
@@ -15,8 +15,6 @@ authors = [
 ]
 dependencies = [
   "lingua-language-detector >=2.0.2",
-  "scikit-learn >=1.5.0",
-  "spacy >=3.8.0,<3.9",
 ]
 
 [tool.setuptools]
@@ -30,7 +28,6 @@ include = ["lr_preprocessing*"]
 [tool.setuptools.package-data]
 lr_preprocessing = [
   "py.typed",
-  "data/**",
 ]
 
 [tool.pytest.ini_options]

@@ -67,7 +67,6 @@ __all__ = [
     "FedlexAct",
     "act_from_record",
     "act_record",
-    "ambiguous_abbreviation",
     "catalogue_source",
     "default_catalogue",
     "find_act",
@@ -1512,9 +1511,3 @@ def find_act(name_or_sr: str | None) -> FedlexAct | None:
     (:meth:`ActCatalogue.ambiguous`).
     """
     return default_catalogue().find(name_or_sr)
-
-
-def ambiguous_abbreviation(name: str | None) -> bool:
-    """Whether ``name`` names several acts or is withheld; see
-    :meth:`ActCatalogue.ambiguous`."""
-    return default_catalogue().ambiguous(name)

@@ -19,7 +19,7 @@ from literev.libs.utils import (
     get_number_documents,
     get_number_unsupported_language_documents,
 )
-from literev_core.boolean_query import BooleanQuery, convert_nl_to_boolean
+from lr_query import BooleanQuery, convert_nl_to_boolean
 
 SEARCH_SOURCE_OPTIONS: tuple[tuple[str, str], ...] = tuple(
     (source.key, source.label) for source in SOURCES
