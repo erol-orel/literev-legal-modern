@@ -29,20 +29,17 @@ from django.db.models import F
 from django.db.models.query import QuerySet
 from joblib import Parallel, delayed
 from pydantic import BaseModel
-from rago import Rago
-from rago.augmented import OpenAIAug
-from rago.augmented.db import FaissDB
-from rago.extensions.cache import CacheFile
-from rago.retrieval import StringRet
 
 from literev.libs.es_section_retrieval import (
     embed_section_query,
     get_best_section_chunks_es,
 )
 from literev.libs.extract_minor_major import openai_llm_call
+from literev.libs.file_cache import FileCache
 from literev.libs.openai_chat import chat_model_request
 from literev.libs.openai_client import openai_client
-from literev.libs.rag_classes import HactarAug, HactarGen, OpenAIChatGen
+from literev.libs.passages import closest_passages
+from literev.libs.rag_classes import HactarGen, OpenAIChatGen
 from literev.libs.rag_runs import ANSWER_ERROR, INCOMPLETE_KEY
 from literev.libs.reranking import rerank_documents
 from literev.libs.scoring import (
@@ -112,17 +109,19 @@ logger = logging.getLogger(__name__)
 USE_HACTAR_LLM: bool = getattr(settings, "USE_HACTAR_LLM", False)
 MIN_CONFIDENCE = getattr(settings, "RAG_MIN_CONFIDENCE", 0.0)
 
+# Named after the library that first wrote it: its files are still read.
 CACHE_DIR = settings.LITEREV_CACHE_DIR / "rago"
 MODULE_NAME = "hactar" if USE_HACTAR_LLM else "openai"
-RET_CACHE = CacheFile(target_dir=CACHE_DIR / f"ret_{MODULE_NAME}")
-AUG_CACHE = CacheFile(target_dir=CACHE_DIR / f"aug_{MODULE_NAME}")
-GEN_CACHE = CacheFile(target_dir=CACHE_DIR / f"gen_{MODULE_NAME}")
-DOCUMENT_CACHE = CacheFile(target_dir=CACHE_DIR / "documents")
-FAITH_CACHE = CacheFile(target_dir=CACHE_DIR / f"faith_{MODULE_NAME}")
+RET_CACHE = FileCache(target_dir=CACHE_DIR / f"ret_{MODULE_NAME}")
+AUG_CACHE = FileCache(target_dir=CACHE_DIR / f"aug_{MODULE_NAME}")
+DOCUMENT_CACHE = FileCache(target_dir=CACHE_DIR / "documents")
+FAITH_CACHE = FileCache(target_dir=CACHE_DIR / f"faith_{MODULE_NAME}")
 
 EMBEDDING_MODEL = "text-embedding-3-large"
 # The Hactar model answering a document when USE_HACTAR_LLM is on.
 HACTAR_ANSWER_MODEL = "mistral-small3.1:24b"
+# Passages of a document the model reads, at most.
+ANSWER_PASSAGES = 30
 # Answers that say a document holds nothing on the question.
 NOT_VALID_ANSWERS = (
     "réponse non disponible",
@@ -414,7 +413,6 @@ class OpenAIAnswerClient:
 
     def get_answer(self, query, chunks):
         answer_dict: dict[str, Any] = {}
-        augmented: HactarAug | OpenAIAug
         generation: HactarGen | OpenAIChatGen
 
         context_sample = (
@@ -424,17 +422,7 @@ class OpenAIAnswerClient:
             _detect_answer_language(context_sample)
         )
 
-        # An index of its own: rago's default is shared by every thread, and
-        # decisions are read in parallel (RAG_MAX_WORKERS).
-        index = FaissDB()
         if settings.USE_HACTAR_LLM:
-            augmented = HactarAug(
-                api_key=settings.HACTAR_API_KEY,
-                top_k=30,
-                model_name="mxbai-embed-large:latest",  # model_name="nomic-embed-text", #Suggested change
-                cache=AUG_CACHE,
-                db=index,
-            )
             generation = HactarGen(
                 api_key=settings.HACTAR_API_KEY,
                 model_name=HACTAR_ANSWER_MODEL,
@@ -448,17 +436,9 @@ class OpenAIAnswerClient:
                     "presence_penalty": 0.0,
                 },
                 structured_output=RAGAnswer,
-                cache=GEN_CACHE,
             )
 
         else:
-            augmented = OpenAIAug(
-                api_key=self.api_key,
-                top_k=30,
-                model_name="text-embedding-3-large",
-                cache=AUG_CACHE,
-                db=index,
-            )
             generation = OpenAIChatGen(
                 api_key=self.api_key,
                 model_name=settings.CHAT_MODEL,
@@ -467,18 +447,12 @@ class OpenAIAnswerClient:
                 temperature=0.0,
                 output_max_length=16384,
                 structured_output=RAGAnswer,
-                cache=GEN_CACHE,
             )
 
-        rag = Rago(
-            retrieval=StringRet(chunks),
-            augmented=augmented,
-            generation=generation,
+        citation_context = closest_passages(
+            query, chunks, count=ANSWER_PASSAGES, cache=AUG_CACHE
         )
-
-        rag_answer = rag.prompt(query)
-
-        citation_context = rag.logs.get("augmented", {}).get("result", [])
+        rag_answer = generation.generate(query, context=citation_context)
 
         if isinstance(rag_answer, RAGAnswer):
             answer_dict.update(
@@ -1435,8 +1409,8 @@ class DocumentCache:
         self.cache_dir: Path = CACHE_DIR
         self.cache_dir.mkdir(parents=True, exist_ok=True)
 
-    def _document_cache(self) -> CacheFile:
-        return CacheFile(target_dir=self.cache_dir / "documents")
+    def _document_cache(self) -> FileCache:
+        return FileCache(target_dir=self.cache_dir / "documents")
 
     def load(
         self, raw_document_key: str, engine: str

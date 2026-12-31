@@ -212,12 +212,6 @@ celery -A config worker -l INFO --pool=threads --concurrency=2 -Q research \
   -n research@%h
 ```
 
-### Embedding tasks
-
-| Task                    | Management commands | What it does             |
-| ----------------------- | ------------------- | ------------------------ |
-| `cache_embeddings_task` | `cache_embeddings`  | Pre-generate FAISS index |
-
 ---
 
 ## Task Chaining

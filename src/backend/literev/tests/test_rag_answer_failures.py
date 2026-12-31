@@ -14,9 +14,8 @@ from unittest import mock
 
 import pytest
 
-from rago.extensions.cache import CacheFile
-
 from literev.libs import rag_pdf
+from literev.libs.file_cache import FileCache
 from literev.libs.rag_runs import ANSWER_ERROR, run_is_incomplete
 from literev.models import Document, Project, ProjectDocumentRAG, ProjectRAG
 
@@ -25,7 +24,7 @@ QUESTION = "Quel délai de résiliation ?"
 
 @pytest.fixture
 def answer_cache(tmp_path: Path):
-    cache = CacheFile(target_dir=tmp_path)
+    cache = FileCache(target_dir=tmp_path)
     with mock.patch.object(rag_pdf, "DOCUMENT_CACHE", cache):
         yield cache
 
@@ -53,7 +52,7 @@ def _classified(document: Document, **_kwargs: object) -> dict:
 
 @pytest.mark.django_db
 def test_a_failed_answer_is_not_cached_and_marks_the_run(
-    run: ProjectRAG, answer_cache: CacheFile
+    run: ProjectRAG, answer_cache: FileCache
 ) -> None:
     document = Document.objects.create(project=run.project)
     manager = _manager(run)
@@ -90,7 +89,7 @@ def test_a_failed_answer_is_not_cached_and_marks_the_run(
 
 @pytest.mark.django_db
 def test_a_failed_classification_is_an_error_answer_not_cached(
-    run: ProjectRAG, answer_cache: CacheFile
+    run: ProjectRAG, answer_cache: FileCache
 ) -> None:
     document = Document.objects.create(project=run.project)
     manager = _manager(run)

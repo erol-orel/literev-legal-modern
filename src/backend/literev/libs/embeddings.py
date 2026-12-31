@@ -70,7 +70,11 @@ def hactar_embed(
 
 
 def embed_texts(
-    texts: list[str], engine: str, *, timeout: float | None = None
+    texts: list[str],
+    engine: str,
+    *,
+    timeout: float | None = None,
+    model: str = EMBEDDING_MODEL,
 ) -> list[list[float]]:
     """Embed ``texts`` with the requested engine.
 
@@ -84,6 +88,8 @@ def embed_texts(
         Longest wait for each request, in seconds; ``None`` keeps the
         engine's default (``HACTAR_EMBED_TIMEOUT_S``, or the OpenAI
         client's own).
+    model
+        The OpenAI model; Hactar's is ``HACTAR_EMBED_MODEL``.
 
     Returns
     -------
@@ -101,5 +107,5 @@ def embed_texts(
         if timeout is None
         else openai_client.with_options(timeout=timeout)
     )
-    response = client.embeddings.create(model=EMBEDDING_MODEL, input=texts)
+    response = client.embeddings.create(model=model, input=texts)
     return [record.embedding for record in response.data]

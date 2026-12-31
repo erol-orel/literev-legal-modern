@@ -441,29 +441,18 @@ class TestCallSites:
     def test_document_answer(self, chat_model: str) -> None:
         client = FakeChatClient('{"answer": "Oui.", "highlight": "Extrait."}')
 
-        class FakeRago:
-            def __init__(self, **parts: Any) -> None:
-                self.generation = parts["generation"]
-                self.logs: dict[str, Any] = {}
-
-            def prompt(self, query: str) -> Any:
-                return self.generation.generate(query, ["Contexte."])
-
         with (
             patch.object(rag_classes, "OpenAI", new=client),
-            patch.object(rag_pdf, "OpenAIAug", new=MagicMock()) as search,
-            patch.object(rag_pdf, "Rago", new=FakeRago),
+            patch.object(
+                rag_pdf, "closest_passages", return_value=["Le bail."]
+            ),
         ):
-            reader = rag_pdf.OpenAIAnswerClient("sk-test")
-            answer = reader.get_answer(
-                "Question ?", ["Le bail a été résilié."]
+            answer = rag_pdf.OpenAIAnswerClient("sk-test").get_answer(
+                "Question ?", ["Le bail.", "Les frais."]
             )
-            client.requests.clear()
-            reader.get_answer("Autre question ?", ["Le bail a été résilié."])
 
-        # Decisions are read in parallel: each search has its own index.
-        first, second = (call.kwargs["db"] for call in search.call_args_list)
-        assert first is not second
+        # The model reads the passages found, which are kept for the score.
+        assert answer["citation_context"] == ["Le bail."]
         assert answer["answer"] == "Oui."
         (request,) = client.requests
         assert request["model"] == chat_model
@@ -563,7 +552,9 @@ class TestCallSiteDetails:
     def test_generation_needs_a_model_name(self) -> None:
         with patch.object(rag_classes, "OpenAI", new=FakeChatClient()):
             with pytest.raises(ValueError, match="model name"):
-                OpenAIChatGen(api_key="sk-test", model_name="")
+                OpenAIChatGen(
+                    api_key="sk-test", prompt_template="{query}", model_name=""
+                )
 
     @override_settings(
         HACTAR_API_KEY="hk",
