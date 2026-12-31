@@ -712,13 +712,7 @@ No paid run was needed; the effect on a new G1 run is not measured yet.
 4. **RRF is not usable on the current ES license.** The unused RRF builder
    (`build_hybrid_search_body`) was removed from `lr_search.hybrid`; hybrid
    candidate generation would need client-side fusion or a licence decision.
-5. **The sentence-classification pipeline has no consumer any more.**
-   `prepare_input`, `classify_document_sentences`,
-   `prepare_classified_documents` and `extract_mineur_majeur` (makim
-   `django.prepare-input`, `classify-documents`, `prepare-structured-documents`,
-   `extract-chunks`) wrote the JSON files the removed ChromaDB embedding command
-   read; the section indexes are now cut by `embed_sections_to_es`. Remove them,
-   or point them at the section indexes.
+5. **The sentence-classification pipeline**: removed (item 105).
 6. **Native cluster map**: done (item 68, the React theme map).
 7. **`MIN_CONFIDENCE` has no effect** (`rag_pdf.py` reads `RAG_MIN_CONFIDENCE`,
    which is never defined). Decide which name wins; turning it on hides
@@ -1928,6 +1922,17 @@ No paid run was needed; the effect on a new G1 run is not measured yet.
      over real decisions. Theme titles now read each decision's closest passage
      (they read the fifth). `cache_embeddings` went with it: it filled the
      answers' vector cache with another model's vectors.
+
+105. **Unused code, libraries and data removed (31 December 2026).** The TF-IDF
+     preprocessing (`literev_core`, most of `lr-preprocessing`), the sentence
+     classifier (four commands and its model), the project-update process, old
+     notebooks and scripts, two text columns of `Document` (migration 0047).
+     Dependencies out: torch, torchvision, transformers, spacy and its models,
+     tbb, ollama, scipy and others nothing imports; `faiss` stays, PaCMAP needs
+     it. Theme keywords read spaCy's stop words from `libs/stop_words.txt`. The
+     image no longer keeps the installers' caches, and the VM builds it with
+     `ENV=prod` (`.env` said `dev`: Jupyter and the test tools were in
+     production).
 
 ## Frontend contract (still applies)
 

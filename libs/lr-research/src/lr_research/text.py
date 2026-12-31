@@ -17,7 +17,6 @@ from array import array
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from functools import lru_cache
-from statistics import median
 
 from rapidfuzz import fuzz
 
@@ -1772,11 +1771,6 @@ def durations_in_months(text: str) -> set[float]:
             for part in parts
         )
     return months
-
-
-def summarize_values(values: list[float]) -> tuple[float, float, float]:
-    """Return ``(min, max, median)`` of a non-empty list."""
-    return min(values), max(values), float(median(values))
 
 
 def format_number(value: float) -> str:

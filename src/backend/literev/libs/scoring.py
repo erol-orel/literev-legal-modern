@@ -5,25 +5,21 @@ from typing import Any
 
 import joblib
 import numpy as np
-import spacy
 
 from asgiref.sync import sync_to_async
 from django.conf import settings
-from django.db.models.query import QuerySet
 from langchain_core.outputs import Generation, LLMResult
 from langchain_core.prompt_values import StringPromptValue
 from openai import OpenAI as OpenAIClient
 from ragas.dataset_schema import SingleTurnSample
-from ragas.metrics import Faithfulness, FaithfulnesswithHHEM
+from ragas.metrics import Faithfulness
 
-from literev.libs.data_files import get_dataframe_project, get_es_scores
+from literev.libs.data_files import get_es_scores
 from literev.libs.openai_chat import chat_request_options
 from literev.models import (
     ClusterElement,
     Document,
     Project,
-    ProjectDocumentRAG,
-    ProjectRAG,
     TableChoice,
 )
 from lr_refinement import (
@@ -37,9 +33,6 @@ from lr_refinement import (
 )
 
 logging.basicConfig(level=logging.INFO)
-NLP = spacy.load("fr_core_news_md")
-
-
 # Output cap of one reply of the faithfulness judge.
 FAITHFULNESS_MAX_TOKENS = 1024
 
@@ -127,11 +120,9 @@ async def get_faithfulness_score(
     query: str,
     response: str,
     citation: list[str],
-    use_HHEM: bool = False,
 ) -> float:
     """
-    Evaluates a sample and returns faithfulnesswithHHEM score
-    given a simple sample. The judge is ``CHAT_MODEL``, or the Hactar
+    Faithfulness of an answer to the passages it was given (Ragas). The judge is ``CHAT_MODEL``, or the Hactar
     model when ``USE_HACTAR_LLM`` is set (:func:`faithfulness_llm`).
 
     Parameters
@@ -147,7 +138,7 @@ async def get_faithfulness_score(
     Returns
     -------
     float
-        faithfulnesswithHHEM score between string_A and string_B
+        The score, 0 to 1.
     """
 
     llm = faithfulness_llm(hactar=bool(settings.USE_HACTAR_LLM))
@@ -158,12 +149,11 @@ async def get_faithfulness_score(
         retrieved_contexts=citation,
     )
 
-    Scorer = FaithfulnesswithHHEM if use_HHEM else Faithfulness
-    scorer = Scorer(llm=llm)
+    scorer = Faithfulness(llm=llm)
 
-    faithfulnesswh_score = await scorer.single_turn_ascore(sample)
+    score = await scorer.single_turn_ascore(sample)
 
-    if not np.isfinite(faithfulnesswh_score):
+    if not np.isfinite(score):
         logging.warning(
             "Scoring returned NaN (%d-character answer, %d citation "
             "contexts); defaulting to 0.0.",
@@ -172,99 +162,7 @@ async def get_faithfulness_score(
         )
         return 0.0
 
-    return faithfulnesswh_score
-
-
-async def assign_faithfulness_scores(project_rag: ProjectRAG) -> None:
-    """
-    Assign faithfulness scores to RAG answers for a given project_rag.
-
-    Save the scores in the confidence_score field of ProjectDocumentRAG objects.
-    Assign a score of 0.0 to invalid or placeholder answers.
-    """
-    rag_documents = ProjectDocumentRAG.objects.filter(project_rag=project_rag)
-    query = project_rag.query.strip()
-
-    INVALID_ANSWERS = {
-        "",
-        "réponse non disponible",
-        "no content available.",
-        "no content available",
-        "error generating response.",
-    }
-
-    async for rag_document in rag_documents:
-        answer = (rag_document.answer or "").strip().lower()
-
-        # Preventing the false 1.0 score issue
-        if answer in INVALID_ANSWERS:
-            rag_document.confidence_score = 0.0
-            await rag_document.asave()
-            continue
-
-        # Ensure citation_context is not empty
-        citation_context = (
-            rag_document.citation_context
-            if rag_document.citation_context
-            and len(rag_document.citation_context) > 0
-            else [rag_document.citation]
-        )
-
-        faithfulness_score = await get_faithfulness_score(
-            query, rag_document.answer.strip(), citation_context
-        )
-
-        rag_document.confidence_score = faithfulness_score
-        await rag_document.asave()
-
-
-def get_most_similar_keywords(
-    keywords: list[str], columns_name: list[str]
-) -> set[str]:
-    """
-    Returns a set of words that have a similarity score greater than 0.75 with the keywords
-
-    Parameters
-    ----------
-    keywords : list[str]
-        list of keywords fromt he query.
-    columns_name : list[str]
-        List of words from the the tfidf matrix.
-
-    Returns
-    -------
-    set[str]
-        set of most similar to keywords.
-    """
-    SIMILARITY_THRESHOLD = 0.75
-    tfidf_keywords = set()
-
-    for keyword in keywords:
-        target_token = NLP(keyword)[0]
-        target_lemma = target_token.lemma_
-        target_lemma_token = NLP(target_lemma)
-
-        similarity_scores = {}
-
-        for word in columns_name:
-            # In bigrams and trigams words are separated by _
-            if "_" in word:
-                word = word.replace("_", " ")
-
-            word_token = NLP(word)
-            similarity = target_lemma_token.similarity(word_token)
-
-            # for bigrams and trigrams go back its original separation "_"
-            if " " in word:
-                word = word.replace(" ", "_")
-
-            similarity_scores[word] = similarity
-
-        for key in similarity_scores.keys():
-            if similarity_scores[key] >= SIMILARITY_THRESHOLD:
-                tfidf_keywords.add(key)
-
-    return tfidf_keywords
+    return score
 
 
 def extract_keywords(expression: str) -> list[str]:
@@ -304,46 +202,6 @@ def sort_by_es_score(
 
     logging.warning(f"There is no es scores for project : {project.id}")
     return tablechoice_list
-
-
-def sort_by_keyword_score(
-    project: Project, tablechoice: QuerySet[TableChoice], keyword: str
-) -> list[TableChoice]:
-    """
-    Sort tablechoice object by keyword.
-
-    Parameters
-    ----------
-    project : Project object
-        A project related with the keywords
-    tablechoice: QuerySet[TableChoice]
-        A set of tablechoice object, used to show table select page.
-    keyword : str
-        keyword used to sort the tablechoice objects
-
-    Returns
-    -------
-    list[TableChoice]
-        List of sorted tablechoice objects.
-    """
-
-    df = get_dataframe_project(project)
-
-    if keyword in df:
-        scores = df[keyword]
-        sorted_list = sorted(
-            tablechoice,
-            key=lambda x: scores.loc[x.document.id],
-            reverse=True,
-        )
-        return sorted_list
-
-    logging.warning(
-        "The sort keyword is not in the TF-IDF matrix (%d characters).",
-        len(keyword),
-    )
-
-    return list(tablechoice)
 
 
 def get_topic_and_hdbscan_score(

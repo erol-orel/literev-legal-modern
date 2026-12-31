@@ -115,8 +115,6 @@ def document(project):
         result="Accepted",
         raw_document_id="DOC12345",
         raw_document_text="This is the raw text of the document.",
-        prepared_for_ngrams="prepared sample n-grams",
-        preprocessed_document="Preprocessed document text.",
         procedure_year=datetime.date(2023, 1, 1),
     )
 

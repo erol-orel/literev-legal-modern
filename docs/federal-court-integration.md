@@ -79,7 +79,6 @@ on.
 | Outbound HTTPS to `entscheidsuche.ch`                                         | The importer reads the public search endpoint and downloads originals (§3).                                               | —                                                                                 |
 | Elasticsearch                                                                 | Destination of the imported decisions.                                                                                    | `ES_HOST_URL`, `ES_USERNAME`, `ES_PASSWORD`, `ES_SSL_CERTS` in `settings/base.py` |
 | **`OPENAI_API_KEY`**                                                          | Embeddings (`text-embedding-3-large`) + RAG answers (`CHAT_MODEL`). The model is already multilingual — no swap needed. | `settings/base.py`; read lazily by `openai_client` / `lr_legal`                    |
-| **spaCy models** `de_core_news_sm`, `it_core_news_sm` (and `fr_core_news_sm`) | Lemmatisation for clustering preprocessing per language.                                                                  | installed in the conda/pip environment                                            |
 | `lingua-language-detector`, `rapidfuzz`, `pypdf`                              | Language re-detection, abstract comparison, text of PDF originals (§3).                                                   | app dependencies (`pyproject.toml`)                                               |
 | `ENTSCHEIDSUCHE_CONTACT_URL` (optional)                                       | Contact URL in the importer's User-Agent for long crawls.                                                                 | `settings/base.py`, `.env`                                                        |
 
@@ -1112,14 +1111,8 @@ built before the analyzer existed are rebuilt with `manage.py reindex_case_law`
 The embedding model is already multilingual; the remaining work is in the
 preprocessing runtime and (optionally) persistence:
 
-- **Preprocessing** (`libs/lr-preprocessing/src/lr_preprocessing/`) — **done.**
-  `utils.detect_language` now returns `fr`/`de`/`it` (or `None` for unsupported
-  text), and `utils.lemmatize` / `pipeline.clean_corpus` select the per-language
-  spaCy model and stopwords. German/Italian decisions are no longer discarded.
-  **The only remaining step is installing the optional spaCy models** —
-  `de_core_news_sm` and `it_core_news_sm` — in the runtime; without them the
-  pipeline still ingests DE/IT text but skips lemmatization (lower cluster
-  quality, no data loss).
+- **Themes** — **done.** Decisions are grouped by meaning, whatever their language
+  (`libs/themes.py`); `lr_preprocessing.detect_language` tells `fr`/`de`/`it`.
 - **Prompts** — **done for per-document RAG.** `rag_pdf.py` detects the
   decision's language and answers/summarises in DE/FR/IT accordingly. The
   section-based summary prompts in `section_rag.py` and the boolean-query
@@ -1165,17 +1158,14 @@ preprocessing runtime and (optionally) persistence:
 
 1. Import the decisions — `makim federal.import --source bundesgericht` (or
    `--all`, `--canton …`, §3). The sources are already registered.
-2. Install the optional DE/IT spaCy models (`de_core_news_sm`,
-   `it_core_news_sm`) for best clustering quality on German/Italian (§6).
-   Without them, ingestion still works (lemmatization is skipped).
-3. Build the section index (`makim django.embed-sections --source <source>`)
+2. Build the section index (`makim django.embed-sections --source <source>`)
    with `OPENAI_API_KEY` set, per source, then switch the source's `section_rag`
    on. Once a source's `<source>_sections` index carries per-section (`Majeure` / `Mineure-Faits` /
    `Mineure-Subsommation` / `Conclusion`) chunks, it uses the section-based RAG
    pipeline (§7); until then it uses the generic one.
-4. Per-document RAG answers are already returned in the decision's language; the
+3. Per-document RAG answers are already returned in the decision's language; the
    section-summary/boolean-query prompts remain an optional follow-up (§6).
-5. Keep the imported sources current with the weekly `update_entscheidsuche`
+4. Keep the imported sources current with the weekly `update_entscheidsuche`
    cron line
    ([Keeping the sources current](#keeping-the-sources-current-managepy-update_entscheidsuche),
    §3); it adds no section embeddings.

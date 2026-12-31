@@ -11,7 +11,6 @@ from literev.libs.openai_chat import chat_request_options
 from lr_legal.extract_minor_major import (  # noqa: F401
     Classification,
     _fix_mojibake,
-    _ftfy,
     _normalize_classif_payload,
     _shield,
     _tail_tokens,

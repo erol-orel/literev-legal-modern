@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import datetime
-import json
 import logging
 import re
 
@@ -133,42 +132,6 @@ def download_finalcsv(project: Project, user: User) -> HttpResponse:
     )
 
     return response
-
-
-def get_filters(post_data: dict[str, str]) -> dict[str, dict[str, Any]]:
-    """
-    Return a filter dictionary from the post_data.
-
-    Use the post_data (request.POST) as an argument to extract
-    the key, values where key starts with "filter.." and convert its
-    str value to json object and from there add the starting value to
-    filter for the function get_filtered_documents.
-
-    Parameters
-    ----------
-    post_data : dict[str, str]
-        A dictionary obtained from the frontend that has the filters sent by
-        the user.
-
-    Returns
-    -------
-    dict[str, dict[str, Any]]
-        A dictionary of filters that will be used in get_filtered_documents.
-    """
-    filters: dict[str, Any] = {}
-
-    for key, value in post_data.items():
-        if "filter" in key:
-            try:
-                if value and value != "{}":
-                    filters[key] = json.loads(value)
-            except json.JSONDecodeError:
-                logging.error(
-                    "Invalid JSON data in a filter (%d characters).",
-                    len(value),
-                )
-
-    return filters
 
 
 def validate_filters(raw: Any) -> ProjectFilters:

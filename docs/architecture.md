@@ -33,7 +33,6 @@ src/
     config/                  Django bootstrapping, settings, ASGI/WSGI/Celery
     literev/                 Django app: models, views, API, tasks
       libs/                  app-local Django-aware helper modules
-    literev_core/            compatibility wrappers during the extraction cutover
     static/                  Django static assets plus shared styling/images for the frontend app
   frontend/
     package.json             React application metadata and scripts
@@ -55,7 +54,7 @@ libs/
     tests/                package-local unit tests
   lr-preprocessing/
     pyproject.toml        standalone library metadata
-    src/lr_preprocessing/ preprocessing helpers and package data
+    src/lr_preprocessing/ language detection
     tests/                package-local unit tests
   lr-clustering/
     pyproject.toml        standalone library metadata

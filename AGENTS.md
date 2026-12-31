@@ -71,7 +71,7 @@ For the current state of the work and open items, read [HANDOFF.md](HANDOFF.md).
 | Doctrine         | `lr-commentary`: Onlinekommentar.ch commentaries (CC BY 4.0), one ES document per margin paragraph and language (`commentary_paragraphs`) |
 | PDF text         | pypdf ≥5 (full text of long entscheidsuche originals, OCR layer of scanned HUDOC decisions)                                               |
 | Reranking        | Cross-encoder over the BM25 top-K (local, remote URL, or Cohere), behind `RERANK_ENABLED`                                                 |
-| NLP              | spacy 3.8 (FR/DE/IT models), scikit-learn ≥1.5, lingua-language-detector 2                                                                |
+| NLP              | scikit-learn ≥1.5 (theme keywords), lingua-language-detector 2                                                                            |
 | Clustering       | HDBSCAN ≥0.8.33, PaCMAP ≥0.7.2 over decision embeddings (themes by meaning)                                                               |
 | LLM / RAG        | OpenAI API ≥1.20 (`CHAT_MODEL`, text-embedding-3-large), langchain ≥0.3.6,<0.4 (ragas imports its 0.3 modules)                            |
 | Hactar LLM       | UNIGE-hosted Ollama gateway (ollama ≥0.4.7) for generation, boolean-query conversion and embeddings                                       |
@@ -79,7 +79,6 @@ For the current state of the work and open items, read [HANDOFF.md](HANDOFF.md).
 | Fuzzy matching   | rapidfuzz ≥3.14.3                                                                                                                         |
 | Report export    | python-docx (Word memo, imported lazily)                                                                                                  |
 | PDF export       | LibreOffice Writer headless (`soffice`, in the app image): converts the research memo's Word file to PDF                                  |
-| Deep learning    | PyTorch ≥2.5.1                                                                                                                            |
 | Visualization    | Theme map drawn in React (SVG); distinctipy (+ matplotlib) for theme colours                                                              |
 | Authentication   | django-allauth headless API under the React account pages, MFA (TOTP + recovery codes; QR code drawn by `uqr`), session login only        |
 | Payments         | Stripe (`stripe` ≥17.2,<18): hosted payment page and customer portal, signed webhook; off by default (docs/billing.md)                    |
@@ -184,9 +183,6 @@ src/
         api/               API endpoint and serializer tests
         etl/               Data processing tests
         test_*.py          Feature-specific tests
-    literev_core/          Shared NLP/clustering utilities
-      boolean_query.py     Re-export of lr_query's natural-language → boolean query conversion
-      preprocessing.py     Text normalization pipeline
     static/                Django-served static assets (images); the Vite build (bundle, fonts, favicon)
                            is served at /static/ beside them
     manage.py              Django entrypoint
@@ -222,7 +218,7 @@ libs/                      Framework-free packages (no Django imports), installe
                            (one term list per language of the selected sources)
   lr-search/               ES collection, metadata extraction, case-law index mapping (elision analyzer),
                            section index mapping, hybrid query builder, versioned-index + atomic alias-swap helpers
-  lr-preprocessing/        Language-aware preprocessing and n-grams
+  lr-preprocessing/        Language of a decision's text (lingua)
   lr-clustering/           Semantic themes (language centring, PaCMAP, HDBSCAN), theme title/summary prompts
   lr-rag/                  RAG payload, chunking, and cache-key helpers
   lr-refinement/           Refinement, highlighting, and score shaping
@@ -267,7 +263,6 @@ docs/
   infrastructure.md        Hosts and topology
   deployment-hetzner.md    Standalone Hetzner deployment runbook
   changelog.md             Release history
-  notebooks/               Proof-of-concept Jupyter notebooks
 
 scripts/                   Install, deploy, benchmark, evaluation, import, and CI helper scripts
                            (eval_research.py + research_gold_set.json score research memos;
@@ -1010,7 +1005,6 @@ Start at [docs/index.md](docs/index.md).
 | [src/backend/literev/libs/table_choice.py](src/backend/literev/libs/table_choice.py)                                               | Interactive selection/refinement logic                            |
 | [src/backend/literev/libs/scoring.py](src/backend/literev/libs/scoring.py)                                                         | Document ranking and scoring                                      |
 | [src/backend/literev/libs/extract_minor_major.py](src/backend/literev/libs/extract_minor_major.py)                                 | French legal text section classification                          |
-| [src/backend/literev_core/preprocessing.py](src/backend/literev_core/preprocessing.py)                                             | Shared text normalization pipeline                                |
 | [src/backend/config/settings/](src/backend/config/settings/)                                                                       | All Django settings modules                                       |
 | [src/backend/config/celery.py](src/backend/config/celery.py)                                                                       | Celery app and task configuration                                 |
 | [src/backend/literev/management/commands/embed_sections_to_es.py](src/backend/literev/management/commands/embed_sections_to_es.py) | Section index build (from a case-law index)                       |

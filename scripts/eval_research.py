@@ -203,15 +203,6 @@ def _basis_provision(basis: dict[str, Any]) -> Provision:
     )
 
 
-def memo_provisions(memo: dict[str, Any]) -> list[Provision]:
-    """The provisions of the memo's verified ``legal_bases``."""
-    return [
-        _basis_provision(basis)
-        for basis in memo.get("legal_bases", [])
-        if isinstance(basis, dict)
-    ]
-
-
 def text_provisions(text: str) -> list[Provision]:
     """The provisions cited in ``text``."""
     return [

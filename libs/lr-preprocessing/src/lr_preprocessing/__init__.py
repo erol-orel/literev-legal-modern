@@ -1,37 +1,5 @@
-from .pipeline import (
-    clean_corpus,
-    clean_corpus_mp,
-    prepare_document,
-    preprocess_documents,
-    preprocessing_mp,
-)
-from .utils import (
-    create_ngrams,
-    create_stopwords,
-    define_languages,
-    detect_language,
-    get_stopwords,
-    lemmatize,
-    pre_processing,
-    remove_common_and_unique,
-    remove_words,
-    sentences_to_words,
-)
+"""The language of a decision's text."""
 
-__all__ = [
-    "clean_corpus",
-    "clean_corpus_mp",
-    "create_ngrams",
-    "create_stopwords",
-    "define_languages",
-    "detect_language",
-    "get_stopwords",
-    "lemmatize",
-    "pre_processing",
-    "prepare_document",
-    "preprocess_documents",
-    "preprocessing_mp",
-    "remove_common_and_unique",
-    "remove_words",
-    "sentences_to_words",
-]
+from lr_preprocessing.language import detect_language
+
+__all__ = ["detect_language"]

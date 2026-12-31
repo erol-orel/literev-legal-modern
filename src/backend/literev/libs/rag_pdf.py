@@ -16,7 +16,6 @@ from typing import (
     Callable,
     Dict,
     List,
-    Literal,
     Optional,
     cast,
 )
@@ -707,101 +706,6 @@ class StatsGenerator:
             "total": total,
         }
 
-    # TODO: Check the reason for this function
-    def clean_considerations_with_frequencies(self, summary_obj, frequencies):
-        """
-        Filter considerations with non-zero frequency values.
-
-        Parameters
-        ----------
-        summary_obj : SummaryGeneralAnswer
-            The parsed summary object.
-        frequencies : dict
-            Frequency data from RAG statistics.
-
-        Returns
-        -------
-        list of str
-            Considerations with frequency > 0.
-        """
-
-        return [
-            c
-            for c in summary_obj.considerations
-            if frequencies.get(c.strip(), 0) > 0
-        ]
-
-    def generate_open_answer_statistics_fait(
-        self, query, subsommation_dict, considerations
-    ) -> dict[str, Any]:
-        """
-        Evaluate support for considerations across valid RAG answers.
-
-        Notes
-        -----
-        Uses structured output format to detect affirmed considerations.
-        Results include frequencies and supporting document IDs.
-        """
-
-        logger.debug("Generating open-ended answer statistics...")
-
-        if not considerations:
-            logger.warning("No considerations found in summary to evaluate.")
-            return {}
-
-        considerations = [c.strip() for c in considerations]
-        results = {c: 0 for c in considerations}
-
-        docs_affirmed: dict[str, Any] = {c: set() for c in considerations}
-
-        EvaluationModel = build_consideration_model(len(considerations))
-
-        for d_id, ans in subsommation_dict.items():
-            try:
-                arguments_block = "\n".join(
-                    f"* argument_{i + 1}: {c}"
-                    for i, c in enumerate(considerations)
-                )
-
-                context_block = (
-                    f"Excerpt:\n{ans}\n\nConsiderations:\n{arguments_block}"
-                )
-
-                consideration_gen = get_rag_generator(
-                    prompt_template=self.evaluate_consideration_template_prompt,
-                    structured_output=EvaluationModel,
-                    output_max_length=1024,
-                )
-
-                consideration_obj = consideration_gen.generate(
-                    query=query,
-                    context=[context_block],
-                )
-
-                for idx, cons_text in enumerate(considerations):
-                    if getattr(
-                        consideration_obj, f"argument_{idx + 1}", False
-                    ):
-                        results[cons_text] += 1
-                        docs_affirmed[cons_text].add(d_id)
-
-            except Exception as e:
-                logger.warning(
-                    "Evaluation failed for doc %s (%s).",
-                    d_id,
-                    type(e).__name__,
-                )
-
-        stats = {
-            "total_documents": len(subsommation_dict),
-            "consideration_frequencies": results,
-            "affirmed_docs_by_consideration": {
-                k: list(v) for k, v in docs_affirmed.items()
-            },
-        }
-
-        return stats
-
     def generate_open_answer_statistics(
         self, query, valid_rags, considerations
     ) -> dict[str, Any]:
@@ -873,70 +777,6 @@ class StatsGenerator:
         }
 
         return stats
-
-    def tag_answers_considerations_v2(
-        self,
-        considerations: list[str],
-        procedure_type_dict,
-        classification_stats: dict[str, Any],
-    ) -> list[Any]:
-        """
-        Associate considerations with top procedure types.
-
-        Notes
-        -----
-        Tags up to 3 procedure types from valid affirming documents.
-        Updates `summary_answer` with enriched considerations.
-        """
-
-        logger.debug("Tagging considerations based on affirmed documents...")
-
-        if not considerations:
-            logger.warning("No summary or considerations available.")
-            return []
-
-        tagged_data = {
-            d_id: {"procedure_type": procedure_type or "Inconnu"}
-            for d_id, procedure_type in procedure_type_dict.items()  # valid_rags
-        }
-
-        total_docs = len(tagged_data)
-
-        frequencies = classification_stats.get("consideration_frequencies", {})
-        affirmed_docs: dict[str, Any] = classification_stats.get(
-            "affirmed_docs_by_consideration", {}
-        )
-
-        tagged_considerations = []
-
-        for consideration in considerations:
-            consideration_text = consideration.strip()
-            doc_ids = affirmed_docs.get(consideration_text, [])
-
-            procedure_types = [
-                tagged_data[doc_id]["procedure_type"]
-                for doc_id in doc_ids
-                if doc_id in tagged_data
-            ]
-
-            top_procedure_types = procedure_types[:3] or ["Inconnu"]
-
-            count = frequencies.get(consideration_text, 0)
-            percent = (
-                round((count / total_docs) * 100, 1) if total_docs else 0.0
-            )
-
-            tagged_considerations.append(
-                {
-                    "text": consideration_text,
-                    "procedure_types": top_procedure_types,
-                    "tagged": f"{consideration_text} ({', '.join(top_procedure_types)})",
-                    "frequency": count,
-                    "percent": percent,
-                }
-            )
-
-        return tagged_considerations
 
     def tag_answers_considerations(
         self,
@@ -1436,9 +1276,6 @@ class DocumentCache:
             f"[CLASSIFY][CACHE-SAVE]: key={key} dir={dir_path} "
             f"items={len(aggregated.get('results', []))}"
         )
-
-
-JuridicField = Literal["majeures", "mineures"]
 
 
 class RAGClassificationBuilder:

@@ -265,7 +265,7 @@ decisions are read one scroll page at a time
 insert before the next is read.
 
 A project keeps one document per decision. The collection tasks
-(`tasks.back_get_documents` and `tasks.back_get_update_documents`) save each
+(`tasks.back_get_documents`) saves each
 index's documents through `libs/project_documents.ProjectDocuments`, which
 remembers each document's identity (`lr_legal.identity_keys` over
 `decision_type` and `procedure_type`, with the source's canton and level); once
@@ -742,8 +742,6 @@ assistant; most are run through a `makim django.*` task.
 - `rag_section_status`: which sources have a usable `<source>_sections` index
   (section RAG) and which fall back to the generic RAG pipeline (see
   [hybrid-retrieval.md](../hybrid-retrieval.md)).
-- `ensure_language_models`: downloads the optional German and Italian spaCy
-  models used by the multilingual preprocessing.
 - `process_corpus`: starts the processing of every decision of an index over a
   date range (a corpus project; `makim elasticsearch.process-documents`).
 - `fill_order_cluster`: fills the display order of existing clusters
@@ -755,11 +753,6 @@ assistant; most are run through a `makim django.*` task.
   (`makim django.faithfulness-benchmark`).
 - `count_documents_chambre`: counts the decisions of an index per chamber
   (`makim django.get-count-chambers`).
-- `extract_mineur_majeur`, `prepare_input`, `classify_document_sentences` and
-  `prepare_classified_documents`: the minor/major classification of a chamber's
-  decisions into JSON files and the documents prepared for embedding from them
-  (`makim django.extract-chunks`, `django.prepare-input`,
-  `django.classify-documents`, `django.prepare-structured-documents`).
 
 The pre-commit hook `docs-consistency` (`scripts/check_docs_consistency.py`)
 fails when a command of `management/commands/` is not named on this page, when

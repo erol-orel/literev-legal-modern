@@ -109,7 +109,8 @@ RUN mkdir -p /tmp/src/backend
 
 ARG ENV=prod
 
-RUN /tmp/scripts/install-deps.sh
+RUN /tmp/scripts/install-deps.sh \
+  && rm -rf ~/.cache/uv ~/.cache/pip
 
 COPY --chown=literev:literev containers/literev/scripts/entrypoint.sh /opt/entrypoint.sh
 COPY --chown=literev:literev src/ /opt/services/literev/src

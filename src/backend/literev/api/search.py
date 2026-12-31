@@ -25,7 +25,7 @@ from literev.libs.search import (
 )
 from literev.libs.utils import SearchUnavailable
 from literev.models import User
-from literev_core.boolean_query import ConceptQueryError
+from lr_query import ConceptQueryError
 
 logger = logging.getLogger(__name__)
 

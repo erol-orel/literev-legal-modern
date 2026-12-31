@@ -37,34 +37,23 @@ dependencies = [
   "celery >=5.3.6",
   "redis >=5.0.3",
   "scikit-learn >=1.5.0", # NumPy 2 support
-  "spacy >=3.8.0,<3.9",
-  "pip >=24.0",
   "lingua-language-detector >=2.0.2",
   "hdbscan >=0.8.33",
   "pacmap >=0.7.2",
   "pandas >=2.2.2", # recent pandas plays nicer with NumPy 2
-  "scipy >=1.14.0", # NumPy 2 compatible
   "openai >=1.20.0",
   "tiktoken >=0.8.0",
-  "tbb >=2021.12.0",
   "distinctipy >=1.3.4",
   "matplotlib >=3.9.2", # transitive dep of distinctipy (cluster color map)
-  "werkzeug >=3",
   "djangorestframework >=3.15.2",
   "joblib >=1.4.2",
   "pydantic >=2",
   "litellm>=1.0.0,!=1.82.7,!=1.82.8",
   "langchain >=0.3.6,<0.4.0", # ragas imports its 0.3 modules
   "django-filter >=24.3",
-  "jsbeautifier ==2.0.3",
-  "blis <1.4",
   "numpy >=2",
-  "torch >=2.5.1",
-  "transformers >=4", # sentence classification, ragas' HHEM scorer
-  "torchvision >=0.20.0",
   "ragas >=0.2.14",
   "sentry-sdk >=2.27.0,<3.0.0",
-  "ollama >=0.4.7,<0.7.0",
   "requests >=2.32.3,<3.0.0",
   "stripe >=17.2.0,<18.0.0", # payments (docs/billing.md)
   "rapidfuzz >=3.14.3",
@@ -132,7 +121,7 @@ include-package-data = true
 # The Django application ships from src/backend/; lr_* libraries are installed as
 # production dependencies from libs/<name>/.
 [tool.setuptools.packages]
-find = { where = ["src/backend"], include = ["config*", "literev*", "literev_core*"] }
+find = { where = ["src/backend"], include = ["config*", "literev*"] }
 
 # Ensure non-Python files land in the wheel
 [tool.setuptools.package-data]
@@ -142,8 +131,8 @@ literev = [
   "templates/**/*.json",
   "migrations/*.py",
   "static/**",
+  "libs/*.txt",
 ]
-literev_core = ["data/**"]
 
 # ---------------- Tool configs (copied over) ----------------
 [tool.pytest.ini_options]
@@ -173,8 +162,8 @@ targets = "src/backend/, libs/"
 exclude = ["tests", "migrations", "scripts"]
 ignore_decorators = []
 # Parameters a caller's signature requires: DRF permissions (view), signal
-# receivers (sender), gensim's Phrases (lr_preprocessing.phrases_compat).
-ignore_names = ["view", "sender", "max_vocab_size", "progress_per", "scoring"]
+# receivers (sender).
+ignore_names = ["view", "sender"]
 make_whitelist = false
 min_confidence = 80
 paths = ["src/backend/", "libs/"]

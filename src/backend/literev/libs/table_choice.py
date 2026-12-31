@@ -54,12 +54,8 @@ class IterationUnavailable(Exception):
     """The next iteration of a selection cannot be prepared now."""
 
 
-# The decision texts a list of decisions does not need.
-HEAVY_TEXT_FIELDS = (
-    "document_html_text",
-    "prepared_for_ngrams",
-    "preprocessed_document",
-)
+# The decision text a list of decisions does not need.
+HEAVY_TEXT_FIELDS = ("document_html_text",)
 
 
 def _text_value(value: object | None) -> str:
@@ -821,35 +817,6 @@ def update_checked_document_page(
     ):
         if document_ids:
             rows.filter(document_id__in=document_ids).update(is_check=verdict)
-
-
-def update_document_is_check_table_choice(
-    user: User, project: Project, list_id: list[int]
-) -> None:
-    """
-    The function take a list of id object of TableChoice row and user.
-    All row who is in list_id,
-    the boolean 'is_check' will be put to True. The function take user
-    id by security. We check if all id
-    in 'list_id' is owned by user because, the list of id come
-    from the front-end by the user
-    """
-
-    # update the boolean 'to_display' and the boolean "is_checked"
-    table_choice = TableChoice.objects.filter(user=user, project=project)
-
-    if not table_choice.count():
-        return
-
-    table_choice.filter(id__in=list_id).update(is_check=True)
-    table_choice.exclude(id__in=list_id).update(is_check=False)
-
-
-def all_display_table_choice(project: Project) -> None:
-    """Reset all document so can display all document"""
-    tablechoice = TableChoice.objects.filter(project=project)
-    for row in tablechoice:
-        row.to_display = True
 
 
 # ``Project.step_number`` while a selection iteration is being prepared.
