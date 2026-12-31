@@ -201,11 +201,9 @@ RAG runs follow these rules, kept in `libs/rag_runs.py`:
   running again, unless one of its model calls failed: a document answered
   `Error generating response`, or a summary marked `"incomplete": true`
   (`rag_runs.run_is_incomplete`). A failed call is never cached
-  (`rag_pdf`): the next run asks the model again. A document's cached answer
+  (`rag_answers`): the next run asks the model again. A document's cached answer
   is keyed on the question, the document and the answering model
-  (`CHAT_MODEL`, or the Hactar model), its cached classification on a digest
-  of its text and `CHAT_MODEL` (never on the ES `id`, which decisions of two
-  sources can share).
+  (`CHAT_MODEL`, or the Hactar model).
 - A project runs one question at a time: while a run is neither `completed` nor
   `failed`, a new question answers 409 with `active_rag_id` and the page opens
   that run. A run still in progress `RAG_ACTIVE_RUN_MAX_AGE_S` (6 hours) after

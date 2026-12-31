@@ -8,48 +8,14 @@ from typing import Any, Literal, cast
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 from pydantic import (
     BaseModel,
-    ConfigDict,
     Field,
     create_model,
     field_validator,
-    model_validator,
 )
 
 from lr_query import extract_after_endroit
 
 INVALID_CHARS = ("\x00",)
-
-
-class MinorMajorPair(BaseModel):
-    model_config = ConfigDict(extra="ignore")
-
-    majeure: list[str] = Field(default_factory=list)
-    mineure: list[str] = Field(default_factory=list)
-
-    @model_validator(mode="before")
-    @classmethod
-    def _coerce_aliases(cls, incoming: Any) -> Any:
-        if not isinstance(incoming, dict):
-            return incoming
-
-        maj = (
-            incoming.get("majeure")
-            or incoming.get("Majeure")
-            or incoming.get("majeures")
-            or incoming.get("Majeures")
-        )
-        minr = (
-            incoming.get("mineure")
-            or incoming.get("Mineure")
-            or incoming.get("mineures")
-            or incoming.get("Mineures")
-        )
-
-        if maj is not None:
-            incoming["majeure"] = maj
-        if minr is not None:
-            incoming["mineure"] = minr
-        return incoming
 
 
 class RAGAnswer(BaseModel):
@@ -153,22 +119,6 @@ def compute_document_cache_key(
     if model:
         key += f"::{model}"
     return sha256(key.encode()).hexdigest()
-
-
-def compute_faithfulness_cache_key(
-    query: str,
-    document_id: int,
-    answer: str,
-    citation_context: list[str] | list[dict[str, Any]] | None,
-) -> str:
-    payload = {
-        "query": query.strip(),
-        "document_id": document_id,
-        "answer": (answer or "").strip(),
-        "citation_context": citation_context or [],
-    }
-    blob = json.dumps(payload, ensure_ascii=False, sort_keys=True)
-    return sha256(blob.encode("utf-8")).hexdigest()
 
 
 def build_consideration_model(count: int) -> type[BaseModel]:

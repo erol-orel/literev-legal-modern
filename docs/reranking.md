@@ -8,7 +8,7 @@ paraphrase / synonymy / conceptual and cross-lingual matches BM25 misses.
 The pipeline is: **BM25 (Elasticsearch) → cross-encoder rerank of the top‑K →
 top‑N** for answering and display. It is applied in three places
 (`libs/reranking.rerank_documents`): the two RAG answer-selection paths
-(`rag_pdf.py`) and the results table (`table_choice.py`).
+(`rag_answers.py`) and the results table (`table_choice.py`).
 
 The research assistant's case-law adapter (`libs/research/case_law.py`) also
 reranks each court level's hits (`rerank_scores`) against the keyword query that

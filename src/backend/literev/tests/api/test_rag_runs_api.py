@@ -19,6 +19,7 @@ from rest_framework import status
 from rest_framework.test import APITestCase
 
 from literev import tasks
+from literev.libs.rag_answers import Answer
 from literev.libs.rag_runs import rag_task_id
 from literev.models import Document, Project, ProjectDocumentRAG, ProjectRAG
 
@@ -399,14 +400,15 @@ class DeletedRunStopsTests(TransactionTestCase):
                 "literev.libs.es_section_retrieval.has_section_index",
                 return_value=False,
             ),
-            mock.patch("literev.libs.rag_pdf.OpenAIAnswerClient"),
-            mock.patch("literev.libs.rag_pdf.OpenAISummaryGenerator"),
-            mock.patch("literev.libs.rag_pdf.QuestionClassifier"),
-            mock.patch("literev.libs.rag_pdf.StatsGenerator"),
             mock.patch(
-                "literev.libs.rag_pdf.RagAnswersManager."
-                "get_and_save_answers_from_documents",
-                side_effect=delete_the_run,
+                "literev.libs.rag_answers.is_closed_question",
+                return_value=False,
+            ),
+            mock.patch(
+                "literev.libs.rag_answers.answer_decision",
+                side_effect=lambda *_: (
+                    delete_the_run() or Answer("Oui.", valid=True)
+                ),
             ),
         ):
             result = tasks.task_rag_result_table(run_id, [self.document.id])

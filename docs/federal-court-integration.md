@@ -1113,10 +1113,8 @@ preprocessing runtime and (optionally) persistence:
 
 - **Themes** — **done.** Decisions are grouped by meaning, whatever their language
   (`libs/themes.py`); `lr_preprocessing.detect_language` tells `fr`/`de`/`it`.
-- **Prompts** — **done for per-document RAG.** `rag_pdf.py` detects the
-  decision's language and answers/summarises in DE/FR/IT accordingly. The
-  section-based summary prompts in `section_rag.py` and the boolean-query
-  helper in `nlp.py` remain French-oriented (optional follow-up).
+- **Prompts** — **done.** Each decision answers in its own language, the summary
+  is in the question's (`rag_answers.py`, `section_rag.py`).
 - **`Document.language`** — persisted from the `language` field the importer
   writes on each ES document.
 
@@ -1140,11 +1138,11 @@ preprocessing runtime and (optionally) persistence:
 - **Section-based RAG** — `literev.tasks` (`get_nl_rag_ans`,
   `task_rag_result_table`) dispatches via
   `_section_source_for(selected_indices)` to the section-based
-  `CustomRagAnswersGenerator` only for a **single-source** project whose source
+  `section_rag.SectionRun` only for a **single-source** project whose source
   is in `search.SECTION_SOURCES` (`section_rag=True`, §1) and has a non-empty
   `<source>_sections` index (`es_section_retrieval.has_section_index`).
   Every other project — a source without section embeddings, or **several
-  sources** — uses the generic `RagAnswersManager`, which reads each decision's
+  sources** — uses `rag_answers.WholeDecisionRun`, which reads each decision's
   own text, so every decision always gets an answer with context. The section
   pipeline cannot serve a multi-source project: it reads all decisions from one
   source's section index, and `Document.chamber` (the importer's `collector_name`,

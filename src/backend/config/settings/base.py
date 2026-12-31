@@ -742,7 +742,6 @@ LITEREV_CACHE_DIR = Path(
     env("LITEREV_CACHE_DIR", default="/opt/data/literev/cache")
 )
 
-MIN_CONFIDENCE = env.float("MIN_CONFIDENCE", default=0.0)
 
 # LOGGING
 LOGGING_LEVEL = logging.WARNING

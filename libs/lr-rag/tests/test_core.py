@@ -3,10 +3,8 @@ from __future__ import annotations
 import json
 
 from lr_rag import (
-    MinorMajorPair,
     build_consideration_model,
     compute_document_cache_key,
-    compute_faithfulness_cache_key,
     flatten_and_sanitize,
     prepare_chunks,
     sanitize_replace,
@@ -45,26 +43,6 @@ def test_cache_keys_are_stable_and_input_sensitive() -> None:
         "question",
         2,
     )
-    assert compute_faithfulness_cache_key(
-        "question",
-        1,
-        "answer",
-        ["ctx"],
-    ) != compute_faithfulness_cache_key(
-        "question",
-        1,
-        "other",
-        ["ctx"],
-    )
-
-
-def test_minor_major_pair_normalizes_aliases() -> None:
-    pair = MinorMajorPair.model_validate(
-        {"Majeures": ["A"], "Mineures": ["B"]}
-    )
-
-    assert pair.majeure == ["A"]
-    assert pair.mineure == ["B"]
 
 
 def test_build_consideration_model_creates_boolean_fields() -> None:

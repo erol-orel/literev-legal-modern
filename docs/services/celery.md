@@ -104,13 +104,11 @@ running for good:
 | `fail_project_pipeline` | Chain error      | Marks the project failed, so it can be started again                                                                                                                                                                                                                      |
 | `back_building_themes`  | Pipeline chain   | Themes by meaning (`libs/themes.build_themes`): embeds each decision (cached), centres each language, UMAP + k-means, stores `Cluster` and `ClusterElement` rows, then one LLM call per theme, in parallel, for its title and summary (a failed call leaves them empty) |
 
-### RAG tasks
+### RAG task
 
-| Task                        | Triggered by                  | What it does                         |
-| --------------------------- | ----------------------------- | ------------------------------------ |
-| `run_rag_task`              | `POST /api/project/{id}/rag/` | Full RAG pipeline for a ProjectRAG   |
-| `score_rag_answers_task`    | After `run_rag_task`          | Faithfulness scoring for all answers |
-| `generate_rag_summary_task` | After scoring                 | Overall summary generation           |
+| Task                    | Triggered by                                      | What it does                                                                                                                                                                                        |
+| ----------------------- | ------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `task_rag_result_table` | `POST /api/project-rags-by-project/<project_id>/` | One question to some of a project's decisions: `RAG_MAX_WORKERS` decisions read at once, each answer scored and saved as it comes, then the summary (`libs/rag_answers.py`, `libs/section_rag.py`) |
 
 ### Selection task
 
@@ -215,31 +213,18 @@ celery -A config worker -l INFO --pool=threads --concurrency=2 -Q research \
 
 ## Task Chaining
 
-Complex workflows use Celery canvas (chain, chord):
+A project's pipeline is a Celery chain (`tasks.launch_process`):
 
 ```python
-from celery import chain, chord
-
-# Pipeline chain (excerpt): preprocessing → clustering and labels → map
-pipeline = chain(
-    back_preprocess_documents.si(project_id),
-    back_get_early_results.si(project_id),
-    back_clustering_documents.si(project_id),
-    back_plotting_documents.si(project_id),
-)
-pipeline.apply_async()
-
-# RAG chord: process all documents in parallel, then score
-rag_workflow = chord(
-    [get_answer_document_worker.s(doc_id) for doc_id in document_ids],
-    score_rag_answers_task.s(project_rag_id),
-)
-rag_workflow.apply_async()
+chain(
+    back_get_documents.si(project_id),
+    get_nl_rag_ans.si(project_id),
+    back_building_themes.si(project_id),
+).apply_async()
 ```
 
-**chain**: tasks run sequentially, each passing its result to the next.  
-**chord**: a group of parallel tasks whose results are collected and passed to a
-callback.
+Tasks run one after the other. The parallel work of a task (reading decisions,
+embedding, titling themes) runs in threads inside it.
 
 ---
 
@@ -405,7 +390,7 @@ both: `run_legal_research.apply()` for the task paths, and a `POST` inside
 
 ```python
 @app.task(bind=True, max_retries=3)
-def run_rag_task(self, project_rag_id: int) -> None:
+def ask_question(self, project_rag_id: int) -> None:
     try:
         project_rag = ProjectRAG.objects.get(pk=project_rag_id)
         # ... do work ...

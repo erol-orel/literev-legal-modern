@@ -185,10 +185,8 @@ class ProjectRAG(models.Model):
     STATUS_CHOICES = [
         ("in-progress", "In Progress"),
         ("questioning_documents", "Generating Answers"),
-        ("generating_scores", "Scoring Answers"),
         ("generating_summary", "Creating General Summary"),
         ("generating_statistics", "Generating Statistics"),
-        ("tagging_considerations", "Tagging Considerations"),
         ("completed", "Completed"),
         ("failed", "Failed"),
     ]

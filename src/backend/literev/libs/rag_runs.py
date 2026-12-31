@@ -10,7 +10,7 @@ This module keeps these rules in one place:
 - a project has at most one run in progress at a time; a run whose task
   could not be queued is marked failed at once;
 - a deleted run stops: its queued Celery task is revoked and a task that
-  is already running stops at its next database write (``rag_pdf`` saves
+  is already running stops at its next database write (``rag_answers`` saves
   the run with ``force_update``, so a deleted run is never re-created).
 """
 
@@ -41,7 +41,7 @@ from literev.models import (
 logger = logging.getLogger(__name__)
 
 FINISHED_RAG_STATUSES = ("completed", "failed")
-# The answer a document gets when its model call failed (``rag_pdf``).
+# The answer a document gets when its model call failed (``rag_answers``).
 ANSWER_ERROR = "Error generating response"
 # Set in a run's ``summary_answer`` when one of its model calls failed (a
 # document's answer or the summary): the run is shown, never reused.
