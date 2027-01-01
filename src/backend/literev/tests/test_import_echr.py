@@ -33,7 +33,6 @@ from literev.libs.collectors import ElasticSearchCollector
 from literev.libs.pipeline import document_row
 from literev.libs.search import (
     SEARCH_SOURCE_VALUES,
-    SECTION_SOURCES,
     get_search_source_options,
     validate_selected_indices,
 )
@@ -1292,9 +1291,7 @@ def test_echr_is_a_searchable_international_source() -> None:
     assert info.label == ECHR_LABEL
     assert info.level == "international"
     assert info.canton == ""
-    assert not info.section_index
     assert "echr" in SEARCH_SOURCE_VALUES
-    assert "echr" not in SECTION_SOURCES
     assert validate_selected_indices(["echr", "bundesgericht"]) == [
         "echr",
         "bundesgericht",
@@ -1305,16 +1302,6 @@ def test_echr_is_a_searchable_international_source() -> None:
     assert option["label"] == ECHR_LABEL
     assert option["level"] == "international"
     assert option["canton"] == ""
-
-
-def test_embed_sections_skips_echr_by_default() -> None:
-    from literev.management.commands.embed_sections_to_es import (
-        Command as EmbedCommand,
-    )
-
-    sources = EmbedCommand()._sources("")
-    assert "echr" not in sources
-    assert "chambre_penale" in sources
 
 
 def test_echr_documents_fit_the_project_document_model(project: Any) -> None:

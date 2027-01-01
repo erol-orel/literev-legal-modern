@@ -249,36 +249,6 @@ export const corpusMessages = defineMessages({
     it: "Da leggere: {title}",
     en: "To read: {title}",
   },
-  outsideTitle: {
-    fr: "Proches, hors du dossier",
-    de: "Ähnlich, ausserhalb des Dossiers",
-    it: "Simili, fuori dal dossier",
-    en: "Close, outside the matter",
-  },
-  outsideHint: {
-    fr: "Décisions que la recherche n’a pas trouvées, proches par le sens (tribunaux dont le texte est découpé en sections). « À lire » les ajoute à la mise à jour.",
-    de: "Entscheide, die die Recherche nicht gefunden hat, inhaltlich ähnlich (Gerichte, deren Texte in Abschnitte gegliedert sind). «Zu lesen» nimmt sie in die Aktualisierung auf.",
-    it: "Decisioni che la ricerca non ha trovato, simili per significato (tribunali il cui testo è suddiviso in sezioni). «Da leggere» le aggiunge all’aggiornamento.",
-    en: "Decisions the research did not find, close in meaning (courts whose text is cut into sections). “To read” adds them to the update.",
-  },
-  outsideLoading: {
-    fr: "Recherche parmi les autres décisions, jusqu’à une vingtaine de secondes…",
-    de: "Die übrigen Entscheide werden durchsucht, das kann rund zwanzig Sekunden dauern…",
-    it: "Ricerca tra le altre decisioni, fino a una ventina di secondi…",
-    en: "Searching the other decisions, up to about twenty seconds…",
-  },
-  outsideFailed: {
-    fr: "Les décisions proches hors du dossier n’ont pas pu être cherchées.",
-    de: "Nach ähnlichen Entscheiden ausserhalb des Dossiers konnte nicht gesucht werden.",
-    it: "Non è stato possibile cercare le decisioni simili fuori dal dossier.",
-    en: "The close decisions outside the matter could not be searched.",
-  },
-  outsideNone: {
-    fr: "Aucune décision proche hors du dossier.",
-    de: "Keine ähnlichen Entscheide ausserhalb des Dossiers.",
-    it: "Nessuna decisione simile fuori dal dossier.",
-    en: "No close decision outside the matter.",
-  },
   showThemeDecisions: {
     fr: "Voir ses décisions",
     de: "Seine Entscheide anzeigen",

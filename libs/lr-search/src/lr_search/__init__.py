@@ -33,23 +33,7 @@ from .citing import (
     split_highlight,
 )
 from .collectors import ElasticSearchCollector, MetaData
-from .hybrid import (
-    SECTION_MAPPING_VERSION,
-    dense_vector_field,
-    section_copy_mapping,
-    section_index_mapping,
-    section_mapping_version,
-    vectors_in_source,
-)
-from .indexing import (
-    batched,
-    bulk_index_action,
-    iter_batches,
-    iter_section_bulk_actions,
-    section_doc_id,
-    section_document,
-    section_index_name,
-)
+from .indexing import bulk_index_action, iter_batches
 
 __all__ = [
     "AUTO_EXPAND_REPLICAS",
@@ -60,7 +44,6 @@ __all__ = [
     "HIGHLIGHT_POST",
     "HIGHLIGHT_PRE",
     "MAX_CITING_WINDOW",
-    "SECTION_MAPPING_VERSION",
     "AliasState",
     "AliasSwapRefused",
     "ElasticSearchCollector",
@@ -68,31 +51,21 @@ __all__ = [
     "alias_state",
     "appeal_candidates_body",
     "article_citing_query",
-    "batched",
     "bulk_index_action",
     "case_law_index_body",
     "case_law_mapping_version",
     "cited_by_body",
     "cited_by_count_body",
     "citing_query",
-    "dense_vector_field",
     "detached_versions",
     "is_version_of",
     "iter_batches",
-    "iter_section_bulk_actions",
     "negative_treatment_body",
     "published_version_body",
     "published_version_filter",
     "references_body",
-    "section_copy_mapping",
-    "section_doc_id",
-    "section_document",
-    "section_index_mapping",
-    "section_index_name",
-    "section_mapping_version",
     "split_highlight",
     "swap_alias",
     "swap_refusal",
-    "vectors_in_source",
     "versioned_index_name",
 ]

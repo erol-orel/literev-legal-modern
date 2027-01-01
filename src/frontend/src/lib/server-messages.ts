@@ -177,7 +177,6 @@ const TEMPLATES: ReadonlyArray<readonly [ServerMessageKey, string]> = [
   ["ownerOnly", "Only the dossier's owner may replace its analysis."],
   ["unknownSource", "Unknown source."],
   ["searchUnavailable", "The case-law search service is unavailable."],
-  ["searchUnavailable", "The similar decisions cannot be searched now."],
   ["statutesUnavailable", "The statute index is unavailable."],
   ["notFoundAnymore", "Decision not found."],
   ["notFoundAnymore", "Statute article not found."],

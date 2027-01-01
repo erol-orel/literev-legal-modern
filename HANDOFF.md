@@ -441,23 +441,11 @@ add a daily cron line running `manage.py purge_research` (or
 
 ## Deployment state the repo cannot tell you
 
-1. **Which sources have a section index?** `GET _cat/indices/*_sections`: the
-   three Geneva chambers and the ATF on 31 December 2026. Only the searches by
-   meaning use them (item 108). To resume a build, run
-   `python manage.py embed_sections_to_es --skip-existing` directly
-   (`makim django.embed-sections` does not pass that flag).
-2. **The old Chroma store**: a duplicate of the Geneva section indexes, removed
-   from the VM on 31 December 2026 (same counts, 1,200 passages compared). No
-   Elasticsearch snapshot exists: the indexes can be rebuilt from the decisions
-   (`embed_sections_to_es`), with another cutting and at the cost of the
-   embeddings. `HYBRID_RETRIEVAL_ENABLED` and `FEDERAL_EMBED_ENGINE` are no
-   longer read: remove them from `.env`.
-3. **Have the section indexes been compacted?** On 2026-12-08 the four
-   production `<source>_sections` (202 GB of the 294 GB disk) still held their
-   vectors in `_source`. `manage.py reindex_sections` brings them to about 74
-   GB, smallest first, before `bundesgericht` is embedded; follow the runbook in
-   `docs/section-indexes.md` (Compact section indexes). Merge every section
-   index once its build is complete (`reindex_sections --source <source>`).
+1. **No section index any more**: the `<source>_sections` indexes were deleted
+   on 1 January 2027 (item 110), the old Chroma store the day before. No
+   Elasticsearch snapshot exists. `HYBRID_RETRIEVAL_ENABLED`,
+   `FEDERAL_EMBED_ENGINE` and `HYBRID_EMBED_ENGINE` are no longer read: remove
+   them from `.env`.
 
 ## Decision viewer, corpus freshness, importer cleanup
 
@@ -634,10 +622,6 @@ container:
 Open: a case number decided twice by one court on one day, where one record has
 no decision number, is taken for one decision (rare; the dry run counts records
 without a number). The chamber of `GE_CJ_005` (legal aid, DAAJ) is in no source.
-Section indexes are not built for the added decisions (the section RAG cuts
-their text at question time): `embed_sections_to_es --skip-existing` over a
-chamber would cut the export's decisions again too, and add chunks beside those
-migrated from ChromaDB wherever the two cuttings differ.
 
 ## Geneva statutes (silgeneve)
 
@@ -700,9 +684,8 @@ No paid run was needed; the effect on a new G1 run is not measured yet.
    citations (e.g. the LPD before 2023-09-01) are flagged, not resolved.
 3. **English ECtHR documents in projects**: the project pipeline cannot process
    English, so such projects warn and cluster only the French documents.
-4. **RRF is not usable on the current ES license.** The unused RRF builder
-   (`build_hybrid_search_body`) was removed from `lr_search.hybrid`; hybrid
-   candidate generation would need client-side fusion or a licence decision.
+4. **RRF is not usable on the current ES license.** The unused RRF builder was
+   removed, and the section indexes with it (item 110).
 5. **The sentence-classification pipeline**: removed (item 105).
 6. **Native cluster map**: done (item 68, the React theme map).
 7. **`MIN_CONFIDENCE`**: removed, it had no effect.
@@ -824,9 +807,9 @@ No paid run was needed; the effect on a new G1 run is not measured yet.
     its exclusions and `published_as` already work.
 31. **Hactar `mxbai-embed-large` is queried without its query prompt**
     ("Represent this sentence for searching relevant passages: "). Adding it
-    needs query and document embedding told apart in `embeddings` /
-    `research/similar`; not done since no deployed source uses Hactar embeddings
-    (`HYBRID_EMBED_ENGINE` defaults to OpenAI).
+    needs query and document embedding told apart in `embeddings`; not done
+    since no deployed source uses Hactar embeddings (`EMBED_ENGINE` defaults to
+    OpenAI).
 32. **Project RAG still splits decisions the old way.**
     `lr_legal.split_decision` (used by the research reading stage and the
     decision API's `sections`) finds the reasoning of most federal, cantonal and
@@ -1142,25 +1125,7 @@ No paid run was needed; the effect on a new G1 run is not measured yet.
     once deployed (`built_on` is the creation date of the index the
     `FEDLEX_INDEX` alias points to; `manage.py fedlex_status` lists the
     versions).
-54. **Compact the large section indexes into 10 segments, merge into one
-    later.** On the 15 GB VM the merge of `chambre_penale_sections` (542,594
-    chunks) into one segment ran for over 7 hours, reading the disk and writing
-    nothing; Elasticsearch cannot cancel a force merge (only a restart of the
-    node stops it). `reindex_sections` now takes `--max-segments N` (default 1)
-    and `--no-merge`. For indexes above about 500,000 chunks on a 15 GB host
-    (`chambre_civile`, `chambre_administrative`, and `chambre_penale` once its
-    merge ends or a restart stops it) run it with `--max-segments 10`: the
-    copy's own merges drop most of the recovery source, and a merge into 10
-    rewrites the recent, smallest segments that hold most of the rest. The
-    segments it leaves keep theirs: the command prints what a merge into one
-    segment would leave. That merge, which also speeds up kNN, can run later,
-    off-hours, one source at a time:
-    `python manage.py reindex_sections --source <source>` (`--dry-run` first
-    shows what it rewrites). Measured only on a scaled local model: right after
-    a 6-minute copy, recovery source still took a fifth of the old index's size,
-    and an eighth after a merge into 10. How much a production copy keeps, and
-    the kNN latency with 10 segments, are to be read on the VM. See
-    `docs/section-indexes.md` (Choosing the merge).
+54. **Large section indexes compacted**: removed since (item 110).
 55. **Interface languages: the backend still speaks English (or French).** The
     React interface is in French by default, German, Italian or English
     ([ADR 0004](docs/adr/0004-interface-languages.md)), but the strings the
@@ -1263,13 +1228,9 @@ No paid run was needed; the effect on a new G1 run is not measured yet.
        that it exits 0.
     3. Add the Wednesday 05:13 line of docs/federal-court-integration.md.
     4. Add the two ECtHR lines (Friday 05:31, the 2nd of the month 06:19). A
-       `/home/deploy/logs/` directory must exist; the locks are in `/tmp`. Not
-       refreshed by any of them: section embeddings (`<source>_sections`, for «
-       similar decisions » alone). Building their sections means
-       `embed_sections_to_es --source <key> --skip-existing` per source, paid
-       embedding calls: decide per source before scheduling it. A decision
-       published late whose record also carries the placeholder scrape date
-       `2023-01-01` and an old decision date is outside both windows; the
+       `/home/deploy/logs/` directory must exist; the locks are in `/tmp`. A
+       decision published late whose record also carries the placeholder scrape
+       date `2023-01-01` and an old decision date is outside both windows; the
        baseline run, repeated now and then, catches it.
 
     The Geneva chambers' `update_geneva_chambers` still starts from their newest
@@ -1436,8 +1397,8 @@ No paid run was needed; the effect on a new G1 run is not measured yet.
 66. **Corpus map by theme, not by language; one more leading-decision rule.** A
     corpus analysis whose documents mix languages (each of two languages at
     least a tenth of them) builds its map from language-centred embeddings
-    (`libs/document_vectors.py`: `HYBRID_EMBED_ENGINE`, each language's mean
-    vector subtracted) instead of TF-IDF, which split project 6 (287 decisions,
+    (`libs/document_vectors.py`: `EMBED_ENGINE`, each language's mean vector
+    subtracted) instead of TF-IDF, which split project 6 (287 decisions,
     fr/de/it) into one cluster per language; with the embeddings, seven clusters
     mixing the three languages. TF-IDF still gives the cluster keywords; an
     embedding failure falls back to TF-IDF. The research reads up to two more
@@ -1463,10 +1424,10 @@ No paid run was needed; the effect on a new G1 run is not measured yet.
     grouped the decisions by words (TF-IDF, Optuna, a Bokeh map), so the Italian
     and German decisions formed their own clusters, it took minutes and the map
     was a Bokeh embed. Now one task, `back_building_themes` (`libs/themes.py`):
-    one embedding per decision (`HYBRID_EMBED_ENGINE`, cached 90 days), each
-    language's mean taken out, PaCMAP (2D for the map, 8D for HDBSCAN, theme
-    size from 5 % of the corpus), the noise attached to the nearest theme, class
-    TF-IDF keywords, the titles and summaries written in parallel in the memo's
+    one embedding per decision (`EMBED_ENGINE`, cached 90 days), each language's
+    mean taken out, PaCMAP (2D for the map, 8D for HDBSCAN, theme size from 5 %
+    of the corpus), the noise attached to the nearest theme, class TF-IDF
+    keywords, the titles and summaries written in parallel in the memo's
     language, each beside the other themes' keywords so two themes do not get
     the same title (research 197 had four « Indemnisation … » titles of seven).
     A research starts it on its own once its memo is stored
@@ -1544,14 +1505,10 @@ No paid run was needed; the effect on a new G1 run is not measured yet.
 73. **The selection from the theme map, and decisions outside the dossier (17
     December 2026, ADR 0010).** « Question » lists the decisions « Lues en
     premier » and « Écartées ». On the map of a research's dossier the decision
-    picked has « À lire » / « Écarter », each neighbour « À lire », and «
-    Proches, hors du dossier » lists the eight decisions the research did not
-    find closest to it (`GET …/neighbours/<id>/outside/`,
-    `libs/themes.outside_neighbours`: the decision's cached embedding as the kNN
-    query over the courts' `<source>_sections`, no new embedding; only the
-    sources with a section index, today `atf` and the three Geneva chambers).
-    Marked « À lire », they are added by « Mettre à jour avec ma sélection »
-    (shown under the map too); the choices are shared with « Décisions ».
+    picked has « À lire » / « Écarter » and each neighbour « À lire » («
+    Proches, hors du dossier » was removed, item 110). Marked « À lire », they
+    are added by « Mettre à jour avec ma sélection » (shown under the map too);
+    the choices are shared with « Décisions ».
 74. **Finer themes, a cleaner map, themes for every dossier (17 December
     2026).** On the production dossiers (about 300 decisions on one question)
     HDBSCAN's « eom » selection gave 2 themes, one of 280 decisions;
@@ -1911,11 +1868,16 @@ No paid run was needed; the effect on a new G1 run is not measured yet.
 109. **Reranker and research dense leg removed (31 December 2026).** Neither did
      better than the keyword searches on the gold decisions
      ([rag-evaluation.md](docs/rag-evaluation.md), « What was tried »); both
-     were off in production. The `<source>_sections` indexes (70 GB) now serve «
-     similar decisions » outside a dossier alone: open, whether that is worth
-     keeping. The themes and the decisions too long for the model embed on
-     demand and need no index. Remove `RERANK*`, `COHERE_API_KEY` and
+     were off in production. Remove `RERANK*`, `COHERE_API_KEY` and
      `RESEARCH_DENSE_*` from `.env` if set; they are no longer read.
+
+110. **Section indexes removed (1 January 2027).** « Proches, hors du dossier »
+     on the theme map was the last thing to read the `<source>_sections` indexes
+     (70 GB, the ATF and the Geneva chambers only); its results were weak. Gone
+     with them: `embed_sections_to_es`, `reindex_sections`, `lr_search.hybrid`,
+     `lr_legal.section_chunks`. Vectors are computed when needed and cached
+     (themes, neighbours inside the dossier, passages of a long decision) by
+     `EMBED_ENGINE`, `HYBRID_EMBED_ENGINE` before.
 
 ## Frontend contract (still applies)
 

@@ -94,7 +94,7 @@ DJANGO_SETTINGS_MODULE=config.settings.dev
 | `HACTAR_BASE_URL`                  | Hactar service base URL                                                                                |
 | `HACTAR_VERIFY_SSL`                | verify Hactar's TLS certificate (default `false`)                                                      |
 | `HACTAR_BOOLEAN_QUERY_MODEL`       | Hactar model of the boolean conversion (default `mistral-small3.1:24b`)                                |
-| `HACTAR_EMBED_MODEL`               | Hactar embedding model (default `mxbai-embed-large:latest`), see `HYBRID_EMBED_ENGINE`                 |
+| `HACTAR_EMBED_MODEL`               | Hactar embedding model (default `mxbai-embed-large:latest`), see `EMBED_ENGINE`                 |
 | `LITEREV_CACHE_DIR`                | cache directory for retrieval/generation artifacts                                                     |
 
 ### OpenAI Chat Models
@@ -117,14 +117,11 @@ or the model's default effort, 32,768 at `high`, 65,536 at `xhigh` and `max`,
 none at `none`, within the 128,000-token output limit. The research port also
 sizes each request's timeout to that headroom.
 
-### Section indexes
+### Embeddings
 
-The Elasticsearch `<source>_sections` indexes (« similar decisions »); see
-[section-indexes.md](../section-indexes.md).
-
-| Variable                   | Default  | Description                                                                                                                                         |
-| -------------------------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `HYBRID_EMBED_ENGINE`      | `openai` | embedding engine (`openai` or `hactar`) used both to build the section indexes and to embed queries; must match the engine the index was built with |
+| Variable       | Default  | Description                                                                                              |
+| -------------- | -------- | -------------------------------------------------------------------------------------------------------- |
+| `EMBED_ENGINE` | `openai` | engine (`openai` or `hactar`) of the decisions' vectors (themes) and of the passages of a long decision |
 
 ### Federal Statutes
 

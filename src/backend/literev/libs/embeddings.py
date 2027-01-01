@@ -1,9 +1,9 @@
-"""Text embeddings for the Elasticsearch section indexes and their queries.
+"""Text embeddings, computed when asked.
 
 Two engines: OpenAI ``text-embedding-3-large`` (3072-dim) and Hactar's Ollama
 gateway (``HACTAR_EMBED_MODEL``, ``mxbai-embed-large`` by default, ~1024-dim).
-The two vector spaces differ, so an index and its queries must be embedded with
-the same engine (``HYBRID_EMBED_ENGINE``).
+The two vector spaces differ, so texts compared must be embedded with the
+same engine (``EMBED_ENGINE``).
 """
 
 from __future__ import annotations

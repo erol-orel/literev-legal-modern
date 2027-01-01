@@ -193,7 +193,7 @@ Document.raw_document_text
 ```text
 Decisions of a project (a keyword search, or the decisions a research found:
 started on its own when the memo is stored)
-  -> libs/themes.py embeds each decision (HYBRID_EMBED_ENGINE; one vector per
+  -> libs/themes.py embeds each decision (EMBED_ENGINE; one vector per
      decision cached 90 days in the Django cache; TF-IDF + SVD if embedding fails)
   -> lr_clustering.semantic_themes: each language's mean vector taken out, so a
      theme is a meaning and not a language; UMAP 2D for the map and 8D for

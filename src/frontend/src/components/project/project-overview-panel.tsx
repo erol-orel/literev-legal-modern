@@ -42,13 +42,10 @@ import {
   askTopDocuments,
   createProjectRefinement,
   fetchNeighbours,
-  fetchOutsideNeighbours,
   type MapPoint,
   type Neighbour,
-  type OutsideNeighbour,
   type ProjectOverview,
 } from "@/api/project-overview";
-import { DECISION_LINK_STATE, decisionPath } from "@/api/research";
 import type {
   DecisionChoice,
   DecisionChoices,
@@ -66,9 +63,8 @@ import { cn, formatDate, formatNumber } from "@/lib/utils";
  * the theme map, the themes and the refinements. A dot clicked on the map
  * shows its decision and its neighbours in meaning. `onAsk` opens «
  * Interroger » on a theme or on a decision and its neighbours. With
- * `choices` (a research's dossier), the decision picked and its neighbours,
- * in the dossier or close to it outside, can be marked « À lire » or «
- * Écarter » for « Mettre à jour avec ma sélection ».
+ * `choices` (a research's dossier), the decision picked and its neighbours can
+ * be marked « À lire » or « Écarter » for « Mettre à jour avec ma sélection ».
  */
 export function ProjectOverviewPanel({
   projectId,
@@ -93,13 +89,6 @@ export function ProjectOverviewPanel({
     queryKey: ["neighbours", projectId, picked?.document_id ?? null],
     queryFn: () => fetchNeighbours(apiUrls, projectId, picked!.document_id),
     enabled: picked !== null,
-    staleTime: Infinity,
-  });
-  const outside = useQuery({
-    queryKey: ["outside-neighbours", projectId, picked?.document_id ?? null],
-    queryFn: () =>
-      fetchOutsideNeighbours(apiUrls, projectId, picked!.document_id),
-    enabled: picked !== null && choices !== undefined,
     staleTime: Infinity,
   });
   // A research's dossier: the figures and the refinements are advanced
@@ -197,7 +186,6 @@ export function ProjectOverviewPanel({
                   )?.topic_label ?? ""
                 }
                 neighbours={neighbours}
-                outside={choices ? outside : undefined}
                 choices={choices}
                 onClose={() => setPicked(null)}
                 onAsk={
@@ -279,7 +267,6 @@ function PickedDecision({
   point,
   theme,
   neighbours,
-  outside,
   choices,
   onClose,
   onAsk,
@@ -287,10 +274,6 @@ function PickedDecision({
   point: MapPoint;
   theme: string;
   neighbours: UseQueryResult<{ document_id: number; neighbours: Neighbour[] }>;
-  outside?: UseQueryResult<{
-    document_id: number;
-    neighbours: OutsideNeighbour[];
-  }>;
   choices?: DecisionChoices;
   onClose: () => void;
   onAsk?: () => void;
@@ -390,9 +373,6 @@ function PickedDecision({
           </ol>
         )}
       </div>
-      {outside && choices && (
-        <OutsideList outside={outside} choices={choices} />
-      )}
     </div>
   );
 }
@@ -570,74 +550,5 @@ function ChoiceButton({
     >
       <Icon className="size-4" /> {label}
     </Button>
-  );
-}
-
-/** The decisions outside the dossier closest to the one picked. */
-function OutsideList({
-  outside,
-  choices,
-}: {
-  outside: UseQueryResult<{
-    document_id: number;
-    neighbours: OutsideNeighbour[];
-  }>;
-  choices: DecisionChoices;
-}) {
-  const t = useT(corpusMessages);
-  const found = outside.data?.neighbours ?? [];
-  return (
-    <div className="mt-4">
-      <p className="text-sm font-medium text-foreground">{t("outsideTitle")}</p>
-      <p className="text-xs text-muted-foreground">{t("outsideHint")}</p>
-      {outside.isLoading ? (
-        <div className="mt-2 space-y-1.5" role="status">
-          <p className="flex items-center gap-2 text-xs text-muted-foreground">
-            <Spinner className="size-3.5" /> {t("outsideLoading")}
-          </p>
-          {[0, 1, 2].map((i) => (
-            <Skeleton key={i} className="h-5 w-56" />
-          ))}
-        </div>
-      ) : outside.isError ? (
-        <p className="mt-2 text-sm text-muted-foreground">
-          {t("outsideFailed")}
-        </p>
-      ) : found.length === 0 ? (
-        <p className="mt-2 text-sm text-muted-foreground">{t("outsideNone")}</p>
-      ) : (
-        <ol className="mt-2 space-y-1 text-sm">
-          {found.map((n) => (
-            <li
-              key={`${n.source}|${n.record_key}`}
-              className="flex items-center gap-2"
-            >
-              <span className="min-w-0">
-                <Link
-                  to={decisionPath(n.source, n.record_key)}
-                  state={DECISION_LINK_STATE}
-                  className="text-primary-text underline-offset-2 hover:underline"
-                >
-                  {n.citation || n.record_key}
-                </Link>
-                <span className="text-muted-foreground">
-                  {" "}
-                  · {[n.court, n.year].filter(Boolean).join(" · ")}
-                </span>
-              </span>
-              <ChoiceButton
-                choices={choices}
-                decision={n}
-                choice="read"
-                label={t("pickReadNamed", {
-                  title: n.citation || n.record_key,
-                })}
-                compact
-              />
-            </li>
-          ))}
-        </ol>
-      )}
-    </div>
   );
 }

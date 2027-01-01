@@ -62,7 +62,6 @@ For the current state of the work and open items, read [HANDOFF.md](HANDOFF.md).
 | Async tasks      | Celery ≥5.3.6 + Redis (broker + result backend)                                                                                           |
 | Primary DB       | PostgreSQL (psycopg2-binary)                                                                                                              |
 | Search           | Elasticsearch 8.x (Python client ≥8.12.1,<9; server version from `ES_STACK_VERSION`), basic license — no RRF                              |
-| Vector store     | Elasticsearch `<source>_sections` dense-vector indexes (section chunks, dense `knn`)                                                      |
 | Research engine  | `lr-research` (framework-free): plan → statutes → case law → read → write → verify, over ports in `lr_contracts.research`                 |
 | Statutes         | `lr-fedlex`: federal acts in force (Fedlex SPARQL + Akoma Ntoso) in `fedlex_articles`, Geneva acts (silgeneve) in `rsge_articles`         |
 | Cantonal law     | `lr-fedlex`: the acts in force of the other cantons (LexWork, VD, NE, TI, ZH, JU readers; PDFs by pypdf) in `cantonal_articles`           |
@@ -159,9 +158,9 @@ src/
         rag_workspace.py   RAG workspace context shaping
         rag_runs.py        RAG runs: document checks, reuse, one run per project, task id, revoke on delete
         section_rag.py     The same in three parts (facts, reasoning, outcome): Geneva chambers, ATF
-        passages.py        The passages of a decision closest to a question (no section index)
+        passages.py        The passages of a decision closest to a question
         file_cache.py      Results kept in files (vectors, cut texts, answers, scores)
-        embeddings.py      Embedding engines (OpenAI, Hactar) for the section indexes and their queries
+        embeddings.py      Embedding engines (OpenAI, Hactar)
         openai_client.py   The shared OpenAI client, built on first use
         response_cache.py  Opt-in per-user document response cache
         report_docx.py     Word memo export
@@ -212,7 +211,7 @@ libs/                      Framework-free packages (no Django imports), installe
   lr-query/                Boolean query parsing and ES query construction; NL → Boolean concept groups
                            (one term list per language of the selected sources)
   lr-search/               ES collection, metadata extraction, case-law index mapping (elision analyzer),
-                           section index mapping, hybrid query builder, versioned-index + atomic alias-swap helpers
+                           bulk actions, versioned-index + atomic alias-swap helpers
   lr-preprocessing/        Language of a decision's text (lingua)
   lr-clustering/           Semantic themes (language centring, UMAP, k-means), theme title/summary prompts
   lr-rag/                  RAG payload, chunking, and cache-key helpers
@@ -247,7 +246,6 @@ docs/
   statutes.md              Fedlex statute index, importer, versions, citation parser
   echr-integration.md      HUDOC import, citations, licence
   doctrine.md              Onlinekommentar.ch doctrine: licence and attribution, API, index, import
-  section-indexes.md       Section vector indexes (similar decisions): build, compaction
   rag-evaluation.md        Offline RAG quality harness
   federal-court-integration.md  Federal court import (DE/FR/IT)
   geneva-corpus.md         Geneva chambers: rebuild from the court export, recovery
@@ -411,10 +409,7 @@ All models live in
   `/clusters/<cluster_id>/summary/`, `/ask-top-docs/` and
   `/neighbours/<document_id>/` (the project's decisions closest in meaning to
   one of them: cosine of the cached embeddings, each language's mean taken out;
-  the map's coordinates when the engine fails), and
-  `/neighbours/<document_id>/outside/` (the decisions outside the project
-  closest to it: its cached embedding as the kNN query over the courts'
-  `<source>_sections`; 503 when Elasticsearch or the embedding fails)
+  the map's coordinates when the engine fails)
 - Table-selection workspace endpoints live under
   `/api/project/tableselect/<project_id>/<refinement_id>/` for state loading,
   selection persistence, iteration activation/removal, iterate/reset actions,
@@ -516,11 +511,9 @@ All models live in
 
 - **Reading**: each decision is read whole; of one too long for the model, the
   passages closest to the question (`libs/passages.py`)
-- **Vectors**: `text-embedding-3-large` (3072-dim) section chunks in the
-  Elasticsearch `<source>_sections` indexes serve « similar decisions » alone,
-  not the searches nor the answers. Built with `manage.py embed_sections_to_es`
-  (`--skip-existing` resumes an interrupted run) by `HYBRID_EMBED_ENGINE`, the
-  same for the build and the queries
+- **Vectors**: computed when needed by `EMBED_ENGINE` and cached, never indexed:
+  one per decision of a dossier (themes, neighbours on the map), and the
+  passages of a decision too long for the model
 - **Generation**: `CHAT_MODEL` (default `gpt-6.1-terra`) or Hactar, the
   UNIGE-hosted Ollama gateway (`USE_HACTAR_LLM`). Every OpenAI chat call takes
   its model from the settings and its model-dependent options
@@ -528,7 +521,7 @@ All models live in
   `reasoning_effort`) from
   [libs/openai_chat.py](src/backend/literev/libs/openai_chat.py)
 - **Language**: answers are written in the decision's language (de/fr/it)
-- **Passages without a section index**: `libs/passages.py` embeds a decision's
+- **Passages of a long decision**: `libs/passages.py` embeds a decision's
   passages when asked and keeps the closest to the question (generic pipeline,
   theme titles)
 - **Caching**: `libs/file_cache.FileCache`, one folder each for cut texts,
@@ -586,7 +579,7 @@ Select via `DJANGO_SETTINGS_MODULE`:
 | `HACTAR_API_KEY` / `HACTAR_BASE_URL` / `HACTAR_VERIFY_SSL`                    | Hactar (UNIGE Ollama gateway) access                                                          |
 | `USE_HACTAR_LLM` / `USE_HACTAR_LLM_FOR_BOOLEAN_QUERY`                         | Route generation / NL→boolean conversion to Hactar                                            |
 | `HACTAR_EMBED_MODEL` / `HACTAR_BOOLEAN_QUERY_MODEL`                           | Hactar model names                                                                            |
-| `HYBRID_EMBED_ENGINE`                                                         | Embedding engine for the ES section index and its queries (default `openai`)                  |
+| `EMBED_ENGINE`                                                                | Embedding engine of the themes and of long decisions' passages (default `openai`)             |
 | `RESPONSE_CACHE_ENABLED` / `RESPONSE_CACHE_TTL`                               | Opt-in per-user document response cache (TTL default 300 s)                                   |
 | `RESEARCH_LLM_MODEL` / `RESEARCH_HACTAR_MODEL`                                | Research-assistant chat model (default `gpt-6.1-terra`), Hactar model when `USE_HACTAR_LLM`   |
 | `RESEARCH_LLM_REASONING_EFFORT`                                               | Research model's reasoning effort (default empty: the model's own)                            |
@@ -651,8 +644,6 @@ makim django.makemigrations     # create new migrations
 makim reactjs.install           # install frontend dependencies
 makim reactjs.build             # build frontend assets
 makim django.collectstatic      # build frontend then collect Django static files
-makim django.embed-sections     # build the ES <source>_sections indexes
-makim django.reindex-sections   # compact them: vector out of _source, then merge
 makim federal.import            # import court decisions (federal and cantonal) from entscheidsuche
 makim federal.update --all      # add what entscheidsuche scraped since the last update (weekly; never creates an index)
 makim django.import-fedlex      # import the federal statutes (Fedlex) into FEDLEX_INDEX (resumable; --stale true daily)
@@ -902,7 +893,6 @@ Start at [docs/index.md](docs/index.md).
 | [docs/echr-integration.md](docs/echr-integration.md)                   | HUDOC import, ECtHR citations, licence                                 | ECHR importer, mapping, citations                                |
 | [docs/billing.md](docs/billing.md)                                     | Paid access: codes, credits, Stripe, opening it                        | Offers, credits, payments, sign-up codes                         |
 | [docs/doctrine.md](docs/doctrine.md)                                   | Onlinekommentar.ch doctrine: licence, attribution, index, import       | Commentary importer, mapping, index, statute API commentaries    |
-| [docs/section-indexes.md](docs/section-indexes.md)                     | Section vector indexes (similar decisions): build, compaction, runbook | Section retrieval, ES section indexes, embedding engines         |
 | [docs/rag-evaluation.md](docs/rag-evaluation.md)                       | Offline RAG quality harness and metrics                                | RAG prompts, scoring, evaluation scripts                         |
 | [docs/federal-court-integration.md](docs/federal-court-integration.md) | Federal court sources, ES schema, multilingual steps                   | Sources, importer, language handling                             |
 | [docs/geneva-corpus.md](docs/geneva-corpus.md)                         | Geneva chambers: origin, rebuild from the export, image recovery       | Geneva import, chamber series                                    |
@@ -926,8 +916,7 @@ Start at [docs/index.md](docs/index.md).
   (and section 6 of this file for commonly used tasks)
 - **New Celery task** → update `docs/services/celery.md`
 - **Retrieval, RAG or algorithm change** → update the matching topic doc
-  (`section-indexes.md`, `rag-evaluation.md`, …) and `docs/architecture.md` if
-  the data flow changes
+  (`rag-evaluation.md`, …) and `docs/architecture.md` if the data flow changes
 - **New dependency** → update `AGENTS.md` section 2 (technology stack table)
 - **Research assistant change** → update `docs/legal-research.md` first (it is
   the contract between the engine, Django and the frontend)
@@ -937,56 +926,55 @@ Start at [docs/index.md](docs/index.md).
 
 ## 10. Key File Reference
 
-| File                                                                                                                               | Purpose                                                           |
-| ---------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
-| [src/backend/literev/models.py](src/backend/literev/models.py)                                                                     | All Django models                                                 |
-| [src/backend/literev/urls.py](src/backend/literev/urls.py)                                                                         | All app and `/api/project/` routes                                |
-| [src/backend/literev/api/views.py](src/backend/literev/api/views.py)                                                               | ProjectRAG / ProjectDocumentRAG ViewSets and per-project RAG API  |
-| [src/backend/literev/api/search.py](src/backend/literev/api/search.py)                                                             | Search validation, preview, conversion, and project-creation APIs |
-| [src/backend/literev/api/project_lists.py](src/backend/literev/api/project_lists.py)                                               | Running/historical project list and lifecycle APIs                |
-| [src/backend/literev/api/project_overview.py](src/backend/literev/api/project_overview.py)                                         | Project overview, refinements, and cluster summary APIs           |
-| [src/backend/literev/api/table_selection.py](src/backend/literev/api/table_selection.py)                                           | Table-selection workspace APIs                                    |
-| [src/backend/literev/api/rag_workspace.py](src/backend/literev/api/rag_workspace.py)                                               | RAG context, deletion, and `.docx` report APIs                    |
-| [src/backend/literev/api/research.py](src/backend/literev/api/research.py)                                                         | Research assistant and decision viewer APIs                       |
-| [src/backend/literev/libs/research/](src/backend/literev/libs/research/)                                                           | Research ports (ES, LLM, statutes), Celery runner, Word/PDF memo  |
-| [libs/lr-research/src/lr_research/](libs/lr-research/src/lr_research/)                                                             | Research engine: prompts, pipeline stages, verification           |
-| [libs/lr-fedlex/src/lr_fedlex/](libs/lr-fedlex/src/lr_fedlex/)                                                                     | Fedlex catalogue, parser, citation parser, statute store          |
-| [libs/lr-echr/src/lr_echr/](libs/lr-echr/src/lr_echr/)                                                                             | HUDOC client, citations, mapping                                  |
-| [libs/lr-commentary/src/lr_commentary/](libs/lr-commentary/src/lr_commentary/)                                                     | Onlinekommentar.ch client, parsers, index, doctrine store         |
-| [src/backend/literev/libs/sources.py](src/backend/literev/libs/sources.py)                                                         | Case-law source registry                                          |
-| [src/backend/literev/views_public.py](src/backend/literev/views_public.py)                                                         | Generic frontend entry views and bootstrap context                |
-| [src/backend/literev/templatetags/frontend.py](src/backend/literev/templatetags/frontend.py)                                       | Frontend asset lookup template tags                               |
-| [src/backend/literev/templates/generic.html](src/backend/literev/templates/generic.html)                                           | Generic Django template that mounts React                         |
-| [src/frontend/src/api/auth.ts](src/frontend/src/api/auth.ts)                                                                       | Client of allauth's headless API (sign-in, account pages)         |
-| [src/backend/literev/api/serializers.py](src/backend/literev/api/serializers.py)                                                   | DRF serializers                                                   |
-| [src/backend/literev/api/permissions.py](src/backend/literev/api/permissions.py)                                                   | Custom permission classes                                         |
-| [src/backend/literev/libs/collectors.py](src/backend/literev/libs/collectors.py)                                                   | Elasticsearch query and document collection                       |
-| [src/backend/literev/libs/entscheidsuche.py](src/backend/literev/libs/entscheidsuche.py)                                           | Federal and cantonal court importer                               |
-| [src/backend/literev/libs/document_content.py](src/backend/literev/libs/document_content.py)                                       | Text highlighting helpers                                         |
-| [src/backend/literev/libs/search.py](src/backend/literev/libs/search.py)                                                           | Search sources, validation, preview, and project-launch helpers   |
-| [src/backend/literev/libs/project_listing.py](src/backend/literev/libs/project_listing.py)                                         | Running/historical project list and lifecycle helpers             |
-| [src/backend/literev/libs/project_overview.py](src/backend/literev/libs/project_overview.py)                                       | Project overview, refinements, filters, and cluster summaries     |
-| [src/backend/literev/libs/nlp.py](src/backend/literev/libs/nlp.py)                                                                 | Cluster label and summary generation                              |
-| [src/backend/literev/libs/rag_answers.py](src/backend/literev/libs/rag_answers.py)                                                 | Questions to a project's decisions (core of « Interroger »)       |
-| [src/backend/literev/libs/rag_classes.py](src/backend/literev/libs/rag_classes.py)                                                 | RAG wrapper and config classes, Hactar (Ollama) client            |
-| [src/backend/literev/libs/openai_chat.py](src/backend/literev/libs/openai_chat.py)                                                 | Model-dependent options of every OpenAI chat request              |
-| [src/backend/literev/libs/section_rag.py](src/backend/literev/libs/section_rag.py)                                                 | Answers in three parts: the Geneva chambers and the ATF           |
-| [src/backend/literev/libs/embeddings.py](src/backend/literev/libs/embeddings.py)                                                   | Embedding engines (OpenAI, Hactar)                                |
-| [src/backend/literev/libs/response_cache.py](src/backend/literev/libs/response_cache.py)                                           | Opt-in per-user document response cache                           |
-| [src/backend/literev/libs/report_docx.py](src/backend/literev/libs/report_docx.py)                                                 | Word memo export                                                  |
-| [libs/lr-query/src/lr_query/](libs/lr-query/src/lr_query/)                                                                         | Boolean parser, ES query construction, NL concept-group builder   |
-| [libs/lr-search/src/lr_search/](libs/lr-search/src/lr_search/)                                                                     | ES collection, case-law mapping, alias swap, bulk index, hybrid   |
-| [src/backend/literev/libs/pipeline.py](src/backend/literev/libs/pipeline.py)                                                       | End-to-end pipeline orchestration                                 |
-| [src/backend/literev/libs/table_choice.py](src/backend/literev/libs/table_choice.py)                                               | Interactive selection/refinement logic                            |
-| [src/backend/literev/libs/scoring.py](src/backend/literev/libs/scoring.py)                                                         | Document ranking and scoring                                      |
-| [src/backend/config/settings/](src/backend/config/settings/)                                                                       | All Django settings modules                                       |
-| [src/backend/config/celery.py](src/backend/config/celery.py)                                                                       | Celery app and task configuration                                 |
-| [src/backend/literev/management/commands/embed_sections_to_es.py](src/backend/literev/management/commands/embed_sections_to_es.py) | Section index build (from a case-law index)                       |
-| [src/frontend/vite.config.ts](src/frontend/vite.config.ts)                                                                         | Frontend build, incl. the asset manifest Django reads             |
-| [.makim.yaml](.makim.yaml)                                                                                                         | All development and ops tasks                                     |
-| [.sugar.yaml](.sugar.yaml)                                                                                                         | Docker Compose profiles                                           |
-| [scripts/deploy_now.sh](scripts/deploy_now.sh)                                                                                     | One-command redeploy on the VM                                    |
-| [scripts/check_import_boundaries.py](scripts/check_import_boundaries.py)                                                           | Forbids Django/app imports inside `libs/`                         |
-| [scripts/render_frontend_coverage_summary.py](scripts/render_frontend_coverage_summary.py)                                         | Formats frontend Vitest coverage for CI                           |
-| [pyproject.toml](pyproject.toml)                                                                                                   | Dependencies and tool configuration                               |
-| [docs/contributing.md](docs/contributing.md)                                                                                       | Full developer setup guide                                        |
+| File                                                                                         | Purpose                                                           |
+| -------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| [src/backend/literev/models.py](src/backend/literev/models.py)                               | All Django models                                                 |
+| [src/backend/literev/urls.py](src/backend/literev/urls.py)                                   | All app and `/api/project/` routes                                |
+| [src/backend/literev/api/views.py](src/backend/literev/api/views.py)                         | ProjectRAG / ProjectDocumentRAG ViewSets and per-project RAG API  |
+| [src/backend/literev/api/search.py](src/backend/literev/api/search.py)                       | Search validation, preview, conversion, and project-creation APIs |
+| [src/backend/literev/api/project_lists.py](src/backend/literev/api/project_lists.py)         | Running/historical project list and lifecycle APIs                |
+| [src/backend/literev/api/project_overview.py](src/backend/literev/api/project_overview.py)   | Project overview, refinements, and cluster summary APIs           |
+| [src/backend/literev/api/table_selection.py](src/backend/literev/api/table_selection.py)     | Table-selection workspace APIs                                    |
+| [src/backend/literev/api/rag_workspace.py](src/backend/literev/api/rag_workspace.py)         | RAG context, deletion, and `.docx` report APIs                    |
+| [src/backend/literev/api/research.py](src/backend/literev/api/research.py)                   | Research assistant and decision viewer APIs                       |
+| [src/backend/literev/libs/research/](src/backend/literev/libs/research/)                     | Research ports (ES, LLM, statutes), Celery runner, Word/PDF memo  |
+| [libs/lr-research/src/lr_research/](libs/lr-research/src/lr_research/)                       | Research engine: prompts, pipeline stages, verification           |
+| [libs/lr-fedlex/src/lr_fedlex/](libs/lr-fedlex/src/lr_fedlex/)                               | Fedlex catalogue, parser, citation parser, statute store          |
+| [libs/lr-echr/src/lr_echr/](libs/lr-echr/src/lr_echr/)                                       | HUDOC client, citations, mapping                                  |
+| [libs/lr-commentary/src/lr_commentary/](libs/lr-commentary/src/lr_commentary/)               | Onlinekommentar.ch client, parsers, index, doctrine store         |
+| [src/backend/literev/libs/sources.py](src/backend/literev/libs/sources.py)                   | Case-law source registry                                          |
+| [src/backend/literev/views_public.py](src/backend/literev/views_public.py)                   | Generic frontend entry views and bootstrap context                |
+| [src/backend/literev/templatetags/frontend.py](src/backend/literev/templatetags/frontend.py) | Frontend asset lookup template tags                               |
+| [src/backend/literev/templates/generic.html](src/backend/literev/templates/generic.html)     | Generic Django template that mounts React                         |
+| [src/frontend/src/api/auth.ts](src/frontend/src/api/auth.ts)                                 | Client of allauth's headless API (sign-in, account pages)         |
+| [src/backend/literev/api/serializers.py](src/backend/literev/api/serializers.py)             | DRF serializers                                                   |
+| [src/backend/literev/api/permissions.py](src/backend/literev/api/permissions.py)             | Custom permission classes                                         |
+| [src/backend/literev/libs/collectors.py](src/backend/literev/libs/collectors.py)             | Elasticsearch query and document collection                       |
+| [src/backend/literev/libs/entscheidsuche.py](src/backend/literev/libs/entscheidsuche.py)     | Federal and cantonal court importer                               |
+| [src/backend/literev/libs/document_content.py](src/backend/literev/libs/document_content.py) | Text highlighting helpers                                         |
+| [src/backend/literev/libs/search.py](src/backend/literev/libs/search.py)                     | Search sources, validation, preview, and project-launch helpers   |
+| [src/backend/literev/libs/project_listing.py](src/backend/literev/libs/project_listing.py)   | Running/historical project list and lifecycle helpers             |
+| [src/backend/literev/libs/project_overview.py](src/backend/literev/libs/project_overview.py) | Project overview, refinements, filters, and cluster summaries     |
+| [src/backend/literev/libs/nlp.py](src/backend/literev/libs/nlp.py)                           | Cluster label and summary generation                              |
+| [src/backend/literev/libs/rag_answers.py](src/backend/literev/libs/rag_answers.py)           | Questions to a project's decisions (core of « Interroger »)       |
+| [src/backend/literev/libs/rag_classes.py](src/backend/literev/libs/rag_classes.py)           | RAG wrapper and config classes, Hactar (Ollama) client            |
+| [src/backend/literev/libs/openai_chat.py](src/backend/literev/libs/openai_chat.py)           | Model-dependent options of every OpenAI chat request              |
+| [src/backend/literev/libs/section_rag.py](src/backend/literev/libs/section_rag.py)           | Answers in three parts: the Geneva chambers and the ATF           |
+| [src/backend/literev/libs/embeddings.py](src/backend/literev/libs/embeddings.py)             | Embedding engines (OpenAI, Hactar)                                |
+| [src/backend/literev/libs/response_cache.py](src/backend/literev/libs/response_cache.py)     | Opt-in per-user document response cache                           |
+| [src/backend/literev/libs/report_docx.py](src/backend/literev/libs/report_docx.py)           | Word memo export                                                  |
+| [libs/lr-query/src/lr_query/](libs/lr-query/src/lr_query/)                                   | Boolean parser, ES query construction, NL concept-group builder   |
+| [libs/lr-search/src/lr_search/](libs/lr-search/src/lr_search/)                               | ES collection, case-law mapping, alias swap, bulk index           |
+| [src/backend/literev/libs/pipeline.py](src/backend/literev/libs/pipeline.py)                 | End-to-end pipeline orchestration                                 |
+| [src/backend/literev/libs/table_choice.py](src/backend/literev/libs/table_choice.py)         | Interactive selection/refinement logic                            |
+| [src/backend/literev/libs/scoring.py](src/backend/literev/libs/scoring.py)                   | Document ranking and scoring                                      |
+| [src/backend/config/settings/](src/backend/config/settings/)                                 | All Django settings modules                                       |
+| [src/backend/config/celery.py](src/backend/config/celery.py)                                 | Celery app and task configuration                                 |
+| [src/frontend/vite.config.ts](src/frontend/vite.config.ts)                                   | Frontend build, incl. the asset manifest Django reads             |
+| [.makim.yaml](.makim.yaml)                                                                   | All development and ops tasks                                     |
+| [.sugar.yaml](.sugar.yaml)                                                                   | Docker Compose profiles                                           |
+| [scripts/deploy_now.sh](scripts/deploy_now.sh)                                               | One-command redeploy on the VM                                    |
+| [scripts/check_import_boundaries.py](scripts/check_import_boundaries.py)                     | Forbids Django/app imports inside `libs/`                         |
+| [scripts/render_frontend_coverage_summary.py](scripts/render_frontend_coverage_summary.py)   | Formats frontend Vitest coverage for CI                           |
+| [pyproject.toml](pyproject.toml)                                                             | Dependencies and tool configuration                               |
+| [docs/contributing.md](docs/contributing.md)                                                 | Full developer setup guide                                        |

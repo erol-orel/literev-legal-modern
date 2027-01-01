@@ -137,11 +137,7 @@ replaces it, its id in the answer's `project_id`, `tasks.restart_pipeline`),
 dedicated DRF endpoints under `/api/project/projects/<id>/overview/`,
 `/filters/preview/`, `/refinements/`, `/clusters/<cluster_id>/summary/`,
 `/ask-top-docs/` and `/neighbours/<document_id>/` (the eight decisions of the
-project closest in meaning to one of them, `libs/themes.neighbours`) and
-`/neighbours/<document_id>/outside/` (the eight decisions outside the project
-closest to it: its cached embedding as the kNN query over the courts'
-`<source>_sections`, `libs/themes.outside_neighbours`; `503` when it cannot
-search), the
+project closest in meaning to one of them, `libs/themes.neighbours`), the
 table-selection workspace exposes dedicated DRF endpoints
 under `/api/project/tableselect/<project_id>/<refinement_id>/...` for state
 loading, iteration changes, selection persistence, bulk actions, export, and RAG
@@ -338,8 +334,6 @@ Django by:
   `gold_probe.py` probes those sub-searches for one decision, read-only, for
   `scripts/diagnose_gold.py` (is the decision indexed, which searches match it
   and at what rank, which clause excludes it: language filter, most terms),
-  `similar.py` finds the decisions closest to one (the theme map's similar
-  decisions) with kNN over the `<source>_sections` indexes,
   `decision_links.py` finds the decisions and statute articles a decision's text
   cites (the `links` of the decision object), `cited_by.py` finds the decisions
   citing one (citation forms, passages, treatment, signals) with the query
@@ -667,25 +661,6 @@ index inside Elasticsearch into a new version with
 document count, and swaps the alias; on a failure or Ctrl-C it cancels the copy
 task before deleting the new index. See
 [elasticsearch.md](elasticsearch.md#case-law-text-analyzer).
-
-`embed_sections_to_es` (`makim django.embed-sections`) writes a source's section
-chunks and their vectors through the alias `<source>_sections`, creating a
-version `<source>_sections-<timestamp>` behind it with the compact section
-mapping (the vector indexed, not in `_source`). `--recreate` deletes the
-index(es) behind the alias by name and starts a new version; it refuses an alias
-that names an index which is not one of its versions. `reindex_sections`
-(`makim django.reindex-sections`) compacts the section indexes built before
-that mapping: same options as `reindex_case_law`, the same copy, checks and swap,
-plus a vector check before the swap and a force merge after it, into one segment
-per shard by default. `--max-segments N` merges into at most N per shard (only
-the smallest segments are rewritten: cheaper, but the others keep their recovery
-source; 10 for the indexes above about 500,000 chunks on a 15 GB host) and
-`--no-merge` skips the merge; running the command again later (off-hours)
-merges what is left. A compact index with more segments per shard than the merge
-leaves is only merged. Its `--dry-run` prints each index's size, the merge and
-its cost (for a compact index, the chunks and bytes it rewrites), the disk used
-during and after, and the watermarks. See
-[../section-indexes.md](../section-indexes.md#choosing-the-merge).
 
 `import_geneva_export <export> [--chamber a,b] [--min-ratio 0.95] [--migrate-concrete-index] [--dry-run]`
 (`makim django.import-geneva-export`) rebuilds the Geneva chamber sources from

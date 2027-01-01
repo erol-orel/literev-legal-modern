@@ -1,6 +1,6 @@
 # Elasticsearch
 
-Elasticsearch stores Swiss legal court decisions and is the primary document source for all downstream processing (NLP classification, clustering, and the section RAG's vector search over the `<source>_sections` indexes).
+Elasticsearch stores Swiss legal court decisions and is the primary document source for all downstream processing (themes, questions to the decisions, research).
 
 ---
 
@@ -10,10 +10,10 @@ Elasticsearch stores Swiss legal court decisions and is the primary document sou
 |---------|-------|
 | Nodes | `es-legal-1`, `es-legal-2`, `es-legal-3` (3-node cluster) |
 | Port | `9200` |
-| Node roles | `master,data,data_hot,ingest`; `xpack.ml.enabled=false` (no ML or transform jobs: embeddings are computed by the app, kNN needs no ML node) |
+| Node roles | `master,data,data_hot,ingest`; `xpack.ml.enabled=false` (no ML or transform jobs: embeddings are computed by the app, no vector is indexed) |
 | Docker Compose | [`containers/compose.elasticsearch.yaml`](../../containers/compose.elasticsearch.yaml) |
-| Disk watermarks | 75 % / 85 % / 95 % (low, high, flood stage): `reindex_case_law` and `reindex_sections` need room for a second copy of an index; a copy's replicas are not allocated to a node above the low watermark |
-| Replicas | Every index the app creates (case law, sections, statutes) has `auto_expand_replicas: 0-1`: one replica when a second node can hold it, none on a single node, which the default of one replica would leave yellow for good (hiding a real yellow or red alert). An index created before keeps its own setting: `PUT <index>/_settings {"index": {"auto_expand_replicas": "0-1"}}` gives it the rule |
+| Disk watermarks | 75 % / 85 % / 95 % (low, high, flood stage): `reindex_case_law` needs room for a second copy of an index; a copy's replicas are not allocated to a node above the low watermark |
+| Replicas | Every index the app creates (case law, statutes) has `auto_expand_replicas: 0-1`: one replica when a second node can hold it, none on a single node, which the default of one replica would leave yellow for good (hiding a real yellow or red alert). An index created before keeps its own setting: `PUT <index>/_settings {"index": {"auto_expand_replicas": "0-1"}}` gives it the rule |
 
 Three indices are maintained, one per Geneva Cour de justice chamber (built from the court's export, see [Rebuilding the Geneva chambers](#rebuilding-the-geneva-chambers)):
 
@@ -242,20 +242,6 @@ Makim wrapper: `makim django.reindex-case-law --all --migrate-concrete-index` (a
 
 ---
 
-## Section indexes
-
-**Files:** [`libs/lr-search/src/lr_search/hybrid.py`](../../libs/lr-search/src/lr_search/hybrid.py) (`section_index_mapping`, `section_copy_mapping`), [`embed_sections_to_es`](../../src/backend/literev/management/commands/embed_sections_to_es.py) and [`reindex_sections`](../../src/backend/literev/management/commands/reindex_sections.py).
-
-The section-RAG chunks live in `<source>_sections`, an alias over one version `<source>_sections-<timestamp>` (the indexes built before aliases are concrete indexes of that name). Each chunk holds `record_key`, `source`, `section`, `text`, `decision_date` and the 3,072-dim `int8_hnsw` `section_vector`. Since section mapping version 1 (`_meta.lr_section_mapping`) the vector is indexed but excluded from `_source`, which keeps it out of every hit and cuts an index to about a third: the raw float32 vector, its int8 copy and the HNSW graph stay in Lucene for `knn`, the JSON copy is gone.
-
-- `embed_sections_to_es` creates new section indexes that way; `reindex_sections` compacts the older ones inside Elasticsearch (copy, swap, force merge into one segment per shard, or `--max-segments N`, or `--no-merge`), smallest first, and merges compact indexes left in more segments. The disk is only freed by merges: until one rewrites a chunk, Elasticsearch keeps its whole source as `_recovery_source`, and a merge into N segments rewrites only the smallest ones (see [section-indexes.md](../section-indexes.md#choosing-the-merge)).
-- A compact index cannot be copied with `_reindex` (local or remote) or rewritten with `_update_by_query` or `_update`: those read `_source` and would drop every vector. Move it with a snapshot, rebuild it with `embed_sections_to_es --recreate`.
-- `reindex_sections` copies without replicas and then gives the copy the old index's (its `auto_expand_replicas` rule, else its replica count); its replicas need a node below the low watermark.
-
-The production runbook (order, free disk, expected sizes, checks, rollback) is in [section-indexes.md](../section-indexes.md#runbook-compacting-production).
-
----
-
 ## Makim Tasks
 
 Defined in [`.makim.yaml`](../.makim.yaml):
@@ -339,6 +325,6 @@ ElasticSearchCollector  (src/backend/literev/libs/collectors.py)
         │
         ▼
 Django Document model (PostgreSQL) + downstream NLP pipeline
-(sentence splitting → classification; section chunks in <source>_sections)
+(themes, questions to the decisions)
 See: pipeline.md
 ```

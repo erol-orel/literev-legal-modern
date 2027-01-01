@@ -8,7 +8,7 @@ Three checks, each a mechanical comparison:
 - every management command (``literev/management/commands``) is named in
   ``docs/services/django.md``;
 - every ``makim <group>.<task>`` in the docs, ``AGENTS.md`` and ``README.md``
-  is a task of ``.makim.yaml``.
+  is a task of ``.makim.yaml`` (the changelog, a history, excepted).
 
 Exit status 1 with one line per problem, 0 when everything matches.
 """
@@ -148,8 +148,10 @@ def check_makim_references() -> list[str]:
         One message per unknown task and file.
     """
     tasks = makim_tasks()
+    docs = REPO_ROOT / "docs"
+    changelog = docs / "changelog.md"
     documents = [
-        *sorted((REPO_ROOT / "docs").rglob("*.md")),
+        *(path for path in sorted(docs.rglob("*.md")) if path != changelog),
         REPO_ROOT / "AGENTS.md",
         REPO_ROOT / "README.md",
     ]

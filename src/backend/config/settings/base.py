@@ -86,10 +86,8 @@ HACTAR_BOOLEAN_QUERY_MODEL = os.environ.get(
 )
 
 # Hactar embedding model served by the Ollama gateway
-# (``{HACTAR_BASE_URL}/ollama/api/embed``). ``mxbai-embed-large`` returns
-# ~1024-dim vectors — a different vector space than OpenAI
-# ``text-embedding-3-large`` (3072-dim), so a section index embedded with
-# Hactar must also be *queried* with Hactar (see ``HYBRID_EMBED_ENGINE``).
+# (``{HACTAR_BASE_URL}/ollama/api/embed``). Used with
+# ``EMBED_ENGINE=hactar``.
 HACTAR_EMBED_MODEL = os.environ.get(
     "HACTAR_EMBED_MODEL", "mxbai-embed-large:latest"
 )
@@ -135,14 +133,12 @@ def _env_int(name: str, default: int) -> int:
         return default
 
 
-# --- Section indexes (vectors in Elasticsearch) --------------------------------
-# Embedding engine for the section index — used for BOTH the one-time build
-# (``embed_sections_to_es``) and the vectors compared with it (similar
-# decisions), which must match: two engines' vectors do not compare. Defaults to
-# "openai" (``text-embedding-3-large``, 3072-dim): the Geneva section vectors
-# were built with OpenAI, so the ES index and its queries stay in that space.
-# Set to "hactar" only for an index built with Hactar (``mxbai``, ~1024-dim).
-HYBRID_EMBED_ENGINE = os.environ.get("HYBRID_EMBED_ENGINE") or "openai"
+# --- Embeddings --------------------------------------------------------------
+# Engine of the decisions' vectors (themes) and of the passages of a decision
+# too long for the model: "openai" (``text-embedding-3-large``) or "hactar"
+# (``HACTAR_EMBED_MODEL``). Vectors of two engines do not compare: the cache
+# keeps them apart.
+EMBED_ENGINE = os.environ.get("EMBED_ENGINE") or "openai"
 
 # --- Legal research assistant ------------------------------------------------
 # The research engine (``lr_research``, see docs/legal-research.md) runs in the
