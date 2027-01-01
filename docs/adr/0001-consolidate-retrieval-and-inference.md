@@ -90,7 +90,7 @@ space, which the Swiss corpus needs). One engine means:
 - No per-query, per-document metering; no corpus text leaving the premises.
 
 Re-embedding the corpus once is the cost. It is a batch job, runnable off the
-ingestion path (see [performance](../performance.md)), and it is the last time
+ingestion path, and it is the last time
 the vector space changes.
 
 ### 3. One reranker, self-hosted: BGE-reranker-v2-m3

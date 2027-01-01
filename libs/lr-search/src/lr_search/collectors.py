@@ -288,7 +288,3 @@ class ElasticSearchCollector:
             for page in self.iter_all_document_pages()
             for document in page
         ]
-
-    def count_all_documents(self) -> int:
-        response = self.es.count(index=self.index_name)
-        return int(response.get("count", 0))

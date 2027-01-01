@@ -706,23 +706,6 @@ in one statement; the command is idempotent, so it is safe to run daily from
 cron or to interrupt. `--dry-run` only counts. A running job whose row is purged
 stops at its next progress update, as after a delete.
 
-### Other commands
-
-The corpus, clustering and evaluation helpers below predate the research
-assistant; most are run through a `makim django.*` task.
-
-- `process_corpus`: starts the processing of every decision of an index over a
-  date range (a corpus project; `makim elasticsearch.process-documents`).
-- `fill_order_cluster`: fills the display order of existing clusters
-  (`makim django.fill-order-clusters`).
-- `count_tokens`: token statistics of a project's decisions
-  (`makim django.count-tokens`).
-- `faithfulness_metrics`: benchmarks the faithfulness scores of stored RAG
-  answers with one or more models, with the time per decision
-  (`makim django.faithfulness-benchmark`).
-- `count_documents_chambre`: counts the decisions of an index per chamber
-  (`makim django.get-count-chambers`).
-
 The pre-commit hook `docs-consistency` (`scripts/check_docs_consistency.py`)
 fails when a command of `management/commands/` is not named on this page, when
 a variable the settings read is missing from

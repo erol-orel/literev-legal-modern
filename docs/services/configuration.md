@@ -145,17 +145,7 @@ Onlinekommentar.ch; see [doctrine.md](../doctrine.md).
 | ------------------ | ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `COMMENTARY_INDEX` | `commentary_paragraphs` | Elasticsearch alias of the index with one document per margin paragraph and language version of the commentaries (the documents live in `<alias>-<timestamp>`); empty-safe |
 
-### Response Cache
-
-Opt-in per-user cache for document-content payloads; see
-[performance.md](../performance.md).
-
-| Variable                 | Default | Description                                                                                                                   |
-| ------------------------ | ------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `RESPONSE_CACHE_ENABLED` | off     | cache document-content payloads per user in Redis (the `documents` cache alias); when off, that alias is a no-op `DummyCache` |
-| `RESPONSE_CACHE_TTL`     | `300`   | cache entry lifetime, in seconds                                                                                              |
-
-The on/off flags in these three tables are on when set to `1`, `true`, `yes` or
+The on/off flags are on when set to `1`, `true`, `yes` or
 `on` (case-insensitive) and off otherwise. The numeric settings fall back to
 their defaults when unset, empty or not a number, because the deployment renders
 `.env` from `.env.tpl` and an unset variable arrives as an empty string.

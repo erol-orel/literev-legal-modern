@@ -1879,6 +1879,14 @@ No paid run was needed; the effect on a new G1 run is not measured yet.
      (themes, neighbours inside the dossier, passages of a long decision) by
      `EMBED_ENGINE`, `HYBRID_EMBED_ENGINE` before.
 
+111. **Old tools removed (1 January 2027).** Commands nobody ran
+     (`process_corpus`, `fill_order_cluster`, `count_tokens`,
+     `faithfulness_metrics`, `count_documents_chambre`), the JSON loader
+     `scripts/elasticsearch_loader.py` (`import_geneva_export` replaced it), the
+     response cache (never on) and settings nothing read. On the VM: build cache
+     and old images deleted, database dumps compressed (`.sql.gz`; restore with
+     `zcat`), one rollback image kept.
+
 ## Frontend contract (still applies)
 
 `src/frontend/` is a Vite + React + TypeScript SPA that Django serves through
