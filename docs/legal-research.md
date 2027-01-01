@@ -558,8 +558,8 @@ A sub-search Elasticsearch rejects for load (HTTP 429,
 `es_rejected_execution_exception` or `circuit_breaking_exception`), whether
 whole or on some of its shards, or that times out, is retried up to
 `MSEARCH_RETRIES` (3) times after 1, 2 and 4 seconds
-(`case_law.msearch_with_retries`, for the keyword, similar-decision and
-gold-probe searches); the last answer is kept, and a partial one adds the warning that
+(`case_law.msearch_with_retries`, for the keyword and gold-probe
+searches); the last answer is kept, and a partial one adds the warning that
 decisions of that level may be missing. These warnings go to
 `verification.warnings` in the memo's language
 (`ElasticsearchCaseLawSearch.warnings_in`, messages

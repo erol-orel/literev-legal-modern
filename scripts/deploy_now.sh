@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # deploy_now.sh — ship the latest commit of a branch to a server that runs the
-# app from its Docker images (docs/deployment-hetzner.md, Phase 10).
+# app from its Docker images (docs/deployment-hetzner.md, Phase 9).
 #
 # The code and the frontend build are baked into the `literev` image
 # (containers/literev/Dockerfile), so a deploy rebuilds the images; restarting

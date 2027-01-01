@@ -50,21 +50,14 @@ from .outcome import (
     decision_outcome,
     outcome_from_label,
 )
-from .section_chunks import (
-    DEFAULT_CHUNK_CHARS,
-    SECTIONS,
-    section_chunks,
-)
 from .structure import DecisionParts, split_decision
 
 __all__ = [
     "APPEAL_NOUNS",
     "APPEAL_PREPOSITIONS",
     "DECISION_NUMBER_RE",
-    "DEFAULT_CHUNK_CHARS",
     "FEDLEX_CODES",
     "RSGE_CODES",
-    "SECTIONS",
     "AppealOutcome",
     "AppealRuling",
     "Citation",
@@ -99,7 +92,6 @@ __all__ = [
     "rsge_url",
     "same_decision",
     "search_phrase",
-    "section_chunks",
     "split_decision",
     "treatment_cues",
     "treatment_passage",

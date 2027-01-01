@@ -5,8 +5,7 @@ from __future__ import annotations
 import tempfile
 
 from pathlib import Path
-from types import SimpleNamespace
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 import numpy as np
 
@@ -197,26 +196,6 @@ class BuildThemesTests(TestCase):
             ("chambre_civile", "k1"),
             {(n["source"], n["record_key"]) for n in near},
         )
-        port = MagicMock()
-        port.return_value = [
-            SimpleNamespace(
-                source="chambre_civile",
-                record_key=key,
-                citation=key,
-                court="",
-                title="",
-                decision_date="",
-                score=1.0,
-            )
-            for key in ("k0", "k1", "elsewhere")
-        ]
-        with (
-            patch.object(themes, "similar_decisions", port),
-            patch.object(themes, "elasticsearch_client"),
-        ):
-            found = themes.outside_neighbours(self.project, document.pk)
-        assert found is not None
-        self.assertEqual([n["record_key"] for n in found], ["elsewhere"])
 
     def test_the_map_reads_no_text(self) -> None:
         with patch(EMBED, side_effect=_fake_vectors):
@@ -225,44 +204,6 @@ class BuildThemesTests(TestCase):
             self.assertEqual(len(themes.theme_map(self.project)), 24)
         self.assertEqual(len(queries), 1)
         self.assertNotIn("raw_document_text", queries[0]["sql"])
-
-    def test_outside_neighbours_leave_the_dossier_out(self) -> None:
-        with patch(EMBED, side_effect=_fake_vectors):
-            self._build()
-        document = Document.objects.get(record_key="k0")
-        inside = Document.objects.get(record_key="k1")
-
-        def hit(source: str, key: str, score: float) -> SimpleNamespace:
-            return SimpleNamespace(
-                source=source,
-                record_key=key,
-                citation=f"C {key}",
-                court="Cour",
-                title="Titre",
-                decision_date="2021-02-03",
-                score=score,
-            )
-
-        port = MagicMock()
-        port.return_value = [
-            hit(inside.chamber or "", "k1", 0.9),
-            hit("atf", "ATF_1", 0.8),
-            hit("chambre_civile", "ACJC_2", 0.7),
-        ]
-        with (
-            patch.object(themes, "similar_decisions", port),
-            patch.object(themes, "elasticsearch_client"),
-        ):
-            found = themes.outside_neighbours(self.project, document.pk)
-        assert found is not None
-        self.assertEqual(
-            [(n["source"], n["record_key"]) for n in found],
-            [("atf", "ATF_1"), ("chambre_civile", "ACJC_2")],
-        )
-        self.assertEqual(found[0]["year"], 2021)
-        # The cached vector is the query: nothing new is embedded.
-        self.assertEqual(len(port.call_args.args[1]), 16)
-        self.assertIsNone(themes.outside_neighbours(self.project, 10**9))
 
     def test_keywords_leave_function_words_out(self) -> None:
         texts = [

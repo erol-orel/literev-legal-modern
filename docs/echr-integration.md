@@ -539,9 +539,7 @@ together:
 
 A run that fails (HUDOC refusing requests, a failed document) exits non-zero and
 is resumed by the next one: `--skip-existing` downloads only what is still
-missing. Neither run builds section embeddings: `echr`
-uses the generic RAG pipeline ([Search and RAG behaviour](#search-and-rag-behaviour)),
-and `embed_sections_to_es` skips it unless named.
+missing.
 
 What the scheduled runs leave as it is:
 
@@ -573,10 +571,8 @@ What the scheduled runs leave as it is:
 
 ## Search and RAG behaviour
 
-- `echr` is registered with `level="international"`, `canton=""` and
-  `section_index=False`: it appears in the source options, passes
-  `validate_selected_indices`, and `embed_sections_to_es` skips it unless named
-  explicitly.
+- `echr` is registered with `level="international"`, `canton=""`: it
+  appears in the source options and passes `validate_selected_indices`.
 - The project workflow's preprocessing (TF-IDF, clustering) only handles French,
   German and Italian and discards English texts, as it does for any source. The
   search preview (`/api/project/search/preview/`) therefore counts the English

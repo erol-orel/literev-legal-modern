@@ -1,7 +1,7 @@
 """A dossier's themes: its decisions grouped by meaning, in the background.
 
 Every dossier's decisions are mapped as soon as they are collected (ADR
-0010): one embedding per decision (``HYBRID_EMBED_ENGINE``, cached per
+0010): one embedding per decision (``EMBED_ENGINE``, cached per
 decision so a decision found again by another dossier costs nothing), a 2-D
 layout and themes from :func:`lr_clustering.semantic_themes` (each
 language's mean vector subtracted, so a French, a German and an Italian
@@ -40,9 +40,6 @@ from sklearn.decomposition import TruncatedSVD
 from sklearn.feature_extraction.text import TfidfVectorizer
 
 from literev.libs.embeddings import embed_texts
-from literev.libs.research.case_law import CaseLawUnavailable
-from literev.libs.research.es_client import elasticsearch_client
-from literev.libs.research.similar import similar_decisions
 from literev.libs.sources import collection_source
 from literev.models import Cluster, ClusterElement, Document, Project
 from lr_clustering import ClusterDescription, centre_languages, semantic_themes
@@ -112,7 +109,7 @@ def decision_vectors(
     ProjectDeleted
         When ``keep_going``, asked before each batch, answers ``False``.
     """
-    engine = str(getattr(settings, "HYBRID_EMBED_ENGINE", "openai"))
+    engine = str(getattr(settings, "EMBED_ENGINE", "openai"))
     keys = [_vector_key(engine, document) for document in documents]
     cached = cache.get_many(keys)
     missing = [i for i, key in enumerate(keys) if key not in cached]
@@ -360,80 +357,6 @@ def neighbours(
         }
         for i in order[: max(0, count)]
     ]
-
-
-# Decisions asked from the section indexes for the neighbours outside a
-# dossier: enough that those of the dossier can be left out.
-OUTSIDE_CANDIDATES = 40
-
-
-class OutsideNeighbour(TypedDict):
-    """A decision outside a project, close in meaning to one of its own."""
-
-    source: str
-    record_key: str
-    citation: str
-    court: str
-    title: str
-    year: int | None
-    similarity: float
-
-
-def outside_neighbours(
-    project: Project, document_id: int, count: int = NEIGHBOURS
-) -> list[OutsideNeighbour] | None:
-    """The ``count`` decisions outside the project closest in meaning to one
-    of its decisions, closest first; ``None`` when the decision is not on
-    its map.
-
-    The decision's cached embedding (:func:`decision_vectors`, the engine
-    the ``<source>_sections`` indexes were built with) is the kNN query over
-    every court's section index, so nothing new is embedded once the themes
-    are built. Sources without a section index are not searched; the
-    decisions of the project and the decision itself are left out.
-
-    Raises
-    ------
-    CaseLawUnavailable
-        When the decision cannot be embedded or Elasticsearch fails.
-    """
-    elements = ClusterElement.objects.filter(cluster__project=project)
-    if not elements.filter(document_id=document_id).exists():
-        return None
-    document = Document.objects.get(pk=document_id)
-    vectors = decision_vectors([document])
-    if vectors is None:
-        raise CaseLawUnavailable("The decision could not be embedded.")
-    vector = [float(value) for value in vectors[0]]
-    hits = similar_decisions(
-        elasticsearch_client(), vector, size=OUTSIDE_CANDIDATES
-    )
-    inside = {
-        (collection_source(collection or ""), key or "")
-        for collection, key in Document.objects.filter(
-            project=project
-        ).values_list("chamber", "record_key")
-    }
-    found: list[OutsideNeighbour] = []
-    for hit in hits:
-        if (hit.source, hit.record_key) in inside:
-            continue
-        found.append(
-            {
-                "source": hit.source,
-                "record_key": hit.record_key,
-                "citation": hit.citation,
-                "court": hit.court,
-                "title": hit.title,
-                "year": int(year)
-                if (year := (hit.decision_date or "")[:4]).isdigit()
-                else None,
-                "similarity": round(float(hit.score), 3),
-            }
-        )
-        if len(found) >= max(0, count):
-            break
-    return found
 
 
 def _describe(

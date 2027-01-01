@@ -20,7 +20,7 @@ after the source key. The single list of sources is the registry
 [`src/backend/literev/libs/sources.py`](../src/backend/literev/libs/sources.py)
 (`SOURCES`: key, French label, level `federal` / `cantonal` / `international`
 for the courts or `administrative` / `arbitration` for the bodies that are not
-courts, canton, `section_index`). Everything else derives from it:
+courts, canton). Everything else derives from it:
 
 - `literev.libs.search` — `SEARCH_SOURCE_OPTIONS` / `SEARCH_SOURCE_VALUES` (the
   validation gate) and `get_search_source_options()`, which Django passes to the
@@ -62,11 +62,6 @@ This applies to every source, the Geneva chambers included. The project's
 a document without `decision_date` matches every year range, and excluding a
 range does not drop it. `Document` stores no `decision_year`, so a year-only
 decision counts as undated there, whatever the range.
-
-The sources registered before the full cantonal coverage keep
-`section_index=True`: `embed_sections_to_es` builds their `<source>_sections`
-vector index when no source is named
-([section-indexes.md](section-indexes.md)).
 
 ---
 
@@ -542,17 +537,6 @@ courts and authorities registered here (`ge_cj_014`, `ge_tapi`, …) are in
 that line before the baseline run, so no import moves the Geneva sources'
 scrape dates afterwards.
 
-**What these runs do not refresh.** They write the decisions into the case-law
-indexes, which is all that search, the research assistant's lexical search,
-« Cited by » and the generic RAG pipeline read. They do not build:
-
-- **Section embeddings** (`<source>_sections`), read by
-  « similar decisions », which does not see a decision without them. To add them, run `embed_sections_to_es --source <key> --skip-existing`
-  per source after the update ([section-indexes.md](section-indexes.md)): it
-  embeds only the chunks its index lacks, but each new decision costs embedding
-  calls to OpenAI (or Hactar, `--engine`), so it is not scheduled. Not for the Geneva chambers (see
-  [geneva-corpus.md](geneva-corpus.md)).
-
 ### Data quirks handled by the mapper
 
 All verified against the live data (November–December 2026):
@@ -919,8 +903,7 @@ Their labels say what they are, federal ones as « Confédération — … », t
 sports tribunals as « Arbitrage — … »; research treats their decisions as
 practice, never as case law (see [legal-research.md](legal-research.md),
 "Practice"), and the source picker lists them apart, under "Administrative
-practice" and "Arbitration". None has section embeddings
-(`section_index=False`).
+practice" and "Arbitration".
 
 | Level            | `hierarchy`                           | Source key | Label                                                                                                                     | Citation                            | Decisions |
 | ---------------- | ------------------------------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- | --------- |
@@ -1023,9 +1006,7 @@ Chambers left out of a registered body (`excluded_codes`):
   and cite a decision nobody can read, so they stay out until a source with
   the decision texts exists.
 
-Registration makes a source **searchable**. Building its section embeddings is a
-separate, per-source step (`makim django.embed-sections`) whose cost/quality should be weighed
-per court.
+Registration makes a source **searchable**.
 
 ### Duplicates across sources
 
@@ -1140,11 +1121,9 @@ preprocessing runtime and (optionally) persistence:
 
 1. Import the decisions — `makim federal.import --source bundesgericht` (or
    `--all`, `--canton …`, §3). The sources are already registered.
-2. Optional: build the vector index (`makim django.embed-sections --source
-   <source>`, with `OPENAI_API_KEY` set), for the searches by meaning.
-3. Per-document RAG answers are already returned in the decision's language; the
+2. Per-document RAG answers are already returned in the decision's language; the
    section-summary/boolean-query prompts remain an optional follow-up (§6).
-4. Keep the imported sources current with the weekly `update_entscheidsuche`
+3. Keep the imported sources current with the weekly `update_entscheidsuche`
    cron line
    ([Keeping the sources current](#keeping-the-sources-current-managepy-update_entscheidsuche),
-   §3); it adds no section embeddings.
+   §3).

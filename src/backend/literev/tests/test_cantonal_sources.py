@@ -32,7 +32,6 @@ from literev.libs.entscheidsuche import (
 )
 from literev.libs.search import (
     SEARCH_SOURCE_VALUES,
-    SECTION_SOURCES,
     validate_selected_indices,
 )
 from literev.libs.sources import SOURCES, SOURCES_BY_KEY
@@ -84,23 +83,6 @@ GENEVA_CHAMBERS = {
 }
 # Sources that were section-RAG eligible before the full cantonal coverage;
 # every source added since uses the generic RAG pipeline.
-SECTION_ELIGIBLE = {
-    *GENEVA_CHAMBERS,
-    "bundesgericht",
-    "atf",
-    "bundesverwaltungsgericht",
-    "bundesstrafgericht",
-    "bundespatentgericht",
-    "vd_tc",
-    "fr_tc",
-    "ne_tc",
-    "ju_tc",
-    "vs_tc",
-    "vs_bzg",
-    "ge_tapi",
-    "ge_tp",
-    "be_vg",
-}
 
 
 def _selector_count(selector: CourtSelector) -> int:
@@ -125,12 +107,6 @@ def test_cantonal_courts_are_registered_cantonal_sources() -> None:
         assert info.level == "cantonal", court.source
         assert info.canton == court.source[:2].upper(), court.source
         assert court.source in SEARCH_SOURCE_VALUES
-
-
-def test_only_the_first_sources_have_a_section_index() -> None:
-    assert SECTION_SOURCES == SECTION_ELIGIBLE
-    for source in SOURCES:
-        assert source.section_index is (source.key in SECTION_ELIGIBLE)
 
 
 def test_every_cantonal_source_is_importable() -> None:
@@ -259,7 +235,6 @@ def test_administrative_bodies_are_administrative_sources() -> None:
     for body in ADMINISTRATIVE_BODIES:
         info = SOURCES_BY_KEY[body.source]
         assert info.level == "administrative", body.source
-        assert not info.section_index
         assert body.source in SEARCH_SOURCE_VALUES
         if info.canton == "CH":
             assert info.label.startswith("Confédération — "), info.label

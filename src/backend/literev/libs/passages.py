@@ -1,8 +1,7 @@
 """The passages of a decision closest in meaning to a question.
 
-For the generic project RAG and the theme titles, which read decisions without
-a section index: the decision's passages are embedded when asked, and the
-vectors kept in files.
+For the theme titles and the questions to a decision too long for the model:
+its passages are embedded when asked, and the vectors kept in files.
 """
 
 from __future__ import annotations

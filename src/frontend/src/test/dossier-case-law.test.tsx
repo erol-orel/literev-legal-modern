@@ -617,9 +617,9 @@ describe("« Mettre à jour avec ma sélection »", () => {
     );
   });
 
-  it("marks decisions from the theme map, in the dossier and outside it", async () => {
+  it("marks decisions from the theme map", async () => {
     const user = userEvent.setup();
-    const fetch = mockFetch(
+    mockFetch(
       backend((url) => {
         if (url === "/api/project/research/12/") {
           return {
@@ -658,24 +658,6 @@ describe("« Mettre à jour avec ma sélection »", () => {
             },
           };
         }
-        if (url === "/api/project/projects/40/neighbours/11/outside/") {
-          return {
-            body: {
-              document_id: 11,
-              neighbours: [
-                {
-                  source: "chambre_civile",
-                  record_key: "ACJC_7_2022",
-                  citation: "ACJC/7/2022",
-                  court: "Cour de justice",
-                  title: "",
-                  year: 2022,
-                  similarity: 0.7,
-                },
-              ],
-            },
-          };
-        }
         return undefined;
       }),
     );
@@ -691,17 +673,11 @@ describe("« Mettre à jour avec ma sélection »", () => {
     await user.click(within(region).getByRole("button", { name: "Écarter" }));
     await user.click(
       await within(region).findByRole("button", {
-        name: "À lire : ACJC/7/2022",
+        name: "À lire : ATF 146 IV 12",
       }),
     );
-    expect(
-      within(region).getByRole("link", { name: "ACJC/7/2022" }),
-    ).toHaveAttribute("href", "/decision/chambre_civile/ACJC_7_2022/");
     expect(screen.getByText(/Votre sélection/)).toHaveTextContent(
       "1 à lire, 1 à écarter",
-    );
-    expect(fetchCalls(fetch)).toContain(
-      "GET /api/project/projects/40/neighbours/11/outside/",
     );
   });
 });

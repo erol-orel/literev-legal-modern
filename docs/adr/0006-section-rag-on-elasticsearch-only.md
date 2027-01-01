@@ -1,6 +1,7 @@
 # ADR 0006 — Section RAG on Elasticsearch only; ChromaDB removed
 
-- **Status:** Accepted
+- **Status:** Accepted, then superseded (2027-01-01): decisions are read whole and
+  the `<source>_sections` indexes, with their code, are removed
 - **Date:** 2026-12-16
 - **Deciders:** LiteRev maintainers
 - **Supersedes:** — (carries out the "retire Chroma" part of

@@ -20,7 +20,6 @@ from literev.libs.entscheidsuche import FEDERAL_COURTS
 from literev.libs.search import (
     SEARCH_SOURCE_OPTIONS,
     SEARCH_SOURCE_VALUES,
-    SECTION_SOURCES,
     available_index_names,
     get_search_source_options,
     get_source_status,
@@ -85,13 +84,6 @@ def test_all_federal_courts_have_a_registered_source() -> None:
         assert source_key in SEARCH_SOURCE_VALUES
         info = SOURCES_BY_KEY[source_key]
         assert (info.level, info.canton) == ("federal", "CH")
-
-
-def test_only_the_first_sources_have_a_section_index() -> None:
-    for source_key in ("atf", "bundespatentgericht", "chambre_civile"):
-        assert source_key in SECTION_SOURCES
-    for source_key in ("atf_avant_1954", "zh_og", "ti_trap", "ge_cj_014"):
-        assert source_key not in SECTION_SOURCES
 
 
 def test_new_sources_appear_in_ui_options() -> None:

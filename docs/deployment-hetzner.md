@@ -145,33 +145,22 @@ makim reactjs.install && makim reactjs.build && makim django.collectstatic
 sugar compose-ext restart -- -d
 ```
 
-## Phase 7 — Geneva RAG embeddings (choose one)
-
-The chambers' section indexes (`chambre_civile_sections`, …) come with the
-Elasticsearch snapshot restored in the earlier phases. Only « similar decisions »
-needs them. To build one on the VM (re-runs OpenAI
-embeddings: time and cost), run `makim django.embed-sections --source <chamber>`
-(see [section-indexes.md](section-indexes.md)).
-
-## Phase 8 — Add the Tribunal fédéral (French first) ☁️ [VM]
+## Phase 7 — Add the Tribunal fédéral (French first) ☁️ [VM]
 
 Using the `federal` makim wrappers:
 
 ```bash
 makim federal.import --source bundesgericht --language fr --limit 200
-makim django.embed-sections --source bundesgericht
 ```
 
 `federal.import` writes the decisions into the `bundesgericht` ES index (any
 other registered court is imported the same way, e.g. `--source atf,vd_tc`,
 `--canton GE` or `--all`; see
-[federal-court-integration.md](federal-court-integration.md));
-`django.embed-sections` cuts the decisions into their parts and embeds them with
-`text-embedding-3-large` into `bundesgericht_sections`, for the searches by meaning. Start
-with `--limit 200` to check quality/cost, then drop the limit and repeat with
+[federal-court-integration.md](federal-court-integration.md)). Start
+with `--limit 200`, then drop the limit and repeat with
 `--language de` / `--language it`.
 
-## Phase 9 — Use it 🖥️ [LAPTOP]
+## Phase 8 — Use it 🖥️ [LAPTOP]
 
 ```bash
 ssh -L 8000:localhost:8000 deploy@<IP>     # then open http://localhost:8000
@@ -181,7 +170,7 @@ New project → select the Geneva chambers **and** "Tribunal fédéral" as sourc
 search / cluster / RAG across everything. For a public URL later, use the repo's
 `compose.prod.yaml` nginx + certbot with a domain.
 
-## Phase 10 — Redeploying after a merge ☁️ [VM]
+## Phase 9 — Redeploying after a merge ☁️ [VM]
 
 The app runs from its Docker images: the code and the frontend build are copied
 into the `literev` image when it is built (see
@@ -212,7 +201,7 @@ project.
 | Frontend or backend code                                         | rebuild the images, recreate the containers | ✅                          |
 | New dependency (Python or npm)                                   | rebuild the images                          | ✅                          |
 | New/changed Django model                                         | `migrate` in the new image                  | ✅                          |
-| New settings flag (e.g. `HYBRID_EMBED_ENGINE`)                   | set it in `.env` or the override first      | ⚠️ set the flag first       |
+| New settings flag (e.g. `EMBED_ENGINE`)                          | set it in `.env` or the override first      | ⚠️ set the flag first       |
 
 Rollback: `sudo -n docker tag literev-legal-literev:rollback-<sha>
 literev-legal-literev:latest` (same for `literev-legal-literev-celery`), then
