@@ -1,83 +1,16 @@
-"""ETL - Extract, Transform, Load
+"""The court export's records: dates normalised, French field names translated.
 
-This module contains utility functions for extracting, transforming, and loading data from judiciary JSONL data files.
-
-Classes:
-    - DataReader: A helper class for reading large data from files.
-    - DataNormalizer: A helper class for normalizing data, specifically date and timestamp normalization.
-    - DataTranslator: A class for translating key names from French to standardized English.
-
-Usage:
-    To use this module, import it into your script or application and utilize its classes for handling jsonl data.
-
-Example:
-    ```python
-    from etl import DataReader, DataNormalizer, DataTranslator
-
-    # Example usage of DataReader
-    reader = DataReader("example.jsonl")
-    for doc in reader.read_data():
-        print(doc)
-
-    # Example usage of DataNormalizer
-    normalizer = DataNormalizer()
-    normalized_data = normalizer.normalize_document(doc)
-
-    # Example usage of DataTranslator
-    translator = DataTranslator()
-    translated_data = translator.translate_document_fields(doc)
-    ```
+Read by ``import_geneva_export``.
 """
 
 from __future__ import annotations
 
-import json
 import logging
 
 from datetime import datetime
-from pathlib import Path
-from typing import Any, Generator, Optional
-
-from elasticsearch import Elasticsearch
-
-from lr_search import case_law_index_body
+from typing import Any
 
 logger = logging.getLogger(__name__)
-
-
-class DataReader:
-    """Helper class for reading large data from files."""
-
-    SUPPORTED_EXTENSIONS = ["jsonl", "json"]
-
-    def __init__(self, file_path: str):
-        if not Path(file_path).is_file():
-            raise FileNotFoundError(f"File {file_path} does not exist")
-        self.file_path = Path(file_path)
-
-    def _read_json_lines(
-        self,
-    ) -> Generator[tuple[int, dict[str, Any]], None, None]:
-        with open(self.file_path, "r", encoding="utf-8") as f:
-            for line_number, line in enumerate(f):
-                try:
-                    json_obj = json.loads(line.strip())  # remove \n
-                    yield line_number, json_obj
-                except Exception as e:
-                    raise e
-
-    def read_data(self) -> Generator[tuple[int, dict[str, Any]], None, None]:
-        if (
-            self.file_path.suffix == ".jsonl"
-            or self.file_path.suffix == ".json"
-        ):
-            return self._read_json_lines()
-
-        else:
-            raise NotImplementedError(
-                f"DataReader doesn't support {self.file_path.suffix} file extension. "
-                f"Supported extensions: {self.SUPPORTED_EXTENSIONS}"
-            )
 
 
 class DataNormalizer:
@@ -237,121 +170,3 @@ class DataTranslator:
         doc.pop(QUERY_KEY, None)
 
         return doc
-
-
-class DataLoader:
-    """Utility class for loading data into some given storage."""
-
-    def __init__(self, reader: DataReader) -> None:
-        self.reader = reader
-
-    def load_into_es(
-        self,
-        es_client: Elasticsearch,
-        index_name: str,
-        chamber: Optional[str] = None,
-        op_type: str = "index",
-    ) -> None:
-        """
-        Load data into an Elasticsearch index.
-
-        A missing index is created with the case-law text analyzer
-        (:func:`lr_search.case_law_index_body`); an existing one keeps its
-        mapping.
-
-        Parameters
-        ----------
-        es_client : Elasticsearch
-            An instance of the Elasticsearch client.
-        index_name : str
-            The name of the Elasticsearch index where data will be loaded.
-        op_type : str, optional
-            Operation type for indexing in Elasticsearch. Set to "create" to only insert new documents.
-            Default is "index", which updates existing documents with the same record_key.
-
-        Raises
-        ------
-        RuntimeError
-            If an error occurs during data loading, with a detailed error message including the line number.
-        """
-        count = 0
-        overwritten = 0
-        missing_documents = []
-        total_documents_in_file = sum(1 for _ in self.reader.read_data())
-
-        logger.info(f"Total documents in the file: {total_documents_in_file}")
-
-        if not es_client.indices.exists(index=index_name):
-            es_client.indices.create(index=index_name, **case_law_index_body())
-
-        if chamber:
-            # TODO: Check if it is still necessary
-            # documents = self.filter_by_chamber(chamber)
-            raise Exception("filter_by_chamber wasn't implemented yet")
-        else:
-            documents = self.reader.read_data()
-
-        logger.info(f"Loaded {count} documents into Elasticsearch.")
-
-        for line, doc in documents:
-            record_key = doc.get("record_key")
-            if not record_key:
-                missing_documents.append((line, doc))
-                logger.error(
-                    f"Document on line {line} is missing 'record_key'."
-                )
-                continue
-            try:
-                response = es_client.index(
-                    index=index_name,
-                    document=doc,
-                    id=record_key,
-                    op_type=op_type,
-                )
-
-                if response.get("result") == "created":
-                    count += 1
-                elif response.get("result") == "updated":
-                    overwritten += 1
-                else:
-                    logger.warning(
-                        f"Unexpected result for Record Key {record_key} at line {line}: {response.get('result')}"
-                    )
-
-            except Exception as e:
-                logger.exception(
-                    f"Error indexing document at line {line}: {e}"
-                )
-                raise RuntimeError(
-                    f"Error processing record at line {line}: {e}"
-                ) from e
-
-        logger.info(f"Total created documents: {count}")
-        logger.info(f"Total overwritten (updated) documents: {overwritten}")
-        logger.info(f"Total documents in the file: {total_documents_in_file}")
-        logger.info(
-            f"Total indexed documents (created or updated): {count + overwritten}"
-        )
-
-        if missing_documents:
-            logger.warning(
-                f"Missing data in {len(missing_documents)} records."
-            )
-
-        # Check if total indexed documents match total documents in the file
-        if (count + overwritten) != total_documents_in_file:
-            logger.warning(
-                f"Mismatch in total documents. File: {total_documents_in_file}, Indexed: {count + overwritten}"
-            )
-
-    def load_into_json_file(self, export_path: str) -> None:
-        """Loads data into a JSON file."""
-
-        translator, normalizer = DataTranslator(), DataNormalizer()
-
-        with open(export_path, "w", encoding="utf-8") as f:
-            for _, doc in self.reader.read_data():
-                doc = translator.translate_document_fields(doc)
-                doc = normalizer.normalize_document(doc)
-                record = json.dumps(doc, ensure_ascii=False)
-                f.write(record + "\n")

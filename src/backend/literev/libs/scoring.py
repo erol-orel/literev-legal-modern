@@ -80,21 +80,17 @@ class FaithfulnessLLM:
         )
 
 
-def faithfulness_llm(
-    *, hactar: bool, hactar_model: str | None = None
-) -> FaithfulnessLLM:
+def faithfulness_llm(*, hactar: bool) -> FaithfulnessLLM:
     """The judge model of faithfulness scoring.
 
     Parameters
     ----------
     hactar
-        ``True`` for Hactar's OpenAI-compatible endpoint
+        ``True`` for ``RESEARCH_HACTAR_MODEL`` on Hactar's OpenAI-compatible endpoint
         (``{HACTAR_BASE_URL}/api``, with ``max_tokens`` and ``temperature``
         0, which its models take); ``False`` for ``CHAT_MODEL`` on the OpenAI API
         (the SDK's base URL, which ``OPENAI_BASE_URL`` overrides), with the
         options from :func:`literev.libs.openai_chat.chat_request_options`.
-    hactar_model
-        The Hactar model; ``RESEARCH_HACTAR_MODEL`` by default.
 
     Returns
     -------
@@ -107,7 +103,7 @@ def faithfulness_llm(
                 api_key=settings.HACTAR_API_KEY,
                 base_url=f"{settings.HACTAR_BASE_URL}/api",
             ),
-            hactar_model or str(settings.RESEARCH_HACTAR_MODEL),
+            str(settings.RESEARCH_HACTAR_MODEL),
             {"max_tokens": FAITHFULNESS_MAX_TOKENS, "temperature": 0.0},
         )
     model = str(settings.CHAT_MODEL)

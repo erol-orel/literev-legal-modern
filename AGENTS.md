@@ -141,7 +141,7 @@ src/
         research/          Legal research assistant: ES case-law port, similar decisions (kNN),
                            LLM port (OpenAI/Hactar), statute port, Celery runner, service layer,
                            feedback, Word memo (note or full dossier) and its PDF (LibreOffice), gold-decision probe (scripts/diagnose_gold.py)
-        etl.py             Loading documents into Elasticsearch
+        etl.py             Records of the Geneva court export: dates, field names
         document_content.py  Text highlighting helpers
         search.py          Search sources, validation, preview, and project-launch helpers
         project_documents.py Saves a project's documents, one per decision held by two sources
@@ -162,7 +162,6 @@ src/
         file_cache.py      Results kept in files (vectors, cut texts, answers, scores)
         embeddings.py      Embedding engines (OpenAI, Hactar)
         openai_client.py   The shared OpenAI client, built on first use
-        response_cache.py  Opt-in per-user document response cache
         report_docx.py     Word memo export
         parsing.py         Re-export of lr_query.parsing (boolean query parser)
         pipeline.py        End-to-end data pipeline
@@ -251,7 +250,6 @@ docs/
   geneva-corpus.md         Geneva chambers: rebuild from the court export, recovery
   adverse-authority.md     Citation graph and "still good law?" signals
   frontend-question-first.md  Answer-first research UI, the dossier and its tabs
-  performance.md           Response cache and other speed/cost levers
   infrastructure.md        Hosts and topology
   deployment-hetzner.md    Standalone Hetzner deployment runbook
   changelog.md             Release history
@@ -580,7 +578,6 @@ Select via `DJANGO_SETTINGS_MODULE`:
 | `USE_HACTAR_LLM` / `USE_HACTAR_LLM_FOR_BOOLEAN_QUERY`                         | Route generation / NL→boolean conversion to Hactar                                            |
 | `HACTAR_EMBED_MODEL` / `HACTAR_BOOLEAN_QUERY_MODEL`                           | Hactar model names                                                                            |
 | `EMBED_ENGINE`                                                                | Embedding engine of the themes and of long decisions' passages (default `openai`)             |
-| `RESPONSE_CACHE_ENABLED` / `RESPONSE_CACHE_TTL`                               | Opt-in per-user document response cache (TTL default 300 s)                                   |
 | `RESEARCH_LLM_MODEL` / `RESEARCH_HACTAR_MODEL`                                | Research-assistant chat model (default `gpt-6.1-terra`), Hactar model when `USE_HACTAR_LLM`   |
 | `RESEARCH_LLM_REASONING_EFFORT`                                               | Research model's reasoning effort (default empty: the model's own)                            |
 | `RESEARCH_HACTAR_MAX_CONTEXT` / `RESEARCH_LLM_MAX_CONTEXT`                    | Context in tokens the writing brief fits, Hactar / OpenAI (defaults 131072 / 128000)          |
@@ -658,14 +655,13 @@ makim echr.import --since-days 45 --skip-existing true  # weekly: recent Swiss c
 makim django.reindex-case-law   # rebuild case-law indexes with the elision analyzer (alias swap)
 makim django.import-geneva-export --export F  # rebuild the Geneva chambers from the court export
 makim django.update-geneva      # add the Geneva decisions published since (entscheidsuche, weekly)
-makim elasticsearch.index-json  # index documents
 python scripts/eval_research.py # score research memos against scripts/research_gold_set.json
 python scripts/replay_retrieval.py scripts/retrieval_plans/*.json  # replay and score the case-law search
 python scripts/diagnose_gold.py scripts/retrieval_plans/*.json  # why each gold decision is missed (read-only)
 ```
 
 Task groups: `clean`, `tests`, `reactjs`, `django`, `federal`, `echr`,
-`containers`, `nginx`, `elasticsearch`, `deploy-production`, `release`.
+`containers`, `nginx`, `deploy-production`, `release`.
 
 Docker Compose services are managed with **sugar** (`.sugar.yaml`, profiles
 `dev` and `prod`), for example `sugar compose-ext restart -- -d`;
@@ -898,7 +894,6 @@ Start at [docs/index.md](docs/index.md).
 | [docs/geneva-corpus.md](docs/geneva-corpus.md)                         | Geneva chambers: origin, rebuild from the export, image recovery       | Geneva import, chamber series                                    |
 | [docs/adverse-authority.md](docs/adverse-authority.md)                 | Citation graph and "still good law?" signals                           | Citation extraction or treatment                                 |
 | [docs/frontend-question-first.md](docs/frontend-question-first.md)     | Answer-first UI, dossiers: information architecture and what's shipped | RAG result UI, research flow, dossier pages and navigation       |
-| [docs/performance.md](docs/performance.md)                             | Response cache and other speed/cost levers                             | Caching, performance flags                                       |
 | [docs/infrastructure.md](docs/infrastructure.md)                       | Where the deployment runs, read-only inspection checklist              | Hosts, topology                                                  |
 | [docs/deployment-hetzner.md](docs/deployment-hetzner.md)               | Standalone Hetzner VM runbook                                          | `scripts/deploy_now.sh`, VM setup                                |
 | [docs/contributing.md](docs/contributing.md)                           | Local setup, workflow, contribution checklist                          | Developer setup steps                                            |
@@ -961,7 +956,6 @@ Start at [docs/index.md](docs/index.md).
 | [src/backend/literev/libs/openai_chat.py](src/backend/literev/libs/openai_chat.py)           | Model-dependent options of every OpenAI chat request              |
 | [src/backend/literev/libs/section_rag.py](src/backend/literev/libs/section_rag.py)           | Answers in three parts: the Geneva chambers and the ATF           |
 | [src/backend/literev/libs/embeddings.py](src/backend/literev/libs/embeddings.py)             | Embedding engines (OpenAI, Hactar)                                |
-| [src/backend/literev/libs/response_cache.py](src/backend/literev/libs/response_cache.py)     | Opt-in per-user document response cache                           |
 | [src/backend/literev/libs/report_docx.py](src/backend/literev/libs/report_docx.py)           | Word memo export                                                  |
 | [libs/lr-query/src/lr_query/](libs/lr-query/src/lr_query/)                                   | Boolean parser, ES query construction, NL concept-group builder   |
 | [libs/lr-search/src/lr_search/](libs/lr-search/src/lr_search/)                               | ES collection, case-law mapping, alias swap, bulk index           |

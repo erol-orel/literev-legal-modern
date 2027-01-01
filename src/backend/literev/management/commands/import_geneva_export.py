@@ -5,9 +5,8 @@ The three Geneva Cour de justice sources (``chambre_civile``,
 the court's database: a JSON-lines file (``decis_internet.json``), one
 decision per line, with French field names. This command reads it once,
 routes each record to its chamber by collection (``coll_nom``, see
-:mod:`lr_search.geneva_export`), translates and normalises it like
-``scripts/elasticsearch_loader.py`` (:mod:`literev.libs.etl`) and bulk-loads
-it into a new version ``<chamber>-<timestamp>`` created with the case-law
+:mod:`lr_search.geneva_export`), translates and normalises it
+(:mod:`literev.libs.etl`) and bulk-loads it into a new version ``<chamber>-<timestamp>`` created with the case-law
 mapping. Only when every chamber loaded completely does it point each alias
 at its new version (:func:`lr_search.swap_alias`), deleting the previous
 one; on any failure the new indexes are deleted and the sources stay as

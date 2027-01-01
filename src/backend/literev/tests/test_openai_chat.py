@@ -22,7 +22,7 @@ import uuid
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import patch
 
 import httpx
 import litellm
@@ -50,7 +50,6 @@ from literev.libs.openai_chat import (
     reasoning_headroom_tokens,
 )
 from literev.libs.rag_classes import OpenAIChatGen
-from literev.management.commands import count_tokens, faithfulness_metrics
 from literev.models import Document
 
 TEMPERATURE_PREFIXES = ("gpt-4", "gpt-3.5", "chatgpt-4o")
@@ -522,74 +521,16 @@ class TestCallSiteDetails:
         with patch.object(scoring, "OpenAIClient", new=client):
             judge = scoring.faithfulness_llm(hactar=True)
             asyncio.run(judge._call("prompt"))
-            named = scoring.faithfulness_llm(
-                hactar=True, hactar_model="phi3:14b"
-            )
 
         assert client.init_kwargs == {
             "api_key": "hk",
             "base_url": "https://hactar.local/api",
         }
         assert judge.model == "mistral-x"
-        assert named.model == "phi3:14b"
         (request,) = client.requests
         assert request["model"] == "mistral-x"
         assert request["max_tokens"] == scoring.FAITHFULNESS_MAX_TOKENS
         assert request["temperature"] == 0.0
-
-    @override_settings(CHAT_MODEL="gpt-6.1-terra")
-    def test_faithfulness_benchmark_aliases(self) -> None:
-        judge = MagicMock()
-        scorer = MagicMock()
-        scorer.return_value.single_turn_ascore = AsyncMock(return_value=0.5)
-        with (
-            patch.object(faithfulness_metrics, "faithfulness_llm", new=judge),
-            patch.object(faithfulness_metrics, "Faithfulness", new=scorer),
-        ):
-            for alias in ("openai", "phi3"):
-                entry = faithfulness_metrics.MODEL_MAP[alias]
-                asyncio.run(
-                    faithfulness_metrics._timed_score(
-                        entry["provider"], entry["model"], "q", "a", ["c"]
-                    )
-                )
-
-        assert [call.kwargs for call in judge.call_args_list] == [
-            {"hactar": False, "hactar_model": ""},
-            {"hactar": True, "hactar_model": "phi3:14b"},
-        ]
-        # The command's default aliases all exist.
-        assert {"openai", "mistral-24b", "phi3"} <= set(
-            faithfulness_metrics.MODEL_MAP
-        )
-
-    def test_token_count_uses_chat_model_with_a_fallback(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        known = SimpleNamespace(encode=lambda text: text.split())
-        fallback = SimpleNamespace(encode=lambda text: list(text))
-
-        def encoding_for_model(model: str) -> Any:
-            if model == "gpt-4.1-mini":
-                return known
-            raise KeyError(model)
-
-        monkeypatch.setattr(
-            count_tokens.tiktoken, "encoding_for_model", encoding_for_model
-        )
-        monkeypatch.setattr(
-            count_tokens.tiktoken,
-            "get_encoding",
-            lambda name: fallback if name == "o200k_base" else None,
-        )
-        count_tokens.chat_model_encoding.cache_clear()
-        try:
-            with override_settings(CHAT_MODEL="gpt-4.1-mini"):
-                assert count_tokens.count_tokens("a b c") == 3
-            with override_settings(CHAT_MODEL="gpt-6.2-sol"):
-                assert count_tokens.count_tokens("a b c") == 5
-        finally:
-            count_tokens.chat_model_encoding.cache_clear()
 
 
 def _litellm_reply(content: str) -> dict[str, Any]:

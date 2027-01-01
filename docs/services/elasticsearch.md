@@ -80,42 +80,6 @@ Source documents are JSONL or JSON files exported from the court data provider. 
 
 ---
 
-## Document Loading Pipeline
-
-The full load is handled by [`scripts/elasticsearch_loader.py`](../../scripts/elasticsearch_loader.py), which contains four cooperating classes:
-
-### DataReader
-Reads a JSONL or JSON file line-by-line and yields raw document dicts.
-
-### DataNormalizer
-Normalizes date fields from the source format (`DD.MM.YYYY` or `DD/MM/YY HH:MM:SS.ffffff`) to ISO format (`YYYY-MM-DD`).
-
-### DataTranslator
-Renames French field names to their English equivalents (see table above).
-
-### DataLoader
-Orchestrates the load into Elasticsearch:
-
-```python
-DataLoader.load_into_es(
-    es_client,
-    index_name,
-    chamber_filter=None,   # optional: load only one chamber
-    op_type="index",       # "index" allows upserts on same record_key
-)
-```
-
-**What it does:**
-1. Creates the index, when it is missing, with the [case-law text analyzer](#case-law-text-analyzer); an existing index keeps its mapping
-2. Reads normalized documents via `DataReader`
-3. Validates that `record_key` (`cle_fiche`) is present — skips and logs if missing
-4. Calls `es_client.index(index=index_name, document=doc, id=record_key, op_type="index")`
-5. Tracks and logs created, updated, and failed document counts
-
-An intermediate normalized file `{index_name}_parsed_{TIMESTAMP}.json` is saved alongside the raw file. If it already exists, normalization is skipped (idempotent re-runs).
-
----
-
 ## Rebuilding the Geneva chambers
 
 The three Geneva Cour de justice sources come from **one export of the court's
@@ -156,8 +120,8 @@ python manage.py import_geneva_export /data/decis_internet.json
 # or: makim django.import-geneva-export --export /data/decis_internet.json
 ```
 
-The command reads the export once, translates and normalises each record like
-the loader below, and bulk-loads every chamber into a new version
+The command reads the export once, translates and normalises each record
+(`libs/etl.py`), and bulk-loads every chamber into a new version
 `<chamber>-<timestamp>` with the [case-law text analyzer](#case-law-text-analyzer)
 (other field types are taken from the current version). Only when **every**
 chamber loaded completely does it point each alias at its new version and
@@ -242,26 +206,6 @@ Makim wrapper: `makim django.reindex-case-law --all --migrate-concrete-index` (a
 
 ---
 
-## Makim Tasks
-
-Defined in [`.makim.yaml`](../.makim.yaml):
-
-```bash
-# Load a raw JSON/JSONL file into an Elasticsearch index
-makim elasticsearch.index-json \
-    --index-name chambre_penale \
-    --raw-json /opt/data/json_raw/output.json \
-    --path-json /opt/data/json_raw/
-
-# Count documents in an index
-makim elasticsearch.count-docs-in-index --index-name chambre_penale
-
-# Fetch documents from ES, create a Project record, and launch Celery processing
-makim elasticsearch.process-documents
-```
-
----
-
 ## Querying from the Application
 
 **File:** [`src/backend/literev/libs/collectors.py`](../../src/backend/literev/libs/collectors.py) — `ElasticSearchCollector`
@@ -278,9 +222,6 @@ docs = collector.collect_documents(
 
 # All documents — no filtering
 all_docs = collector.collect_all_documents()
-
-# Document count
-n = collector.count_all_documents()
 ```
 
 Uses the ES **Scroll API** (page size 1000, 15-minute timeout). `ES_SLICES` controls parallel scroll shards.
@@ -306,14 +247,12 @@ On container startup:
 ## Data Flow
 
 ```
-Raw JSONL / JSON file
+Court export (JSON lines)
         │
         ▼
-scripts/elasticsearch_loader.py
-  ├── DataReader      — parse file line-by-line
+manage.py import_geneva_export
   ├── DataNormalizer  — DD.MM.YYYY → YYYY-MM-DD
-  ├── DataTranslator  — French field names → English
-  └── DataLoader      — es.index(id=record_key, op_type="index")
+  └── DataTranslator  — French field names → English
         │
         ▼
 Elasticsearch Index
@@ -326,5 +265,4 @@ ElasticSearchCollector  (src/backend/literev/libs/collectors.py)
         ▼
 Django Document model (PostgreSQL) + downstream NLP pipeline
 (themes, questions to the decisions)
-See: pipeline.md
 ```
