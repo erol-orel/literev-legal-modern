@@ -2,6 +2,12 @@ Release Notes
 ---
 
 
+## [1.28.1](https://github.com/erol-orel/literev-legal-modern/compare/1.28.0...1.28.1) (2027-01-02)
+
+### Bug Fixes
+
+* **rag:** name the decisions that support each argument of the summary ([#245](https://github.com/erol-orel/literev-legal-modern/issues/245)) ([d9cbb47](https://github.com/erol-orel/literev-legal-modern/commit/d9cbb475fc43fb70e46b6c175c0743b2619d481d))
+
 ## [1.28.0](https://github.com/erol-orel/literev-legal-modern/compare/1.27.1...1.28.0) (2026-12-31)
 
 ### Features
