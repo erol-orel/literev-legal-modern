@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import datetime as dt
+
 from typing import Any, Callable
 
 import pytest
@@ -175,6 +177,14 @@ def test_search_body_combines_notes_sections_and_text() -> None:
     assert query["must"][0]["combined_fields"]["query"] == "tort moral"
     assert query["should"][0]["match"]["act_title.de"]["boost"] == 0.5
     assert query["should"][1]["match_phrase"]["text.de"]["slop"] == 3
+
+
+def test_search_body_leaves_lapsed_acts_out() -> None:
+    [lapsed] = search_body("masque", "fr", 7)["query"]["bool"]["must_not"]
+    bounds = lapsed["range"]["valid_until"]
+    # Not the open-ended versions, whose date is empty.
+    assert "" < bounds["gt"] < "2022-12-31" < bounds["lt"]
+    assert bounds["lt"] < dt.date.today().isoformat()
 
 
 def test_search_body_weighs_the_kind_of_act() -> None:

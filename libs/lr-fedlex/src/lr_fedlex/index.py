@@ -365,22 +365,33 @@ def stale_documents_query(
     return query
 
 
+#: Share of an act's indexed articles a re-import may remove: of the version
+#: indexed already, where a loss means a partial parse, and of a later one,
+#: whose revision can repeal or renumber many (the Patents Ordinance of 1
+#: January 2027 removed 92 of 211).
+MAX_REMOVED_SHARE = 0.05
+MAX_REVISED_SHARE = 0.5
+
+
 def stale_delete_refusal(
     *,
     indexed: int,
     stale: int,
     indexed_version: str,
     new_version: str,
-    max_share: float = 0.05,
 ) -> str:
     """Why an incremental re-import must not replace an act, or ``""``.
 
     Refuses when the source (Fedlex, silgeneve) returned a version older
-    than the indexed one, and when the new text would remove more than
-    ``max_share`` of the indexed articles (at least 3): that is what a
-    partial parse looks like, and a real large repeal is better applied
-    with a full rebuild.
+    than the indexed one, and when the new text would remove at least 3
+    articles and more than :data:`MAX_REMOVED_SHARE` of the indexed ones
+    (:data:`MAX_REVISED_SHARE` when it is a later version): that is what a
+    partial parse looks like, and a larger repeal is better applied with a
+    full rebuild. Refusing a real revision would leave a text no longer in
+    force in the index.
     """
+    later = bool(indexed_version) and new_version > indexed_version
+    max_share = MAX_REVISED_SHARE if later else MAX_REMOVED_SHARE
     if indexed_version and new_version and new_version < indexed_version:
         return (
             f"the published version {new_version} is older than the indexed "
