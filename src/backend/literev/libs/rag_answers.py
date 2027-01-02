@@ -401,7 +401,8 @@ def supported_considerations(
     query: str, rows: list[ProjectDocumentRAG], considerations: list[str]
 ) -> list[dict[str, Any]]:
     """Each consideration with how many of the answers support it, and the
-    procedure types of up to three of them."""
+    citations of up to three of their decisions (under ``procedure_types``,
+    the key of the stored runs)."""
     if not considerations:
         return []
     listed = "\n".join(
@@ -429,14 +430,16 @@ def supported_considerations(
     tagged = []
     for index, text in enumerate(considerations):
         backing = [row for row, s in zip(rows, supports) if s[index]]
-        kinds = [
-            row.document.procedure_type or "Inconnu" for row in backing[:3]
-        ] or ["Inconnu"]
+        names = [
+            row.document.decision_type or row.document.record_key or ""
+            for row in backing
+        ]
+        named = list(dict.fromkeys(filter(None, names)))[:3]
         tagged.append(
             {
                 "text": text,
-                "procedure_types": kinds,
-                "tagged": f"{text} ({', '.join(kinds)})",
+                "procedure_types": named,
+                "tagged": f"{text} ({', '.join(named)})" if named else text,
                 "frequency": len(backing),
                 "percent": round(100 * len(backing) / len(rows), 1),
             }

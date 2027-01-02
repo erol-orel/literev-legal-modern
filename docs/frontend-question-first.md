@@ -72,7 +72,7 @@ per-decision detail) is item 3, beneath the answer, where support belongs.
   not to browse a corpus. The page mirrors that: conclusion first, evidence
   under it, source detail one level down.
 - **Traceable, not just fast.** Surfacing the answer up front does not hide the
-  work: each key consideration carries the procedure types that raised it, and
+  work: each key consideration names up to three decisions that support it, and
   the pinpoint verifiability (claim → source) links the summary back to the
   cited passages. Fast to read, still auditable — the property a
   professional-stakes tool needs.
