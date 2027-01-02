@@ -99,6 +99,7 @@ def decisions(run: ProjectRAG, count: int = 1) -> list[int]:
         Document.objects.create(
             project=run.project,
             procedure_type="Bail",
+            decision_type=f"ACJC/{n}/2024",
             raw_document_text=f"Décision {n}. Le délai est d'un mois.",
         ).pk
         for n in range(count)
@@ -245,7 +246,12 @@ def test_considerations_are_asked_and_counted(run, score) -> None:
         ("Le délai légal.", 2, 100.0),
         ("L'usage.", 0, 0.0),
     ]
-    assert listed[0]["procedure_types"] == ["Bail", "Bail"]
+    # The decisions that support it, by their citation.
+    assert sorted(listed[0]["procedure_types"]) == [
+        "ACJC/0/2024",
+        "ACJC/1/2024",
+    ]
+    assert listed[1]["procedure_types"] == []
     prompt = next(p for n, p, _ in model.asked if n == "SummaryGeneralAnswer")
     assert "at most 6" in prompt
     assert "{query}" in prompt and "{context}" in prompt

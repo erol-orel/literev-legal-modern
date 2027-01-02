@@ -152,10 +152,9 @@ export function AnswerVerdict({
                     </Badge>
                   </div>
                   {consideration.procedure_types.length > 0 && (
-                    // Which decision types raised this consideration — a
-                    // traceable link between the summary and the corpus.
+                    // The decisions whose answers support this consideration.
                     <div className="flex flex-wrap gap-1">
-                      {consideration.procedure_types.map((type) => (
+                      {[...new Set(consideration.procedure_types)].map((type) => (
                         <Badge
                           key={type}
                           variant="outline"
