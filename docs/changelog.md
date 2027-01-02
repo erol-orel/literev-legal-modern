@@ -2,6 +2,12 @@ Release Notes
 ---
 
 
+## [1.28.2](https://github.com/erol-orel/literev-legal-modern/compare/1.28.1...1.28.2) (2027-01-02)
+
+### Bug Fixes
+
+* **statutes:** accept a later version that repeals many articles ([#246](https://github.com/erol-orel/literev-legal-modern/issues/246)) ([463f1c3](https://github.com/erol-orel/literev-legal-modern/commit/463f1c39353a6e789c919466680f1073b4ef92e6))
+
 ## [1.28.1](https://github.com/erol-orel/literev-legal-modern/compare/1.28.0...1.28.1) (2027-01-02)
 
 ### Bug Fixes
