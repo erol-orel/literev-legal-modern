@@ -591,9 +591,11 @@ bulk write had no error and the change is plausible
 (`lr_fedlex.stale_delete_refusal`): the act is left untouched and counted as
 a failure when Fedlex returned a version older than the indexed one, or when the
 new version would remove at least 3 articles and more than 5% of the indexed
-ones
-(what a partial parse looks like; rebuild with `--recreate` when a large repeal
-is real).
+ones, or half of them when it is a later version (a revision can repeal or
+renumber many; a larger loss is what a partial parse looks like: rebuild with
+`--recreate` when it is real). The search leaves out an act whose version ended
+more than 60 days ago (`LAPSED_AFTER_DAYS`): Fedlex keeps ordinances limited in
+time on its list of acts in force.
 
 ## Store (`StatutePort`)
 

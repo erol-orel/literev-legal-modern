@@ -13,6 +13,7 @@ everything else from the federal one.
 from __future__ import annotations
 
 import dataclasses
+import datetime as dt
 import logging
 import re
 
@@ -77,6 +78,10 @@ ACT_KIND_WEIGHTS: dict[str, float] = {
 }
 #: Best BM25 hits re-ranked by :data:`ACT_KIND_WEIGHTS` (at least ``size``).
 RESCORE_WINDOW = 100
+#: Days after the end of an act's last version before the search leaves it
+#: out: Fedlex can publish the next version late, but an ordinance limited in
+#: time (COVID-19, 2022) stays on its list of acts in force.
+LAPSED_AFTER_DAYS = 60
 #: Hits read when looking up an abbreviation the catalogue does not know.
 _ABBREVIATION_HITS = 12
 
@@ -123,8 +128,11 @@ def search_body(query: str, lang: str, size: int) -> dict[str, Any]:
 
     The best :data:`RESCORE_WINDOW` hits are then re-ranked: each score is
     multiplied by the weight of the act's kind (:data:`ACT_KIND_WEIGHTS`);
-    a document without ``act_kind`` keeps its score.
+    a document without ``act_kind`` keeps its score. Acts whose version
+    ended more than :data:`LAPSED_AFTER_DAYS` ago are left out (``get``
+    still finds them by name).
     """
+    lapsed = dt.date.today() - dt.timedelta(days=LAPSED_AFTER_DAYS)
     functions: list[dict[str, Any]] = [
         {"filter": {"term": {"act_kind": kind}}, "weight": weight}
         for kind, weight in ACT_KIND_WEIGHTS.items()
@@ -137,6 +145,17 @@ def search_body(query: str, lang: str, size: int) -> dict[str, Any]:
         "query": {
             "bool": {
                 "filter": [{"term": {"lang": lang}}],
+                # An open-ended version has an empty ``valid_until``.
+                "must_not": [
+                    {
+                        "range": {
+                            "valid_until": {
+                                "gt": "0",
+                                "lt": lapsed.isoformat(),
+                            }
+                        }
+                    }
+                ],
                 "must": [
                     {
                         "combined_fields": {
