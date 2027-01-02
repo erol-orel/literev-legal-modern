@@ -699,10 +699,10 @@ export const dossierMessages = defineMessages({
     en: "By keywords…",
   },
   analysisStartBody: {
-    fr: "Les thèmes regroupent les décisions par sens sur une carte ; vous pouvez ensuite poser une même question à chacune (étape « Interroger »). Préparez-les sur les {count} décisions trouvées par la recherche, ou sur celles d’une requête par mots-clés de votre choix. Comptez quelques minutes.",
-    de: "Die Themen gruppieren die Entscheide nach Inhalt auf einer Karte; danach können Sie zu jedem dieselbe Frage stellen (Schritt «Fragen»). Bereiten Sie sie für die {count} von der Recherche gefundenen Entscheide vor oder für jene einer Stichwortabfrage Ihrer Wahl. Rechnen Sie mit einigen Minuten.",
-    it: "I temi raggruppano le decisioni per significato su una mappa; poi può porre la stessa domanda a ciascuna (fase «Interroga»). Li prepari sulle {count} decisioni trovate dalla ricerca, o su quelle di una query per parole chiave a sua scelta. Servono alcuni minuti.",
-    en: "The themes group the decisions by meaning on a map; you can then ask each the same question (the “Ask” step). Prepare them over the {count} decisions the research found, or those of a keyword query of your own. It takes a few minutes.",
+    fr: "Les thèmes regroupent les décisions par sens sur une carte ; vous pouvez ensuite poser une même question à chacune (sous la réponse, « Poser une question »). Préparez-les sur les {count} décisions trouvées par la recherche, ou sur celles d’une requête par mots-clés de votre choix. Comptez quelques minutes.",
+    de: "Die Themen gruppieren die Entscheide nach Inhalt auf einer Karte; danach können Sie zu jedem dieselbe Frage stellen (unter der Antwort, «Eine Frage stellen»). Bereiten Sie sie für die {count} von der Recherche gefundenen Entscheide vor oder für jene einer Stichwortabfrage Ihrer Wahl. Rechnen Sie mit einigen Minuten.",
+    it: "I temi raggruppano le decisioni per significato su una mappa; poi può porre la stessa domanda a ciascuna (sotto la risposta, «Poni una domanda»). Li prepari sulle {count} decisioni trovate dalla ricerca, o su quelle di una query per parole chiave a sua scelta. Servono alcuni minuti.",
+    en: "The themes group the decisions by meaning on a map; you can then ask each the same question (under the answer, “Ask a question”). Prepare them over the {count} decisions the research found, or those of a keyword query of your own. It takes a few minutes.",
   },
   analysisNew: {
     fr: "Nouvelle analyse",
